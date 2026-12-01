@@ -534,6 +534,7 @@ func TestBarCookiesUIImportClearAndBadgeProgressEnglish(t *testing.T) {
 	// Switch to English UI and test importing & clearing in English.
 	setLang("en")
 	defer setLang("zh")
+	tt = ui.NewTester(a.view, 1280, 960)
 	settle(tt)
 	requireText(t, tt, "Cookie session")
 	requireText(t, tt, "No cookies saved")

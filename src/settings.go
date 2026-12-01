@@ -245,8 +245,10 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 				if btn(c, tr("清除缓存")).Clicked() {
 					if err := a.clearCache(); err != nil {
 						a.status = err.Error()
+						c.Toast(a.status)
 					} else {
 						a.status = tr("已清除")
+						c.Toast(tr("已清除"))
 					}
 				}
 			}},

@@ -145,6 +145,18 @@ type scriptGroup struct {
 	scripts []store.Script
 }
 
+func catOpenPtr(m *map[string]*bool, key string, def bool) *bool {
+	if *m == nil {
+		*m = map[string]*bool{}
+	}
+	if p, ok := (*m)[key]; ok {
+		return p
+	}
+	v := def
+	(*m)[key] = &v
+	return &v
+}
+
 func (a *app) scriptCategoryKey(sc store.Script) string {
 	if a.originOf(sc) != store.OriginBuiltin {
 		return "custom"
@@ -275,46 +287,41 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				ui.Column(c).Gap(6).Children(func() {
 					for _, g := range groups {
 						g := g
-						collapsed := q == "" && a.editorCollapsed != nil && a.editorCollapsed[g.key]
-						arrow := "▾"
-						if collapsed {
-							arrow = "▸"
+						openPtr := catOpenPtr(&a.editorCatOpen, g.key, true)
+						if q != "" {
+							always := true
+							openPtr = &always
 						}
-						hdr := ui.ButtonBase(c.Key("ecat:"+g.key)).
+						disc := ui.CollapsibleBase(c.Key("ecat:"+g.key), openPtr)
+						hdr := disc.Trigger.
 							FillWidth().
 							Padding(5, 8).
 							Radius(radControl).
 							AlignItems(ui.Center).
 							Gap(6)
 						if hdr.Hovered() {
-							hdr = hdr.Background(p.hover)
+							hdr.Background(p.hover)
 						}
-						if hdr.Children(func() {
-							ui.Text(c, arrow).FontSize(fsTiny).TextColor(p.muted)
+						hdr.Children(func() {
+							ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
 							ui.Text(c, tr(g.label)).FontSize(fsSmall).FontWeight(600).TextColor(p.muted)
 							ui.Spacer(c)
 							ui.Text(c, fmt.Sprintf("%d", len(g.scripts))).FontSize(fsTiny).TextColor(p.faint)
-						}).Clicked() {
-							if a.editorCollapsed == nil {
-								a.editorCollapsed = map[string]bool{}
+						})
+						disc.Panel(func() {
+							items := make([]display.ListItem, 0, len(g.scripts))
+							for _, sc := range g.scripts {
+								meta, _ := a.metaOf(sc)
+								note := a.scriptNote(sc)
+								if sc.Home {
+									note = tr("首页") + " · " + note
+								}
+								items = append(items, display.ListItem{Key: sc.ID, Label: tr(sc.Name), Icon: icon(meta.Icon), Description: note})
 							}
-							a.editorCollapsed[g.key] = !a.editorCollapsed[g.key]
-						}
-						if collapsed {
-							continue
-						}
-						items := make([]display.ListItem, 0, len(g.scripts))
-						for _, sc := range g.scripts {
-							meta, _ := a.metaOf(sc)
-							note := a.scriptNote(sc)
-							if sc.Home {
-								note = tr("首页") + " · " + note
+							if key := display.List(c.Key("elist:"+g.key), display.ListProps{Items: items, Active: a.editorID}); key != "" {
+								a.openEditor(key)
 							}
-							items = append(items, display.ListItem{Key: sc.ID, Label: tr(sc.Name), Icon: icon(meta.Icon), Description: note})
-						}
-						if key := display.List(c.Key("elist:"+g.key), display.ListProps{Items: items, Active: a.editorID}); key != "" {
-							a.openEditor(key)
-						}
+						})
 					}
 				})
 			})
@@ -381,6 +388,9 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				}
 				if primaryBtn(c, tr("保存")).Clicked() {
 					a.saveDraft()
+					if a.status == tr("已保存") {
+						c.Toast(tr("已保存"))
+					}
 				}
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
@@ -404,10 +414,14 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 					if btn(c, tr("复制")).Clicked() {
 						a.duplicateDraft()
+						c.Toast(tr("已复制"))
 					}
 					if a.originOf(a.draft) == store.OriginBuiltin {
 						if btn(c, tr("还原")).Clicked() {
 							a.restoreDraft()
+							if a.status == tr("已还原") {
+								c.Toast(tr("已还原"))
+							}
 						}
 					}
 					if btn(c, tr("导出")).Clicked() {
@@ -420,7 +434,11 @@ func (a *app) editor(c *ui.Context, compact bool) {
 							label = tr("确认删除")
 						}
 						if btn(c, label).Clicked() {
+							wasConfirm := a.confirmDelete == a.draft.ID
 							a.deleteDraft()
+							if wasConfirm {
+								c.Toast(tr("已删除"))
+							}
 						}
 					}
 				})
@@ -579,53 +597,59 @@ func (a *app) editor(c *ui.Context, compact bool) {
 		}
 		card(c).FillWidth().Padding(16).Gap(10).Children(preview)
 	}
+	if a.editorRailWidth <= 0 {
+		a.editorRailWidth = 244
+	}
+	if a.editorFormPercent <= 0 {
+		a.editorFormPercent = 64
+	}
 	if isMac() {
+		formPane := func() {
+			ui.Scroll(c).Fill().Children(func() {
+				card(c).Padding(20).Gap(gapItem).Children(form)
+			})
+		}
+		previewPane := func() {
+			ui.Scroll(c).Fill().Children(func() {
+				ui.Column(c).Gap(16).Children(previewCard)
+			})
+		}
 		if !wide {
 			ui.Column(c).Grow(1).Padding(16).Gap(16).Children(func() {
 				card(c).Padding(14).Gap(10).Children(scripts)
-				ui.Row(c).Grow(1).AlignItems(ui.Stretch).Gap(16).Children(func() {
-					ui.Scroll(c).Grow(1).Children(func() {
-						card(c).Padding(20).Gap(gapItem).Children(form)
-					})
-					ui.Scroll(c).Width(330).Children(func() {
-						ui.Column(c).Gap(16).Children(previewCard)
-					})
-				})
+				ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Grow(1).MinHeight(0)
 			})
 			return
 		}
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Padding(16).Gap(16).Children(func() {
-			card(c).Width(248).Padding(14).Gap(10).Children(scripts)
-			ui.Scroll(c).Grow(1).Children(func() {
-				card(c).Padding(20).Gap(gapItem).Children(form)
-			})
-			ui.Scroll(c).Width(372).Children(func() {
-				ui.Column(c).Gap(16).Children(previewCard)
-			})
+		ui.Column(c).Grow(1).MinHeight(0).Padding(16).Children(func() {
+			ui.Split(c, &a.editorRailWidth, func() {
+				card(c).Fill().Padding(14).Gap(10).Children(scripts)
+			}, func() {
+				ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Fill()
+			}).SplitReset(244).Fill()
 		})
 		return
+	}
+	formPane := func() {
+		ui.Scroll(c).Fill().Children(func() {
+			ui.Column(c).FillWidth().Padding(20, 24).Gap(gapItem).Children(form)
+		})
+	}
+	previewPane := func() {
+		ui.Scroll(c).Fill().Background(p.sidebar).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
+			ui.Column(c).FillWidth().Padding(18, 16).Gap(12).Children(previewCard)
+		})
 	}
 	if !wide {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Background(p.sidebar).BorderWidth(0, 0, 1, 0).BorderColor(p.hairline).Padding(12, 16).Gap(8).Children(scripts)
-			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-					ui.Column(c).FillWidth().Padding(18, 20).Gap(gapItem).Children(form)
-				})
-				ui.Scroll(c).Width(340).FillHeight().Background(p.sidebar).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
-					ui.Column(c).FillWidth().Padding(16).Gap(12).Children(previewCard)
-				})
-			})
+			ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Grow(1).MinHeight(0)
 		})
 		return
 	}
-	ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Width(244).FillHeight().Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(p.hairline).Padding(14, 12).Gap(10).Children(scripts)
-		ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-			ui.Column(c).FillWidth().Padding(20, 24).Gap(gapItem).Children(form)
-		})
-		ui.Scroll(c).Width(368).FillHeight().Background(p.sidebar).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
-			ui.Column(c).FillWidth().Padding(18, 16).Gap(12).Children(previewCard)
-		})
-	})
+	ui.Split(c, &a.editorRailWidth, func() {
+		ui.Column(c).Fill().Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(p.hairline).Padding(14, 12).Gap(10).Children(scripts)
+	}, func() {
+		ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Fill()
+	}).SplitReset(244).Grow(1).MinHeight(0)
 }

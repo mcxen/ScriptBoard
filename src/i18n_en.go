@@ -1062,4 +1062,5 @@ var enText = map[string]string{
 	"脚本菜单":    "Script menus",
 	"侧栏与快捷键":  "Docks & shortcut",
 	"已启用 %d 项": "%d active",
+	"已还原":      "Restored",
 }

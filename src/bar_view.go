@@ -105,11 +105,12 @@ func (a *app) barView(c *ui.Context, compact bool) {
 		return
 	}
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		// Left component rail
+	if a.barRailWidth <= 0 {
+		a.barRailWidth = 220
+	}
+	ui.Split(c, &a.barRailWidth, func() {
 		ui.Column(c).
-			Width(220).
-			FillHeight().
+			Fill().
 			Background(p.sidebar).
 			BorderWidth(0, 1, 0, 0).
 			BorderColor(p.hairline).
@@ -118,9 +119,8 @@ func (a *app) barView(c *ui.Context, compact bool) {
 			Children(func() {
 				a.barRail(c, p, filtered, len(all), false)
 			})
-
-		// Main right workspace
-		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
+	}, func() {
+		ui.Column(c).Fill().Children(func() {
 			if a.barImportOpen {
 				ui.Column(c).Padding(16, 20, 0, 20).Children(func() {
 					a.barImportBox(c, p)
@@ -134,7 +134,7 @@ func (a *app) barView(c *ui.Context, compact bool) {
 			}
 			renderSelected(false)
 		})
-	})
+	}).SplitReset(220).Fill()
 }
 
 func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total int, compact bool) {
@@ -212,37 +212,32 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 			if len(list) == 0 {
 				return
 			}
-			collapsed := a.barSearch == "" && a.barRailCollapsed != nil && a.barRailCollapsed[key]
-			arrow := "▾"
-			if collapsed {
-				arrow = "▸"
+			openPtr := catOpenPtr(&a.barCatOpen, key, true)
+			if a.barSearch != "" {
+				always := true
+				openPtr = &always
 			}
-			hdr := ui.ButtonBase(c.Key("bar-cat:"+key)).
+			disc := ui.CollapsibleBase(c.Key("bar-cat:"+key), openPtr)
+			hdr := disc.Trigger.
 				FillWidth().
 				Padding(5, 6).
 				Radius(radControl).
 				AlignItems(ui.Center).
 				Gap(5)
 			if hdr.Hovered() {
-				hdr = hdr.Background(p.hover)
+				hdr.Background(p.hover)
 			}
-			if hdr.Children(func() {
-				ui.Text(c, arrow).FontSize(fsTiny).TextColor(p.muted)
+			hdr.Children(func() {
+				ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
 				ui.Text(c, label).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
 				ui.Spacer(c)
 				ui.Text(c, fmt.Sprintf("%d", len(list))).FontSize(fsTiny).TextColor(p.faint)
-			}).Clicked() {
-				if a.barRailCollapsed == nil {
-					a.barRailCollapsed = map[string]bool{}
+			})
+			disc.Panel(func() {
+				for _, sc := range list {
+					renderItem(sc)
 				}
-				a.barRailCollapsed[key] = !a.barRailCollapsed[key]
-			}
-			if collapsed {
-				return
-			}
-			for _, sc := range list {
-				renderItem(sc)
-			}
+			})
 		}
 		renderGroup("bar", tr(".bar 组件"), bars)
 		renderGroup("script", tr("脚本菜单"), scripts)
@@ -495,11 +490,17 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 		return
 	}
 
-	ui.Row(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Gap(18).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Gap(10).Children(previewStage)
-		ui.Scroll(c).Width(292).FillHeight().Children(func() {
-			ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 0).Children(inspector)
-		})
+	if a.barStagePercent <= 0 {
+		a.barStagePercent = 68
+	}
+	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Children(func() {
+		ui.SplitPercent(c, &a.barStagePercent, func() {
+			ui.Column(c).Fill().Gap(10).Padding(0, 14, 0, 0).Children(previewStage)
+		}, func() {
+			ui.Scroll(c).Fill().Children(func() {
+				ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 14).Children(inspector)
+			})
+		}).SplitReset(68).Fill()
 	})
 }
 
@@ -592,19 +593,20 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 			activeCount++
 		}
 	}
-	moreRow := ui.Row(c.Key("bar-place-more:"+id)).
+	disc := ui.CollapsibleBase(c.Key("bar-place-more:"+id), &a.barPlacementsMoreOpen)
+	moreRow := disc.Trigger.
 		FillWidth().
 		AlignItems(ui.Center).
 		Padding(9, 12).
-		Gap(8).
-		Cursor(ui.CursorPointer)
-	if a.barPlacementsMoreOpen {
-		moreRow = moreRow.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+		Gap(8)
+	if a.barPlacementsMoreOpen || disc.Progress() > 0 {
+		moreRow.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
 	}
 	if moreRow.Hovered() {
-		moreRow = moreRow.Background(p.hover)
+		moreRow.Background(p.hover)
 	}
-	if moreRow.Children(func() {
+	moreRow.Children(func() {
+		ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
 		ui.Text(c, tr("侧栏与快捷键")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
 		ui.Spacer(c)
 		if activeCount > 0 {
@@ -615,65 +617,61 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 			toggleLbl = tr("收起")
 		}
 		ui.Text(c, toggleLbl).FontSize(fsTiny).TextColor(p.faint)
-	}).Clicked() {
-		a.barPlacementsMoreOpen = !a.barPlacementsMoreOpen
-	}
-	if !a.barPlacementsMoreOpen {
-		return
-	}
-
-	a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
-		on := pl.LeftSidebar
-		if enableOnToggle {
-			on = pl.Enabled && pl.LeftSidebar
-		}
-		if sw(c, &on).Changed() {
-			if enableOnToggle {
-				pl.Enabled = true
-			}
-			pl.LeftSidebar = on
-			a.setBarPlacement(id, pl)
-		}
 	})
-	a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
-		on := pl.RightSidebar
-		if enableOnToggle {
-			on = pl.Enabled && pl.RightSidebar
-		}
-		if sw(c, &on).Changed() {
+	disc.Panel(func() {
+		a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
+			on := pl.LeftSidebar
 			if enableOnToggle {
-				pl.Enabled = true
+				on = pl.Enabled && pl.LeftSidebar
 			}
-			pl.RightSidebar = on
-			a.setBarPlacement(id, pl)
-		}
-	})
-	a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
-		on := pl.BottomBar
-		if enableOnToggle {
-			on = pl.Enabled && pl.BottomBar
-		}
-		if sw(c, &on).Changed() {
+			if sw(c, &on).Changed() {
+				if enableOnToggle {
+					pl.Enabled = true
+				}
+				pl.LeftSidebar = on
+				a.setBarPlacement(id, pl)
+			}
+		})
+		a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
+			on := pl.RightSidebar
 			if enableOnToggle {
-				pl.Enabled = true
+				on = pl.Enabled && pl.RightSidebar
 			}
-			pl.BottomBar = on
-			a.setBarPlacement(id, pl)
-		}
-	})
-	a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
-		chip(c, "Alt+W", p.muted, p.chip)
-		on := pl.Shortcut
-		if enableOnToggle {
-			on = pl.Enabled && pl.Shortcut
-		}
-		if sw(c, &on).Changed() {
+			if sw(c, &on).Changed() {
+				if enableOnToggle {
+					pl.Enabled = true
+				}
+				pl.RightSidebar = on
+				a.setBarPlacement(id, pl)
+			}
+		})
+		a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
+			on := pl.BottomBar
 			if enableOnToggle {
-				pl.Enabled = true
+				on = pl.Enabled && pl.BottomBar
 			}
-			pl.Shortcut = on
-			a.setBarPlacement(id, pl)
-		}
+			if sw(c, &on).Changed() {
+				if enableOnToggle {
+					pl.Enabled = true
+				}
+				pl.BottomBar = on
+				a.setBarPlacement(id, pl)
+			}
+		})
+		a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
+			chip(c, "Alt+W", p.muted, p.chip)
+			on := pl.Shortcut
+			if enableOnToggle {
+				on = pl.Enabled && pl.Shortcut
+			}
+			if sw(c, &on).Changed() {
+				if enableOnToggle {
+					pl.Enabled = true
+				}
+				pl.Shortcut = on
+				a.setBarPlacement(id, pl)
+			}
+		})
 	})
 }
 
@@ -896,6 +894,7 @@ func (a *app) barCookiesSection(c *ui.Context, p palette, id string, sp bar.Spec
 						} else {
 							a.barCookieInput = ""
 							a.barCookieNote = fmt.Sprintf(tr("已导入 %d 条 Cookie"), n)
+							c.Toast(a.barCookieNote)
 						}
 					}
 					if count > 0 {
@@ -904,6 +903,7 @@ func (a *app) barCookiesSection(c *ui.Context, p palette, id string, sp bar.Spec
 								a.barCookieNote = err.Error()
 							} else {
 								a.barCookieNote = "已清空 Cookie"
+								c.Toast(tr("已清空 Cookie"))
 							}
 						}
 					}
@@ -1226,11 +1226,17 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 		return
 	}
 
-	ui.Row(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Gap(18).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Gap(10).Children(previewStage)
-		ui.Scroll(c).Width(292).FillHeight().Children(func() {
-			ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 0).Children(inspector)
-		})
+	if a.barStagePercent <= 0 {
+		a.barStagePercent = 68
+	}
+	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Children(func() {
+		ui.SplitPercent(c, &a.barStagePercent, func() {
+			ui.Column(c).Fill().Gap(10).Padding(0, 14, 0, 0).Children(previewStage)
+		}, func() {
+			ui.Scroll(c).Fill().Children(func() {
+				ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 14).Children(inspector)
+			})
+		}).SplitReset(68).Fill()
 	})
 }
 

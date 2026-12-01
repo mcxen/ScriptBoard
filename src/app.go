@@ -81,13 +81,15 @@ type app struct {
 	cardSize int     // 0 small, 1 medium, 2 large
 
 	// Editor.
-	editorID        string
-	editorRouteID   string
-	editorSearch    string
-	editorKind      int // 0: all, 1: script, 2: table, 3: .bar
-	editorCollapsed map[string]bool
-	editorMoreOpen  bool
-	confirmDelete   string
+	editorID          string
+	editorRouteID     string
+	editorSearch      string
+	editorKind        int // 0: all, 1: script, 2: table, 3: .bar
+	editorCatOpen     map[string]*bool
+	editorRailWidth   float32
+	editorFormPercent float32
+	editorMoreOpen    bool
+	confirmDelete     string
 	draft         store.Script
 	tablePage     int    // the page of rows the table editor shows
 	tableAppend   int    // an import: 0 replaces the rows, 1 joins them
@@ -201,7 +203,9 @@ type app struct {
 	barSearch             string
 	barSelectedID         string
 	barRouteID            string
-	barRailCollapsed      map[string]bool
+	barCatOpen            map[string]*bool
+	barRailWidth          float32
+	barStagePercent       float32
 	barPlacementsMoreOpen bool
 	barSourceOpen         bool
 	barImportOpen         bool
