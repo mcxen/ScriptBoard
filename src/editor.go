@@ -42,6 +42,8 @@ func (a *app) openEditor(id string) {
 	a.visual.tplOpen = false
 	a.visual.tab = 0
 	a.visual.advOpen = false
+	a.editorMoreOpen = false
+	a.confirmDelete = ""
 	a.loadBound(&a.draft)
 	a.afterOpenTable()
 }
@@ -385,33 +387,44 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				if btn(c, tr("运行")).Clicked() {
 					a.invalidate(draftKey)
 				}
-				if btn(c, tr("复制")).Clicked() {
-					a.duplicateDraft()
-				}
-				if a.originOf(a.draft) == store.OriginBuiltin {
-					if btn(c, tr("还原")).Clicked() {
-						a.restoreDraft()
-					}
-				}
-				if btn(c, tr("导出")).Clicked() {
-					a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
-				}
 				if a.draft.IsBar() || (draftMetaErr == nil && draftMeta.Menubar) {
 					if btn(c, tr("在菜单管理中配置")).Clicked() {
 						a.router.Push("/bar/" + a.draft.ID)
 					}
 				}
-				a.resetButton(c, a.draft)
-				if a.canDelete(a.draft) {
-					label := tr("删除")
-					if a.confirmDelete == a.draft.ID {
-						label = tr("确认删除")
-					}
-					if btn(c, label).Clicked() {
-						a.deleteDraft()
-					}
+				moreLbl := tr("更多操作")
+				if a.editorMoreOpen {
+					moreLbl = tr("收起")
+				}
+				if btn(c, moreLbl).Clicked() {
+					a.editorMoreOpen = !a.editorMoreOpen
 				}
 			})
+			if a.editorMoreOpen {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+					if btn(c, tr("复制")).Clicked() {
+						a.duplicateDraft()
+					}
+					if a.originOf(a.draft) == store.OriginBuiltin {
+						if btn(c, tr("还原")).Clicked() {
+							a.restoreDraft()
+						}
+					}
+					if btn(c, tr("导出")).Clicked() {
+						a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
+					}
+					a.resetButton(c, a.draft)
+					if a.canDelete(a.draft) {
+						label := tr("删除")
+						if a.confirmDelete == a.draft.ID {
+							label = tr("确认删除")
+						}
+						if btn(c, label).Clicked() {
+							a.deleteDraft()
+						}
+					}
+				})
+			}
 		})
 		a.transferPanel(c)
 		a.specInfo(c, a.draft)

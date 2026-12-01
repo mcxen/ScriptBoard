@@ -86,6 +86,7 @@ type app struct {
 	editorSearch    string
 	editorKind      int // 0: all, 1: script, 2: table, 3: .bar
 	editorCollapsed map[string]bool
+	editorMoreOpen  bool
 	confirmDelete   string
 	draft         store.Script
 	tablePage     int    // the page of rows the table editor shows
@@ -196,11 +197,14 @@ type app struct {
 	barFlyouts        map[string]*mygo.Window
 	barFlyoutActive   map[string]bool
 	barFlyoutClosedAt map[string]time.Time
-	barPreviewTheme   int
-	barSearch         string
-	barSelectedID     string
-	barRouteID        string
-	barImportOpen     bool
+	barPreviewTheme       int
+	barSearch             string
+	barSelectedID         string
+	barRouteID            string
+	barRailCollapsed      map[string]bool
+	barPlacementsMoreOpen bool
+	barSourceOpen         bool
+	barImportOpen         bool
 	barImportText     string
 	barImportErr      string
 	barOverlayID      string

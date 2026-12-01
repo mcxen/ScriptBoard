@@ -1058,4 +1058,8 @@ var enText = map[string]string{
 	"金融行情":   "Finance & markets",
 	"生活与天气":  "Life & weather",
 	"网络与监控":  "Network & monitor",
+	".bar 组件": ".bar widgets",
+	"脚本菜单":    "Script menus",
+	"侧栏与快捷键":  "Docks & shortcut",
+	"已启用 %d 项": "%d active",
 }

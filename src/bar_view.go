@@ -37,6 +37,8 @@ func (a *app) selectBarComponent(id string) {
 	}
 	a.barSelectedID = id
 	barMoreOpen = false
+	a.barPlacementsMoreOpen = false
+	a.barSourceOpen = false
 	a.barCookieOpen = false
 	a.barCookieURL = ""
 	a.barCookieInput = ""
@@ -154,8 +156,15 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 	})
 
 	listBody := func() {
+		var bars, scripts []store.Script
 		for _, sc := range filtered {
-			sc := sc
+			if sc.IsBar() {
+				bars = append(bars, sc)
+			} else {
+				scripts = append(scripts, sc)
+			}
+		}
+		renderItem := func(sc store.Script) {
 			meta, _ := a.metaOf(sc)
 			active := sc.ID == a.barSelectedID
 			iconName := meta.Icon
@@ -199,6 +208,44 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 				a.selectBarComponent(sc.ID)
 			}
 		}
+		renderGroup := func(key, label string, list []store.Script) {
+			if len(list) == 0 {
+				return
+			}
+			collapsed := a.barSearch == "" && a.barRailCollapsed != nil && a.barRailCollapsed[key]
+			arrow := "▾"
+			if collapsed {
+				arrow = "▸"
+			}
+			hdr := ui.ButtonBase(c.Key("bar-cat:"+key)).
+				FillWidth().
+				Padding(5, 6).
+				Radius(radControl).
+				AlignItems(ui.Center).
+				Gap(5)
+			if hdr.Hovered() {
+				hdr = hdr.Background(p.hover)
+			}
+			if hdr.Children(func() {
+				ui.Text(c, arrow).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(c, label).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
+				ui.Spacer(c)
+				ui.Text(c, fmt.Sprintf("%d", len(list))).FontSize(fsTiny).TextColor(p.faint)
+			}).Clicked() {
+				if a.barRailCollapsed == nil {
+					a.barRailCollapsed = map[string]bool{}
+				}
+				a.barRailCollapsed[key] = !a.barRailCollapsed[key]
+			}
+			if collapsed {
+				return
+			}
+			for _, sc := range list {
+				renderItem(sc)
+			}
+		}
+		renderGroup("bar", tr(".bar 组件"), bars)
+		renderGroup("script", tr("脚本菜单"), scripts)
 		if len(filtered) == 0 {
 			ui.Text(c, tr("没有匹配的组件")).FontSize(fsTiny).TextColor(p.faint).Padding(8)
 		}
@@ -532,41 +579,101 @@ func (a *app) barPlacementSection(c *ui.Context, p palette, id string, pl store.
 			})
 
 			a.barDisplayRow(c, p, id, pl, nil)
-
-			a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
-				on := pl.LeftSidebar
-				if sw(c, &on).Changed() {
-					pl.LeftSidebar = on
-					a.setBarPlacement(id, pl)
-				}
-			})
-
-			a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
-				on := pl.RightSidebar
-				if sw(c, &on).Changed() {
-					pl.RightSidebar = on
-					a.setBarPlacement(id, pl)
-				}
-			})
-
-			a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
-				on := pl.BottomBar
-				if sw(c, &on).Changed() {
-					pl.BottomBar = on
-					a.setBarPlacement(id, pl)
-				}
-			})
-
-			a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
-				chip(c, "Alt+W", p.muted, p.chip)
-				on := pl.Shortcut
-				if sw(c, &on).Changed() {
-					pl.Shortcut = on
-					a.setBarPlacement(id, pl)
-				}
-			})
+			a.barSecondaryPlacements(c, p, id, pl, false)
 		})
 		a.barDisplayNote(c, p)
+	})
+}
+
+func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl store.BarPlacement, enableOnToggle bool) {
+	activeCount := 0
+	for _, on := range []bool{pl.LeftSidebar, pl.RightSidebar, pl.BottomBar, pl.Shortcut} {
+		if (!enableOnToggle || pl.Enabled) && on {
+			activeCount++
+		}
+	}
+	moreRow := ui.Row(c.Key("bar-place-more:"+id)).
+		FillWidth().
+		AlignItems(ui.Center).
+		Padding(9, 12).
+		Gap(8).
+		Cursor(ui.CursorPointer)
+	if a.barPlacementsMoreOpen {
+		moreRow = moreRow.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+	}
+	if moreRow.Hovered() {
+		moreRow = moreRow.Background(p.hover)
+	}
+	if moreRow.Children(func() {
+		ui.Text(c, tr("侧栏与快捷键")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+		ui.Spacer(c)
+		if activeCount > 0 {
+			chip(c, fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
+		}
+		toggleLbl := tr("展开")
+		if a.barPlacementsMoreOpen {
+			toggleLbl = tr("收起")
+		}
+		ui.Text(c, toggleLbl).FontSize(fsTiny).TextColor(p.faint)
+	}).Clicked() {
+		a.barPlacementsMoreOpen = !a.barPlacementsMoreOpen
+	}
+	if !a.barPlacementsMoreOpen {
+		return
+	}
+
+	a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
+		on := pl.LeftSidebar
+		if enableOnToggle {
+			on = pl.Enabled && pl.LeftSidebar
+		}
+		if sw(c, &on).Changed() {
+			if enableOnToggle {
+				pl.Enabled = true
+			}
+			pl.LeftSidebar = on
+			a.setBarPlacement(id, pl)
+		}
+	})
+	a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
+		on := pl.RightSidebar
+		if enableOnToggle {
+			on = pl.Enabled && pl.RightSidebar
+		}
+		if sw(c, &on).Changed() {
+			if enableOnToggle {
+				pl.Enabled = true
+			}
+			pl.RightSidebar = on
+			a.setBarPlacement(id, pl)
+		}
+	})
+	a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
+		on := pl.BottomBar
+		if enableOnToggle {
+			on = pl.Enabled && pl.BottomBar
+		}
+		if sw(c, &on).Changed() {
+			if enableOnToggle {
+				pl.Enabled = true
+			}
+			pl.BottomBar = on
+			a.setBarPlacement(id, pl)
+		}
+	})
+	a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
+		chip(c, "Alt+W", p.muted, p.chip)
+		on := pl.Shortcut
+		if enableOnToggle {
+			on = pl.Enabled && pl.Shortcut
+		}
+		if sw(c, &on).Changed() {
+			if enableOnToggle {
+				pl.Enabled = true
+			}
+			pl.Shortcut = on
+			a.setBarPlacement(id, pl)
+		}
 	})
 }
 
@@ -820,12 +927,21 @@ func (a *app) barSourceSection(c *ui.Context, p palette, sc store.Script, sp bar
 		ui.Text(c, tr("来源")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
 		ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(8).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%s · v%s", origin, ver)).FontSize(fsSmall).FontWeight(500)
-				ui.Spacer(c)
+				ui.Text(c, fmt.Sprintf("%s · v%s", origin, ver)).FontSize(fsSmall).FontWeight(500).Grow(1).MinWidth(0)
 				if sp.License != "" {
 					chip(c, sp.License, p.muted, p.chip)
 				}
+				toggleLbl := tr("展开")
+				if a.barSourceOpen {
+					toggleLbl = tr("收起")
+				}
+				if btn(c, toggleLbl).Clicked() {
+					a.barSourceOpen = !a.barSourceOpen
+				}
 			})
+			if !a.barSourceOpen {
+				return
+			}
 			if sp.Description != "" {
 				ui.Text(c, sp.Description).FontSize(fsTiny).TextColor(p.muted)
 			}
@@ -1047,39 +1163,7 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 					}
 				})
 				a.barDisplayRow(c, p, sc.ID, pl, a.syncMenuBar)
-				a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
-					on := pl.Enabled && pl.LeftSidebar
-					if sw(c, &on).Changed() {
-						pl.Enabled = true
-						pl.LeftSidebar = on
-						a.setBarPlacement(sc.ID, pl)
-					}
-				})
-				a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
-					on := pl.Enabled && pl.RightSidebar
-					if sw(c, &on).Changed() {
-						pl.Enabled = true
-						pl.RightSidebar = on
-						a.setBarPlacement(sc.ID, pl)
-					}
-				})
-				a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
-					on := pl.Enabled && pl.BottomBar
-					if sw(c, &on).Changed() {
-						pl.Enabled = true
-						pl.BottomBar = on
-						a.setBarPlacement(sc.ID, pl)
-					}
-				})
-				a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
-					chip(c, "Alt+W", p.muted, p.chip)
-					on := pl.Enabled && pl.Shortcut
-					if sw(c, &on).Changed() {
-						pl.Enabled = true
-						pl.Shortcut = on
-						a.setBarPlacement(sc.ID, pl)
-					}
-				})
+				a.barSecondaryPlacements(c, p, sc.ID, pl, true)
 			})
 			a.barDisplayNote(c, p)
 		})
@@ -1104,10 +1188,19 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 			ui.Text(c, tr("来源")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
 			ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(8).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, fmt.Sprintf("%s · v%s", originLabel(a.originOf(sc)), ver)).FontSize(fsSmall).FontWeight(500)
-					ui.Spacer(c)
+					ui.Text(c, fmt.Sprintf("%s · v%s", originLabel(a.originOf(sc)), ver)).FontSize(fsSmall).FontWeight(500).Grow(1).MinWidth(0)
 					chip(c, tr("脚本"), p.muted, p.chip)
+					toggleLbl := tr("展开")
+					if a.barSourceOpen {
+						toggleLbl = tr("收起")
+					}
+					if btn(c, toggleLbl).Clicked() {
+						a.barSourceOpen = !a.barSourceOpen
+					}
 				})
+				if !a.barSourceOpen {
+					return
+				}
 				if meta.Description != "" {
 					ui.Text(c, meta.Description).FontSize(fsTiny).TextColor(p.muted)
 				}

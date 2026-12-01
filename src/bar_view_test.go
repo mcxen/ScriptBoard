@@ -198,6 +198,10 @@ func TestMenuManageRegularScripts(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "世界时钟")
 	requireText(t, tt, "显示位置")
+	requireText(t, tt, "来源")
+	absent(t, tt, "在组件管理中编辑")
+	a.barSourceOpen = true
+	settle(tt)
 	requireText(t, tt, "在组件管理中编辑")
 
 	setLang(langEN)
