@@ -82,6 +82,7 @@ type app struct {
 
 	// Editor.
 	editorID      string
+	editorRouteID string
 	editorSearch  string
 	editorKind    int // 0: all, 1: script, 2: table, 3: .bar
 	confirmDelete string
@@ -198,6 +199,7 @@ type app struct {
 	barPreviewTheme   int
 	barSearch         string
 	barSelectedID     string
+	barRouteID        string
 	barImportOpen     bool
 	barImportText     string
 	barImportErr      string

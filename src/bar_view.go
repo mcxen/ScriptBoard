@@ -197,7 +197,6 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 				ui.Box(c).Size(7, 7).Radius(3.5).Background(dotCol)
 			}).Clicked() {
 				a.selectBarComponent(sc.ID)
-				a.router.Push("/bar/" + sc.ID)
 			}
 		}
 		if len(filtered) == 0 {
@@ -279,7 +278,7 @@ func (a *app) barImportBox(c *ui.Context, p palette) {
 					a.barImportErr = ""
 					a.barImportText = ""
 					a.barImportOpen = false
-					a.router.Push("/bar/" + sc.ID)
+					a.selectBarComponent(sc.ID)
 					a.syncBarMenuBar()
 				}
 			}
@@ -1177,27 +1176,31 @@ func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState,
 		case st.err != nil:
 			ui.Text(c, st.err.Error()).FontSize(12).TextColor(th.danger)
 		default:
-			if st.res.Big != "" {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, st.res.Big).
-							FontSize(46).
-							FontWeight(300).
-							LetterSpacing(-2).
-							FontFeatures("tnum").
-							ContentTransition(ui.ContentTransition{Numeric: true}).
-							TextColor(th.text).
-							NoWrap()
-						if st.res.Sub != "" {
-							ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted).SingleLine().Ellipsis("…")
-						}
-					})
-					ui.Icon(c, icon(iconName)).FontSize(40).TextColor(th.accent)
-				})
-			} else if st.res.Sub != "" {
-				ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted)
-			}
 			comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
+			selfHero := isClock(viewRes.Chart) || (isCountdown(viewRes.Chart) && len(viewRes.Chart.Countdown) == 1) || isBentoHero(viewRes.Chart)
+			if !selfHero {
+				if st.res.Big != "" {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+							ui.Text(c, st.res.Big).
+								FontSize(46).
+								FontWeight(300).
+								LetterSpacing(-2).
+								FontFeatures("tnum").
+								ContentTransition(ui.ContentTransition{Numeric: true}).
+								TextColor(th.text).
+								SingleLine().
+								Ellipsis("…")
+							if st.res.Sub != "" {
+								ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted).SingleLine().Ellipsis("…")
+							}
+						})
+						ui.Icon(c, icon(iconName)).FontSize(40).TextColor(th.accent)
+					})
+				} else if st.res.Sub != "" {
+					ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted).SingleLine().Ellipsis("…")
+				}
+			}
 			if comp != nil {
 				ui.Box(c).FillWidth().Height(1).Background(th.border)
 				comp.RenderCard(c, ComponentRenderReq{
