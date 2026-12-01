@@ -16,8 +16,6 @@ const appVersion = "dev"
 // settingsNavWidth is the width of the left tab list in the settings UI.
 const settingsNavWidth = 184
 
-var unitNames = []string{"kg", "斤"}
-
 type settingsTabItem struct {
 	key, icon, label string
 }
@@ -26,7 +24,6 @@ type settingsTabItem struct {
 var settingsTabs = []settingsTabItem{
 	{key: "appearance", icon: "sun", label: "外观"},
 	{key: "data", icon: "file-spreadsheet", label: "数据"},
-	{key: "usage", icon: "sparkles", label: "AI 用量"},
 	{key: "feeds", icon: "globe", label: "数据源"},
 	{key: "mcp", icon: "bot", label: "MCP 服务器"},
 	{key: "community", icon: "users", label: "社区"},
@@ -239,12 +236,6 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 
 	case "data":
 		group(c, singleTitle("数据"), compact,
-			row{title: tr("体重单位"), note: tr("首页和图表按这个单位显示"), control: func() {
-				if choose(c, &a.unitIdx, unitNames...) {
-					a.set.WeightUnit = unitNames[a.unitIdx]
-					a.saveSettings()
-				}
-			}},
 			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), control: func() {
 				if toggle(c, &a.set.Offline) {
 					a.saveSettings()
@@ -260,9 +251,6 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 				}
 			}},
 		)
-
-	case "usage":
-		a.usageGroups(c, compact, groupTitled)
 
 	case "feeds":
 		group(c, singleTitle("数据源"), compact,

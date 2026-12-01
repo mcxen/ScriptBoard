@@ -25,8 +25,7 @@ func TestSettingsHaveNoDeadOrRepeatedRows(t *testing.T) {
 		wants []string
 	}{
 		{"外观", []string{"外观", "风格", "明暗", "语言", "内容宽度"}},
-		{"数据", []string{"数据", "体重单位", "离线模式", "本地缓存"}},
-		{"AI 用量", []string{"AI 用量", "Claude Code（本机日志）"}},
+		{"数据", []string{"数据", "离线模式", "本地缓存"}},
 		{"数据源", []string{"数据源", "允许 exec 协议", "curl 数据源"}},
 		{"MCP 服务器", []string{"MCP 服务器", "开启 MCP 服务器"}},
 		{"社区", []string{"社区", "社区地址"}},
@@ -39,9 +38,8 @@ func TestSettingsHaveNoDeadOrRepeatedRows(t *testing.T) {
 		for _, want := range tc.wants {
 			requireText(t, tt, want)
 		}
-		// A reminder that was only saved, the stack of libraries, and the plugin
-		// group of two lines of explanation must not appear in any tab.
-		absent(t, tt, "提醒", "每日提醒时间", "技术栈", "本地插件", "0.1.0")
+		// Component-coupled settings (AI usage, weight unit) and dead rows must not appear.
+		absent(t, tt, "AI 用量", "体重单位", "提醒", "每日提醒时间", "技术栈", "本地插件", "0.1.0")
 	}
 }
 
@@ -99,21 +97,16 @@ func TestSettingsTabsSwitchCleanly(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 780, 640)
 	settle(tt)
 	requireText(t, tt, "内容宽度")
-	absent(t, tt, "开启 MCP 服务器", "体重单位")
+	absent(t, tt, "开启 MCP 服务器", "离线模式")
 	savePNG(t, tt, "25-settings-tabs-appearance")
 
 	click(t, tt, "数据")
-	requireText(t, tt, "体重单位")
+	requireText(t, tt, "离线模式")
 	absent(t, tt, "内容宽度", "开启 MCP 服务器")
-
-	click(t, tt, "AI 用量")
-	requireText(t, tt, "Claude Code（本机日志）")
-	absent(t, tt, "体重单位")
-	savePNG(t, tt, "25-settings-tabs-usage")
 
 	click(t, tt, "MCP 服务器")
 	requireText(t, tt, "开启 MCP 服务器")
-	absent(t, tt, "Claude Code（本机日志）")
+	absent(t, tt, "离线模式")
 
 	click(t, tt, "关于")
 	requireText(t, tt, "检查更新")
@@ -136,7 +129,7 @@ func TestSettingsTabsSwitchCleanly(t *testing.T) {
 	settle(phone)
 	requireText(t, phone, "内容宽度")
 	click(t, phone, "数据")
-	requireText(t, phone, "体重单位")
+	requireText(t, phone, "离线模式")
 	absent(t, phone, "内容宽度")
 	savePNG(t, phone, "25-settings-tabs-phone")
 }

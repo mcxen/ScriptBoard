@@ -81,11 +81,12 @@ type app struct {
 	cardSize int     // 0 small, 1 medium, 2 large
 
 	// Editor.
-	editorID      string
-	editorRouteID string
-	editorSearch  string
-	editorKind    int // 0: all, 1: script, 2: table, 3: .bar
-	confirmDelete string
+	editorID        string
+	editorRouteID   string
+	editorSearch    string
+	editorKind      int // 0: all, 1: script, 2: table, 3: .bar
+	editorCollapsed map[string]bool
+	confirmDelete   string
 	draft         store.Script
 	tablePage     int    // the page of rows the table editor shows
 	tableAppend   int    // an import: 0 replaces the rows, 1 joins them
@@ -115,7 +116,6 @@ type app struct {
 	// Settings. set is the working copy; it is saved on every change.
 	set         store.Settings
 	settingsTab string // active left-sidebar tab key in the settings UI
-	unitIdx     int
 	langIdx     int // the language row of the settings: 0 auto, 1 中文, 2 English
 	skinIdx     int // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
@@ -331,9 +331,6 @@ func newApp(dir string, offline bool) (*app, error) {
 		if err := st.SetSettings(a.set); err != nil {
 			return nil, err
 		}
-	}
-	if a.set.WeightUnit == "斤" {
-		a.unitIdx = 1
 	}
 	switch a.set.Lang {
 	case langZH:

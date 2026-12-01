@@ -1054,4 +1054,8 @@ var enText = map[string]string{
 	"已取消":      "Cancelled",
 	"已终止获取凭据 ": "Stopped credential sync ",
 	"拖动卡片换位置；拖右下角的角调整大小；修改会按「%s」子视图单独记住。": "Drag cards to reorder or drag the corner handle to resize. Layouts are remembered per %q preset.",
+	"自定义与插件": "Custom & plugins",
+	"金融行情":   "Finance & markets",
+	"生活与天气":  "Life & weather",
+	"网络与监控":  "Network & monitor",
 }

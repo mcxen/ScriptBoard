@@ -225,6 +225,34 @@ func TestComponentManagerFiltering(t *testing.T) {
 	click(t, tt, "全部")
 }
 
+func TestComponentManagerCategoriesAndCollapse(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	tt := ui.NewTester(a.view, 1360, 860)
+	click(t, tt, "组件管理")
+	for _, cat := range []string{"金融行情", "生活与天气", "网络与监控", "数据表"} {
+		requireText(t, tt, cat)
+	}
+	requireText(t, tt, "加密货币")
+
+	// Collapse 金融行情 category and verify its items hide.
+	click(t, tt, "金融行情")
+	absent(t, tt, "加密货币")
+
+	// Expand again.
+	click(t, tt, "金融行情")
+	requireText(t, tt, "加密货币")
+
+	// English translations for category headers.
+	setLang(langEN)
+	settle(tt)
+	for _, cat := range []string{"Finance & markets", "Life & weather", "Network & monitor", "Data table"} {
+		requireText(t, tt, cat)
+	}
+}
+
 func blendOverColor(bg, fg ui.Color) ui.Color {
 	a := float64(fg.A) / 255.0
 	return ui.RGB(

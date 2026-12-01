@@ -131,10 +131,10 @@ func TestEnglishAcrossAllNewSurfaces(t *testing.T) {
 	a.set.Lang = langEN
 	setLang(langEN)
 
-	// 1. All 7 Settings tabs in the standalone Settings window.
+	// 1. All 6 Settings tabs in the standalone Settings window.
 	stWin := ui.NewTester(a.settingsView, 780, 640)
 	settle(stWin)
-	for _, tab := range []string{"Appearance", "Data", "AI usage", "Data sources", "MCP server", "Community", "About"} {
+	for _, tab := range []string{"Appearance", "Data", "Data sources", "MCP server", "Community", "About"} {
 		if tab != "Appearance" {
 			click(t, stWin, tab)
 		}

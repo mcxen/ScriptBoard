@@ -137,6 +137,51 @@ func (a *app) shownValue(key string, v float64) float64 {
 	return v
 }
 
+type scriptGroup struct {
+	key     string
+	label   string
+	scripts []store.Script
+}
+
+func (a *app) scriptCategoryKey(sc store.Script) string {
+	if a.originOf(sc) != store.OriginBuiltin {
+		return "custom"
+	}
+	if sc.IsTable() {
+		return "tables"
+	}
+	switch sc.ID {
+	case "fx", "gold-kv", "goldk", "hs300", "btc":
+		return "finance"
+	case "ip-dashboard", "sb-ping":
+		return "network"
+	default:
+		return "life"
+	}
+}
+
+func (a *app) categorizeScripts(list []store.Script) []scriptGroup {
+	defs := []struct{ key, label string }{
+		{"custom", "自定义与插件"},
+		{"finance", "金融行情"},
+		{"life", "生活与天气"},
+		{"network", "网络与监控"},
+		{"tables", "数据表"},
+	}
+	buckets := make(map[string][]store.Script, len(defs))
+	for _, sc := range list {
+		k := a.scriptCategoryKey(sc)
+		buckets[k] = append(buckets[k], sc)
+	}
+	var out []scriptGroup
+	for _, d := range defs {
+		if len(buckets[d.key]) > 0 {
+			out = append(out, scriptGroup{key: d.key, label: d.label, scripts: buckets[d.key]})
+		}
+	}
+	return out
+}
+
 // editor is the editing page: the scripts, the draft with its source, a
 // preview of its output. On a phone the
 // blocks stack in one column.
@@ -218,63 +263,101 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				a.panel, a.transferText, a.transferErr = "import", "", ""
 			}
 		})
+		groups := a.categorizeScripts(filtered)
 		if !listRow {
-			items := []display.ListItem{}
-			for _, sc := range filtered {
-				meta, _ := a.metaOf(sc)
-				note := a.scriptNote(sc)
-				if sc.Home {
-					note = tr("首页") + " · " + note
-				}
-				it := display.ListItem{Key: sc.ID, Label: tr(sc.Name), Icon: icon(meta.Icon), Description: note}
-				items = append(items, it)
-			}
 			ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-				if len(items) == 0 {
+				if len(groups) == 0 {
 					ui.Text(c, tr("没有匹配的脚本")).FontSize(fsSmall).TextColor(p.muted).Padding(8)
 					return
 				}
-				if key := display.List(c, display.ListProps{Items: items, Active: a.editorID}); key != "" {
-					a.openEditor(key)
-				}
+				ui.Column(c).Gap(6).Children(func() {
+					for _, g := range groups {
+						g := g
+						collapsed := q == "" && a.editorCollapsed != nil && a.editorCollapsed[g.key]
+						arrow := "▾"
+						if collapsed {
+							arrow = "▸"
+						}
+						hdr := ui.ButtonBase(c.Key("ecat:"+g.key)).
+							FillWidth().
+							Padding(5, 8).
+							Radius(radControl).
+							AlignItems(ui.Center).
+							Gap(6)
+						if hdr.Hovered() {
+							hdr = hdr.Background(p.hover)
+						}
+						if hdr.Children(func() {
+							ui.Text(c, arrow).FontSize(fsTiny).TextColor(p.muted)
+							ui.Text(c, tr(g.label)).FontSize(fsSmall).FontWeight(600).TextColor(p.muted)
+							ui.Spacer(c)
+							ui.Text(c, fmt.Sprintf("%d", len(g.scripts))).FontSize(fsTiny).TextColor(p.faint)
+						}).Clicked() {
+							if a.editorCollapsed == nil {
+								a.editorCollapsed = map[string]bool{}
+							}
+							a.editorCollapsed[g.key] = !a.editorCollapsed[g.key]
+						}
+						if collapsed {
+							continue
+						}
+						items := make([]display.ListItem, 0, len(g.scripts))
+						for _, sc := range g.scripts {
+							meta, _ := a.metaOf(sc)
+							note := a.scriptNote(sc)
+							if sc.Home {
+								note = tr("首页") + " · " + note
+							}
+							items = append(items, display.ListItem{Key: sc.ID, Label: tr(sc.Name), Icon: icon(meta.Icon), Description: note})
+						}
+						if key := display.List(c.Key("elist:"+g.key), display.ListProps{Items: items, Active: a.editorID}); key != "" {
+							a.openEditor(key)
+						}
+					}
+				})
 			})
 			return
 		}
-		list := func() {
-			for _, sc := range filtered {
-				sc := sc
-				meta, _ := a.metaOf(sc)
-				active := sc.ID == a.editorID
-				el := ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(8, 10).Radius(radControl).Cursor(ui.CursorPointer).
-					Children(func() {
-						iconBadge(c, meta.Icon, p.accent, 28)
-						ui.Column(c).Children(func() {
-							t := ui.Text(c, tr(sc.Name)).FontSize(fsBody).NoWrap()
-							if active {
-								t.Bold()
-							}
-							note := ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.muted)
-							if !a.supported(sc) {
-								note.TextColor(p.warn) // this device cannot run it
-							}
-						})
-					})
-				switch {
-				case active:
-					el.Background(p.chip)
-				case el.Hovered():
-					el.Background(p.hover)
-				}
-				if el.Clicked() {
-					a.openEditor(sc.ID)
-				}
+		if len(groups) == 0 {
+			ui.Text(c, tr("没有匹配的脚本")).FontSize(fsSmall).TextColor(p.muted).Padding(8)
+			return
+		}
+		ui.Column(c).Gap(8).Children(func() {
+			for _, g := range groups {
+				g := g
+				ui.Text(c, fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts))).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
+				ui.Row(c).Wrap().Gap(6).Children(func() {
+					for _, sc := range g.scripts {
+						sc := sc
+						meta, _ := a.metaOf(sc)
+						active := sc.ID == a.editorID
+						el := ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(8, 10).Radius(radControl).Cursor(ui.CursorPointer).
+							Children(func() {
+								iconBadge(c, meta.Icon, p.accent, 28)
+								ui.Column(c).Children(func() {
+									t := ui.Text(c, tr(sc.Name)).FontSize(fsBody).NoWrap()
+									if active {
+										t.Bold()
+									}
+									note := ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.muted)
+									if !a.supported(sc) {
+										note.TextColor(p.warn) // this device cannot run it
+									}
+								})
+							})
+						switch {
+						case active:
+							el.Background(p.chip)
+						case el.Hovered():
+							el.Background(p.hover)
+						}
+						if el.Clicked() {
+							a.openEditor(sc.ID)
+						}
+					}
+				})
 			}
-		}
-		if listRow {
-			ui.Row(c).Wrap().Gap(6).Children(list)
-		} else {
-			ui.Column(c).Gap(2).Children(list)
-		}
+		})
 	}
 
 	sourceH := max(220, a.height-440)

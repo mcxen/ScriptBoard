@@ -137,19 +137,8 @@ func TestSettingsPage(t *testing.T) {
 	click(t, tt, "设置")
 	click(t, tt, "数据")
 	requireText(t, tt, "不请求网络，用缓存的数据，没有缓存就显示示例")
+	absent(t, tt, "体重单位", "AI 用量")
 	savePNG(t, tt, "3-settings")
-
-	click(t, tt, "斤")
-	if a.set.WeightUnit != "斤" {
-		t.Errorf("weight unit %q after choosing 斤", a.set.WeightUnit)
-	}
-	if got := a.store.Settings().WeightUnit; got != "斤" {
-		t.Errorf("stored weight unit %q, want 斤", got)
-	}
-
-	// The unit shows on the home card.
-	click(t, tt, "首页")
-	requireText(t, tt, "体重 · 斤")
 }
 
 func TestRefreshBuiltin(t *testing.T) {

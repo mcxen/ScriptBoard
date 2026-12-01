@@ -38,31 +38,14 @@ func (a *app) phoneList(c *ui.Context) {
 		})
 		a.transferPanel(c)
 
-		var bars, tables, scripts []store.Script
-		for _, sc := range a.store.Scripts() {
-			switch {
-			case sc.IsBar():
-				bars = append(bars, sc)
-			case sc.IsTable():
-				tables = append(tables, sc)
-			default:
-				scripts = append(scripts, sc)
-			}
-		}
-		section := func(title string, list []store.Script) {
-			if len(list) == 0 {
-				return
-			}
-			label(c, title)
+		for _, g := range a.categorizeScripts(a.store.Scripts()) {
+			label(c, fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
 			card(c).Padding(4, 0).Children(func() {
-				for i, sc := range list {
-					a.phoneRow(c, p, sc, i < len(list)-1)
+				for i, sc := range g.scripts {
+					a.phoneRow(c, p, sc, i < len(g.scripts)-1)
 				}
 			})
 		}
-		section(".bar", bars)
-		section(tr("脚本"), scripts)
-		section(tr("数据表"), tables)
 	})
 }
 
