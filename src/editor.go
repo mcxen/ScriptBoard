@@ -412,7 +412,7 @@ func (a *app) editor(c *ui.Context, compact bool) {
 				if !selfHero && (st.res.Big != "" || (!hasPB && isPlotChart(st.res.Chart))) {
 					ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 						if st.res.Big != "" {
-							ui.Text(c, st.res.Big).FontSize(30).Bold()
+							ui.Text(c, st.res.Big).FontSize(30).Bold().SingleLine().Ellipsis("…")
 						}
 						if !hasPB && isPlotChart(st.res.Chart) {
 							if cs := summarize(st.res.Chart); cs.ok {

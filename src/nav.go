@@ -108,6 +108,12 @@ func (a *app) view(c *ui.Context) {
 		case !compact:
 			titleBar(c, a, func() {})
 		}
+		if !strings.HasPrefix(path, "/bar/") {
+			a.barRouteID = ""
+		}
+		if !strings.HasPrefix(path, "/edit/") {
+			a.editorRouteID = ""
+		}
 		pages := func() {
 			skinSurface(c, ui.Column(c).Grow(1)).Children(func() {
 				a.router.View(c, func(r *ui.Route) {
@@ -117,17 +123,25 @@ func (a *app) view(c *ui.Context) {
 						a.home(c, compact)
 					case r.Match("/bar/{id}"):
 						r.Title(tr("菜单管理"))
-						a.selectBarComponent(r.Param("id"))
+						if id := r.Param("id"); id != a.barRouteID {
+							a.barRouteID = id
+							a.selectBarComponent(id)
+						}
 						a.barView(c, compact)
 					case r.Match("/bar"):
 						r.Title(tr("菜单管理"))
+						a.barRouteID = ""
 						a.barView(c, compact)
 					case r.Match("/edit/{id}"):
 						r.Title(tr("组件管理"))
-						a.openEditor(r.Param("id"))
+						if id := r.Param("id"); id != a.editorRouteID {
+							a.editorRouteID = id
+							a.openEditor(id)
+						}
 						a.editor(c, compact)
 					case r.Match("/edit"):
 						r.Title(tr("组件管理"))
+						a.editorRouteID = ""
 						a.editor(c, compact)
 					case r.Match("/full/{id}"):
 						r.Title(tr("查看"))

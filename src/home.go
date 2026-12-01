@@ -315,7 +315,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				a.calendarHomeCard(c, size, s, b.Height)
 			} else {
 				ui.Spacer(c)
-				ui.Text(c, tickText(c, "card:"+sc.ID, st.res.Big)).FontSize(clampF(44*s, 28, 60)).Bold().NoWrap()
+				ui.Text(c, tickText(c, "card:"+sc.ID, st.res.Big)).FontSize(clampF(44*s, 28, 60)).Bold().SingleLine().Ellipsis("…")
 			}
 		} else {
 			if showTitle {
@@ -349,7 +349,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 					(!isCountdown(viewRes.Chart) || len(viewRes.Chart.Countdown) == 1) && !isBento(viewRes.Chart)) ||
 					isBentoHero(viewRes.Chart))
 				if st.res.Big != "" && !selfHero {
-					ui.Text(c, tickText(c, "card:"+sc.ID, st.res.Big)).FontSize(bigSize).Bold().NoWrap()
+					ui.Text(c, tickText(c, "card:"+sc.ID, st.res.Big)).FontSize(bigSize).Bold().SingleLine().Ellipsis("…")
 				}
 				hasSub := lay.Summary != "hide" && st.res.Sub != "" && !isBentoHero(viewRes.Chart)
 				switch {

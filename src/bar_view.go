@@ -194,7 +194,6 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 				ui.Box(c).Size(7, 7).Radius(3.5).Background(dotCol)
 			}).Clicked() {
 				a.selectBarComponent(sc.ID)
-				a.router.Push("/bar/" + sc.ID)
 			}
 		}
 		if len(filtered) == 0 {
@@ -239,7 +238,7 @@ func (a *app) barImportBox(c *ui.Context, p palette) {
 					a.barImportErr = ""
 					a.barImportText = ""
 					a.barImportOpen = false
-					a.router.Push("/bar/" + sc.ID)
+					a.selectBarComponent(sc.ID)
 					a.syncBarMenuBar()
 				}
 			}
@@ -1076,13 +1075,14 @@ func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState,
 		case st.err != nil:
 			ui.Text(c, st.err.Error()).FontSize(12).TextColor(th.danger)
 		default:
-			if st.res.Big != "" {
-				ui.Text(c, st.res.Big).FontSize(34).FontWeight(650).TextColor(th.text).NoWrap()
-			}
-			if st.res.Sub != "" {
-				ui.Text(c, st.res.Sub).FontSize(12).TextColor(th.textMuted)
-			}
 			comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
+			selfHero := isClock(viewRes.Chart) || (isCountdown(viewRes.Chart) && len(viewRes.Chart.Countdown) == 1) || isBentoHero(viewRes.Chart)
+			if !selfHero && st.res.Big != "" {
+				ui.Text(c, st.res.Big).FontSize(34).FontWeight(650).TextColor(th.text).SingleLine().Ellipsis("…")
+			}
+			if !selfHero && st.res.Sub != "" {
+				ui.Text(c, st.res.Sub).FontSize(12).TextColor(th.textMuted).SingleLine().Ellipsis("…")
+			}
 			if comp != nil {
 				comp.RenderCard(c, ComponentRenderReq{
 					App: a, Script: sc, Result: viewRes, Style: subStyle,

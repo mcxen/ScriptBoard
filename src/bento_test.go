@@ -266,3 +266,19 @@ func TestVisualEditorBentoTemplate(t *testing.T) {
 	requireText(t, tt, "203.0.113.10")
 	absent(t, tt, "syntax error", "unexpected")
 }
+
+func TestIPDashboardBarMenuPreview(t *testing.T) {
+	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
+	a := newIPBentoTestApp(t)
+	setThemeMode(themeDark)
+
+	tt := ui.NewTester(a.view, 1280, 820)
+	settle(tt)
+	a.router.Push("/bar/ip-dashboard")
+	settle(tt)
+	settle(tt)
+
+	requireText(t, tt, "IP 与网络看板")
+	requireText(t, tt, "39.180.138.19")
+	requireText(t, tt, "家庭宽带 (ISP)")
+}

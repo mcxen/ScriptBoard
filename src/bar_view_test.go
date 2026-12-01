@@ -469,3 +469,42 @@ func TestBarCookiesUIImportClearAndBadgeProgressEnglish(t *testing.T) {
 	requireText(t, tt, "Empty")
 	onlyEnglish(t, tt, "bar cookies cleared")
 }
+
+func TestBarRailSwitchWithoutRouterPush(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	a.client = testWeatherClient()
+
+	tt := ui.NewTester(a.view, 1280, 820)
+	settle(tt)
+
+	click(t, tt, "菜单管理")
+	settle(tt)
+	if a.router.Path() != "/bar" {
+		t.Fatalf("path = %q, want /bar", a.router.Path())
+	}
+
+	// Clicking another component in the left rail must update selection without
+	// pushing a new route (which would animate/jitter the whole page).
+	click(t, tt, "外汇牌价数据表")
+	settle(tt)
+	if a.router.Path() != "/bar" {
+		t.Fatalf("path after clicking rail item = %q, want /bar", a.router.Path())
+	}
+	if a.barSelectedID != "fxcny-table" {
+		t.Fatalf("barSelectedID = %q, want fxcny-table", a.barSelectedID)
+	}
+
+	// Deep-linking via /bar/{id} selects that component, and subsequent rail
+	// clicks must not be overwritten by the route param on the next frame.
+	a.router.Push("/bar/sb-weather")
+	settle(tt)
+	if a.barSelectedID != "sb-weather" {
+		t.Fatalf("barSelectedID after Push = %q, want sb-weather", a.barSelectedID)
+	}
+	click(t, tt, "外汇牌价数据表")
+	settle(tt)
+	if a.barSelectedID != "fxcny-table" {
+		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want fxcny-table", a.barSelectedID)
+	}
+}
