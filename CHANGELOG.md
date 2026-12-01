@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.21
+
+- Built-in Component Streamlining & Settings Cleanup (`src/app.go`, `src/settings.go`, `src/bar_manager.go`, `src/internal/engine/builtins.go`):
+  - **Built-in Cleanup**: Removes redundant and niche built-in scripts (`goldacc-kv`, `fxcny-table`, `cnwx-kv`, `weight-contrib`, `ai-claude-neon`, `ai-balance-neon`) and `sb-weather`, registering SHA-256 fingerprints in `retiredBuiltins` to clean up unmodified legacy copies automatically.
+  - **Settings Streamlining**: Removes component-coupled settings (`AI 用量` tab and `体重单位` row) from Settings, keeping global appearance, data, data sources, MCP, community, and about tabs focused.
+- Categorized Component Manager & Collapsible Inspector Controls (`src/editor.go`, `src/editor_phone.go`, `src/bar_view.go`, `src/nav.go`):
+  - **Component Manager Categories & Toolbar Consolidation**: Groups components by domain/origin (`自定义与插件`, `金融行情`, `生活与天气`, `网络与监控`, `数据表`) with collapsible sections across desktop and mobile, and tucks secondary editor actions (`复制`, `还原`, `导出`, `重置数据`, `删除`) under `更多操作`.
+  - **Menu Bar Manager Consolidation**: Groups the left rail into `.bar 组件` and `脚本菜单` collapsible sections, tucks secondary dock placements (`左侧栏`, `右侧栏`, `底部侧栏`, `快捷键`) under `侧栏与快捷键`, and collapses `来源` cards by default.
+  - **Navigation & Image Polish**: Prevents redundant route-change re-selection jitter (`editorRouteID` / `barRouteID`), ellipsizes overflowing card headlines, and applies ImgBot lossless PNG optimizations.
+
 ## 0.1.20
 
 - Ego Browser Cookie Sync & End-to-End Cancellation (`src/internal/cred`, `src/internal/mcpsvc`, `/credentials`, `.bar` inspector):
