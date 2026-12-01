@@ -20,7 +20,6 @@ func (a *app) ensureBuiltinBars() error {
 		home bool
 	}
 	defs := []builtinDef{
-		{src: bar.BuiltinWeatherBar, home: false},
 		{src: bar.BuiltinPingBar, home: !isMobile()},
 	}
 	for _, d := range defs {

@@ -53,21 +53,33 @@ func TestFullViewDataModes(t *testing.T) {
 // without editing script source.
 func TestFullViewRuntimeComponentSwap(t *testing.T) {
 	a := newTestApp(t)
+	if err := a.store.SaveScript(store.Script{
+		ID: "pb-swap-test", Name: "额度测试", Home: true, Origin: store.OriginUser,
+		Source: `export function meta() { return { name: "额度测试", sources: {} }; }
+export function render() {
+  return {
+    title: "额度测试", big: "50%", sub: "已用一半", lines: [], chart: null,
+    progressBar: { style: "neon", items: [{ name: "配额", value: 50, max: 100, unit: "%" }] }
+  };
+}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	tt := ui.NewTester(a.view, 1100, 760)
-	a.router.Push("/full/ai-claude-neon")
+	a.router.Push("/full/pb-swap-test")
 	settle(tt)
 	settle(tt)
 
 	// Swap progressBar style to segmented.
 	click(t, tt, "分段")
-	if a.styles["ai-claude-neon"] != "segmented" {
-		t.Fatalf("expected segmented style, got %q", a.styles["ai-claude-neon"])
+	if a.styles["pb-swap-test"] != "segmented" {
+		t.Fatalf("expected segmented style, got %q", a.styles["pb-swap-test"])
 	}
 
 	// Swap component type from progressBar to progressRing.
 	click(t, tt, "完成度圆环")
-	if a.styles["ai-claude-neon"] != "view:progressRing" {
-		t.Fatalf("expected view:progressRing swap, got %q", a.styles["ai-claude-neon"])
+	if a.styles["pb-swap-test"] != "view:progressRing" {
+		t.Fatalf("expected view:progressRing swap, got %q", a.styles["pb-swap-test"])
 	}
 	savePNG(t, tt, "27-fullview-swapped-ring")
 }

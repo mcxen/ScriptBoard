@@ -95,22 +95,16 @@ func TestFilesNeedTheUsersPermission(t *testing.T) {
 // The app's own scripts are trusted while unchanged; a changed one is not.
 func TestBuiltinsAreTrustedUntilChanged(t *testing.T) {
 	a := newTestApp(t)
-	claude, _ := a.store.Script("ai-claude-neon")
-	if !a.trusted(claude) || len(a.missingGrants(claude)) != 0 {
+	fx, _ := a.store.Script("fx")
+	if !a.trusted(fx) || len(a.missingGrants(fx)) != 0 {
 		t.Fatalf("an unchanged built-in is not trusted")
 	}
-	if _, err := a.execute(claude, nil); err != nil {
-		t.Errorf("ai-claude-neon: %v", err)
+	if _, err := a.execute(fx, nil); err != nil {
+		t.Errorf("fx: %v", err)
 	}
-	claude.Source += "\n// changed\n"
-	if a.trusted(claude) {
+	fx.Source += "\n// changed\n"
+	if a.trusted(fx) {
 		t.Errorf("a changed built-in is still trusted")
-	}
-	if missing := a.missingGrants(claude); len(missing) == 0 || missing[0] != caps.Files {
-		t.Errorf("a changed built-in missing grants %v", missing)
-	}
-	if _, err := a.execute(claude, nil); err == nil {
-		t.Errorf("a changed built-in ran without permission")
 	}
 }
 

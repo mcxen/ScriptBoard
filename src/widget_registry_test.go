@@ -138,7 +138,7 @@ func TestCardStylesPersistAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a1.setCardStyle("weight", "grid")
-	a1.setCardStyle("ai-claude-neon", "view:progressRing")
+	a1.setCardStyle("aqi-neon", "view:progressRing")
 
 	a2, err := newApp(dir, true)
 	if err != nil {
@@ -147,8 +147,8 @@ func TestCardStylesPersistAcrossRestart(t *testing.T) {
 	if a2.styles["weight"] != "grid" {
 		t.Fatalf("weight style after restart = %q, want grid", a2.styles["weight"])
 	}
-	if a2.styles["ai-claude-neon"] != "view:progressRing" {
-		t.Fatalf("ai-claude-neon style after restart = %q, want view:progressRing", a2.styles["ai-claude-neon"])
+	if a2.styles["aqi-neon"] != "view:progressRing" {
+		t.Fatalf("aqi-neon style after restart = %q, want view:progressRing", a2.styles["aqi-neon"])
 	}
 	a2.setCardStyle("weight", "")
 	a3, err := newApp(dir, true)

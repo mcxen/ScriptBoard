@@ -244,54 +244,6 @@ func TestNewStyleBuiltins(t *testing.T) {
 		return res
 	}
 
-	// 1. ai-claude-neon: neon progressBar (view=0), donut (view=1), contrib (view=2)
-	claudeUsage := map[string]any{
-		"claude-code": map[string]any{
-			"limit":      1000000.0,
-			"blockLimit": 200000.0,
-			"windows":    map[string]any{"today": 50000.0, "week": 240000.0, "month": 620000.0, "block": 80000.0},
-			"models": []any{
-				map[string]any{"name": "claude-sonnet-4", "value": 420000.0},
-				map[string]any{"name": "claude-opus-4", "value": 200000.0},
-			},
-			"daily": []any{
-				map[string]any{"name": "2026-11-20", "value": 45000.0},
-				map[string]any{"name": "2026-11-21", "value": 50000.0},
-			},
-		},
-	}
-	r0 := run(t, "ai-claude-neon", "zh", Input{Usage: claudeUsage, View: map[string]float64{"view": 0}})
-	if r0.Chart != nil || r0.ProgressBar == nil || r0.ProgressBar.Style != "neon" || len(r0.ProgressBar.Items) < 2 {
-		t.Errorf("ai-claude-neon view=0: chart=%+v pb=%+v", r0.Chart, r0.ProgressBar)
-	}
-	r1 := run(t, "ai-claude-neon", "zh", Input{Usage: claudeUsage, View: map[string]float64{"view": 1}})
-	if r1.Chart == nil || r1.Chart.Type != "donut" || len(r1.Chart.Slices) != 2 {
-		t.Errorf("ai-claude-neon view=1: %+v", r1.Chart)
-	}
-	r2 := run(t, "ai-claude-neon", "en", Input{Usage: claudeUsage, View: map[string]float64{"view": 2}})
-	if r2.Chart == nil || r2.Chart.Type != "contrib" || r2.Chart.Contrib == nil || len(r2.Chart.Contrib.Cells) != 2 {
-		t.Errorf("ai-claude-neon view=2: %+v", r2.Chart)
-	}
-
-	// 2. ai-balance-neon: standalone progressBar
-	balUsage := map[string]any{
-		"deepseek-balance":   map[string]any{"balance": 42.5, "limit": 100.0, "used": 57.5, "unit": "CNY"},
-		"openrouter-credits": map[string]any{"balance": 12.0, "limit": 50.0, "used": 38.0, "unit": "USD"},
-	}
-	rb := run(t, "ai-balance-neon", "zh", Input{Usage: balUsage})
-	if rb.Chart != nil || rb.ProgressBar == nil || rb.ProgressBar.Style != "neon" || len(rb.ProgressBar.Items) != 2 {
-		t.Errorf("ai-balance-neon: chart=%+v pb=%+v", rb.Chart, rb.ProgressBar)
-	}
-
-	// 3. goldacc-kv: kv board with change badge
-	rga := run(t, "goldacc-kv", "zh", Input{Sources: rawSources(map[string]any{
-		"icbc": map[string]any{"data": map[string]any{"price": 648.5, "change": 2.4, "change_pct": 0.37, "update_time": "09:30"}},
-		"ms":   map[string]any{"data": map[string]any{"price": 647.2, "change": -1.1, "change_pct": -0.17}},
-	})})
-	if rga.Chart == nil || rga.Chart.Type != "kv" || len(rga.Chart.KV) != 2 || rga.Chart.KV[0].Badge != "+0.37%" {
-		t.Errorf("goldacc-kv: %+v", rga.Chart)
-	}
-
 	// 4. gold-kv: kv store gold board
 	rg := run(t, "gold-kv", "zh", Input{Sources: rawSources(map[string]any{
 		"gold": map[string]any{
@@ -312,31 +264,6 @@ func TestNewStyleBuiltins(t *testing.T) {
 		t.Errorf("aqi-neon: chart=%+v pb=%+v", raqi.Chart, raqi.ProgressBar)
 	}
 
-	// 7. cnwx-kv: kv weather status panel
-	rcn := run(t, "cnwx-kv", "zh", Input{Sources: rawSources(map[string]any{
-		"now": map[string]any{
-			"code": 200,
-			"data": map[string]any{
-				"weather":     map[string]any{"temperature": 18, "condition_code": "00", "wind_direction": "东南风", "wind_power": "3", "humidity": 58, "precipitation": 0, "pressure": 1018},
-				"air_quality": map[string]any{"aqi": 38},
-				"sunrise":     map[string]any{"sunrise_desc": "06:24", "sunset_desc": "16:56"},
-			},
-		},
-	})})
-	if rcn.Chart == nil || rcn.Chart.Type != "kv" || len(rcn.Chart.KV) < 5 {
-		t.Errorf("cnwx-kv: %+v", rcn.Chart)
-	}
-
-	// 8. weight-contrib: contrib (view=0) & neon progressBar (view=1)
-	rw0 := run(t, "weight-contrib", "zh", Input{Metrics: sampleMetrics(now), Settings: map[string]any{"weightUnit": "kg"}, View: map[string]float64{"view": 0}})
-	if rw0.Chart == nil || rw0.Chart.Type != "contrib" || rw0.Chart.Contrib == nil || len(rw0.Chart.Contrib.Cells) != 84 {
-		t.Errorf("weight-contrib view=0: %+v", rw0.Chart)
-	}
-	rw1 := run(t, "weight-contrib", "en", Input{Metrics: sampleMetrics(now), Settings: map[string]any{"weightUnit": "kg"}, View: map[string]float64{"view": 1}})
-	if rw1.Chart != nil || rw1.ProgressBar == nil || rw1.ProgressBar.Style != "neon" || len(rw1.ProgressBar.Items) != 3 {
-		t.Errorf("weight-contrib view=1: chart=%+v pb=%+v", rw1.Chart, rw1.ProgressBar)
-	}
-
 	// 9. year-countdown: single hero (view=0) & milestones list (view=1)
 	ry0 := run(t, "year-countdown", "zh", Input{View: map[string]float64{"view": 0}})
 	if ry0.Chart == nil || ry0.Chart.Type != "countdown" || len(ry0.Chart.Countdown) != 1 {
@@ -354,33 +281,6 @@ func TestNewStyleBuiltins(t *testing.T) {
 	}
 	if rc.MenuBar == nil || rc.MenuBar.Title == "" {
 		t.Errorf("world-clock missing menubar: %+v", rc.MenuBar)
-	}
-
-	// 11. fxcny-table: native interactive table + fallback + menubar
-	rf := run(t, "fxcny-table", "zh", Input{
-		Sources: rawSources(map[string]any{
-			"rates": map[string]any{
-				"date":  "2026-11-21",
-				"rates": map[string]any{"USD": 0.138, "EUR": 0.129, "JPY": 21.4},
-			},
-		}),
-	})
-	if rf.Chart == nil || rf.Chart.Type != "table" || rf.Chart.Table == nil || len(rf.Chart.Table.Rows) != 3 {
-		t.Fatalf("fxcny-table failed: %+v", rf.Chart)
-	}
-	if rf.MenuBar == nil || len(rf.Menu) == 0 {
-		t.Errorf("fxcny-table missing menubar/menu: %+v %+v", rf.MenuBar, rf.Menu)
-	}
-	rfEn := run(t, "fxcny-table", "en", Input{
-		Sources: rawSources(map[string]any{
-			"rates": map[string]any{
-				"date":  "2026-11-21",
-				"rates": map[string]any{"USD": 0.138},
-			},
-		}),
-	})
-	if rfEn.Chart == nil || rfEn.Chart.Table == nil || rfEn.Chart.Table.Columns[0].Title != "Currency" {
-		t.Errorf("fxcny-table en columns: %+v", rfEn.Chart)
 	}
 
 	// 12. ip-dashboard: bento IP & network connectivity dashboard (zh, en, group dim, offline)

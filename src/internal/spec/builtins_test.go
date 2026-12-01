@@ -51,39 +51,14 @@ func TestBuiltinsFollowTheContract(t *testing.T) {
 	}
 }
 
-// Claude Code's usage is the example of a script that depends on the platform:
-// it reads the computer's files, so it is for the computer, and says so.
-func TestClaudeCodeScriptIsDesktopAndFiles(t *testing.T) {
-	for _, b := range engine.Builtins() {
-		if b.ID != "ai-claude-neon" {
-			continue
-		}
-		s, err := engine.Compile("ai-claude-neon.js", b.Source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := Resolve(s.Meta)
-		if !r.DesktopOnly() || !r.PlatformDependent() || !r.Needing(caps.Files) {
-			t.Errorf("ai-claude-neon: %+v", r)
-		}
-		if r.Supports(caps.Mobile) {
-			t.Errorf("ai-claude-neon claims the phone")
-		}
-		return
-	}
-	t.Fatal("no ai-claude-neon builtin")
-}
-
 // The scripts that make requests say so, and the one that only reads the user's
 // own records does not.
 func TestBuiltinNeedsMatchTheirUse(t *testing.T) {
 	want := map[string]bool{ // needs the network
 		"weight": false, "cal": false, "goldk": false,
 		"fx": true, "weather": true, "bing": true, "hs300": true, "btc": true,
-		"ai-claude-neon": false, "ai-balance-neon": true,
-		"goldacc-kv": true, "gold-kv": true,
-		"aqi-neon": true, "cnwx-kv": true,
-		"weight-contrib": false, "year-countdown": false, "world-clock": false, "fxcny-table": true,
+		"gold-kv": true, "aqi-neon": true,
+		"year-countdown": false, "world-clock": false,
 		"ip-dashboard": true,
 	}
 	for _, b := range engine.Builtins() {

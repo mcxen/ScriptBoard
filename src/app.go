@@ -883,15 +883,21 @@ func (a *app) homeScripts() []store.Script {
 // are cleaned up automatically in ensureBuiltins. Extra SHA-256 hashes listed
 // here cover retired scripts that have no legacy testdata fixture.
 var retiredBuiltins = map[string][]string{
-	"ai-claude":     nil,
-	"ai-deepseek":   nil,
-	"ai-openrouter": nil,
-	"fxcny":         nil,
-	"fxcny-kv":      {"77adc2af5afeda8f208c02f447687804077da14f676accddecdf23fecc4cabed"},
-	"gold":          nil,
-	"goldacc":       nil,
-	"cnwx":          nil,
-	"aqi":           nil,
+	"ai-claude":       nil,
+	"ai-deepseek":     nil,
+	"ai-openrouter":   nil,
+	"fxcny":           nil,
+	"fxcny-kv":        {"77adc2af5afeda8f208c02f447687804077da14f676accddecdf23fecc4cabed"},
+	"gold":            nil,
+	"goldacc":         nil,
+	"cnwx":            nil,
+	"aqi":             nil,
+	"goldacc-kv":      {"f178e44cf5475ef71bbb8fe09e8816df9d52dfe044550fea72015d23045c2116"},
+	"fxcny-table":     {"0d4e3530e017213795b819e991f40d589ae3b67d083278227e6a5614f5603637"},
+	"cnwx-kv":         {"29425518acecc4f6374dabcfdc4889caa247c380036ab70b7349676a3fbe4bd9"},
+	"weight-contrib":  {"e3b3a243214d6c2b019e19cceba8664beb4d14fde470a0fbbb18fa5f91af3e60"},
+	"ai-claude-neon":  {"b2b00a1743a4c583b4c70290904b2dfb347aef0af9c428d823e0786a3bcdf405"},
+	"ai-balance-neon": {"9d2a242dc94dd352e9a15d6011f261a9be90e213b13ccccd6a8c1002479467ce"},
 }
 
 func isRetiredUnmodified(id, source string) bool {
@@ -1093,10 +1099,6 @@ func legacyColors(src string) string {
 // the home page. Scripts that require an API key or local AI logs, as well as
 // optional companions, start off-home so users can enable them when needed.
 func defaultHomeBuiltin(id string) bool {
-	switch id {
-	case "ai-claude-neon", "ai-balance-neon", "weight-contrib":
-		return false
-	}
 	return true
 }
 
@@ -1112,8 +1114,7 @@ func defaultSizeBuiltin(id string) string {
 // builtinIDs are the ids of the scripts that ship with the app.
 func builtinIDs() map[string]bool {
 	ids := map[string]bool{
-		"sb-weather": true,
-		"sb-ping":    true,
+		"sb-ping": true,
 	}
 	for _, b := range engine.Builtins() {
 		ids[b.ID] = true

@@ -64,6 +64,10 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 	a.client = testWeatherClient()
 	a.set.Offline = false
+	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
+		t.Fatalf("import weather bar: %v", err)
+	}
+	a.selectBarComponent("sb-weather")
 
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
@@ -109,6 +113,10 @@ func TestBarDockPlacementsAndShortcutOverlay(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 	a.client = testWeatherClient()
 	a.set.Offline = false
+	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
+		t.Fatalf("import weather bar: %v", err)
+	}
+	a.selectBarComponent("sb-weather")
 
 	pl := a.barPlacement("sb-weather")
 	pl.LeftSidebar = true
@@ -209,7 +217,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	requireText(t, tt, "+ .bar")
 
 	click(t, tt, ".bar")
-	requireText(t, tt, "Weather")
+	requireText(t, tt, "Ping Monitor")
 
 	click(t, tt, "数据表")
 	requireText(t, tt, "体重数据")
@@ -528,6 +536,10 @@ func TestBarCookiesUIImportClearAndBadgeProgressEnglish(t *testing.T) {
 
 func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	a := newTestApp(t)
+	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
+		t.Fatalf("import weather bar: %v", err)
+	}
+	a.selectBarComponent("sb-weather")
 	tt := ui.NewTester(a.view, 1280, 1400)
 	a.router.Push("/bar")
 	a.barImportOpen = true
@@ -599,25 +611,25 @@ func TestBarRailSwitchWithoutRouterPush(t *testing.T) {
 
 	// Clicking another component in the left rail must update selection without
 	// pushing a new route (which would animate/jitter the whole page).
-	click(t, tt, "外汇牌价数据表")
+	click(t, tt, "世界时钟")
 	settle(tt)
 	if a.router.Path() != "/bar" {
 		t.Fatalf("path after clicking rail item = %q, want /bar", a.router.Path())
 	}
-	if a.barSelectedID != "fxcny-table" {
-		t.Fatalf("barSelectedID = %q, want fxcny-table", a.barSelectedID)
+	if a.barSelectedID != "world-clock" {
+		t.Fatalf("barSelectedID = %q, want world-clock", a.barSelectedID)
 	}
 
 	// Deep-linking via /bar/{id} selects that component, and subsequent rail
 	// clicks must not be overwritten by the route param on the next frame.
-	a.router.Push("/bar/sb-weather")
+	a.router.Push("/bar/sb-ping")
 	settle(tt)
-	if a.barSelectedID != "sb-weather" {
-		t.Fatalf("barSelectedID after Push = %q, want sb-weather", a.barSelectedID)
+	if a.barSelectedID != "sb-ping" {
+		t.Fatalf("barSelectedID after Push = %q, want sb-ping", a.barSelectedID)
 	}
-	click(t, tt, "外汇牌价数据表")
+	click(t, tt, "世界时钟")
 	settle(tt)
-	if a.barSelectedID != "fxcny-table" {
-		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want fxcny-table", a.barSelectedID)
+	if a.barSelectedID != "world-clock" {
+		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want world-clock", a.barSelectedID)
 	}
 }

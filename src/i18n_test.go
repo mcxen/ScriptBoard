@@ -152,7 +152,7 @@ func TestEnglishAcrossAllNewSurfaces(t *testing.T) {
 	onlyEnglish(t, tt, "full:raw")
 
 	// 3. Swappable progressBar component full view in English.
-	a.router.Push("/full/ai-claude-neon")
+	a.router.Push("/full/aqi-neon")
 	settle(tt)
 	onlyEnglish(t, tt, "full:progressBar")
 

@@ -49,35 +49,40 @@ export function render(ctx) { return { title: "x", big: "1", sub: "", lines: [],
 func TestDesktopOnlyScriptOnAPhone(t *testing.T) {
 	t.Cleanup(func() { caps.SetPlatform("") })
 	a := newTestApp(t)
-	claude, ok := a.store.Script("ai-claude-neon")
-	if !ok {
-		t.Fatal("no ai-claude-neon script")
+	desktop := store.Script{
+		ID:     "desktop-files-test",
+		Name:   "Desktop Files",
+		Home:   true,
+		Origin: store.OriginBuiltin,
+		Source: `export function meta() { return { name: "Desktop Files", platform: ["desktop"], needs: ["files"], sources: {} }; }
+export function render() { return { title: "Desktop Files", big: "1", sub: "ok", lines: [], chart: null }; }`,
 	}
-	claude.Home = true
-	a.store.SaveScript(claude)
+	if err := a.store.SaveScript(desktop); err != nil {
+		t.Fatal(err)
+	}
 
 	caps.SetPlatform(caps.Desktop)
 	onHome := func() bool {
 		for _, sc := range a.homeScripts() {
-			if sc.ID == "ai-claude-neon" {
+			if sc.ID == "desktop-files-test" {
 				return true
 			}
 		}
 		return false
 	}
 	if !onHome() {
-		t.Fatal("ai-claude-neon is not on the computer's home")
+		t.Fatal("desktop-files-test is not on the computer's home")
 	}
 
 	caps.SetPlatform(caps.Mobile)
 	if onHome() {
-		t.Errorf("ai-claude-neon has a card on a phone")
+		t.Errorf("desktop-files-test has a card on a phone")
 	}
-	_, err := a.execute(claude, nil)
+	_, err := a.execute(desktop, nil)
 	if err == nil || !strings.Contains(err.Error(), "电脑") {
 		t.Errorf("running on a phone: %v", err)
 	}
-	if note := a.scriptNote(claude); !strings.Contains(note, "仅电脑") || !strings.Contains(note, "内置") {
+	if note := a.scriptNote(desktop); !strings.Contains(note, "仅电脑") || !strings.Contains(note, "内置") {
 		t.Errorf("list note %q", note)
 	}
 	// A script that only needs the network runs on a phone.
@@ -120,7 +125,12 @@ func TestDeleteAndRestore(t *testing.T) {
 // The editor shows the contract of the script being edited.
 func TestEditorShowsTheContract(t *testing.T) {
 	a := newTestApp(t)
-	a.openEditor("ai-claude-neon")
+	a.store.SaveScript(store.Script{
+		ID: "contract-files-test", Name: "Contract Test", Origin: store.OriginUser,
+		Source: `export function meta() { return { name: "Contract Test", platform: ["desktop"], needs: ["files"], sources: {} }; }
+export function render() { return { title: "Contract Test", big: "1", sub: "", lines: [], chart: null }; }`,
+	})
+	a.openEditor("contract-files-test")
 	tt := ui.NewTester(a.view, 1300, 900)
 	click(t, tt, "组件管理")
 	requireText(t, tt, "仅电脑")
@@ -132,8 +142,13 @@ func TestEditorShowsTheContract(t *testing.T) {
 func TestContractBlockInEnglish(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
+	a.store.SaveScript(store.Script{
+		ID: "contract-files-test", Name: "Contract Test", Origin: store.OriginUser,
+		Source: `export function meta() { return { name: "Contract Test", platform: ["desktop"], needs: ["files"], sources: {} }; }
+export function render() { return { title: "Contract Test", big: "1", sub: "", lines: [], chart: null }; }`,
+	})
 	setLang(langEN)
-	a.openEditor("ai-claude-neon")
+	a.openEditor("contract-files-test")
 	tt := ui.NewTester(a.view, 1300, 900)
 	click(t, tt, "Widgets")
 	requireText(t, tt, "Computer only")

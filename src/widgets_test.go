@@ -229,10 +229,8 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	a := newTestApp(t)
 	wantPresent := []string{
-		"ai-claude-neon", "ai-balance-neon",
-		"goldacc-kv", "gold-kv", "fxcny-table",
-		"aqi-neon", "cnwx-kv",
-		"weight-contrib", "year-countdown", "world-clock",
+		"gold-kv", "aqi-neon",
+		"year-countdown", "world-clock", "ip-dashboard",
 	}
 	for _, id := range wantPresent {
 		if _, ok := a.store.Script(id); !ok {
@@ -244,27 +242,21 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 			t.Errorf("retired builtin %q should not ship anymore", id)
 		}
 	}
-	for _, offHome := range []string{"ai-claude-neon", "ai-balance-neon", "weight-contrib"} {
-		if sc, ok := a.store.Script(offHome); ok && sc.Home {
-			t.Errorf("builtin %q should default to Home=false", offHome)
-		}
-	}
 
 	// Enable the offline-ready ones on Home and verify rendering + screenshot.
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "weight-contrib" || sc.ID == "year-countdown" || sc.ID == "world-clock"
+		sc.Home = sc.ID == "year-countdown" || sc.ID == "world-clock"
 		a.store.SaveScript(sc)
 	}
 	tt := ui.NewTester(a.view, 1200, 760)
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "连续")
 	requireText(t, tt, "距离 2027 年")
 	requireText(t, tt, "北京 / 上海")
 	absent(t, tt, "悬浮图表查看详情", "点按图表查看详情")
 	savePNG(t, tt, "24-new-builtins-home")
 
-	for _, id := range []string{"weight-contrib", "year-countdown", "world-clock"} {
+	for _, id := range []string{"year-countdown", "world-clock"} {
 		a.router.Replace("/full/" + id)
 		settle(tt)
 		settle(tt)
@@ -273,9 +265,8 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 }
 
 // Systematic audit across all component types in fullView: plot charts keep
-// style/Big/hover controls, non-plot components never show them, weight &
-// weight-contrib support recording right in fullView, contrib shows streak
-// summary tiles, and panels shows stats & date labels.
+// style/Big/hover controls, non-plot components never show them, weight supports
+// recording right in fullView, and panels shows stats & date labels.
 func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 1180, 820)
@@ -289,17 +280,6 @@ func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	requireText(t, tt, "记录")
 	requireText(t, tt, "最新")
 	savePNG(t, tt, "32-full-weight")
-
-	// 2. weight-contrib (contrib grid + streak tiles + quick entry input, NO plot controls)
-	a.router.Replace("/full/weight-contrib")
-	settle(tt)
-	settle(tt)
-	requireText(t, tt, "活跃天数")
-	requireText(t, tt, "当前连续")
-	requireText(t, tt, "最高单日")
-	requireText(t, tt, "记录")
-	absent(t, tt, "大图", "折线", "悬浮图表查看详情")
-	savePNG(t, tt, "29-full-contrib")
 
 	// 3. year-countdown (hero countdown + neon bar, NO plot controls, NO duplicate title)
 	a.router.Replace("/full/year-countdown")
