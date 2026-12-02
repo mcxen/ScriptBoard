@@ -232,6 +232,19 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 					a.saveSettings()
 				}
 			}},
+			row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows 默认开启，macOS / Linux 也可启用）"), control: func() {
+				on := a.floatingBarEnabled()
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					if on && a.set.FloatingBarHasXY {
+						if btn(c, tr("重置位置")).Clicked() {
+							a.resetFloatingBarPosition()
+						}
+					}
+					if toggle(c, &on) {
+						a.setFloatingBarEnabled(on)
+					}
+				})
+			}},
 		)
 
 	case "data":

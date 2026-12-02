@@ -169,6 +169,23 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 				a.refreshAllHome(scripts)
 			})
 			if a.editing {
+				addBtn := ui.ButtonBase(c.Key("home-edit-add")).
+					Size(28, 28).Radius(7).Center().
+					Tooltip(tr("添加组件")).Label(tr("添加组件"))
+				if addBtn.Hovered() {
+					addBtn = addBtn.Background(p.hover)
+				}
+				if addBtn.Children(func() {
+					ui.Icon(c, icon("plus")).FontSize(14).TextColor(p.text)
+				}).Clicked() {
+					if v := a.activeHomeView(); v != nil {
+						a.openEditHomeViewEditor(v.ID)
+					}
+				}
+				if paperToolbarBtn(c, tr("重置本尺寸"), false).Clicked() {
+					a.resetActivePresetSizes()
+					c.Toast(tr("已重置布局"))
+				}
 				if paperToolbarBtn(c, tr("完成"), true).Clicked() {
 					a.editing = false
 					a.rz = nil

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,9 @@ func Fetch(ctx context.Context, client *http.Client, sources map[string]string, 
 		go func(i int) {
 			defer wg.Done()
 			body, err := get(ctx, client, urls[i], nil)
+			if err == nil {
+				body = unwrapJSON(body)
+			}
 			switch {
 			case err != nil:
 				raw[i] = errorJSON(err)
@@ -114,6 +118,26 @@ func get(ctx context.Context, client *http.Client, url string, header map[string
 func errorJSON(err error) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"error": err.Error()})
 	return b
+}
+
+// unwrapJSON extracts the JSON object/array from JS variable assignment responses
+// such as `var quote_json = {...};` used by financial quote feeds (e.g. jijinhao).
+func unwrapJSON(body []byte) []byte {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || json.Valid(trimmed) {
+		return body
+	}
+	if bytes.HasPrefix(trimmed, []byte("var ")) {
+		if eq := bytes.IndexByte(trimmed, '='); eq > 0 {
+			cand := bytes.TrimSpace(trimmed[eq+1:])
+			cand = bytes.TrimSuffix(cand, []byte(";"))
+			cand = bytes.TrimSpace(cand)
+			if json.Valid(cand) {
+				return cand
+			}
+		}
+	}
+	return body
 }
 
 // SourceCache is the cache the host keeps of sources' responses: the latest of
@@ -304,6 +328,9 @@ func doRequest(ctx context.Context, client *http.Client, r Request) ([]byte, int
 			body, err = fetchPaged(ctx, client, req)
 		} else {
 			body, err = send(ctx, client, req)
+		}
+		if err == nil {
+			body = unwrapJSON(body)
 		}
 		if err == nil && !json.Valid(body) {
 			err = errors.New("response is not JSON")

@@ -220,6 +220,10 @@ type app struct {
 	barCookieURL          string
 	barCookieInput        string
 	barCookieNote         string
+	floatingBarWin        *mygo.Window
+	floatingBarW          int
+	floatingBarFlyout     *mygo.Window
+	floatingBarFlyoutID   string
 
 	// Mobile-specific UI & device state.
 	homeRefresh    ui.RefreshState
@@ -797,6 +801,29 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 				hdrs[k] = a.credMgr.ExpandTemplate(v, s.Meta.Credentials)
 			}
 			expandedHeaders[name] = hdrs
+		}
+	}
+	if jar, err := bar.NewCookieJar(bar.CookiesPath(a.dataDir, sc.ID)); err == nil && jar.Count() > 0 {
+		for name, r := range reqs {
+			if hdr := jar.HeaderFor(r.URL); hdr != "" {
+				if r.Headers == nil {
+					r.Headers = map[string]string{}
+				}
+				if _, exists := r.Headers["Cookie"]; !exists {
+					r.Headers["Cookie"] = hdr
+				}
+			}
+			for j := range r.Fallbacks {
+				if hdr := jar.HeaderFor(r.Fallbacks[j].URL); hdr != "" {
+					if r.Fallbacks[j].Headers == nil {
+						r.Fallbacks[j].Headers = map[string]string{}
+					}
+					if _, exists := r.Fallbacks[j].Headers["Cookie"]; !exists {
+						r.Fallbacks[j].Headers["Cookie"] = hdr
+					}
+				}
+			}
+			reqs[name] = r
 		}
 	}
 	sources, info := engine.FetchRequests(context.Background(), httpClient, reqs, now, opt)

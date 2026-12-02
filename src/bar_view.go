@@ -515,7 +515,9 @@ func (a *app) barPreviewStage(c *ui.Context, p palette, sc store.Script, sp bar.
 
 // barInspectorSections renders placement, inputs, credentials, cookies, and source sections for a .bar component.
 func (a *app) barInspectorSections(c *ui.Context, p palette, sc store.Script, sp bar.Spec, pl store.BarPlacement) {
-	a.barPlacementSection(c, p, sc.ID, pl)
+	if pl.Enabled {
+		a.barPlacementSection(c, p, sc.ID, pl)
+	}
 	if len(sp.Inputs) > 0 {
 		a.barInputsSection(c, p, sc.ID, sp)
 	}
@@ -582,19 +584,21 @@ func (a *app) barPlacementSection(c *ui.Context, p palette, id string, pl store.
 			return
 		}
 		box.Children(func() {
-			// Menu bar row with mode selector
+			// Menu bar row with mode selector (mode picker only shown when enabled).
 			a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
-				modeIdx := 0
-				if pl.MenuBarMode == "menu" {
-					modeIdx = 1
-				}
-				if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单")) {
-					if modeIdx == 1 {
-						pl.MenuBarMode = "menu"
-					} else {
-						pl.MenuBarMode = "panel"
+				if pl.MenuBar {
+					modeIdx := 0
+					if pl.MenuBarMode == "menu" {
+						modeIdx = 1
 					}
-					a.setBarPlacement(id, pl)
+					if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单")) {
+						if modeIdx == 1 {
+							pl.MenuBarMode = "menu"
+						} else {
+							pl.MenuBarMode = "panel"
+						}
+						a.setBarPlacement(id, pl)
+					}
 				}
 				on := pl.MenuBar
 				if sw(c, &on).Changed() {
@@ -603,15 +607,16 @@ func (a *app) barPlacementSection(c *ui.Context, p palette, id string, pl store.
 				}
 			})
 
-			a.barDisplayRow(c, p, id, pl, nil)
-			a.barSecondaryPlacements(c, p, id, pl, false)
+			a.barSecondaryPlacements(c, p, id, pl, false, nil)
 		})
-		a.barDisplayNote(c, p)
 	})
 }
 
-func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl store.BarPlacement, enableOnToggle bool) {
+func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl store.BarPlacement, enableOnToggle bool, displayExtra func()) {
 	activeCount := 0
+	if pl.Display != "" {
+		activeCount++
+	}
 	for _, on := range []bool{pl.LeftSidebar, pl.RightSidebar, pl.BottomBar, pl.Shortcut} {
 		if (!enableOnToggle || pl.Enabled) && on {
 			activeCount++
@@ -622,7 +627,8 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 		FillWidth().
 		AlignItems(ui.Center).
 		Padding(9, 12).
-		Gap(8)
+		Gap(8).
+		Cursor(ui.CursorPointer)
 	if a.barPlacementsMoreOpen || disc.Progress() > 0 {
 		moreRow.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
 	}
@@ -631,7 +637,7 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 	}
 	moreRow.Children(func() {
 		ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
-		ui.Text(c, tr("侧栏与快捷键")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+		ui.Text(c, tr("显示器、侧栏与快捷键")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
 		ui.Spacer(c)
 		if activeCount > 0 {
 			chip(c, fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
@@ -643,6 +649,7 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 		ui.Text(c, toggleLbl).FontSize(fsTiny).TextColor(p.faint)
 	})
 	disc.Panel(func() {
+		a.barDisplayRow(c, p, id, pl, displayExtra)
 		a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
 			on := pl.LeftSidebar
 			if enableOnToggle {
@@ -696,6 +703,13 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 				a.setBarPlacement(id, pl)
 			}
 		})
+		if a.win != nil {
+			if sum := displaysSummary(connectedDisplays()); sum != "" {
+				ui.Row(c).FillWidth().Padding(0, 12, 10, 12).Children(func() {
+					ui.Text(c, sum).FontSize(fsTiny).TextColor(p.faint)
+				})
+			}
+		}
 	})
 }
 
@@ -883,60 +897,79 @@ func (a *app) barCredentialsSection(c *ui.Context, p palette, id string, sp bar.
 }
 
 func (a *app) barCookiesSection(c *ui.Context, p palette, id string, sp bar.Spec) {
+	defaultURL := ""
+	if len(sp.Permissions) > 0 {
+		defaultURL = strings.Replace(sp.Permissions[0], "*.", "", 1)
+	}
+	a.componentCookiesSection(c, p, id, defaultURL)
+}
+
+func firstSourceURL(meta engine.Meta) string {
+	for _, src := range meta.Sources {
+		if u := strings.TrimSpace(src.URL); u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
+// componentCookiesSection renders the unified Cookie session manager for both
+// .bar components and regular JS scripts.
+func (a *app) componentCookiesSection(c *ui.Context, p palette, id, defaultURL string) {
 	count := a.barCookieCount(id)
 	statusText := tr("未保存 Cookie")
 	if count > 0 {
 		statusText = fmt.Sprintf(tr("已保存 %d 条 Cookie"), count)
 	}
-	if a.barCookieURL == "" && len(sp.Permissions) > 0 {
-		a.barCookieURL = strings.Replace(sp.Permissions[0], "*.", "", 1)
+	if a.barCookieURL == "" && defaultURL != "" {
+		a.barCookieURL = defaultURL
 	}
 
-	ui.Column(c.Key("bar-cookies:" + id)).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("Cookie 会话")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(10).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, statusText).FontSize(fsSmall).FontWeight(500).Grow(1).MinWidth(0)
-				toggleLbl := tr("管理 Cookie")
-				if a.barCookieOpen {
-					toggleLbl = tr("收起")
-				}
-				if btn(c, toggleLbl).Clicked() {
-					a.barCookieOpen = !a.barCookieOpen
-					a.barCookieNote = ""
-				}
+	ui.Column(c.Key("bar-cookies:" + id)).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(10, 12).Gap(10).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, tr("Cookie 会话")).FontSize(fsSmall).FontWeight(550)
+				ui.Text(c, statusText).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
 			})
-
+			toggleLbl := tr("管理 Cookie")
 			if a.barCookieOpen {
-				textInput(c.Key("bar-ck-url:"+id), &a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）")).FillWidth()
-				textArea(c.Key("bar-ck-in:"+id), &a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3).Font("monospace").FontSize(fsSmall)
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-					if primaryBtn(c, tr("导入并刷新")).Clicked() {
-						n, err := a.importBarCookies(id, a.barCookieURL, a.barCookieInput)
-						if err != nil {
-							a.barCookieNote = err.Error()
-						} else {
-							a.barCookieInput = ""
-							a.barCookieNote = fmt.Sprintf(tr("已导入 %d 条 Cookie"), n)
-							c.Toast(a.barCookieNote)
-						}
-					}
-					if count > 0 {
-						if btn(c, tr("清空 Cookie")).Clicked() {
-							if err := a.clearBarCookies(id); err != nil {
-								a.barCookieNote = err.Error()
-							} else {
-								a.barCookieNote = "已清空 Cookie"
-								c.Toast(tr("已清空 Cookie"))
-							}
-						}
-					}
-				})
-				if a.barCookieNote != "" {
-					ui.Text(c, tr(a.barCookieNote)).FontSize(fsTiny).TextColor(p.muted)
-				}
+				toggleLbl = tr("收起")
+			}
+			if btn(c, toggleLbl).Clicked() {
+				a.barCookieOpen = !a.barCookieOpen
+				a.barCookieNote = ""
 			}
 		})
+
+		if a.barCookieOpen {
+			textInput(c.Key("bar-ck-url:"+id), &a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）")).FillWidth()
+			textArea(c.Key("bar-ck-in:"+id), &a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3).Font("monospace").FontSize(fsSmall)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+				if primaryBtn(c, tr("导入并刷新")).Clicked() {
+					n, err := a.importBarCookies(id, a.barCookieURL, a.barCookieInput)
+					if err != nil {
+						a.barCookieNote = err.Error()
+					} else {
+						a.barCookieInput = ""
+						a.barCookieNote = fmt.Sprintf(tr("已导入 %d 条 Cookie"), n)
+						c.Toast(a.barCookieNote)
+					}
+				}
+				if count > 0 {
+					if btn(c, tr("清空 Cookie")).Clicked() {
+						if err := a.clearBarCookies(id); err != nil {
+							a.barCookieNote = err.Error()
+						} else {
+							a.barCookieNote = "已清空 Cookie"
+							c.Toast(tr("已清空 Cookie"))
+						}
+					}
+				}
+			})
+			if a.barCookieNote != "" {
+				ui.Text(c, tr(a.barCookieNote)).FontSize(fsTiny).TextColor(p.muted)
+			}
+		}
 	})
 }
 
@@ -1166,6 +1199,11 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 			})
 		}
 
+		// Cookie session (unified with .bar components)
+		if len(meta.Sources) > 0 || a.barCookieCount(sc.ID) > 0 {
+			a.componentCookiesSection(c, p, sc.ID, firstSourceURL(meta))
+		}
+
 		// Source info
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Text(c, tr("来源")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
@@ -1243,27 +1281,27 @@ func (a *app) scriptMenuPlacementSection(c *ui.Context, p palette, sc store.Scri
 				modeIdx = 2
 			}
 			a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
-				if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单"), tr("打开详情")) {
-					switch modeIdx {
-					case 0:
-						pl.MenuBarMode = "panel"
-					case 1:
-						pl.MenuBarMode = "menu"
-					case 2:
-						pl.MenuBarMode = "open"
+				if inBar {
+					if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单"), tr("打开详情")) {
+						switch modeIdx {
+						case 0:
+							pl.MenuBarMode = "panel"
+						case 1:
+							pl.MenuBarMode = "menu"
+						case 2:
+							pl.MenuBarMode = "open"
+						}
+						a.setBarPlacement(sc.ID, pl)
+						a.syncMenuBar()
 					}
-					a.setBarPlacement(sc.ID, pl)
-					a.syncMenuBar()
 				}
 				on := inBar
 				if sw(c, &on).Changed() {
 					a.toggleMenuBar(sc.ID)
 				}
 			})
-			a.barDisplayRow(c, p, sc.ID, pl, a.syncMenuBar)
-			a.barSecondaryPlacements(c, p, sc.ID, pl, true)
+			a.barSecondaryPlacements(c, p, sc.ID, pl, true, a.syncMenuBar)
 		})
-		a.barDisplayNote(c, p)
 	})
 }
 

@@ -150,6 +150,7 @@ func (a *app) syncMenuBar() {
 		a.showInBar(c.sc, c.st)
 	}
 	a.syncBarMenuBar()
+	a.syncFloatingBar()
 }
 
 // showInBar shows a card's icon with its title, tooltip and menu. An icon whose

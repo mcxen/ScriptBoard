@@ -15,6 +15,7 @@ type visualEditor struct {
 	sourceSig     string
 	cfg           *visualConfig
 	tab           int // 0 内容, 1 样式, 2 更多 (for visual components)
+	layoutOpen    bool
 	advOpen       bool
 	filter        string // quick filter for the editor's left script list
 	previewSize   int    // 0 中卡, 1 大卡
@@ -152,9 +153,10 @@ func (a *app) applyTemplate(key string) {
 //   - Declarative visual components (@visual-config) get three focused sub-tabs:
 //     内容 (basic info + data items), 样式 (component style + card display),
 //     and 更多 (platform, menu bar, template replacement).
-//   - Code / built-in scripts get a clean Basic Info + Card Display form with
-//     Advanced settings (platform / menu bar / switch to template) tucked away.
-func (a *app) visualScriptEditor(c *ui.Context, compact bool) {
+//   - Code / built-in scripts show essential controls first (name, icon, home,
+//     menubar placement when applicable, and active cookies), while folding
+//     secondary layout & advanced knobs behind collapsed disclosures.
+func (a *app) visualScriptEditor(c *ui.Context, compact bool, draftMeta engine.Meta, draftMetaErr error) {
 	a.syncVisualFromDraft()
 	p := pal(c)
 	ro := isPluginScript(a.draft.ID)
@@ -164,6 +166,11 @@ func (a *app) visualScriptEditor(c *ui.Context, compact bool) {
 
 	if a.visual.cfg != nil && !ro {
 		a.visualComponentEditor(c, compact)
+		if draftMetaErr == nil && draftMeta.Menubar {
+			_, vals := a.viewOf(draftKey, draftMeta.Dims)
+			st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
+			a.scriptMenuPlacementSection(c, p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
+		}
 		return
 	}
 
@@ -184,10 +191,20 @@ func (a *app) visualScriptEditor(c *ui.Context, compact bool) {
 
 	a.visualBasicFields(c, ro)
 
+	cookieCount := a.barCookieCount(a.draft.ID)
+	hasSources := draftMetaErr == nil && len(draftMeta.Sources) > 0
+	if draftMetaErr == nil && draftMeta.Menubar {
+		_, vals := a.viewOf(draftKey, draftMeta.Dims)
+		st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
+		a.scriptMenuPlacementSection(c, p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
+	}
+	if cookieCount > 0 {
+		a.componentCookiesSection(c, p, a.draft.ID, firstSourceURL(draftMeta))
+	}
+
 	if !ro {
 		a.visualLayoutControls(c)
-		a.visualCodeAdvancedSection(c, compact)
-		hint(c, tr("数据获取与计算逻辑请在「源码」标签页中编辑"))
+		a.visualCodeAdvancedSection(c, compact, hasSources && cookieCount == 0, firstSourceURL(draftMeta))
 	}
 }
 
@@ -409,29 +426,50 @@ func (a *app) visualPlatformAndMenubar(c *ui.Context) {
 	}
 }
 
-func (a *app) visualCodeAdvancedSection(c *ui.Context, compact bool) {
+func (a *app) visualCodeAdvancedSection(c *ui.Context, compact bool, includeCookie bool, cookieURL string) {
 	p := pal(c)
-	ui.Column(c).Gap(10).Padding(12).Radius(radControl + 2).BorderWidth(1).BorderColor(p.hairline).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			label(c, tr("高级设置"))
-			ui.Text(c, tr("平台 / 菜单栏")).FontSize(fsTiny).TextColor(p.muted)
-			ui.Spacer(c)
+	summary := tr("平台 / 菜单栏 / 模板")
+	if includeCookie {
+		summary = tr("平台 / 菜单栏 / Cookie / 模板")
+	}
+	ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Children(func() {
+		disc := ui.CollapsibleBase(c.Key("vis-adv:"+a.draft.ID), &a.visual.advOpen)
+		hdr := disc.Trigger.
+			FillWidth().
+			Padding(10, 12).
+			AlignItems(ui.Center).
+			Gap(8).
+			Cursor(ui.CursorPointer)
+		if a.visual.advOpen || disc.Progress() > 0 {
+			hdr = hdr.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+		}
+		if hdr.Hovered() {
+			hdr = hdr.Background(p.hover)
+		}
+		hdr.Children(func() {
+			ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
+			ui.Text(c, tr("高级设置")).FontSize(fsSmall).FontWeight(550)
+			ui.Text(c, summary).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			lbl := tr("展开")
 			if a.visual.advOpen {
 				lbl = tr("收起")
 			}
-			if ui.Text(c, lbl).FontSize(fsSmall).TextColor(p.accent).Cursor(ui.CursorPointer).Clicked() {
-				a.visual.advOpen = !a.visual.advOpen
-			}
+			ui.Text(c, lbl).FontSize(fsTiny).TextColor(p.faint)
 		})
-		if a.visual.advOpen {
-			a.visualPlatformAndMenubar(c)
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				if btn(c, tr("改用可视化模板…")).Clicked() {
-					a.visual.tplOpen = !a.visual.tplOpen
+		disc.Panel(func() {
+			ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
+				a.visualPlatformAndMenubar(c)
+				if includeCookie {
+					a.componentCookiesSection(c, p, a.draft.ID, cookieURL)
 				}
+				a.specInfoChips(c, a.draft)
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					if btn(c, tr("改用可视化模板…")).Clicked() {
+						a.visual.tplOpen = !a.visual.tplOpen
+					}
+				})
 			})
-		}
+		})
 	})
 	_ = compact
 }
@@ -523,43 +561,79 @@ func (a *app) visualLayoutControls(c *ui.Context) {
 	showSummary := wType != "clock" && wType != "countdown" && wType != "calendar"
 	showStats := hasStats
 
-	ui.Column(c).Gap(10).Padding(12).Radius(radControl + 2).BorderWidth(1).BorderColor(p.hairline).Children(func() {
-		label(c, tr("卡片显示"))
-		changed := false
-		ui.Row(c).Gap(14).Wrap().Children(func() {
-			field(c, tr("卡片标题行"), "", func() {
-				if choose(c, &a.visual.layoutTitle, tr("悬浮显示"), tr("固定显示")) {
-					changed = true
-				}
-			})
-			field(c, tr("操作按钮"), "", func() {
-				if choose(c, &a.visual.layoutActions, tr("悬浮显示"), tr("常显")) {
-					changed = true
-				}
-			})
-			if showSummary {
-				field(c, tr("摘要行"), "", func() {
-					if choose(c, &a.visual.layoutSummary, tr("显示"), tr("隐藏")) {
-						changed = true
-					}
-				})
-			}
-			if showStats {
-				field(c, tr("统计块"), "", func() {
-					if choose(c, &a.visual.layoutStats, tr("显示"), tr("隐藏")) {
-						changed = true
-					}
-				})
-			}
-		})
-		if changed {
-			if a.visual.cfg != nil {
-				a.applyVisualConfig()
-			} else {
-				a.draft.Source = patchScriptLayout(a.draft.Source, a.currentVisualLayout())
-				a.visual.sourceSig = a.draft.Source
-				a.invalidate(draftKey)
-			}
+	titleSum := tr("悬浮标题")
+	if a.visual.layoutTitle == 1 {
+		titleSum = tr("固定标题")
+	}
+	actSum := tr("悬浮按钮")
+	if a.visual.layoutActions == 1 {
+		actSum = tr("常显按钮")
+	}
+	summary := titleSum + " · " + actSum
+
+	ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Children(func() {
+		disc := ui.CollapsibleBase(c.Key("vis-layout:"+a.draft.ID), &a.visual.layoutOpen)
+		hdr := disc.Trigger.
+			FillWidth().
+			Padding(10, 12).
+			AlignItems(ui.Center).
+			Gap(8).
+			Cursor(ui.CursorPointer)
+		if a.visual.layoutOpen || disc.Progress() > 0 {
+			hdr = hdr.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
 		}
+		if hdr.Hovered() {
+			hdr = hdr.Background(p.hover)
+		}
+		hdr.Children(func() {
+			ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
+			ui.Text(c, tr("卡片显示")).FontSize(fsSmall).FontWeight(550)
+			ui.Text(c, summary).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			lbl := tr("展开")
+			if a.visual.layoutOpen {
+				lbl = tr("收起")
+			}
+			ui.Text(c, lbl).FontSize(fsTiny).TextColor(p.faint)
+		})
+		disc.Panel(func() {
+			ui.Column(c).FillWidth().Padding(12).Gap(10).Children(func() {
+				changed := false
+				ui.Row(c).Gap(14).Wrap().Children(func() {
+					field(c, tr("卡片标题行"), "", func() {
+						if choose(c, &a.visual.layoutTitle, tr("悬浮显示"), tr("固定显示")) {
+							changed = true
+						}
+					})
+					field(c, tr("操作按钮"), "", func() {
+						if choose(c, &a.visual.layoutActions, tr("悬浮显示"), tr("常显")) {
+							changed = true
+						}
+					})
+					if showSummary {
+						field(c, tr("摘要行"), "", func() {
+							if choose(c, &a.visual.layoutSummary, tr("显示"), tr("隐藏")) {
+								changed = true
+							}
+						})
+					}
+					if showStats {
+						field(c, tr("统计块"), "", func() {
+							if choose(c, &a.visual.layoutStats, tr("显示"), tr("隐藏")) {
+								changed = true
+							}
+						})
+					}
+				})
+				if changed {
+					if a.visual.cfg != nil {
+						a.applyVisualConfig()
+					} else {
+						a.draft.Source = patchScriptLayout(a.draft.Source, a.currentVisualLayout())
+						a.visual.sourceSig = a.draft.Source
+						a.invalidate(draftKey)
+					}
+				}
+			})
+		})
 	})
 }

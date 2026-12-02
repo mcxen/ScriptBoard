@@ -368,6 +368,12 @@ func (a *app) importBarCookies(id, rawURL, rawInput string) (int, error) {
 	if inst, ok := a.barInsts[id]; ok {
 		inst.SetOffline(a.set.Offline)
 		inst.Refresh()
+	} else if sc, ok := a.store.Script(id); ok && !sc.IsBar() {
+		a.invalidate(id)
+		if a.editorID == id {
+			a.invalidate(draftKey)
+		}
+		a.refreshScript(sc)
 	}
 	return count, nil
 }
@@ -386,7 +392,17 @@ func (a *app) clearBarCookies(id string) error {
 	if err != nil {
 		return err
 	}
-	return jar.Clear("")
+	if err := jar.Clear(""); err != nil {
+		return err
+	}
+	if sc, ok := a.store.Script(id); ok && !sc.IsBar() {
+		a.invalidate(id)
+		if a.editorID == id {
+			a.invalidate(draftKey)
+		}
+		a.refreshScript(sc)
+	}
+	return nil
 }
 
 func (a *app) importBarSource(raw string) (store.Script, error) {
@@ -548,6 +564,7 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 }
 
 func (a *app) closeBarInstances() {
+	a.closeFloatingBar()
 	for id, f := range a.barFlyouts {
 		f.Close()
 		delete(a.barFlyouts, id)

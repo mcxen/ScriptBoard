@@ -284,16 +284,27 @@ func TestNewStyleBuiltins(t *testing.T) {
 				},
 			},
 		},
-		"gold": map[string]any{
-			"date":   "2026-12-02",
-			"stores": []any{map[string]any{"brand": "周大福", "price": 1077}},
+		"stores": map[string]any{
+			"JO_42660": map[string]any{"q1": 1077.0, "q70": -8.0, "time": 1796177593000},
+			"JO_42625": map[string]any{"q1": 1076.0, "q70": -4.0, "time": 1796177590000},
+		},
+		"ctf": map[string]any{
+			"data": map[string]any{
+				"todayDate":        "2026-12-02 14:06:57",
+				"todayPriceHK":     1077.0,
+				"todayPriceTzjt":   950.0,
+				"todayPriceHgjShi": 910.0,
+			},
 		},
 	})})
 	if rgJD.Big != "779.59" || rgJD.MenuBar == nil || rgJD.MenuBar.Title != "¥779.59" || rgJD.MenuBar.RefreshSec != 15 {
 		t.Errorf("gold-kv JD live: big=%q menubar=%+v", rgJD.Big, rgJD.MenuBar)
 	}
-	if rgJD.Chart == nil || len(rgJD.Chart.KV) != 3 || rgJD.Chart.KV[0].Badge != "+0.80%" {
-		t.Errorf("gold-kv JD live kv: %+v", rgJD.Chart)
+	if rgJD.Chart == nil || len(rgJD.Chart.KV) != 4 || rgJD.Chart.KV[0].Badge != "+0.80%" || rgJD.Chart.KV[2].Badge != "-8" {
+		t.Errorf("gold-kv JD+jijinhao kv: %+v", rgJD.Chart)
+	}
+	if got := unwrapJSON([]byte("var quote_json = {\"flag\":true};")); string(got) != `{"flag":true}` {
+		t.Errorf("unwrapJSON failed: %q", string(got))
 	}
 
 	// 6. aqi-neon: standalone neon progressBar (no chart)

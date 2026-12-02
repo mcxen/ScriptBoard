@@ -172,6 +172,13 @@ func (a *app) home(c *ui.Context, compact bool) {
 		}
 		editControls := func() {
 			if a.editing {
+				if paperOutlineBtn(c, "+ "+tr("添加组件"), false).Clicked() && activeView != nil {
+					a.openEditHomeViewEditor(activeView.ID)
+				}
+				if paperOutlineBtn(c, tr("重置本尺寸"), false).Clicked() {
+					a.resetActivePresetSizes()
+					c.Toast(tr("已重置布局"))
+				}
 				if paperOutlineBtn(c, tr("完成"), true).Clicked() {
 					a.editing = false
 					a.rz = nil
@@ -202,13 +209,6 @@ func (a *app) home(c *ui.Context, compact bool) {
 			ui.Row(c).Padding(8, 12).Gap(10).AlignItems(ui.Center).Radius(radControl + 1).Background(p.chip).Wrap().Children(func() {
 				ui.Text(c, fmt.Sprintf(tr("拖动卡片换位置；拖右下角的角调整大小；修改会按「%s」子视图单独记住。"), sizePresetLabel(a.cardSize))).
 					FontSize(fsSmall).TextColor(p.muted)
-				ui.Spacer(c)
-				if btn(c, tr("选择组件")).Clicked() && activeView != nil {
-					a.openEditHomeViewEditor(activeView.ID)
-				}
-				if btn(c, tr("重置本尺寸")).Clicked() {
-					a.resetActivePresetSizes()
-				}
 			})
 		}
 		if len(scripts) == 0 {
@@ -680,7 +680,6 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			a.handleCardPagerDrag(el, sc, len(cv.shown), true)
 		}
 	}
-	a.applyCard3DTouch(el, p, a.editing)
 	if el.Hovered() {
 		hb := ui.RGBA(28, 25, 23, 0.20)
 		if p.dark {

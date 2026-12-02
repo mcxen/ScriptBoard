@@ -117,6 +117,12 @@ type Settings struct {
 	ContentWidth string `json:"contentWidth"`
 	// SidebarCollapsed folds the sidebar into a narrow rail of icons.
 	SidebarCollapsed bool `json:"sidebarCollapsed"`
+	// FloatingBar controls the always-on-top desktop status capsule (nil = auto:
+	// enabled on Windows where system trays do not show text titles, off elsewhere).
+	FloatingBar      *bool `json:"floatingBar,omitempty"`
+	FloatingBarX     int   `json:"floatingBarX,omitempty"`
+	FloatingBarY     int   `json:"floatingBarY,omitempty"`
+	FloatingBarHasXY bool  `json:"floatingBarHasXY,omitempty"`
 	// Grants are the sensitive features (files, exec, key) the user allowed,
 	// by script id. A script that is not built in uses none without one.
 	Grants map[string][]string `json:"grants"`

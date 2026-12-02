@@ -133,9 +133,8 @@ func (a *app) scriptNote(sc store.Script) string {
 	return strings.Join(parts, " · ")
 }
 
-// specInfo is the block under the draft's name: its origin, version, platforms
-// and needs as chips, its description, and what is wrong with its meta().
-func (a *app) specInfo(c *ui.Context, sc store.Script) {
+// specInfoChips renders the origin, version, platform, and capability chips of sc.
+func (a *app) specInfoChips(c *ui.Context, sc store.Script) {
 	p := pal(c)
 	m, err := a.metaOf(sc)
 	if err != nil {
@@ -160,9 +159,17 @@ func (a *app) specInfo(c *ui.Context, sc store.Script) {
 			}
 		}
 	})
-	if m.Description != "" {
-		hint(c, m.Description)
+}
+
+// specInfoAlerts renders only actionable permission grants, unsupported-OS
+// notices, and metadata validation warnings.
+func (a *app) specInfoAlerts(c *ui.Context, sc store.Script) {
+	p := pal(c)
+	m, err := a.metaOf(sc)
+	if err != nil {
+		return
 	}
+	r := spec.Resolve(m)
 	a.grantRows(c, sc)
 	if !r.SupportsOS(caps.OS()) {
 		notice(c, errUnsupported(r).Error(), feedback.Warning)
@@ -170,6 +177,40 @@ func (a *app) specInfo(c *ui.Context, sc store.Script) {
 	for _, problem := range r.Problems {
 		ui.Text(c, "⚠ "+problem).FontSize(fsSmall).TextColor(p.warn)
 	}
+}
+
+// specSummaryCaption renders a single quiet metadata line (origin, version, and
+// description) without a noisy row of pills.
+func (a *app) specSummaryCaption(c *ui.Context, sc store.Script) {
+	m, err := a.metaOf(sc)
+	if err != nil {
+		return
+	}
+	var parts []string
+	parts = append(parts, originLabel(a.originOf(sc)))
+	if m.Version != "" {
+		parts = append(parts, "v"+m.Version)
+	}
+	if desc := strings.TrimSpace(m.Description); desc != "" {
+		parts = append(parts, desc)
+	}
+	if len(parts) > 0 {
+		hint(c, strings.Join(parts, " · "))
+	}
+}
+
+// specInfo is the block under the draft's name: its origin, version, platforms
+// and needs as chips, its description, and what is wrong with its meta().
+func (a *app) specInfo(c *ui.Context, sc store.Script) {
+	m, err := a.metaOf(sc)
+	if err != nil {
+		return
+	}
+	a.specInfoChips(c, sc)
+	if m.Description != "" {
+		hint(c, m.Description)
+	}
+	a.specInfoAlerts(c, sc)
 }
 
 // canDelete reports whether a script can be removed from the editor: the
@@ -191,8 +232,15 @@ func (a *app) deleteDraft() {
 		return
 	}
 	id := a.draft.ID
+	isBar := a.draft.IsBar()
 	a.confirmDelete = ""
-	if err := a.store.DeleteScript(id); err != nil {
+	var err error
+	if isBar {
+		err = a.deleteBarComponent(id)
+	} else {
+		err = a.store.DeleteScript(id)
+	}
+	if err != nil {
 		a.status = tr("删除失败：") + err.Error()
 		return
 	}

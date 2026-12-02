@@ -121,8 +121,10 @@ func (a *app) phoneEditor(c *ui.Context, preview func()) {
 			card(c).Padding(16).Gap(10).Children(preview)
 		case a.editTab == 0:
 			card(c).Padding(14).Gap(gapItem).Children(func() {
-				a.specInfo(c, a.draft)
-				a.visualScriptEditor(c, true)
+				draftMeta, draftMetaErr := a.metaOf(a.draft)
+				a.specSummaryCaption(c, a.draft)
+				a.specInfoAlerts(c, a.draft)
+				a.visualScriptEditor(c, true, draftMeta, draftMetaErr)
 				a.phoneScriptActions(c)
 			})
 		default:
@@ -133,10 +135,8 @@ func (a *app) phoneEditor(c *ui.Context, preview func()) {
 
 // phoneScript is the source form of a script on a phone.
 func (a *app) phoneScript(c *ui.Context) {
-	field(c, tr("名称"), "", func() { textInput(c, &a.draft.Name, tr("脚本名称")) })
-	homeSwitch(c, &a.draft.Home)
-	a.specInfo(c, a.draft)
-	rows := int(clampF((a.height-360)/17, 9, 40))
+	a.specInfoAlerts(c, a.draft)
+	rows := int(clampF((a.height-280)/17, 12, 42))
 	field(c, tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
 		textArea(c, &a.draft.Source, "", rows).Font("monospace").FontSize(fsSmall).
 			Capitalize(ui.CapitalizeNone).

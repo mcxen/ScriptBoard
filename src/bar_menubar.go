@@ -91,6 +91,7 @@ func (a *app) syncBarMenuBar() {
 			}
 		}
 	}
+	a.syncFloatingBar()
 }
 
 func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {

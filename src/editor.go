@@ -41,9 +41,14 @@ func (a *app) openEditor(id string) {
 	a.visual.tplOpen = false
 	a.visual.tab = 0
 	a.visual.previewSize = 0
+	a.visual.layoutOpen = false
 	a.visual.advOpen = false
 	a.barDetailTab = 0
 	a.editorMoreOpen = false
+	a.barCookieOpen = false
+	a.barCookieURL = ""
+	a.barCookieInput = ""
+	a.barCookieNote = ""
 	a.confirmDelete = ""
 	a.loadBound(&a.draft)
 	a.afterOpenTable()
@@ -61,6 +66,7 @@ func (a *app) newScript() {
 	a.visual.tplOpen = true
 	a.visual.tab = 0
 	a.visual.previewSize = 0
+	a.visual.layoutOpen = false
 	a.visual.advOpen = false
 	a.barDetailTab = 0
 	a.editMode = 0
@@ -405,7 +411,7 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
 	}
-	b.Children(func() {
+	el := b.Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Icon(c, icon(iconName)).FontSize(16).TextColor(p.accent).Shrink(0)
@@ -439,6 +445,104 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 			})
 		})
 	})
+	a.editorCardContextMenu(c, sc, meta, el)
+}
+
+func (a *app) editorCardContextMenu(c *ui.Context, sc store.Script, meta engine.Meta, el ui.Element) {
+	p := pal(c)
+	open := a.cardMenuOpen("edit:" + sc.ID)
+	item := func(label string, checked bool) bool {
+		if isMac() {
+			return btn(c, label).Clicked()
+		}
+		return popoverMenuRow(c, label, checked, false).Clicked()
+	}
+	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
+		pop := panel.MinWidth(176).Padding(6).Gap(2).Background(p.card).Radius(12).BorderWidth(1).BorderColor(p.border)
+		if !isMac() {
+			pop = pop.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.24))
+		}
+		pop.Children(func() {
+			if item(tr("编辑"), false) {
+				*open = false
+				a.openEditor(sc.ID)
+				a.editorRouteID = sc.ID
+				a.router.Push("/edit/" + sc.ID)
+			}
+			if !sc.IsTable() {
+				if item(tr("编辑源码"), false) {
+					*open = false
+					a.openEditor(sc.ID)
+					if sc.IsBar() {
+						a.barDetailTab = 1
+					} else {
+						a.editMode = 1
+					}
+					a.editorRouteID = sc.ID
+					a.router.Push("/edit/" + sc.ID)
+				}
+			}
+			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
+			if item(tr("显示在首页"), sc.Home) {
+				*open = false
+				sc.Home = !sc.Home
+				_ = a.store.SaveScript(sc)
+			}
+			if sc.IsBar() || meta.Menubar {
+				inBar := a.menuItemActive(sc)
+				if item(tr("菜单栏显示"), inBar) {
+					*open = false
+					if sc.IsBar() {
+						pl := a.barPlacement(sc.ID)
+						pl.Enabled = !inBar
+						pl.MenuBar = !inBar
+						a.setBarPlacement(sc.ID, pl)
+					} else {
+						a.toggleMenuBar(sc.ID)
+					}
+				}
+				if item(tr("在菜单管理中配置"), false) {
+					*open = false
+					a.router.Push("/bar/" + sc.ID)
+				}
+			}
+			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
+			if item(tr("复制"), false) {
+				*open = false
+				a.openEditor(sc.ID)
+				a.duplicateDraft()
+				c.Toast(tr("已复制"))
+			}
+			if item(tr("导出"), false) {
+				*open = false
+				a.panel, a.transferErr = "export", ""
+				if sc.IsBar() {
+					a.transferText = sc.Source
+				} else {
+					a.transferText = exportScript(sc)
+				}
+			}
+			if a.originOf(sc) == store.OriginBuiltin && !sc.IsBar() && !sc.IsTable() {
+				if item(tr("还原"), false) {
+					*open = false
+					a.openEditor(sc.ID)
+					a.restoreDraft()
+					c.Toast(tr("已还原"))
+				}
+			}
+			if a.canDelete(sc) {
+				if item(tr("删除"), false) {
+					*open = false
+					if sc.IsBar() {
+						_ = a.deleteBarComponent(sc.ID)
+					} else {
+						_ = a.store.DeleteScript(sc.ID)
+					}
+					c.Toast(tr("已删除"))
+				}
+			}
+		})
+	})
 }
 
 // componentDetailPage is /edit/{id}: a dedicated settings and live preview
@@ -460,21 +564,60 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		return
 	}
 
-	sourceH := max(240, a.height-420)
+	codeRows := max(24, int((a.height-230)/17))
 	if compact {
-		sourceH = 260
+		codeRows = 16
+	}
+
+	renderDeleteBtn := func() {
+		if !a.canDelete(a.draft) {
+			return
+		}
+		confirming := a.confirmDelete == a.draft.ID
+		lbl := tr("删除")
+		if confirming {
+			lbl = tr("确认删除")
+		}
+		var b ui.Element
+		if confirming && !isMac() {
+			b = ui.ButtonBase(c.Key("ed-del:"+a.draft.ID)).
+				Padding(5, 11).
+				Radius(radControl).
+				Background(p.up.Alpha(0.12)).
+				BorderWidth(1).
+				BorderColor(p.up.Alpha(0.45)).
+				Cursor(ui.CursorPointer)
+			b.Children(func() {
+				ui.Text(c, lbl).FontSize(fsSmall).FontWeight(600).TextColor(p.up).NoWrap()
+			})
+		} else {
+			b = btn(c.Key("ed-del:"+a.draft.ID), lbl)
+		}
+		if b.Clicked() {
+			a.deleteDraft()
+			if confirming {
+				c.Toast(tr("已删除"))
+			}
+		}
 	}
 
 	renderBarDetailForm := func(sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, instErr error) {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 			sectionTitle(c, tr("组件设置"))
 			if a.draftDirty() {
 				chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
 			}
-			if a.status != "" {
-				ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).NoWrap()
-			} else {
-				ui.Spacer(c)
+			ui.Spacer(c)
+			if btn(c, tr("刷新")).Clicked() {
+				a.refreshBar(sc.ID)
+			}
+			renderDeleteBtn()
+			moreLbl := tr("更多操作")
+			if a.editorMoreOpen {
+				moreLbl = tr("收起")
+			}
+			if btn(c, moreLbl).Clicked() {
+				a.editorMoreOpen = !a.editorMoreOpen
 			}
 			if primaryBtn(c, tr("保存")).Clicked() {
 				a.saveDraft()
@@ -483,18 +626,9 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 				}
 			}
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-			if btn(c, tr("刷新")).Clicked() {
-				a.refreshBar(sc.ID)
-			}
-			moreLbl := tr("更多操作")
-			if a.editorMoreOpen {
-				moreLbl = tr("收起")
-			}
-			if btn(c, moreLbl).Clicked() {
-				a.editorMoreOpen = !a.editorMoreOpen
-			}
-		})
+		if a.status != "" {
+			ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
+		}
 		if a.editorMoreOpen {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 				if btn(c, tr("复制")).Clicked() {
@@ -504,26 +638,13 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 				if btn(c, tr("导出")).Clicked() {
 					a.panel, a.transferText, a.transferErr = "export", sc.Source, ""
 				}
-				if a.canDelete(a.draft) {
-					lbl := tr("删除")
-					if a.confirmDelete == a.draft.ID {
-						lbl = tr("确认删除")
-					}
-					if btn(c, lbl).Clicked() {
-						wasConfirm := a.confirmDelete == a.draft.ID
-						a.deleteDraft()
-						if wasConfirm {
-							c.Toast(tr("已删除"))
-						}
-					}
-				}
 			})
 		}
 		a.transferPanel(c)
-		a.specInfo(c, a.draft)
 		if instErr != nil {
 			ui.Text(c, instErr.Error()).FontSize(fsSmall).TextColor(p.up)
 		}
+		a.specInfoAlerts(c, a.draft)
 
 		tabs := []string{tr("基本设置"), tr("源码")}
 		if compact {
@@ -537,13 +658,16 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		switch a.barDetailTab {
 		case 1:
 			field(c, tr("源码"), tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本"), func() {
-				textArea(c, &a.draft.Source, "", int(sourceH/17)).Font("monospace").FontSize(fsSmall)
+				textArea(c, &a.draft.Source, "", codeRows).Font("monospace").FontSize(fsSmall)
 			})
 		case 2:
 			if compact {
 				a.barPreviewStage(c, p, sc, sp, snap, pl, true)
 			}
 		default:
+			if desc := strings.TrimSpace(sp.Description); desc != "" {
+				hint(c, desc)
+			}
 			field(c, tr("名称"), "", func() {
 				textInput(c, &a.draft.Name, tr("组件名称"))
 			})
@@ -589,16 +713,23 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			return
 		}
 		draftMeta, draftMetaErr := a.metaOf(a.draft)
-		ui.Column(c).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 				sectionTitle(c, tr("编辑脚本"))
 				if a.draftDirty() {
 					chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
 				}
-				if a.status != "" {
-					ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).NoWrap()
-				} else {
-					ui.Spacer(c)
+				ui.Spacer(c)
+				if btn(c, tr("运行")).Clicked() {
+					a.invalidate(draftKey)
+				}
+				renderDeleteBtn()
+				moreLbl := tr("更多操作")
+				if a.editorMoreOpen {
+					moreLbl = tr("收起")
+				}
+				if btn(c, moreLbl).Clicked() {
+					a.editorMoreOpen = !a.editorMoreOpen
 				}
 				if primaryBtn(c, tr("保存")).Clicked() {
 					a.saveDraft()
@@ -607,18 +738,9 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 					}
 				}
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-				if btn(c, tr("运行")).Clicked() {
-					a.invalidate(draftKey)
-				}
-				moreLbl := tr("更多操作")
-				if a.editorMoreOpen {
-					moreLbl = tr("收起")
-				}
-				if btn(c, moreLbl).Clicked() {
-					a.editorMoreOpen = !a.editorMoreOpen
-				}
-			})
+			if a.status != "" {
+				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
+			}
 			if a.editorMoreOpen {
 				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 					if btn(c, tr("复制")).Clicked() {
@@ -637,45 +759,20 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 						a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
 					}
 					a.resetButton(c, a.draft)
-					if a.canDelete(a.draft) {
-						lbl := tr("删除")
-						if a.confirmDelete == a.draft.ID {
-							lbl = tr("确认删除")
-						}
-						if btn(c, lbl).Clicked() {
-							wasConfirm := a.confirmDelete == a.draft.ID
-							a.deleteDraft()
-							if wasConfirm {
-								c.Toast(tr("已删除"))
-							}
-						}
-					}
 				})
 			}
 		})
 		a.transferPanel(c)
-		a.specInfo(c, a.draft)
+		a.specInfoAlerts(c, a.draft)
 		if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
 			a.invalidate(draftKey)
 		}
 		if a.editMode == 0 {
-			a.visualScriptEditor(c, compact)
+			a.specSummaryCaption(c, a.draft)
+			a.visualScriptEditor(c, compact, draftMeta, draftMetaErr)
 		} else {
-			field(c, tr("名称"), "", func() {
-				textInput(c, &a.draft.Name, tr("脚本名称"))
-			})
-			homeSwitch(c, &a.draft.Home)
-			a.visualPlatformAndMenubar(c)
 			field(c, tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
-				textArea(c, &a.draft.Source, "", int(sourceH/17)).Font("monospace").FontSize(fsSmall)
-			})
-		}
-		if draftMetaErr == nil && draftMeta.Menubar {
-			idx, vals := a.viewOf(draftKey, draftMeta.Dims)
-			_ = idx
-			st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
-			ui.Column(c).FillWidth().Padding(4, 0, 0, 0).Children(func() {
-				a.scriptMenuPlacementSection(c, p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
+				textArea(c, &a.draft.Source, "", codeRows).Font("monospace").FontSize(fsSmall)
 			})
 		}
 	}

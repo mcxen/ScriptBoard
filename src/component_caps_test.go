@@ -2,6 +2,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -74,4 +78,66 @@ func TestEditorDualPreviewForGoldAndEnglish(t *testing.T) {
 	requireText(t, tt, "Home card style")
 	requireText(t, tt, "Menu bar style")
 	requireText(t, tt, "Menu bar preview")
+}
+
+func TestScriptCookieJarRuntimeInjectionAndEditorUI(t *testing.T) {
+	var gotCookie string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCookie = r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"cookie":%q}`, gotCookie)
+	}))
+	defer srv.Close()
+
+	a := newTestApp(t)
+	a.set.Offline = false
+	_ = a.store.SetSettings(a.set)
+
+	sc := store.Script{
+		ID: "cookie-script-test", Name: "Cookie 脚本", Home: true, Origin: store.OriginUser,
+		Source: fmt.Sprintf(`export function meta() {
+  return { name: "Cookie 脚本", sources: { api: { url: %q } } };
+}
+export function render(ctx) {
+  return { title: "Cookie 脚本", big: (ctx.sources.api && ctx.sources.api.cookie) || "--", sub: "", lines: [], chart: null };
+}`, srv.URL+"/data"),
+	}
+	if err := a.store.SaveScript(sc); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.importBarCookies(sc.ID, srv.URL, "session=abc123; theme=paper"); err != nil || n != 2 {
+		t.Fatalf("importBarCookies = %d, %v", n, err)
+	}
+	res, err := a.execute(sc, nil)
+	if err != nil {
+		t.Fatalf("execute with cookies: %v", err)
+	}
+	if !strings.Contains(gotCookie, "session=abc123") || !strings.Contains(res.Big, "session=abc123") {
+		t.Fatalf("expected Cookie header injected into script fetch, got header=%q big=%q", gotCookie, res.Big)
+	}
+
+	// Verify Cookie session UI shows in regular script editor too.
+	tt := ui.NewTester(a.view, 1360, 900)
+	a.router.Push("/edit/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "Cookie 会话")
+	requireText(t, tt, "已保存 2 条 Cookie")
+}
+
+func TestEditorCardContextMenuEditSource(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 1280, 860)
+	a.router.Push("/edit")
+	settle(tt)
+
+	// Open the right-click context menu on the gold-kv card in Component Manager.
+	*a.cardMenuOpen("edit:gold-kv") = true
+	settle(tt)
+	requireText(t, tt, "编辑源码")
+	requireText(t, tt, "菜单栏显示")
+	click(t, tt, "编辑源码")
+	settle(tt)
+	if a.router.Path() != "/edit/gold-kv" || a.editMode != 1 {
+		t.Fatalf("after clicking 编辑源码: path=%q editMode=%d, want /edit/gold-kv and 1", a.router.Path(), a.editMode)
+	}
 }
