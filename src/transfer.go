@@ -92,7 +92,13 @@ func (a *app) importScript(text, origin, communityID string) error {
 			}
 		}
 		a.status = tr("已导入")
-		a.router.Push("/bar/" + sc.ID)
+		if strings.HasPrefix(a.router.Path(), "/edit") {
+			a.openEditor(sc.ID)
+			a.editorRouteID = sc.ID
+			a.router.Push("/edit/" + sc.ID)
+		} else {
+			a.router.Push("/bar/" + sc.ID)
+		}
 		return nil
 	}
 	sc, err := parseScript(text)
@@ -107,7 +113,8 @@ func (a *app) importScript(text, origin, communityID string) error {
 	a.editorID = ""
 	a.openEditor(sc.ID)
 	a.status = tr("已导入")
-	if a.compact {
+	if a.compact || strings.HasPrefix(a.router.Path(), "/edit") {
+		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
 	}
 	return nil

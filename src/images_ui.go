@@ -99,39 +99,30 @@ func (a *app) carouselPos(sc store.Script, imgs []engine.Image) (shown []engine.
 	return shown, idx, true
 }
 
-// carouselRows are the controls under a picture: the caption between the arrows
-// that move through the pictures, and the picture's own actions, as QX's gallery
-// has them: its source page, and a copy of its link.
+// carouselRows delegates to the generalized pager + declarative actions layer,
+// falling back to defaultImageInteractions for legacy image-only scripts.
 func (a *app) carouselRows(c *ui.Context, sc store.Script, shown []engine.Image, idx int) {
-	cur := shown[idx]
+	a.carouselRowsForResult(c, sc, shown, idx, engine.Result{})
+}
+
+func (a *app) carouselRowsForResult(c *ui.Context, sc store.Script, shown []engine.Image, idx int, res engine.Result) {
+	if len(shown) == 0 {
+		return
+	}
 	p := pal(c)
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		if btn(c, "‹").Clicked() {
-			a.carouselIdx[sc.ID] = idx - 1
+	pg, actions := defaultImageInteractions(shown, idx)
+	if res.Pager != nil {
+		pg = *res.Pager
+		pg.Total = len(shown)
+		if pg.Label == "" {
+			pg.Label = shown[idx].Caption
 		}
-		ui.Text(c, cur.Caption).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).NoWrap()
-		ui.Text(c, fmt.Sprintf("%d / %d", idx+1, len(shown))).FontSize(fsTiny).TextColor(p.faint)
-		if btn(c, "›").Clicked() {
-			a.carouselIdx[sc.ID] = idx + 1
-		}
-	})
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-		if cur.Local != "" && btn(c, tr("保存")).Clicked() {
-			a.saveImageFile(cur)
-		}
-		if isMobile() && btn(c, tr("分享")).Clicked() {
-			a.shareImage(cur)
-		}
-		if cur.Source != "" && btn(c, tr("打开来源")).Clicked() {
-			if err := mygo.Shell.OpenExternal(cur.Source); err != nil {
-				a.status = err.Error()
-			}
-		}
-		if btn(c, tr("复制链接")).Clicked() {
-			copyText(cur.URL)
-			a.status = tr("已复制")
-		}
-	})
+	}
+	if len(res.Actions) > 0 {
+		actions = res.Actions
+	}
+	a.renderCardPager(c, p, sc, pg)
+	a.renderCardActions(c, p, sc, actions, &shown[idx], &pg)
 }
 
 func (a *app) shareImage(img engine.Image) {

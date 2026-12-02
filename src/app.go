@@ -90,17 +90,18 @@ type app struct {
 	editorFormPercent float32
 	editorMoreOpen    bool
 	confirmDelete     string
-	draft         store.Script
-	tablePage     int    // the page of rows the table editor shows
-	tableAppend   int    // an import: 0 replaces the rows, 1 joins them
-	tableCols     bool   // the phone editor shows the columns to edit
-	tableFilter   string // live row filter in the table editor
-	tableSortCol  int    // sorted column in the table editor (-1 none)
-	tableSortDesc bool   // sort direction in the table editor
-	editTab       int    // the phone editor: 0 visual, 1 source, 2 preview (table: 0 table, 1 preview)
-	editMode      int    // the desktop script editor: 0 visual config, 1 source
-	visual        visualEditor
-	status        string // one line of feedback: saved, recorded, errors
+	draft             store.Script
+	tablePage         int    // the page of rows the table editor shows
+	tableAppend       int    // an import: 0 replaces the rows, 1 joins them
+	tableCols         bool   // the phone editor shows the columns to edit
+	tableFilter       string // live row filter in the table editor
+	tableSortCol      int    // sorted column in the table editor (-1 none)
+	tableSortDesc     bool   // sort direction in the table editor
+	editTab           int    // the phone editor: 0 visual, 1 source, 2 preview (table: 0 table, 1 preview)
+	editMode          int    // the desktop script editor: 0 visual config, 1 source
+	barDetailTab      int    // .bar component detail tab: 0 settings, 1 source
+	visual            visualEditor
+	status            string // one line of feedback: saved, recorded, errors
 
 	// Quick entry on the home cards: the value typed for each input, and the
 	// last line of feedback.
@@ -119,8 +120,8 @@ type app struct {
 	// Settings. set is the working copy; it is saved on every change.
 	set         store.Settings
 	settingsTab string // active left-sidebar tab key in the settings UI
-	langIdx     int // the language row of the settings: 0 auto, 1 中文, 2 English
-	skinIdx     int // the appearance row of the settings: 0 default, 1 Mac OS 9
+	langIdx     int    // the language row of the settings: 0 auto, 1 中文, 2 English
+	skinIdx     int    // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
 	cardMenus map[string]*bool
 	themeIdx  int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
@@ -148,7 +149,9 @@ type app struct {
 	// The decoded pictures, by their copy's path, and the carousel's place per
 	// script (images_ui.go).
 	bitmaps     map[string]*ui.Bitmap
-	carouselIdx map[string]int
+	carouselIdx     map[string]int
+	pagerDragX      map[string]float32
+	pagerDragSwiped map[string]bool
 
 	// AI usage: the reports kept for a moment, the forms in the settings, and
 	// the folder of Claude Code logs (empty is the default one; tests set it).
@@ -191,14 +194,14 @@ type app struct {
 	uploadDesc string
 
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
-	barInsts          map[string]*bar.Instance
-	barSpecs          map[string]bar.Spec
-	barSourceSig      map[string]string
-	barTrays          map[string]*mygo.Tray
-	barTraySig        map[string]string
-	barFlyouts        map[string]*mygo.Window
-	barFlyoutActive   map[string]bool
-	barFlyoutClosedAt map[string]time.Time
+	barInsts              map[string]*bar.Instance
+	barSpecs              map[string]bar.Spec
+	barSourceSig          map[string]string
+	barTrays              map[string]*mygo.Tray
+	barTraySig            map[string]string
+	barFlyouts            map[string]*mygo.Window
+	barFlyoutActive       map[string]bool
+	barFlyoutClosedAt     map[string]time.Time
 	barPreviewTheme       int
 	barSearch             string
 	barSelectedID         string
@@ -209,14 +212,14 @@ type app struct {
 	barPlacementsMoreOpen bool
 	barSourceOpen         bool
 	barImportOpen         bool
-	barImportText     string
-	barImportErr      string
-	barOverlayID      string
-	barInputDrafts    map[string]map[string]string
-	barCookieOpen     bool
-	barCookieURL      string
-	barCookieInput    string
-	barCookieNote     string
+	barImportText         string
+	barImportErr          string
+	barOverlayID          string
+	barInputDrafts        map[string]map[string]string
+	barCookieOpen         bool
+	barCookieURL          string
+	barCookieInput        string
+	barCookieNote         string
 
 	// Mobile-specific UI & device state.
 	homeRefresh    ui.RefreshState
@@ -821,6 +824,7 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 		Kind:        caps.Platform(),
 		Granted:     a.grantedList(sc),
 		View:        vals,
+		Page:        a.pageIndexOf(sc.ID),
 		Metrics:     a.store.Metrics(),
 		Feeds:       a.feedInput(s.Meta.Feeds, now),
 		Commands:    a.commandInput(s.Meta.Commands),
@@ -1006,6 +1010,12 @@ func refreshBuiltin(id, source string) bool {
 // shipped in earlier versions. A stored copy with one of them was never edited,
 // so it takes the new script on start; an edited copy is kept.
 var previousBuiltins = map[string][]string{
+	"bing": {
+		"8b15d573b9f83915094be3f183a400e7da01c1e6b86d0d7ffca34f38df97b362",
+	},
+	"gold-kv": {
+		"865b9be09016f6a43aab052d86af0fee41a7acf519d69bf7abdb6480ed697a2c",
+	},
 	"ai-claude": {
 		"01d43a22fa4a5468002ae210e564ca9478e71d3b0c30b904e5e26323ef7dcc3e",
 		"57920d75fca8033b91f46c783d68ccdc23713b206433db1ae4897853ab87be9a",

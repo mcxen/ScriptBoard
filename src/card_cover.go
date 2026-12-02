@@ -66,7 +66,7 @@ func (a *app) coverCard(c *ui.Context, sc store.Script, cv *cover, res engine.Re
 			if lay.Summary != "hide" && res.Sub != "" {
 				ui.Text(c, res.Sub).FontSize(fsSmall).TextColor(p.muted).NoWrap()
 			}
-			a.carouselRows(c, sc, cv.shown, cv.idx)
+			a.carouselRowsForResult(c, sc, cv.shown, cv.idx, res)
 		})
 	})
 }

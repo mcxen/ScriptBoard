@@ -118,7 +118,17 @@ func TestEditorPage(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 960, 900)
 	click(t, tt, "组件管理")
-	requireText(t, tt, "体重 · kg") // the first script opens in the editor
+	requireText(t, tt, "金融行情")
+	requireText(t, tt, "生活与天气")
+	requireText(t, tt, "体重记录")
+	absent(t, tt, "保存")
+	savePNG(t, tt, "2-editor-list")
+
+	click(t, tt, "体重记录")
+	if a.router.Path() != "/edit/weight" {
+		t.Fatalf("path = %q, want /edit/weight", a.router.Path())
+	}
+	requireText(t, tt, "体重 · kg") // clicking the component opens its detail settings
 	savePNG(t, tt, "2-editor")
 
 	// A script is edited as a script: no table of values beside its source.

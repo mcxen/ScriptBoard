@@ -686,6 +686,29 @@ type MenuEntry struct {
 }
 
 // Result is what render returns, plus the lines the script logged.
+// CardAction is a declarative interactive button rendered by the host on
+// cards, cover overlays, full views, and menu panels.
+type CardAction struct {
+	ID       string `json:"id,omitempty"`
+	Label    string `json:"label"`
+	Icon     string `json:"icon,omitempty"`
+	Style    string `json:"style,omitempty"` // "" | "primary" | "ghost" | "danger"
+	Action   string `json:"action"`          // "page:prev" | "page:next" | "page:set:<n>" | "copy:<text>" | "open_url:<url>" | "save_image" | "share_image" | "refresh" | "set_var:<k>=<v>" | "set_view:<k>=<v>"
+	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// Pager configures generic multi-page / carousel navigation with progress
+// indication and horizontal drag-to-turn support on any widget card.
+type Pager struct {
+	Key          string `json:"key,omitempty"`
+	Index        int    `json:"index"`
+	Total        int    `json:"total"`
+	Label        string `json:"label,omitempty"`
+	ShowProgress bool   `json:"showProgress,omitempty"`
+	Drag         bool   `json:"drag,omitempty"`
+	Wrap         bool   `json:"wrap,omitempty"`
+}
+
 type Result struct {
 	Title string   `json:"title"`
 	Icon  string   `json:"icon"`
@@ -703,6 +726,10 @@ type Result struct {
 	// The host keeps a copy of each, as Local, and the history of the script's
 	// pictures; the carousel shows that history.
 	Images []Image `json:"images"`
+	// Actions are declarative interactive buttons rendered by the host.
+	Actions []CardAction `json:"actions,omitempty"`
+	// Pager enables generic multi-page progress & drag-to-turn controls.
+	Pager *Pager `json:"pager,omitempty"`
 	// Layout says how the card of this result is laid out (see Layout).
 	Layout *Layout `json:"layout,omitempty"`
 	// MenuBar is the card's icon in the menu bar, when the user has put it
@@ -792,6 +819,8 @@ type Input struct {
 	TZOffset int // seconds east of UTC, so scripts can group values by local day
 	// View holds the value of each adjusted dimension, by its key.
 	View map[string]float64
+	// Page is the 0-based active page index for multi-page / carousel widgets.
+	Page int
 	// Usage holds the report of each provider the script names in
 	// meta().usage, or {"error": "..."} for one that could not be read.
 	Usage map[string]any
@@ -870,6 +899,7 @@ func (s *Script) Run(ctx context.Context, in Input) (Result, error) {
 		"granted":     grantedSet(in.Granted),
 		"tzOffset":    in.TZOffset,
 		"view":        nonNilView(in.View),
+		"page":        in.Page,
 		"feeds":       nonNilFeeds(in.Feeds),
 		"commands":    nonNilCommands(in.Commands),
 		"credentials": nonNilCredentials(in.Credentials),

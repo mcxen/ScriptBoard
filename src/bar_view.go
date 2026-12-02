@@ -434,52 +434,11 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 
 	// Workspace body: Preview stage + Right inspector
 	previewStage := func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
-			ui.Spacer(c)
-			a.barThemeSwitcher(c, p)
-		})
-
-		stageBG := ui.Hex("#0E1117")
-		if !p.dark {
-			stageBG = ui.Hex("#ECEFF5")
-		}
-		stage := ui.Column(c).
-			FillWidth().
-			Background(stageBG).
-			Radius(16).
-			BorderWidth(1).
-			BorderColor(p.hairline).
-			Padding(24).
-			Center()
-		if !compact {
-			stage = stage.Grow(1).MinHeight(560)
-		}
-		stage.Children(func() {
-			renderBarPanelInteractive(c, snap, th, 300, sp.Material, func(aid string) {
-				a.invokeBarAction(sc.ID, aid)
-			}, func(aid string, arg any) {
-				a.invokeBarActionWithArg(sc.ID, aid, arg)
-			})
-			if !pl.Enabled {
-				ui.Text(c, tr("组件已停用，开启右上角开关后在对应位置显示")).
-					FontSize(fsTiny).TextColor(p.muted).Padding(10, 0, 0, 0)
-			}
-		})
+		a.barPreviewStage(c, p, sc, sp, snap, pl, compact)
 	}
 
 	inspector := func() {
-		a.barPlacementSection(c, p, sc.ID, pl)
-		if len(sp.Inputs) > 0 {
-			a.barInputsSection(c, p, sc.ID, sp)
-		}
-		if len(sp.Credentials) > 0 {
-			a.barCredentialsSection(c, p, sc.ID, sp)
-		}
-		if len(sp.Permissions) > 0 || a.barCookieCount(sc.ID) > 0 {
-			a.barCookiesSection(c, p, sc.ID, sp)
-		}
-		a.barSourceSection(c, p, sc, sp)
+		a.barInspectorSections(c, p, sc, sp, pl)
 	}
 
 	if compact {
@@ -502,6 +461,71 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 			})
 		}).SplitReset(68).Fill()
 	})
+}
+
+// barPreviewStage renders the themed interactive preview stage for a .bar component.
+func (a *app) barPreviewStage(c *ui.Context, p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, compact bool) {
+	th := barThemeFor(c, a.barPreviewTheme)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+		ui.Spacer(c)
+		a.barThemeSwitcher(c, p)
+	})
+
+	stageBG := ui.Hex("#0E1117")
+	if !p.dark {
+		stageBG = ui.Hex("#ECEFF5")
+	}
+	stage := ui.Column(c).
+		FillWidth().
+		Background(stageBG).
+		Radius(16).
+		BorderWidth(1).
+		BorderColor(p.hairline).
+		Padding(24).
+		Center()
+	if !compact {
+		stage = stage.Grow(1).MinHeight(460)
+	}
+	stage.Children(func() {
+		trayTitle := sp.Title
+		trayTip := sp.Title
+		if snap.Tray != nil {
+			if strings.TrimSpace(snap.Tray.Title) != "" {
+				trayTitle = snap.Tray.Title
+			}
+			if strings.TrimSpace(snap.Tray.Tooltip) != "" {
+				trayTip = snap.Tray.Tooltip
+			}
+		}
+		ui.Column(c).Width(300).Gap(10).Children(func() {
+			renderTrayPreviewBar(c, p, barIconName(sp.Icon), trayTitle, trayTip, snap.Error != "", 0)
+			renderBarPanelInteractive(c, snap, th, 300, sp.Material, func(aid string) {
+				a.invokeBarAction(sc.ID, aid)
+			}, func(aid string, arg any) {
+				a.invokeBarActionWithArg(sc.ID, aid, arg)
+			})
+		})
+		if !pl.Enabled {
+			ui.Text(c, tr("组件已停用，开启右上角开关后在对应位置显示")).
+				FontSize(fsTiny).TextColor(p.muted).Padding(10, 0, 0, 0)
+		}
+	})
+}
+
+// barInspectorSections renders placement, inputs, credentials, cookies, and source sections for a .bar component.
+func (a *app) barInspectorSections(c *ui.Context, p palette, sc store.Script, sp bar.Spec, pl store.BarPlacement) {
+	a.barPlacementSection(c, p, sc.ID, pl)
+	if len(sp.Inputs) > 0 {
+		a.barInputsSection(c, p, sc.ID, sp)
+	}
+	if len(sp.Credentials) > 0 {
+		a.barCredentialsSection(c, p, sc.ID, sp)
+	}
+	if len(sp.Permissions) > 0 || a.barCookieCount(sc.ID) > 0 {
+		a.barCookiesSection(c, p, sc.ID, sp)
+	}
+	a.barSourceSection(c, p, sc, sp)
 }
 
 func (a *app) barThemeSwitcher(c *ui.Context, p palette) {
@@ -1125,48 +1149,7 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	}
 
 	inspector := func() {
-		// Display locations
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, tr("显示位置")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-			box := ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border)
-			if isMobile() {
-				box.Padding(12).Children(func() {
-					ui.Text(c, tr("移动端在应用内「菜单管理」与首页卡片中显示")).FontSize(fsSmall).TextColor(p.muted)
-				})
-				return
-			}
-			box.Children(func() {
-				modeStr, _ := a.scriptMenuBarKind(sc, st.res)
-				modeIdx := 0
-				switch modeStr {
-				case "menu":
-					modeIdx = 1
-				case "open":
-					modeIdx = 2
-				}
-				a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
-					if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单"), tr("打开详情")) {
-						switch modeIdx {
-						case 0:
-							pl.MenuBarMode = "panel"
-						case 1:
-							pl.MenuBarMode = "menu"
-						case 2:
-							pl.MenuBarMode = "open"
-						}
-						a.setBarPlacement(sc.ID, pl)
-						a.syncMenuBar()
-					}
-					on := inBar
-					if sw(c, &on).Changed() {
-						a.toggleMenuBar(sc.ID)
-					}
-				})
-				a.barDisplayRow(c, p, sc.ID, pl, a.syncMenuBar)
-				a.barSecondaryPlacements(c, p, sc.ID, pl, true)
-			})
-			a.barDisplayNote(c, p)
-		})
+		a.scriptMenuPlacementSection(c, p, sc, st.res, pl, inBar)
 
 		// Inputs: script vars and dimensions
 		if len(meta.Vars) > 0 || len(meta.Dims) > 0 {
@@ -1237,6 +1220,50 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 				ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 14).Children(inspector)
 			})
 		}).SplitReset(68).Fill()
+	})
+}
+
+func (a *app) scriptMenuPlacementSection(c *ui.Context, p palette, sc store.Script, res engine.Result, pl store.BarPlacement, inBar bool) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, tr("显示位置")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
+		box := ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border)
+		if isMobile() {
+			box.Padding(12).Children(func() {
+				ui.Text(c, tr("移动端在应用内「菜单管理」与首页卡片中显示")).FontSize(fsSmall).TextColor(p.muted)
+			})
+			return
+		}
+		box.Children(func() {
+			modeStr, _ := a.scriptMenuBarKind(sc, res)
+			modeIdx := 0
+			switch modeStr {
+			case "menu":
+				modeIdx = 1
+			case "open":
+				modeIdx = 2
+			}
+			a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
+				if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单"), tr("打开详情")) {
+					switch modeIdx {
+					case 0:
+						pl.MenuBarMode = "panel"
+					case 1:
+						pl.MenuBarMode = "menu"
+					case 2:
+						pl.MenuBarMode = "open"
+					}
+					a.setBarPlacement(sc.ID, pl)
+					a.syncMenuBar()
+				}
+				on := inBar
+				if sw(c, &on).Changed() {
+					a.toggleMenuBar(sc.ID)
+				}
+			})
+			a.barDisplayRow(c, p, sc.ID, pl, a.syncMenuBar)
+			a.barSecondaryPlacements(c, p, sc.ID, pl, true)
+		})
+		a.barDisplayNote(c, p)
 	})
 }
 

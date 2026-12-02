@@ -255,6 +255,9 @@ func TestNewStyleBuiltins(t *testing.T) {
 	if rg.Chart == nil || rg.Chart.Type != "kv" || len(rg.Chart.KV) != 2 || rg.Chart.KV[0].Badge != "+175" {
 		t.Errorf("gold-kv: %+v", rg.Chart)
 	}
+	if rg.MenuBar == nil || rg.MenuBar.Title != "¥640" || len(rg.Menu) == 0 {
+		t.Errorf("gold-kv menubar/menu: %+v %+v", rg.MenuBar, rg.Menu)
+	}
 
 	// 6. aqi-neon: standalone neon progressBar (no chart)
 	raqi := run(t, "aqi-neon", "zh", Input{Sources: rawSources(map[string]any{

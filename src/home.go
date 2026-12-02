@@ -626,6 +626,14 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				if size > 0 && lay.Stats != "hide" && !barsOnMedium {
 					cardStats(c, st.res.Stats)
 				}
+				if size > 0 && !a.editing {
+					if st.res.Pager != nil {
+						a.renderCardPager(c, p, sc, *st.res.Pager)
+					}
+					if len(st.res.Actions) > 0 {
+						a.renderCardActions(c, p, sc, st.res.Actions, nil, st.res.Pager)
+					}
+				}
 			}
 		}
 		if !a.editing && size != sizeMini {
@@ -667,6 +675,14 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			a.moveCard(ref.id, sc.ID)
 		}
 	}
+	if !a.editing {
+		if st.res.Pager != nil && st.res.Pager.Drag && st.res.Pager.Total > 1 {
+			a.handleCardPagerDrag(el, sc, st.res.Pager.Total, st.res.Pager.Wrap)
+		} else if cv != nil && len(cv.shown) > 1 {
+			a.handleCardPagerDrag(el, sc, len(cv.shown), true)
+		}
+	}
+	a.applyCard3DTouch(el, p, a.editing)
 	if el.Hovered() {
 		hb := ui.RGBA(28, 25, 23, 0.20)
 		if p.dark {
@@ -674,7 +690,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		}
 		el.Border(1, hb)
 	}
-	if el.Clicked() && !a.editing {
+	if el.Clicked() && !a.editing && !a.consumePagerSwipe(sc.ID) {
 		a.router.Push("/full/" + sc.ID)
 	}
 }

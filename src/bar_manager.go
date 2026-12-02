@@ -502,7 +502,13 @@ func (a *app) openBarFileDialog() {
 			a.barImportErr = ""
 			a.barImportOpen = false
 			a.barImportText = ""
-			a.router.Push("/bar/" + sc.ID)
+			if strings.HasPrefix(a.router.Path(), "/edit") {
+				a.openEditor(sc.ID)
+				a.editorRouteID = sc.ID
+				a.router.Push("/edit/" + sc.ID)
+			} else {
+				a.router.Push("/bar/" + sc.ID)
+			}
 			a.syncBarMenuBar()
 		})
 	}()

@@ -10,7 +10,7 @@ export function meta(a) {
   return {
     name: t("必应壁纸", "Bing wallpapers"),
     description: t("必应每日图片，可以翻看、收集和打开来源", "Bing's daily pictures: browse, keep, open the source"),
-    version: "1.1.0",
+    version: "1.2.0",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "sparkles",
@@ -71,13 +71,36 @@ export function render(ctx) {
       source: page,
     });
   }
+  const total = images.length;
+  const idx = total > 0 ? (((ctx.page || 0) % total) + total) % total : 0;
+  const cur = total > 0 ? images[idx] : null;
+  const actions = [];
+  if (cur) {
+    actions.push({ id: "save", label: t("保存", "Save"), icon: "download", action: "save_image" });
+    if (ctx.platform && ctx.platform.kind === "mobile") {
+      actions.push({ id: "share", label: t("分享", "Share"), action: "share_image" });
+    }
+    if (cur.source) {
+      actions.push({ id: "source", label: t("打开来源", "Open source"), icon: "globe", action: "open_url:" + cur.source });
+    }
+    actions.push({ id: "copy", label: t("复制链接", "Copy link"), icon: "copy", action: "copy:" + cur.url });
+  }
   return {
     title: title,
     icon: "sparkles",
-    big: String(images.length),
-    sub: t("每日一图 · 可以翻看", "Daily pictures · browse them"),
+    big: String(total),
+    sub: t("每日一图 · 拖拽或点击翻看", "Daily pictures · swipe or click to browse"),
     lines: [],
     chart: null,
     images: images,
+    pager: total > 0 ? {
+      total: total,
+      index: idx,
+      label: cur.caption,
+      showProgress: true,
+      drag: true,
+      wrap: true,
+    } : null,
+    actions: actions,
   };
 }

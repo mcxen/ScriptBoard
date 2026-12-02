@@ -9,10 +9,11 @@ export function meta(a) {
   return {
     name: t("门市金价", "Store gold"),
     description: t("用键值面板展示各金店、银行金条与回收当日金价", "Key-value board for store, bank bar and recycle gold prices"),
-    version: "1.1.0",
+    version: "1.2.0",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "coins",
+    menubar: true,
     dims: [
       {
         key: "kind",
@@ -104,6 +105,17 @@ export function render(ctx) {
       big: "--",
       sub: t("未能取到金价：", "Could not fetch gold: ") + why,
       lines: [t("需要网络才能取今日金店挂牌价", "Needs the network for today's store prices")],
+      menubar: {
+        title: "¥--",
+        tooltip: title + ": " + why,
+        mono: true,
+        click: "open",
+        icon: "dot",
+        refreshSec: 300,
+      },
+      menu: [
+        { label: t("立即刷新", "Refresh now"), action: "refresh" },
+      ],
       chart: null,
     };
   }
@@ -156,12 +168,34 @@ export function render(ctx) {
   if (src.date) lines.push(String(src.date) + " · " + kindName);
   if (spot > 0) lines.push(t("基础金价 ", "Spot ") + spot.toFixed(2) + t(" 元/克", " CNY/g"));
 
+  const barVal = spot > 0 ? spot.toFixed(0) : rows[0].v.toFixed(0);
+  const menu = rows.slice(0, 3).map((r) => ({
+    label: r.name + "  " + r.v.toFixed(0) + t(" 元/克", " CNY/g"),
+  }));
+  if (spot > 0) {
+    menu.unshift({ label: t("基础金价  ", "Spot  ") + spot.toFixed(2) + t(" 元/克", " CNY/g") });
+  }
+  menu.push(
+    { separator: true },
+    { label: t("复制金价", "Copy gold price"), action: "copy_headline" },
+    { label: t("立即刷新", "Refresh now"), action: "refresh" }
+  );
+
   return {
     title: title,
     icon: "coins",
     big: rows[0].v.toFixed(2),
     sub: rows[0].name + " · " + kindName,
     lines: lines,
+    menubar: {
+      title: "¥" + barVal,
+      tooltip: title + " · " + rows[0].name + " " + rows[0].v.toFixed(2),
+      mono: true,
+      click: "open",
+      icon: "dot",
+      refreshSec: 300,
+    },
+    menu: menu,
     chart: { type: "kv", kv: kv },
     layout: { legend: "hide" },
   };

@@ -57,10 +57,16 @@ func (a *app) phoneRow(c *ui.Context, p palette, sc store.Script, line bool) {
 		row.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
 	}
 	row.Children(func() {
-		iconBadge(c, meta.Icon, p.accent, 36)
+		ui.Icon(c, icon(meta.Icon)).FontSize(18).TextColor(p.accent).Shrink(0)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Row(c).MinWidth(0).ClipX().Children(func() {
+			ui.Row(c).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Text(c, tr(sc.Name)).FontSize(fsBody).NoWrap()
+				if sc.Home {
+					chip(c, tr("首页"), p.down, p.down.Alpha(0.11))
+				}
+				if sc.IsBar() || meta.Menubar {
+					chip(c, tr("菜单栏"), p.accent, p.accentSoft)
+				}
 			})
 			note := ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.muted).NoWrap()
 			if !a.supported(sc) {
@@ -70,6 +76,8 @@ func (a *app) phoneRow(c *ui.Context, p palette, sc store.Script, line bool) {
 		ui.Icon(c, icon("chevron-right")).FontSize(16).TextColor(p.faint)
 	})
 	if row.Clicked() {
+		a.openEditor(sc.ID)
+		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
 	}
 }

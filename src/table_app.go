@@ -226,6 +226,7 @@ func cell(r []string, j int) string {
 func (a *app) newTable() {
 	id := fmt.Sprintf("table-%d", a.now().UnixNano())
 	a.editorID = id
+	a.editorRouteID = id
 	a.draft = store.Script{
 		ID: id, Name: tr("新数据表"), Kind: store.KindTable, Origin: store.OriginUser, Home: true,
 		Table: &store.Table{Columns: []string{tr("日期"), tr("数值")}, Rows: [][]string{{"", ""}}},

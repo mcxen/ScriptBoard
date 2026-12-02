@@ -137,12 +137,15 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	settle(tt)
 
 	click(t, tt, "组件管理")
+	click(t, tt, "体重记录")
 	requireText(t, tt, "可视化")
 	requireText(t, tt, "源码")
 	requireText(t, tt, "卡片显示")
 	requireText(t, tt, "高级设置")
 
-	// Create a new script -> visual templates open automatically.
+	// Go back to component list and create a new script -> visual templates open automatically.
+	a.router.Back()
+	settle(tt)
 	click(t, tt, "+ 脚本")
 	requireText(t, tt, "霓虹进度条")
 	requireText(t, tt, "环形占比")

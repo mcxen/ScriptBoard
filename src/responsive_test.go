@@ -68,8 +68,8 @@ func TestCardScaleBounds(t *testing.T) {
 	}
 }
 
-// On a wide window the editor has three columns and the home page three cards
-// across.
+// On a wide window the directory displays multi-row categorized cards and
+// clicking one opens a dedicated split detail settings screen.
 func TestWideWindow(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 1280, 800)
@@ -77,6 +77,9 @@ func TestWideWindow(t *testing.T) {
 	settle(tt)
 	savePNG(t, tt, "9-home-wide")
 	click(t, tt, "组件管理")
+	requireText(t, tt, "金融行情")
+	savePNG(t, tt, "9-editor-list-wide")
+	click(t, tt, "体重记录")
 	requireText(t, tt, "编辑脚本")
 	savePNG(t, tt, "9-editor-wide")
 }

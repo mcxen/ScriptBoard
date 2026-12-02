@@ -134,16 +134,20 @@ func (a *app) view(c *ui.Context) {
 						a.barRouteID = ""
 						a.barView(c, compact)
 					case r.Match("/edit/{id}"):
-						r.Title(tr("组件管理"))
 						if id := r.Param("id"); id != a.editorRouteID {
 							a.editorRouteID = id
 							a.openEditor(id)
 						}
-						a.editor(c, compact)
+						title := tr("组件设置")
+						if a.draft.Name != "" {
+							title = a.scriptDisplayName(a.draft)
+						}
+						r.Title(title)
+						a.componentDetailPage(c, compact)
 					case r.Match("/edit"):
 						r.Title(tr("组件管理"))
 						a.editorRouteID = ""
-						a.editor(c, compact)
+						a.componentListPage(c, compact)
 					case r.Match("/full/{id}"):
 						r.Title(tr("查看"))
 						a.fullView(c, r.Param("id"), compact)

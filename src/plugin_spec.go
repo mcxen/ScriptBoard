@@ -198,8 +198,9 @@ func (a *app) deleteDraft() {
 	}
 	a.invalidate(id)
 	a.editorID = ""
-	if a.compact {
-		// Back to the list: nothing is open.
+	a.editorRouteID = ""
+	if a.compact || strings.HasPrefix(a.router.Path(), "/edit/") {
+		// Back to the component list: nothing is open.
 		a.draft = store.Script{}
 		a.router.Replace("/edit")
 		a.status = ""

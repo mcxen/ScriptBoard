@@ -190,8 +190,11 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 				title = a.scriptDisplayName(sc)
 			}
 			ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
-		case path == "/edit" || strings.HasPrefix(path, "/edit/"):
+		case path == "/edit":
 			ui.Text(c, tr("组件管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+		case strings.HasPrefix(path, "/edit/"):
+			ui.BackButton(c, a.router)
+			ui.Text(c, tr("组件设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
 			if a.draft.Name != "" {
 				ui.Text(c, "· "+a.scriptDisplayName(a.draft)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
 			}
