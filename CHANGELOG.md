@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.23
+
+- Unified Component Cookie Sessions & Editor Context Menu (`src/app.go`, `src/bar_manager.go`, `src/bar_view.go`, `src/editor.go`):
+  - **Component Manager Right-Click Menu**: Adds `editorCardContextMenu` to Component Manager gallery cards with quick actions for Edit, Edit Source, Show on Home, Menu Bar toggle, Configure in Menu Bar Manager, Duplicate, Export, Restore, and Delete.
+  - **Unified Cookie Sessions Across Scripts & `.bar`**: Extends persistent `CookieJar` management (`componentCookiesSection`) and automatic runtime `Cookie` header injection to regular JS scripts in addition to `.bar` components, with live refresh on import/clear.
+- Home Edit Mode Top Toolbar & Floating Bar (`src/chrome.go`, `src/home.go`, `src/floating_bar.go`, `src/menubar.go`, `src/bar_menubar.go`):
+  - **Streamlined Edit Controls**: Moves `+ Add widget` and `Reset preset` (`重置本尺寸`) directly into the top Home toolbar during layout edit mode and removes redundant buttons from the bottom hint bar.
+  - **Floating Bar & Polish**: Adds floating bar support (`src/floating_bar.go`), refines `gold-kv` and fetch handling, and removes card 3D hover tilt in favor of crisp flat Paper & Ink framing.
+
 ## 0.1.22
 
 - Generalized Widget Interactions & 3D Touch Cards (`src/internal/engine/engine.go`, `src/card_interactions.go`, `src/card_3d.go`, `src/home.go`, `src/images_ui.go`, `src/internal/engine/scripts/bing.js`):
