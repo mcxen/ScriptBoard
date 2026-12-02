@@ -47,6 +47,10 @@ type Meta struct {
 	Needs []string `json:"needs"`
 	// Icon names a Lucide icon shipped with the app, as "coins".
 	Icon string `json:"icon"`
+	// Category groups the widget in the Component Manager ("finance", "life", "network", etc.).
+	Category string `json:"category,omitempty"`
+	// DefaultSize is the preferred initial Home card size ("small", "medium", "large", "wide").
+	DefaultSize string `json:"defaultSize,omitempty"`
 	// Dims are the dimensions the user can adjust, such as the time range.
 	Dims []Dim `json:"dims"`
 	// Inputs are the values the user types in by hand for this script, such as

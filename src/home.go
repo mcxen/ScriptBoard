@@ -484,9 +484,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				// A card with no headline, or no summary, does not keep a line empty.
 				// SelfHero widgets (clock, single-target countdown, and hero Bento boards) already draw a hero
 				// display, so avoid duplicating Big above them.
-				selfHero := hasChart && ((size > 0 && compSpec.Capabilities.SelfHero &&
-					(!isCountdown(viewRes.Chart) || len(viewRes.Chart.Countdown) == 1) && !isBento(viewRes.Chart)) ||
-					isBentoHero(viewRes.Chart))
+				selfHero := hasChart && isSelfHeroResult(comp, viewRes, size)
 				if st.res.Big != "" && !selfHero {
 					renderHeroBig(c, p, sc.ID, st.res.Big, bigSize, s)
 				}

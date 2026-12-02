@@ -258,6 +258,43 @@ func TestNewStyleBuiltins(t *testing.T) {
 	if rg.MenuBar == nil || rg.MenuBar.Title != "¥640" || len(rg.Menu) == 0 {
 		t.Errorf("gold-kv menubar/menu: %+v %+v", rg.MenuBar, rg.Menu)
 	}
+	// JD Finance live gold + store spread
+	rgJD := run(t, "gold-kv", "zh", Input{Sources: rawSources(map[string]any{
+		"jd": map[string]any{
+			"resultData": map[string]any{
+				"datas": map[string]any{
+					"price":          "779.59",
+					"yesterdayPrice": "773.40",
+					"upAndDownAmt":   "+6.19",
+					"upAndDownRate":  "+0.80%",
+					"productSku":     "21001001000001",
+					"time":           "1796214693000",
+				},
+			},
+		},
+		"jdms": map[string]any{
+			"resultData": map[string]any{
+				"datas": map[string]any{
+					"price":          "779.38",
+					"yesterdayPrice": "773.35",
+					"upAndDownAmt":   "+6.03",
+					"upAndDownRate":  "+0.78%",
+					"productSku":     "1961543816",
+					"time":           "1796214714000",
+				},
+			},
+		},
+		"gold": map[string]any{
+			"date":   "2026-12-02",
+			"stores": []any{map[string]any{"brand": "周大福", "price": 1077}},
+		},
+	})})
+	if rgJD.Big != "779.59" || rgJD.MenuBar == nil || rgJD.MenuBar.Title != "¥779.59" || rgJD.MenuBar.RefreshSec != 15 {
+		t.Errorf("gold-kv JD live: big=%q menubar=%+v", rgJD.Big, rgJD.MenuBar)
+	}
+	if rgJD.Chart == nil || len(rgJD.Chart.KV) != 3 || rgJD.Chart.KV[0].Badge != "+0.80%" {
+		t.Errorf("gold-kv JD live kv: %+v", rgJD.Chart)
+	}
 
 	// 6. aqi-neon: standalone neon progressBar (no chart)
 	raqi := run(t, "aqi-neon", "zh", Input{Sources: rawSources(map[string]any{

@@ -98,6 +98,8 @@ export function meta(a) {
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "globe",
+    category: "network",
+    defaultSize: "wide",
     menubar: true,
     dims: [
       {

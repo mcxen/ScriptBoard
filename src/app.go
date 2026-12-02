@@ -374,10 +374,9 @@ func (a *app) seed() error {
 		if err != nil {
 			return fmt.Errorf("builtin %s: %w", b.ID, err)
 		}
-		home := defaultHomeBuiltin(b.ID)
 		scripts = append(scripts, store.Script{
-			ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: home, Origin: store.OriginBuiltin,
-			Size: defaultSizeBuiltin(b.ID),
+			ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: true, Origin: store.OriginBuiltin,
+			Size: s.Meta.DefaultSize,
 		})
 	}
 	now := time.Now()
@@ -956,8 +955,8 @@ func (a *app) ensureBuiltins() error {
 		if err != nil {
 			return fmt.Errorf("builtin %s: %w", b.ID, err)
 		}
-		home := defaultHomeBuiltin(b.ID)
-		size := defaultSizeBuiltin(b.ID)
+		home := true
+		size := s.Meta.DefaultSize
 		if ok {
 			home = sc.Home
 			if sc.Size != "" {
@@ -1070,6 +1069,7 @@ var previousBuiltins = map[string][]string{
 		"bef1d20129a0faa4d8ee06c34319bdc80746996bc2b52b9fba60794b11b9fed6",
 		"e1c51dfb3ea10b04344eafd0327876f56b5f0465e9d581a3db9849c06e1a6907",
 		"ec33aecef15f8e5f418b0411b88ee65fcb17ab076386fa89c34aab3c0b727938",
+		"e6a7d2ebec9c4ce885d2558d18e96e5834f6cfee6a32504d93b9841ff420e050",
 	},
 	"weather": {
 		"0098ead3b6349df77d9ddb91495179ff02d1b07a6a460c9d25d3d484e355b56a",
@@ -1108,22 +1108,6 @@ func legacyColors(src string) string {
 		src = strings.ReplaceAll(src, c[0], c[1])
 	}
 	return src
-}
-
-// defaultHomeBuiltin reports whether a newly added built-in script starts on
-// the home page. Scripts that require an API key or local AI logs, as well as
-// optional companions, start off-home so users can enable them when needed.
-func defaultHomeBuiltin(id string) bool {
-	return true
-}
-
-// defaultSizeBuiltin returns the default card size for built-in scripts that
-// naturally span a wider layout.
-func defaultSizeBuiltin(id string) string {
-	if id == "ip-dashboard" {
-		return "wide"
-	}
-	return ""
 }
 
 // builtinIDs are the ids of the scripts that ship with the app.

@@ -74,53 +74,16 @@ func (a *app) resolveScriptMenuBar(sc store.Script, meta engine.Meta, st *runSta
 	}
 
 	out.ClickMode, out.Mono = a.scriptMenuBarKind(sc, st.res)
+	out.Title, out.Tooltip = menuBarText(sc, st)
 	if st.res.MenuBar != nil {
-		out.Title = strings.TrimSpace(st.res.MenuBar.Title)
-		out.Tooltip = strings.TrimSpace(st.res.MenuBar.Tooltip)
 		out.RefreshSec = st.res.MenuBar.RefreshSec
 	}
-
 	if st.err != nil {
 		out.Degraded = true
 		out.DegradeReason = st.err.Error()
-		if out.Title == "" {
-			out.Title = "--"
-		}
-		if out.Tooltip == "" {
-			out.Tooltip = tr(sc.Name) + ": " + st.err.Error()
-		}
-	} else if st.loading {
-		if out.Title == "" {
-			out.Title = "…"
-		}
-		if out.Tooltip == "" {
-			out.Tooltip = tr(sc.Name) + " · " + tr("加载中…")
-		}
-	} else {
-		if out.Title == "" {
-			if big := strings.TrimSpace(st.res.Big); big != "" {
-				out.Title = big
-			} else {
-				out.Title = tr(sc.Name)
-			}
-		}
-		if out.Title == "--" || strings.TrimSpace(st.res.Big) == "--" {
-			out.Degraded = true
-			if st.res.Sub != "" {
-				out.DegradeReason = st.res.Sub
-			}
-		}
-		if out.Tooltip == "" {
-			base := st.res.Title
-			if base == "" {
-				base = tr(sc.Name)
-			}
-			if st.res.Sub != "" {
-				out.Tooltip = base + " · " + st.res.Sub
-			} else {
-				out.Tooltip = base
-			}
-		}
+	} else if !st.loading && (out.Title == "--" || strings.TrimSpace(st.res.Big) == "--") {
+		out.Degraded = true
+		out.DegradeReason = st.res.Sub
 	}
 
 	if len(st.res.Menu) > 0 {

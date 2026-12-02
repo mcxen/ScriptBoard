@@ -172,6 +172,22 @@ func (a *app) scriptCategoryKey(sc store.Script) string {
 	if sc.IsTable() {
 		return "tables"
 	}
+	var declared string
+	if sc.IsBar() {
+		if sp, err := a.barSpecOf(sc); err == nil {
+			declared = sp.Category
+		}
+	} else if meta, err := a.metaOf(sc); err == nil {
+		declared = meta.Category
+	}
+	switch strings.ToLower(strings.TrimSpace(declared)) {
+	case "finance":
+		return "finance"
+	case "network", "system", "monitor", "dev", "developer":
+		return "network"
+	case "life", "weather", "productivity":
+		return "life"
+	}
 	switch sc.ID {
 	case "fx", "gold-kv", "goldk", "hs300", "btc":
 		return "finance"
@@ -721,7 +737,7 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 				if isCalendar(st.res.Chart) {
 					a.calendarPreview(c, a.selOf(draftKey), 280)
 				} else {
-					selfHero := isClock(st.res.Chart) || (isCountdown(st.res.Chart) && len(st.res.Chart.Countdown) == 1) || isBentoHero(st.res.Chart)
+					selfHero := isSelfHeroResult(nil, st.res, pSize)
 					if st.res.Title != "" && !selfHero {
 						ui.Text(c, st.res.Title).FontSize(fsSmall).TextColor(p.muted)
 					}

@@ -1073,6 +1073,7 @@ var enText = map[string]string{
 	"首页卡片样式":       "Home card style",
 	"菜单栏样式":        "Menu bar style",
 	"等待运行":         "Pending",
+	"实时汇率":         "Live FX",
 	"共 %d 个组件":     "%d widgets",
 	"点击任意组件打开详情设置": "Select any widget to configure its details",
 	"启用菜单栏与停靠能力":   "Enable menu bar & docks",

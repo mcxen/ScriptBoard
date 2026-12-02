@@ -188,7 +188,7 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 
 		// The hero: the headline number, the controls, and the component or chart.
 		card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
-			selfHero := isClock(viewRes.Chart) || (isCountdown(viewRes.Chart) && len(viewRes.Chart.Countdown) == 1) || isBentoHero(viewRes.Chart)
+			selfHero := isSelfHeroResult(comp, viewRes, -1)
 			showHeroHead := !selfHero && (res.Big != "" || res.Sub != "" || plot)
 			if showHeroHead {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {

@@ -128,7 +128,7 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	requireText(t, tt, "包含组件（已选 0 个）")
 	a.viewEdit.name = "桌面精选"
 	click(t, tt, "体重记录")
-	click(t, tt, "汇率")
+	click(t, tt, "实时汇率")
 	settle(tt)
 	savePNG(t, tt, "35-home-view-editor")
 	click(t, tt, "保存视图")

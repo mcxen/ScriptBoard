@@ -1303,7 +1303,7 @@ func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState,
 			ui.Text(c, st.err.Error()).FontSize(12).TextColor(th.danger)
 		default:
 			comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
-			selfHero := isClock(viewRes.Chart) || (isCountdown(viewRes.Chart) && len(viewRes.Chart.Countdown) == 1) || isBentoHero(viewRes.Chart)
+			selfHero := isSelfHeroResult(comp, viewRes, -1)
 			if !selfHero {
 				if st.res.Big != "" {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {

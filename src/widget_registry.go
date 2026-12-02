@@ -98,6 +98,29 @@ func componentOf(typ string) (ComponentView, bool) {
 	return v, ok
 }
 
+// isSelfHeroResult reports whether the resolved component draws its own hero
+// headline so the host shell should suppress duplicate Big/Title rendering.
+// size < 0 means full view or menu panel; size == 0 is small card.
+func isSelfHeroResult(comp ComponentView, res engine.Result, size int) bool {
+	ch := res.Chart
+	if ch == nil {
+		return false
+	}
+	if isBentoHero(ch) {
+		return true
+	}
+	if isClock(ch) {
+		return size != 0
+	}
+	if isCountdown(ch) {
+		return len(ch.Countdown) == 1 && size != 0
+	}
+	if comp != nil && size != 0 && comp.Spec().Capabilities.SelfHero && !isBento(ch) {
+		return true
+	}
+	return false
+}
+
 // registeredComponentTypes returns all registered component type keys sorted.
 func registeredComponentTypes() []string {
 	componentMu.RLock()
