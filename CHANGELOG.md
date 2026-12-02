@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.22
+
+- Generalized Widget Interactions & 3D Touch Cards (`src/internal/engine/engine.go`, `src/card_interactions.go`, `src/card_3d.go`, `src/home.go`, `src/images_ui.go`, `src/internal/engine/scripts/bing.js`):
+  - **Declarative Actions, Progress & Drag-to-Turn Pager**: Extends `engine.Result` with generic `actions` (`CardAction`), `pager` (`Pager` with clickable progress dots/bar and horizontal swipe/drag page turning), and host-managed `ctx.page`, removing hardcoded wallpaper button logic in favor of declarative `bing.js` v1.2.0.
+  - **3D Hover Tilt & iOS Tactile Shadows**: Adds smooth `mygo@v0.10.0` `Perspective` / `RotateX` / `RotateY` hover tilt, `0.98x` tactile press scale, and directional dynamic shadows with top rim highlight on Home cards.
+- Unified Component Capabilities, Dual Preview & Platform Abstractions (`src/component_caps.go`, `src/widget_registry.go`, `src/editor.go`, `src/bar_view.go`, `src/internal/engine/scripts/gold-kv.js`, `src/internal/engine/scripts/fx.js`):
+  - **Dual-Surface Widgets & Live Editor Dual Preview**: Upgrades `gold-kv` (`v1.2.0`) and `fx` (Live FX) with Menubar support, adds unified `capabilitiesOf` / `resolveScriptMenuBar` fault-tolerant tray normalization, and adds a simultaneous `双览` (`Both`) Home-card + Menu-bar preview mode alongside simulated OS tray pills in both script and `.bar` editors.
+  - **First-Class Platform Metadata & Deduplication**: Promotes `meta().category` and `meta().defaultSize` to first-class script capabilities (removing hardcoded built-in size/ID switches), unifies `isSelfHeroResult` in `widget_registry.go`, and adopts `mygo@v0.10.0` `ui.Split` / `ui.SplitPercent`, `ui.CollapsibleBase`, and `c.Toast` across Component and Menu Bar Managers.
+
 ## 0.1.21
 
 - Built-in Component Streamlining & Settings Cleanup (`src/app.go`, `src/settings.go`, `src/bar_manager.go`, `src/internal/engine/builtins.go`):
