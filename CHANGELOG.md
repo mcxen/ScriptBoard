@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.25
+
+- Main Interface Interaction & Visual Upgrade (`src/home.go`, `src/home_views.go`, `src/home_overlays.go`, `src/card_cover.go`, `src/fullview.go`, `src/kit.go`, `src/chrome.go`, `src/nav.go`):
+  - **Eliminated Top-Expanding Panels**: Replaces inline top-expanding view editors and edit-mode top banners with centered Paper & Ink floating modals (`paperModal`) and a non-shifting bottom floating edit bar (`homeEditFloatingBar`).
+  - **Multi-Modal Card Viewing & Unified Actions**: Adds a centered floating large preview modal (`homePreviewModal` / `barPreviewModal`) for both `.js` and `.bar` Home cards (triggered via the unified `24×24` `悬浮大图预览` button or context/more menu) alongside one-click `新页面打开` full-page navigation, plus unified `28px` top-bar control baselines and `24×24` card hover action capsules.
+  - **Dual-Trigger `+` Menu & Canvas Context Menu**: Clicking or right-clicking the top-bar `+` button opens a unified Paper & Ink action menu (`新建视图`, `管理当前视图组件`, `新建脚本组件`, `新建数据表`, `导入脚本 / .bar`, `去社区市场`); right-clicking empty Home canvas space offers quick view/layout/refresh actions.
+- Dedicated Community Marketplace Pages & Local Preview Sandbox (`src/community.go`, `src/community_preview.go`, `src/internal/community/client.go`, `website/functions/api/market/`):
+  - **Dedicated Detail & Zero-Login Publish Routes**: Moves community widget details (`/community/{id}`) and zero-login publishing (`/community/publish`) onto full dedicated pages with isolated live sandboxes, Light/Dark local autonomous preview caching, permission inspection, and unified non-intrusive toast notifications.
+
 ## 0.1.24
 
 - Zero-Login Open GitHub Widget Marketplace (`src/community.go`, `src/internal/community/`, `src/chrome.go`, `src/settings.go`, `website/functions/api/market/`):
