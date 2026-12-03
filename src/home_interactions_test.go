@@ -1,0 +1,180 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
+	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	setThemeMode(themeLight)
+	tt := ui.NewTester(a.view, 1280, 860)
+	settle(tt)
+	settle(tt)
+
+	// Measure the first card's Y coordinate before entering edit mode or opening modals.
+	weightCardBefore, ok := tt.Find("体重 · kg")
+	if !ok {
+		t.Fatal("missing weight card on Home")
+	}
+
+	// 1. Entering layout edit mode must NOT shift the cards down via a top banner.
+	click(t, tt, "编辑布局")
+	settle(tt)
+	weightCardEdit, ok := tt.Find("体重 · kg")
+	if !ok {
+		t.Fatal("missing weight card in edit mode")
+	}
+	if weightCardEdit.Y != weightCardBefore.Y {
+		t.Fatalf("edit mode shifted card Y from %.1f to %.1f; expected zero vertical shift", weightCardBefore.Y, weightCardEdit.Y)
+	}
+	click(t, tt, "完成")
+	settle(tt)
+
+	// 2. Clicking "+" opens a floating menu (not inline top expansion), and right-clicking "+" opens it too.
+	click(t, tt, "添加")
+	settle(tt)
+	for _, item := range []string{"新建视图", "管理当前视图组件", "新建脚本组件", "新建数据表", "导入脚本 / .bar", "去社区市场"} {
+		requireText(t, tt, item)
+	}
+	savePNG(t, tt, "37-home-add-menu")
+
+	// 3. Choosing "管理当前视图组件" opens the centered floating View Editor Modal.
+	click(t, tt, "管理当前视图组件")
+	settle(tt)
+	if !a.viewEdit.open {
+		t.Fatal("expected view editor modal to open")
+	}
+	savePNG(t, tt, "37-home-view-modal-light")
+
+	// Escape closes the modal cleanly without leaving Home.
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if a.viewEdit.open || a.router.Path() != "/" {
+		t.Fatalf("expected Escape to close modal and stay on /, got open=%v path=%q", a.viewEdit.open, a.router.Path())
+	}
+
+	// Right-clicking "+" opens the context menu with the same creation options.
+	if err := tt.RightClick("添加"); err != nil {
+		t.Fatalf("right click +: %v", err)
+	}
+	settle(tt)
+	requireText(t, tt, "新建视图")
+	requireText(t, tt, "导入脚本 / .bar")
+
+	// Choosing "导入脚本 / .bar" opens the centered Import Modal.
+	click(t, tt, "导入脚本 / .bar")
+	settle(tt)
+	if !a.homeImportOpen {
+		t.Fatal("expected import modal to open")
+	}
+	requireText(t, tt, "导入并打开")
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if a.homeImportOpen {
+		t.Fatal("expected Escape to close import modal")
+	}
+}
+
+func TestHomeCenteredPreviewModalAndDualNavigation(t *testing.T) {
+	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	setThemeMode(themeLight)
+	tt := ui.NewTester(a.view, 1280, 860)
+	settle(tt)
+	settle(tt)
+
+	// Hover the weight card so its unified action buttons appear, then click the centered preview button.
+	hover(t, tt, "体重 · kg")
+	click(t, tt, "悬浮大图预览")
+	settle(tt)
+	settle(tt)
+	if a.homePreviewID != "weight" {
+		t.Fatalf("homePreviewID = %q, want weight", a.homePreviewID)
+	}
+	requireText(t, tt, "新页面打开")
+	requireText(t, tt, "数据表")
+	requireText(t, tt, "原始数据")
+	savePNG(t, tt, "37-home-preview-modal-light")
+
+	// Dark mode visual check on the centered large preview modal.
+	setThemeMode(themeDark)
+	settle(tt)
+	savePNG(t, tt, "37-home-preview-modal-dark")
+	setThemeMode(themeLight)
+	settle(tt)
+
+	// Clicking "新页面打开" closes the modal and navigates to /full/weight.
+	click(t, tt, "新页面打开")
+	settle(tt)
+	if a.homePreviewID != "" {
+		t.Fatalf("expected modal closed after opening full page, got %q", a.homePreviewID)
+	}
+	if a.router.Path() != "/full/weight" {
+		t.Fatalf("path = %q, want /full/weight", a.router.Path())
+	}
+
+	// Return home and verify .bar card preview modal works via right-click context menu.
+	a.router.Back()
+	settle(tt)
+	click(t, tt, "网络排查")
+	settle(tt)
+	settle(tt)
+	if err := tt.RightClick("网络 Ping"); err != nil {
+		t.Fatalf("right click bar card: %v", err)
+	}
+	settle(tt)
+	click(t, tt, "悬浮大图预览")
+	settle(tt)
+	if a.homePreviewID != "sb-ping" {
+		t.Fatalf("homePreviewID = %q, want sb-ping", a.homePreviewID)
+	}
+	requireText(t, tt, "菜单管理")
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if a.homePreviewID != "" {
+		t.Fatalf("expected Escape to close bar preview modal")
+	}
+}
+
+func TestHomeUpgradedInteractionsEnglishAndPhone(t *testing.T) {
+	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	a.set.Lang = langEN
+	setLang(langEN)
+
+	// Desktop EN parity on "+" menu and centered preview modal.
+	tt := ui.NewTester(a.view, 1280, 860)
+	settle(tt)
+	click(t, tt, "Add")
+	settle(tt)
+	requireText(t, tt, "New view")
+	requireText(t, tt, "New script widget")
+	onlyEnglish(t, tt, "home-add-menu-en")
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+
+	a.openHomePreview("weight")
+	settle(tt)
+	requireText(t, tt, "Open in full page")
+	onlyEnglish(t, tt, "home-preview-modal-en")
+	a.homePreviewID = ""
+
+	// Phone (390x844) Light check on Home + View Modal.
+	setLang(langZH)
+	a.set.Lang = langZH
+	a.invalidateAll()
+	ttPhone := ui.NewTester(a.view, 390, 844)
+	settle(ttPhone)
+	savePNG(t, ttPhone, "37-home-phone")
+	click(t, ttPhone, "管理组件")
+	settle(ttPhone)
+	savePNG(t, ttPhone, "37-home-phone-modal")
+}

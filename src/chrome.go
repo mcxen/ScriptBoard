@@ -185,11 +185,11 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 			}
 			ui.Spacer(c)
 		})
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
 			if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
 				a.switchSizePreset(a.cardSize)
 			}
-			ui.Box(c).Width(1).Height(16).Background(p.hairline)
+			ui.Box(c).Width(1).Height(14).Background(p.hairline)
 			a.homeScaleControl(c, false)
 			if isMac() {
 				if toolbarIconBtn(c, "home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).Clicked() {
@@ -200,20 +200,8 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 					a.refreshAllHome(scripts)
 				})
 			}
+			ui.Box(c).Width(1).Height(14).Background(p.hairline)
 			if a.editing {
-				addBtn := ui.ButtonBase(c.Key("home-edit-add")).
-					Size(28, 28).Radius(7).Center().
-					Tooltip(tr("添加组件")).Label(tr("添加组件"))
-				if addBtn.Hovered() {
-					addBtn = addBtn.Background(p.hover)
-				}
-				if addBtn.Children(func() {
-					ui.Icon(c, icon("plus")).FontSize(14).TextColor(p.text)
-				}).Clicked() {
-					if v := a.activeHomeView(); v != nil {
-						a.openEditHomeViewEditor(v.ID)
-					}
-				}
 				if paperToolbarBtn(c, tr("重置本尺寸"), false).Clicked() {
 					a.resetActivePresetSizes()
 					c.Toast(tr("已重置布局"))
@@ -264,6 +252,26 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 					ui.Text(c, "· "+a.scriptDisplayName(sc)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
 				}
 			}
+		case path == "/community/publish":
+			ui.BackButton(c, a.router)
+			ui.Text(c, tr("直接发布组件")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+		case strings.HasPrefix(path, "/community/"):
+			ui.BackButton(c, a.router)
+			id := strings.TrimPrefix(path, "/community/")
+			title := id
+			if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
+				title = w.Name
+			} else if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
+				title = a.comm.detail.Manifest.Name
+			}
+			ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
+			if w, ok := a.findCommunityWidget(id); ok {
+				tag := ".js"
+				if w.Kind == "bar" {
+					tag = ".bar"
+				}
+				chip(c, tag, p.accent, p.accentSoft)
+			}
 		case path == "/community":
 			ui.Text(c, tr("社区市场")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
 			if len(a.comm.items) > 0 {
@@ -291,16 +299,36 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 	if path == "/community" {
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			if primaryBtn(c.Key("comm-top-pub"), tr("发布组件")).Clicked() {
-				if a.comm.publishOpen {
-					a.comm.publishOpen = false
-				} else {
-					a.openPublishPanel()
-				}
+				a.openPublishPage()
 			}
 			if toolbarIconBtn(c, "comm-top-refresh", "refresh-cw", tr("刷新市场"), false, false).Clicked() {
 				a.refreshCommunity()
 			}
 		})
+	}
+	if strings.HasPrefix(path, "/community/") && path != "/community/publish" {
+		id := strings.TrimPrefix(path, "/community/")
+		if w, ok := a.findCommunityWidget(id); ok {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				localSc, installed := a.installedCommunityScript(w.ID)
+				if installed {
+					if btn(c.Key("comm-top-open"), tr("打开")).Clicked() {
+						if localSc.IsBar() {
+							a.router.Push("/bar/" + localSc.ID)
+						} else {
+							a.router.Push("/edit/" + localSc.ID)
+						}
+					}
+					if primaryBtn(c.Key("comm-top-upd"), tr("更新")).Clicked() && !a.comm.busy {
+						a.installCommunityWidget(w)
+					}
+				} else {
+					if primaryBtn(c.Key("comm-top-ins"), tr("安装到本地")).Clicked() && !a.comm.busy {
+						a.installCommunityWidget(w)
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -341,14 +369,14 @@ func toolbarIconBtn(c *ui.Context, key, iconName, tip string, danger, active boo
 		Label(tip)
 	fg := p.muted
 	if active {
-		b = b.Background(p.accentSoft)
+		b = b.Background(p.card).BorderWidth(1).BorderColor(p.accent)
 		fg = p.accent
 	} else if b.Hovered() {
 		if danger {
-			b = b.Background(p.up.Alpha(0.12))
+			b = b.Background(p.up.Alpha(0.12)).BorderWidth(1).BorderColor(p.up.Alpha(0.28))
 			fg = p.up
 		} else {
-			b = b.Background(p.hover)
+			b = b.Background(p.hover).BorderWidth(1).BorderColor(p.hairline)
 			fg = p.text
 		}
 	} else if danger {

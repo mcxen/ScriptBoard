@@ -133,7 +133,8 @@ func TestGenerateLiveReadmeScreenshots(t *testing.T) {
 }
 
 // TestGenerateLiveCommunityScreenshot connects to the live open GitHub-backed
-// marketplace (https://scriptboard.pages.dev) and captures docs/images/readme-community-market.png.
+// marketplace (https://scriptboard.pages.dev), warms local autonomous cache
+// renders, and captures docs/images/readme-community-market.png + live detail shot.
 func TestGenerateLiveCommunityScreenshot(t *testing.T) {
 	if os.Getenv("SB_LIVE_SHOTS") == "" {
 		t.Skip("set SB_LIVE_SHOTS=1 to capture live community screenshot")
@@ -151,7 +152,7 @@ func TestGenerateLiveCommunityScreenshot(t *testing.T) {
 	a.set.Offline = false
 	_ = a.store.SetSettings(a.set)
 	a.router.Replace("/community")
-	tt := ui.NewTester(a.view, 1280, 820)
+	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
 	settle(tt)
 	if a.comm.err != "" {
@@ -160,6 +161,24 @@ func TestGenerateLiveCommunityScreenshot(t *testing.T) {
 	if len(a.comm.items) == 0 {
 		t.Fatalf("expected live community items > 0")
 	}
+	// Wait briefly for background autonomous local rendering of all catalog thumbnails.
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		allDone := true
+		for _, w := range a.comm.items {
+			e := a.ensureCommunityPreview(w)
+			if e == nil || e.loading {
+				allDone = false
+				break
+			}
+		}
+		if allDone {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+		settle(tt)
+	}
+	settle(tt)
 	t.Logf("loaded %d live widgets from %s", len(a.comm.items), a.comm.repo)
 	f, err := os.Create(filepath.Join("..", "docs", "images", "readme-community-market.png"))
 	if err != nil {
@@ -167,6 +186,25 @@ func TestGenerateLiveCommunityScreenshot(t *testing.T) {
 	}
 	defer f.Close()
 	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Also capture the dedicated detail page of world-clock-map with live interactive WorldMap!
+	a.openCommunityDetailPage("world-clock-map")
+	for d := time.Now().Add(1500 * time.Millisecond); time.Now().Before(d); {
+		time.Sleep(100 * time.Millisecond)
+		settle(tt)
+	}
+	settle(tt)
+	click(t, tt, "东京")
+	settle(tt)
+	settle(tt)
+	f2, err := os.Create(filepath.Join("..", "screenshots", "26-live-community-detail-worldmap.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+	if err := png.Encode(f2, tt.Image()); err != nil {
 		t.Fatal(err)
 	}
 }

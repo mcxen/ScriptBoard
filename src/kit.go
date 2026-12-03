@@ -391,12 +391,12 @@ func paperSegmented(c *ui.Context, sel *int, labels ...string) bool {
 	}
 	p := pal(c)
 	changed := false
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).Radius(radControl + 1).Background(p.chip).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).Height(28).Radius(radControl + 1).Background(p.chip).Children(func() {
 		for i, lbl := range labels {
 			i, lbl := i, lbl
 			active := sel != nil && *sel == i
 			item := ui.ButtonBase(c).
-				Height(26).
+				Height(24).
 				Padding(0, 10).
 				Radius(radControl - 1).
 				AlignItems(ui.Center).
@@ -410,6 +410,9 @@ func paperSegmented(c *ui.Context, sel *int, labels ...string) bool {
 					activeBG = ui.Hex("#2C2C30")
 				}
 				item = item.Background(activeBG).BorderWidth(1).BorderColor(p.border)
+				if !p.dark {
+					item = item.Shadow(0, 1, 2, 0, ui.RGBA(28, 25, 23, 0.05))
+				}
 				fg, weight = p.text, 600
 			} else if item.Hovered() {
 				item = item.Background(p.hover)
@@ -527,13 +530,63 @@ func ghostIconBtn(c *ui.Context, svg *ui.SVG, tip string, active bool) ui.Elemen
 	})
 }
 
-// popoverMenuRow draws a compact Apple-style menu item inside context/floating popovers.
-func popoverMenuRow(c *ui.Context, label string, checked, danger bool) ui.Element {
+// elevatedBG returns the Paper & Ink elevated surface color (#FFFFFF light, #242428 dark).
+func elevatedBG(p palette) ui.Color {
+	if p.dark {
+		return ui.Hex("#242428")
+	}
+	return p.card
+}
+
+// paperPopoverPanel styles a floating popover or context menu container.
+func paperPopoverPanel(p palette, panel ui.Element, minW float32) ui.Element {
+	if isMac() {
+		return macBevel(panel.MinWidth(minW).Padding(4).Gap(2).Radius(0).Background(macPanel), false)
+	}
+	sh := ui.RGBA(28, 25, 23, 0.12)
+	if p.dark {
+		sh = ui.RGBA(0, 0, 0, 0.42)
+	}
+	return panel.MinWidth(minW).Padding(6).Gap(2).Background(elevatedBG(p)).
+		Radius(12).BorderWidth(1).BorderColor(p.border).Shadow(0, 10, 28, 0, sh)
+}
+
+// paperMenuDivider draws a 1px hairline separator inside floating menus.
+func paperMenuDivider(c *ui.Context, p palette) {
+	col := p.hairline
+	if isMac() {
+		col = macShade
+	}
+	ui.Box(c).Height(1).Shrink(0).Margin(2, 4).Background(col)
+}
+
+// paperMenuRow draws a unified menu row with an optional leading icon, checked state, and danger tint.
+func paperMenuRow(c *ui.Context, iconName string, svg *ui.SVG, label string, checked, danger bool) ui.Element {
 	p := pal(c)
+	if isMac() {
+		b := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).Gap(6).Radius(0).
+			AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(label)
+		fg := macBlack
+		if danger {
+			fg = p.up
+		}
+		if b.Hovered() {
+			b = b.Background(macAccent)
+			fg = macWhite
+		}
+		return b.Children(func() {
+			mark := "  "
+			if checked {
+				mark = "✓"
+			}
+			ui.Text(c, mark).FontSize(fsSmall).TextColor(fg).NoWrap()
+			ui.Text(c, label).FontSize(fsCaption).TextColor(fg).SingleLine()
+		})
+	}
 	b := ui.ButtonBase(c).
 		FillWidth().
 		Height(28).
-		Padding(0, 10).
+		Padding(0, 8).
 		Radius(7).
 		Gap(8).
 		AlignItems(ui.Center).
@@ -541,22 +594,114 @@ func popoverMenuRow(c *ui.Context, label string, checked, danger bool) ui.Elemen
 		Cursor(ui.CursorPointer).
 		Label(label)
 	if b.Hovered() {
-		b = b.Background(p.hover)
+		if danger {
+			b = b.Background(p.up.Alpha(0.10))
+		} else {
+			b = b.Background(p.hover)
+		}
 	}
-	fg, weight := p.text, 500
+	fg, icFg, weight := p.text, p.muted, 500
 	if danger {
-		fg = p.up
+		fg, icFg = p.up, p.up
 	} else if checked {
-		fg, weight = p.accent, 600
+		fg, icFg, weight = p.accent, p.accent, 600
+	}
+	leadSVG := svg
+	if leadSVG == nil && iconName != "" {
+		leadSVG = icon(iconName)
 	}
 	checkSVG := barui.DefaultIcon("check")
 	return b.Children(func() {
-		if checked && checkSVG != nil {
-			ui.Icon(c, checkSVG).FontSize(13).TextColor(p.accent)
+		if leadSVG != nil {
+			ui.Icon(c, leadSVG).FontSize(13.5).TextColor(icFg).Shrink(0)
+		} else if checked && checkSVG != nil {
+			ui.Icon(c, checkSVG).FontSize(13.5).TextColor(p.accent).Shrink(0)
 		} else {
-			ui.Box(c).Size(13, 13).Shrink(0)
+			ui.Box(c).Size(13.5, 13.5).Shrink(0)
 		}
-		ui.Text(c, label).FontSize(12.5).FontWeight(weight).TextColor(fg).SingleLine()
+		ui.Text(c, label).FontSize(12.5).FontWeight(weight).TextColor(fg).Grow(1).MinWidth(0).SingleLine()
+		if leadSVG != nil && checked && checkSVG != nil {
+			ui.Icon(c, checkSVG).FontSize(12.5).TextColor(p.accent).Shrink(0)
+		}
+	})
+}
+
+// popoverMenuRow draws a compact Apple-style menu item inside context/floating popovers.
+func popoverMenuRow(c *ui.Context, label string, checked, danger bool) ui.Element {
+	return paperMenuRow(c, "", nil, label, checked, danger)
+}
+
+// cardMiniIconBtn renders a unified 24x24 icon button inside card headers and hover capsules.
+func cardMiniIconBtn(c *ui.Context, key string, svg *ui.SVG, tip string, active bool) ui.Element {
+	p := pal(c)
+	if isMac() {
+		b := ui.ButtonBase(c.Key(key)).Size(22, 22).Radius(0).Center().
+			Cursor(ui.CursorPointer).Tooltip(tip).Label(tip)
+		bg, fg := macFace, macBlack
+		if active {
+			bg, fg = macAccent, macWhite
+		} else if b.Hovered() {
+			bg = macWhite
+		}
+		return macBevel(b.Background(bg), active).Children(func() {
+			ui.Icon(c, svg).FontSize(12).TextColor(fg)
+		})
+	}
+	b := ui.ButtonBase(c.Key(key)).
+		Size(24, 24).
+		Radius(6).
+		Center().
+		Cursor(ui.CursorPointer).
+		Tooltip(tip).
+		Label(tip)
+	fg := p.muted
+	if active {
+		b = b.Background(p.accentSoft).BorderWidth(1).BorderColor(p.accent.Alpha(0.5))
+		fg = p.accent
+	} else if b.Hovered() {
+		b = b.Background(p.hover)
+		fg = p.text
+	}
+	return b.Children(func() {
+		ui.Icon(c, svg).FontSize(13).TextColor(fg)
+	})
+}
+
+// paperModal renders a centered Paper & Ink floating dialog over a dimmed backdrop.
+// Escape or clicking outside the panel sets *open to false.
+func paperModal(c *ui.Context, open *bool, width, maxHeight float32, label string, compact bool, build func(panel ui.Element)) ui.Element {
+	p := pal(c)
+	return ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
+		padSide, padY := float32(28), float32(24)
+		if compact {
+			padSide, padY = 12, 16
+		}
+		dim := ui.RGBA(28, 25, 23, 0.36)
+		if p.dark {
+			dim = ui.RGBA(0, 0, 0, 0.56)
+		}
+		if isMac() {
+			dim = ui.RGBA(0, 0, 0, 0.34)
+		}
+		backdrop.Padding(padY, padSide).Background(dim)
+
+		panel = panel.Width(width).MaxWidthPercent(100)
+		if maxHeight > 0 {
+			panel = panel.MaxHeight(maxHeight)
+		}
+		panel = panel.MaxHeightPercent(94).Clip().Label(label)
+		if isMac() {
+			panel = macBevel(panel.Radius(0).Background(macPanel), false)
+		} else {
+			sh := ui.RGBA(28, 25, 23, 0.18)
+			if p.dark {
+				sh = ui.RGBA(0, 0, 0, 0.52)
+			}
+			panel = panel.Radius(radCard).Background(elevatedBG(p)).BorderWidth(1).BorderColor(p.border).Shadow(0, 18, 48, 0, sh)
+		}
+		panel.Children(func() {
+			build(panel)
+		})
 	})
 }
 

@@ -128,6 +128,7 @@ func isValidRestorableRoute(path string) bool {
 		path == "/feeds",
 		path == "/commands",
 		path == "/community",
+		strings.HasPrefix(path, "/community/"),
 		path == "/settings":
 		return true
 	default:

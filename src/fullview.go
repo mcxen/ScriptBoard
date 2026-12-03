@@ -19,7 +19,6 @@ import (
 // with the dimensions the user picks, the statistics, and what the script
 // says about itself. 大图 gives the chart the whole window.
 func (a *app) fullView(c *ui.Context, id string, compact bool) {
-	p := pal(c)
 	sc, ok := a.store.Script(id)
 	if !ok {
 		page(c, compact, func() {
@@ -28,14 +27,12 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 		return
 	}
 	meta, metaErr := a.metaOf(sc)
-	idx, vals := a.viewOf(sc.ID, meta.Dims)
+	_, vals := a.viewOf(sc.ID, meta.Dims)
 	st := &runState{err: metaErr}
 	if metaErr == nil {
 		st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
 		a.watchLive(sc.ID, meta)
 	}
-	sel := a.selOf("full:" + sc.ID)
-	pinned := a.pinnedSelOf(sc.ID)
 	if a.fullRefreshID != sc.ID {
 		a.fullRefreshID = sc.ID
 		a.fullRefresh.Refreshing = false
@@ -43,15 +40,10 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 
 	// The whole window, as the home page: the tiles and the chart are sized to it.
 	pageEl := pageFull(c, compact, func() {
-		comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
+		comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
 		compSpec := engine.WidgetSpec{}
 		if comp != nil {
 			compSpec = comp.Spec()
-		}
-		// Apply interactive series visibility filter for multi-series plots.
-		rawChart := viewRes.Chart
-		if compSpec.Capabilities.Plot && rawChart != nil && len(rawChart.Series) >= 2 {
-			viewRes.Chart = a.filterVisibleSeries(sc.ID, rawChart)
 		}
 		cal := isCalendar(st.res.Chart)
 		_, hasPB := progressBarOf(viewRes)
@@ -59,17 +51,6 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 		gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
 		plot := !hasPB && compSpec.Capabilities.Plot
 		viewMode := a.fullModeOf(sc.ID)
-		extractedTable := engine.ExtractTable(st.res, curLang())
-		canTableMode := !cal && !isTableWidget(st.res.Chart) && extractedTable != nil
-		// Keep selection synchronized with pinned index when pointer is outside.
-		if plot && viewMode == 0 && *pinned >= 0 {
-			if n := count(viewRes.Chart); *pinned >= n {
-				*pinned = n - 1
-			}
-			if *sel < 0 && *pinned >= 0 {
-				*sel = *pinned
-			}
-		}
 		sub := st.res.Title
 		if cal || sub == tr(sc.Name) {
 			sub = ""
@@ -119,228 +100,106 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 			}
 		})
 
-		switch {
-		case st.loading:
-			card(c).Children(func() { empty(c, "activity", tr("加载中…"), "") })
-			return
-		case st.err != nil:
-			card(c).Padding(16).Children(func() {
-				ui.Text(c, st.err.Error()).TextColor(p.up)
-			})
-			return
+		a.fullViewBody(c, sc, meta, st, a.contentW()-2*compactPad(compact), 0, compact)
+	})
+	if a.fullRefresh.Refreshing && !a.isRefreshing(sc.ID) {
+		a.fullRefresh.Refreshing = false
+	}
+	if pageEl.PullToRefresh(&a.fullRefresh) {
+		a.refreshScript(sc)
+		if !a.isRefreshing(sc.ID) {
+			a.fullRefresh.Refreshing = false
 		}
-		res := st.res
-		if isCalendar(res.Chart) {
-			a.calendarPage(c, sel, compact)
-			a.infoBlock(c, sc, meta, compact)
-			return
-		}
+	}
+	a.handleFullViewChartKeys(pageEl, sc, st)
+}
 
-		// Data view mode switcher: Visual | Data Table | Raw Data Inspector.
-		if !gallery || viewMode > 0 {
-			a.fullViewModeBar(c, sc.ID, canTableMode, compact)
-		}
-		viewMode = a.fullModeOf(sc.ID)
-		if !canTableMode && viewMode == 1 {
-			viewMode = 0
-		}
+func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact bool) {
+	p := pal(c)
+	idx, _ := a.viewOf(sc.ID, meta.Dims)
+	sel := a.selOf("full:" + sc.ID)
+	pinned := a.pinnedSelOf(sc.ID)
 
-		if viewMode == 1 && extractedTable != nil {
-			card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
-				if len(meta.Dims) > 0 || len(meta.Vars) > 0 {
-					ui.Row(c).AlignItems(ui.Center).Gap(18).Wrap().Children(func() {
-						a.dimRow(c, idx, meta.Dims)
-						a.varRow(c, sc, meta)
-					})
-				}
-				a.tableWidgetView(c, "fullmode:"+sc.ID, extractedTable, true, 0)
-			})
-			a.infoBlock(c, sc, meta, compact)
-			return
+	comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
+	compSpec := engine.WidgetSpec{}
+	if comp != nil {
+		compSpec = comp.Spec()
+	}
+	// Apply interactive series visibility filter for multi-series plots.
+	rawChart := viewRes.Chart
+	if compSpec.Capabilities.Plot && rawChart != nil && len(rawChart.Series) >= 2 {
+		viewRes.Chart = a.filterVisibleSeries(sc.ID, rawChart)
+	}
+	cal := isCalendar(st.res.Chart)
+	_, hasPB := progressBarOf(viewRes)
+	shown := shownImages(st.res.Images)
+	gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
+	plot := !hasPB && compSpec.Capabilities.Plot
+	viewMode := a.fullModeOf(sc.ID)
+	extractedTable := engine.ExtractTable(st.res, curLang())
+	canTableMode := !cal && !isTableWidget(st.res.Chart) && extractedTable != nil
+	// Keep selection synchronized with pinned index when pointer is outside.
+	if plot && viewMode == 0 && *pinned >= 0 {
+		if n := count(viewRes.Chart); *pinned >= n {
+			*pinned = n - 1
 		}
-		if viewMode == 2 {
-			a.rawInspectorCard(c, sc, meta, res, compact)
-			a.infoBlock(c, sc, meta, compact)
-			return
+		if *sel < 0 && *pinned >= 0 {
+			*sel = *pinned
 		}
+	}
 
-		if gallery {
-			// Image-centric script (such as Bing wallpapers): photo-first
-			// gallery layout with text as quiet secondary metadata and Save.
-			a.imageGalleryFull(c, sc, res, compact)
-			if len(res.Stats) > 0 {
-				a.statsTiles(c, res.Stats)
-			}
-			if len(res.Lines) > 0 || len(res.Logs) > 0 {
-				card(c).Padding(16).Gap(4).Children(func() {
-					for _, line := range res.Lines {
-						ui.Text(c, line).FontSize(fsCaption)
-					}
-					for _, l := range res.Logs {
-						ui.Text(c, "log: "+l).FontSize(fsTiny).TextColor(p.muted)
-					}
-				})
-			}
-			a.infoBlock(c, sc, meta, compact)
-			return
-		}
-		accent := accentFor(res, p.accent, p.dark)
+	switch {
+	case st.loading:
+		card(c).Children(func() { empty(c, "activity", tr("加载中…"), "") })
+		return
+	case st.err != nil:
+		card(c).Padding(16).Children(func() {
+			ui.Text(c, st.err.Error()).TextColor(p.up)
+		})
+		return
+	}
+	res := st.res
+	if isCalendar(res.Chart) {
+		a.calendarPage(c, sel, compact)
+		a.infoBlock(c, sc, meta, compact)
+		return
+	}
 
-		// The hero: the headline number, the controls, and the component or chart.
+	// Data view mode switcher: Visual | Data Table | Raw Data Inspector.
+	if !gallery || viewMode > 0 {
+		a.fullViewModeBar(c, sc.ID, canTableMode, compact)
+	}
+	viewMode = a.fullModeOf(sc.ID)
+	if !canTableMode && viewMode == 1 {
+		viewMode = 0
+	}
+
+	if viewMode == 1 && extractedTable != nil {
 		card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
-			selfHero := isSelfHeroResult(comp, viewRes, -1)
-			showHeroHead := !selfHero && (res.Big != "" || res.Sub != "" || plot)
-			if showHeroHead {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-						if res.Big != "" || plot {
-							ui.Text(c, tickText(c, "hero:"+sc.ID, heroText(viewRes, sel))).
-								FontSize(46).
-								FontWeight(300).
-								LetterSpacing(-2).
-								FontFeatures("tnum").
-								ContentTransition(ui.ContentTransition{Numeric: true}).
-								NoWrap()
-						} else if res.Title != "" {
-							ui.Text(c, res.Title).FontSize(fsHeading).FontWeight(650).NoWrap()
-						}
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							if plot {
-								if cs := summarize(viewRes.Chart); cs.ok && len(res.Stats) == 0 {
-									deltaChip(c, cs.pct)
-								}
-							}
-							if plot {
-								if i := hoveredIndex(viewRes.Chart, sel); i >= 0 {
-									detailRow(c, viewRes.Chart, i)
-								} else if res.Sub != "" {
-									ui.Text(c, res.Sub).FontSize(fsCaption).TextColor(p.muted)
-								}
-							} else if res.Sub != "" {
-								ui.Text(c, res.Sub).FontSize(fsCaption).TextColor(p.muted)
-							}
-						})
-					})
-					ui.Icon(c, icon(firstNonEmpty(res.Icon, meta.Icon))).FontSize(42).TextColor(accent)
-				})
-			}
-			if a.status != "" {
-				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.accent)
-			}
-
-			swaps := visualSwapOptions(res)
-			plotOpts := []styleOpt(nil)
-			if plot {
-				plotOpts = stylesFor(viewRes.Chart)
-			}
-			showPlotStylePicker := len(plotOpts) > 1
-			showBarStylePicker := hasPB
-			showClockStylePicker := isClock(viewRes.Chart)
-			showMatrixStylePicker := !plot && !showBarStylePicker && !showClockStylePicker && hasMatrixStyleOption(viewRes.Chart)
-			if showPlotStylePicker || showBarStylePicker || showClockStylePicker || showMatrixStylePicker || len(swaps) > 1 || len(meta.Dims) > 0 || len(meta.Vars) > 0 {
-				if showHeroHead {
-					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
-				}
+			if len(meta.Dims) > 0 || len(meta.Vars) > 0 {
 				ui.Row(c).AlignItems(ui.Center).Gap(18).Wrap().Children(func() {
-					if len(swaps) > 1 {
-						a.componentSwapPicker(c, sc.ID, swaps, compSpec.Type, compact)
-					}
-					if showPlotStylePicker {
-						labels := make([]string, len(plotOpts))
-						cur := 0
-						want := resolveStyle(viewRes.Chart, subStyle)
-						for i, o := range plotOpts {
-							labels[i] = tr(o.label)
-							if o.key == want {
-								cur = i
-							}
-						}
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, tr("样式")).FontSize(fsSmall).TextColor(p.muted)
-							pick := choose
-							if compact && len(labels) > 3 {
-								pick = dropdown
-							}
-							if pick(c, &cur, labels...) {
-								a.setCardStyle(sc.ID, plotOpts[cur].key)
-							}
-						})
-					} else if showBarStylePicker {
-						a.progressBarStylePicker(c, sc.ID, viewRes, subStyle)
-					} else if showClockStylePicker {
-						a.clockStylePicker(c, sc.ID, viewRes.Chart.Clock, subStyle)
-					} else if showMatrixStylePicker {
-						a.matrixWidgetStylePicker(c, sc.ID, viewRes.Chart, subStyle)
-					}
 					a.dimRow(c, idx, meta.Dims)
 					a.varRow(c, sc, meta)
 				})
 			}
-
-			h := float32(340)
-			if a.big && plot {
-				h = max(340, a.height-340)
-			}
-			if compact {
-				h = min(h, 300)
-			}
-			if comp != nil {
-				comp.RenderFull(c, ComponentRenderReq{
-					App: a, Script: sc, Result: viewRes, Style: subStyle,
-					Size: -1, Width: a.contentW() - 2*compactPad(compact), Height: h, Selected: sel, Pinned: pinned, Now: a.now(), Full: true,
-				})
-				if compSpec.Capabilities.HasDetail {
-					ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-						Detail(c, viewRes.Chart, sel)
-						if plot && *pinned >= 0 {
-							if btn(c.Key("unpin:"+sc.ID), tr("取消固定")).Clicked() {
-								*pinned = -1
-								*sel = -1
-							}
-						} else if plot && !compact && count(viewRes.Chart) > 1 {
-							ui.Text(c, tr("←/→ 逐点查看 · 点击固定")).FontSize(fsTiny).TextColor(p.faint)
-						}
-					})
-				}
-				if plot && rawChart != nil && len(rawChart.Series) >= 2 {
-					a.interactiveLegendRow(c, sc.ID, rawChart)
-				}
-			}
-			if len(meta.Inputs) > 0 {
-				ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-				ui.Column(c).Gap(8).MaxWidth(420).Children(func() {
-					for _, in := range meta.Inputs {
-						a.quickEntry(c, sc.ID, in)
-					}
-				})
-			}
+			a.tableWidgetView(c, "fullmode:"+sc.ID, extractedTable, true, 0)
 		})
+		a.infoBlock(c, sc, meta, compact)
+		return
+	}
+	if viewMode == 2 {
+		a.rawInspectorCard(c, sc, meta, res, compact)
+		a.infoBlock(c, sc, meta, compact)
+		return
+	}
 
-		// The pictures of the script, as a carousel, with the history cleared by the
-		// button under them.
-		if shown := shownImages(res.Images); len(shown) > 0 {
-			card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
-				a.imageCarousel(c, sc, res.Images, a.contentW()-2*compactPad(compact), 360)
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Spacer(c)
-					if btn(c, tr("清空图片历史")).Clicked() {
-						a.clearImages(sc)
-					}
-				})
-			})
-		}
-
-		switch {
-		case len(res.Stats) > 0:
+	if gallery {
+		// Image-centric script (such as Bing wallpapers): photo-first
+		// gallery layout with text as quiet secondary metadata and Save.
+		a.imageGalleryFull(c, sc, res, compact)
+		if len(res.Stats) > 0 {
 			a.statsTiles(c, res.Stats)
-		case comp != nil && comp.SummaryTiles(a, c, viewRes):
-		case hasPB:
-			// progressBar has no chart statistics tiles.
-		case a.widgetTiles(c, viewRes.Chart):
-		case !a.kindTiles(c, viewRes.Chart):
-			a.statTiles(c, summarize(viewRes.Chart))
 		}
-
 		if len(res.Lines) > 0 || len(res.Logs) > 0 {
 			card(c).Padding(16).Gap(4).Children(func() {
 				for _, line := range res.Lines {
@@ -352,50 +211,220 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 			})
 		}
 		a.infoBlock(c, sc, meta, compact)
-	})
-	if a.fullRefresh.Refreshing && !a.isRefreshing(sc.ID) {
-		a.fullRefresh.Refreshing = false
+		return
 	}
-	if pageEl.PullToRefresh(&a.fullRefresh) {
-		a.refreshScript(sc)
-		if !a.isRefreshing(sc.ID) {
-			a.fullRefresh.Refreshing = false
+	accent := accentFor(res, p.accent, p.dark)
+
+	// The hero: the headline number, the controls, and the component or chart.
+	card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
+		selfHero := isSelfHeroResult(comp, viewRes, -1)
+		showHeroHead := !selfHero && (res.Big != "" || res.Sub != "" || plot)
+		if showHeroHead {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					if res.Big != "" || plot {
+						ui.Text(c, tickText(c, "hero:"+sc.ID, heroText(viewRes, sel))).
+							FontSize(46).
+							FontWeight(300).
+							LetterSpacing(-2).
+							FontFeatures("tnum").
+							ContentTransition(ui.ContentTransition{Numeric: true}).
+							NoWrap()
+					} else if res.Title != "" {
+						ui.Text(c, res.Title).FontSize(fsHeading).FontWeight(650).NoWrap()
+					}
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						if plot {
+							if cs := summarize(viewRes.Chart); cs.ok && len(res.Stats) == 0 {
+								deltaChip(c, cs.pct)
+							}
+						}
+						if plot {
+							if i := hoveredIndex(viewRes.Chart, sel); i >= 0 {
+								detailRow(c, viewRes.Chart, i)
+							} else if res.Sub != "" {
+								ui.Text(c, res.Sub).FontSize(fsCaption).TextColor(p.muted)
+							}
+						} else if res.Sub != "" {
+							ui.Text(c, res.Sub).FontSize(fsCaption).TextColor(p.muted)
+						}
+					})
+				})
+				ui.Icon(c, icon(firstNonEmpty(res.Icon, meta.Icon))).FontSize(42).TextColor(accent)
+			})
 		}
-	}
-	// Keyboard scrubbing for plot charts in Visual mode: Left/Right/Home/End.
-	if a.fullModeOf(sc.ID) == 0 && st.err == nil && !st.loading {
-		comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
-		if comp != nil && comp.Spec().Capabilities.Plot {
-			if n := count(viewRes.Chart); n > 0 {
-				stepTo := func(idx int) {
-					idx = min(max(idx, 0), n-1)
-					*pinned = idx
-					*sel = idx
+		if a.status != "" {
+			ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.accent)
+		}
+
+		swaps := visualSwapOptions(res)
+		plotOpts := []styleOpt(nil)
+		if plot {
+			plotOpts = stylesFor(viewRes.Chart)
+		}
+		showPlotStylePicker := len(plotOpts) > 1
+		showBarStylePicker := hasPB
+		showClockStylePicker := isClock(viewRes.Chart)
+		showMatrixStylePicker := !plot && !showBarStylePicker && !showClockStylePicker && hasMatrixStyleOption(viewRes.Chart)
+		if showPlotStylePicker || showBarStylePicker || showClockStylePicker || showMatrixStylePicker || len(swaps) > 1 || len(meta.Dims) > 0 || len(meta.Vars) > 0 {
+			if showHeroHead {
+				ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+			}
+			ui.Row(c).AlignItems(ui.Center).Gap(18).Wrap().Children(func() {
+				if len(swaps) > 1 {
+					a.componentSwapPicker(c, sc.ID, swaps, compSpec.Type, compact)
 				}
-				switch {
-				case pageEl.OverlayShortcut(0, ui.KeyLeft):
-					cur := *sel
-					if cur < 0 {
-						cur = n - 1
-					} else {
-						cur--
+				if showPlotStylePicker {
+					labels := make([]string, len(plotOpts))
+					cur := 0
+					want := resolveStyle(viewRes.Chart, subStyle)
+					for i, o := range plotOpts {
+						labels[i] = tr(o.label)
+						if o.key == want {
+							cur = i
+						}
 					}
-					stepTo(cur)
-				case pageEl.OverlayShortcut(0, ui.KeyRight):
-					cur := *sel
-					if cur < 0 {
-						cur = 0
-					} else {
-						cur++
-					}
-					stepTo(cur)
-				case pageEl.OverlayShortcut(0, ui.KeyHome):
-					stepTo(0)
-				case pageEl.OverlayShortcut(0, ui.KeyEnd):
-					stepTo(n - 1)
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Text(c, tr("样式")).FontSize(fsSmall).TextColor(p.muted)
+						pick := choose
+						if compact && len(labels) > 3 {
+							pick = dropdown
+						}
+						if pick(c, &cur, labels...) {
+							a.setCardStyle(sc.ID, plotOpts[cur].key)
+						}
+					})
+				} else if showBarStylePicker {
+					a.progressBarStylePicker(c, sc.ID, viewRes, subStyle)
+				} else if showClockStylePicker {
+					a.clockStylePicker(c, sc.ID, viewRes.Chart.Clock, subStyle)
+				} else if showMatrixStylePicker {
+					a.matrixWidgetStylePicker(c, sc.ID, viewRes.Chart, subStyle)
 				}
+				a.dimRow(c, idx, meta.Dims)
+				a.varRow(c, sc, meta)
+			})
+		}
+
+		h := float32(340)
+		if chartHOverride > 0 {
+			h = chartHOverride
+		} else if a.big && plot {
+			h = max(340, a.height-340)
+		}
+		if compact {
+			h = min(h, 300)
+		}
+		if comp != nil {
+			comp.RenderFull(c, ComponentRenderReq{
+				App: a, Script: sc, Result: viewRes, Style: subStyle,
+				Size: -1, Width: max(chartW, 200), Height: h, Selected: sel, Pinned: pinned, Now: a.now(), Full: true,
+			})
+			if compSpec.Capabilities.HasDetail {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
+					Detail(c, viewRes.Chart, sel)
+					if plot && *pinned >= 0 {
+						if btn(c.Key("unpin:"+sc.ID), tr("取消固定")).Clicked() {
+							*pinned = -1
+							*sel = -1
+						}
+					} else if plot && !compact && count(viewRes.Chart) > 1 {
+						ui.Text(c, tr("←/→ 逐点查看 · 点击固定")).FontSize(fsTiny).TextColor(p.faint)
+					}
+				})
+			}
+			if plot && rawChart != nil && len(rawChart.Series) >= 2 {
+				a.interactiveLegendRow(c, sc.ID, rawChart)
 			}
 		}
+		if len(meta.Inputs) > 0 {
+			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
+			ui.Column(c).Gap(8).MaxWidth(420).Children(func() {
+				for _, in := range meta.Inputs {
+					a.quickEntry(c, sc.ID, in)
+				}
+			})
+		}
+	})
+
+	// The pictures of the script, as a carousel, with the history cleared by the
+	// button under them.
+	if shown := shownImages(res.Images); len(shown) > 0 {
+		card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
+			a.imageCarousel(c, sc, res.Images, max(chartW, 200), 360)
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Spacer(c)
+				if btn(c, tr("清空图片历史")).Clicked() {
+					a.clearImages(sc)
+				}
+			})
+		})
+	}
+
+	switch {
+	case len(res.Stats) > 0:
+		a.statsTiles(c, res.Stats)
+	case comp != nil && comp.SummaryTiles(a, c, viewRes):
+	case hasPB:
+		// progressBar has no chart statistics tiles.
+	case a.widgetTiles(c, viewRes.Chart):
+	case !a.kindTiles(c, viewRes.Chart):
+		a.statTiles(c, summarize(viewRes.Chart))
+	}
+
+	if len(res.Lines) > 0 || len(res.Logs) > 0 {
+		card(c).Padding(16).Gap(4).Children(func() {
+			for _, line := range res.Lines {
+				ui.Text(c, line).FontSize(fsCaption)
+			}
+			for _, l := range res.Logs {
+				ui.Text(c, "log: "+l).FontSize(fsTiny).TextColor(p.muted)
+			}
+		})
+	}
+	a.infoBlock(c, sc, meta, compact)
+}
+
+func (a *app) handleFullViewChartKeys(el ui.Element, sc store.Script, st *runState) {
+	if a.fullModeOf(sc.ID) != 0 || st.err != nil || st.loading {
+		return
+	}
+	comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
+	if comp == nil || !comp.Spec().Capabilities.Plot {
+		return
+	}
+	n := count(viewRes.Chart)
+	if n <= 0 {
+		return
+	}
+	sel := a.selOf("full:" + sc.ID)
+	pinned := a.pinnedSelOf(sc.ID)
+	stepTo := func(idx int) {
+		idx = min(max(idx, 0), n-1)
+		*pinned = idx
+		*sel = idx
+	}
+	switch {
+	case el.OverlayShortcut(0, ui.KeyLeft):
+		cur := *sel
+		if cur < 0 {
+			cur = n - 1
+		} else {
+			cur--
+		}
+		stepTo(cur)
+	case el.OverlayShortcut(0, ui.KeyRight):
+		cur := *sel
+		if cur < 0 {
+			cur = 0
+		} else {
+			cur++
+		}
+		stepTo(cur)
+	case el.OverlayShortcut(0, ui.KeyHome):
+		stepTo(0)
+	case el.OverlayShortcut(0, ui.KeyEnd):
+		stepTo(n - 1)
 	}
 }
 

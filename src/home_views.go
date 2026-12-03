@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -174,7 +176,7 @@ func (a *app) ensureHomeViews() {
 		changed = true
 	}
 	a.cardSize = clampSizePreset(a.set.HomeViews[idx].SizeMode)
-	if changed {
+	if changed && a.store != nil {
 		if err := a.store.SetSettings(a.set); err != nil {
 			a.set = a.store.Settings()
 		}
@@ -304,6 +306,10 @@ func (a *app) viewTabMenuOpen(id string) *bool {
 
 func (a *app) openNewHomeViewEditor() {
 	a.rz = nil
+	a.homeAddMenuOpen = false
+	a.homeAddCtxOpen = false
+	a.homePreviewID = ""
+	a.homeImportOpen = false
 	a.viewEdit = homeViewEditor{
 		open:     true,
 		creating: true,
@@ -339,6 +345,10 @@ func (a *app) openEditHomeViewEditor(id string) {
 		icIdx = 0
 	}
 	a.rz = nil
+	a.homeAddMenuOpen = false
+	a.homeAddCtxOpen = false
+	a.homePreviewID = ""
+	a.homeImportOpen = false
 	a.viewEdit = homeViewEditor{
 		open:     true,
 		creating: false,
@@ -467,8 +477,8 @@ func (a *app) deleteHomeView(id string) {
 	a.saveSettings()
 }
 
-// homeViewTabs draws the switchable view pills plus quick "+" and "customize"
-// actions, reused seamlessly in the fused desktop top bar and compact header.
+// homeViewTabs draws the switchable view pills plus quick "+" action menu and
+// "customize" modal trigger, reused seamlessly in the fused desktop top bar and compact header.
 func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 	activeID := ""
 	if v := a.activeHomeView(); v != nil {
@@ -515,6 +525,9 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 					activeBG = ui.Hex("#26262A")
 				}
 				tab = tab.Background(activeBG).BorderWidth(1).BorderColor(p.border)
+				if !p.dark {
+					tab = tab.Shadow(0, 1, 2, 0, ui.RGBA(28, 25, 23, 0.05))
+				}
 				fg, weight = p.text, 600
 			} else if tab.Hovered() {
 				tab = tab.Background(p.hover)
@@ -529,22 +542,18 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 			}
 			open := a.viewTabMenuOpen(v.ID)
 			ui.ContextMenuBase(c, tab, open).Popup(func(panel ui.Element) {
-				pop := panel.MinWidth(160).Padding(6).Gap(2).Background(p.card).Radius(12).BorderWidth(1).BorderColor(p.border)
-				if !isMac() {
-					pop = pop.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.24))
-				}
-				pop.Children(func() {
-					if popoverMenuRow(c, tr("编辑视图"), false, false).Clicked() {
+				paperPopoverPanel(p, panel, 168).Children(func() {
+					if paperMenuRow(c, "pencil-line", nil, tr("编辑视图"), false, false).Clicked() {
 						*open = false
 						a.openEditHomeViewEditor(v.ID)
 					}
-					if popoverMenuRow(c, tr("新建视图"), false, false).Clicked() {
+					if paperMenuRow(c, "plus", nil, tr("新建视图"), false, false).Clicked() {
 						*open = false
 						a.openNewHomeViewEditor()
 					}
 					if !v.All {
-						ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-						if popoverMenuRow(c, tr("删除视图"), false, true).Clicked() {
+						paperMenuDivider(c, p)
+						if paperMenuRow(c, "trash-2", nil, tr("删除视图"), false, true).Clicked() {
 							*open = false
 							a.deleteHomeView(v.ID)
 						}
@@ -563,6 +572,7 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 			ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(renderTabsRow)
 		}
 
+		addOpen := a.homeAddMenuOpen || a.homeAddCtxOpen
 		addBtn := ui.ButtonBase(c.Key("hview-add")).
 			Size(iconBtnSize, iconBtnSize).
 			Shrink(0).
@@ -570,28 +580,37 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 			AlignItems(ui.Center).
 			Justify(ui.Center).
 			Cursor(ui.CursorPointer).
-			Label(tr("新建视图")).
-			Tooltip(tr("新建视图"))
+			Label(tr("添加")).
+			Tooltip(tr("新建视图或添加组件"))
 		if isMac() {
-			addBtn = macBevel(addBtn.Size(26, 26).Background(macFace), a.viewEdit.open && a.viewEdit.creating).Radius(0)
-		} else if a.viewEdit.open && a.viewEdit.creating {
+			addBtn = macBevel(addBtn.Size(26, 26).Background(macFace), addOpen).Radius(0)
+		} else if addOpen {
 			addBtn = addBtn.Background(p.card).BorderWidth(1).BorderColor(p.accent)
 		} else if addBtn.Hovered() {
-			addBtn = addBtn.Background(p.hover)
+			addBtn = addBtn.Background(p.hover).BorderWidth(1).BorderColor(p.hairline)
 		}
-		if addBtn.Children(func() {
+		addBtn.Children(func() {
 			fg := p.muted
-			if a.viewEdit.open && a.viewEdit.creating {
+			if addOpen {
 				fg = p.accent
+			} else if addBtn.Hovered() {
+				fg = p.text
 			}
 			ui.Icon(c, icon("plus")).FontSize(14).TextColor(fg)
-		}).Clicked() {
-			if a.viewEdit.open && a.viewEdit.creating {
-				a.viewEdit.open = false
-			} else {
-				a.openNewHomeViewEditor()
-			}
+		})
+		if addBtn.Clicked() {
+			a.homeAddMenuOpen = !a.homeAddMenuOpen
 		}
+		ui.PopoverBase(c, addBtn, &a.homeAddMenuOpen, func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 208).Children(func() {
+				a.renderHomeAddMenuRows(c, p, activeID, func() { a.homeAddMenuOpen = false })
+			})
+		})
+		ui.ContextMenuBase(c, addBtn, &a.homeAddCtxOpen).Popup(func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 208).Children(func() {
+				a.renderHomeAddMenuRows(c, p, activeID, func() { a.homeAddCtxOpen = false })
+			})
+		})
 
 		editActive := a.viewEdit.open && !a.viewEdit.creating
 		cfgBtn := ui.ButtonBase(c.Key("hview-edit")).
@@ -608,12 +627,14 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 		} else if editActive {
 			cfgBtn = cfgBtn.Background(p.card).BorderWidth(1).BorderColor(p.accent)
 		} else if cfgBtn.Hovered() {
-			cfgBtn = cfgBtn.Background(p.hover)
+			cfgBtn = cfgBtn.Background(p.hover).BorderWidth(1).BorderColor(p.hairline)
 		}
 		if cfgBtn.Children(func() {
 			fg := p.muted
 			if editActive {
 				fg = p.accent
+			} else if cfgBtn.Hovered() {
+				fg = p.text
 			}
 			ui.Icon(c, icon("pencil-line")).FontSize(13.5).TextColor(fg)
 		}).Clicked() {
@@ -626,7 +647,42 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 	})
 }
 
-func (a *app) homeViewEditorPanel(c *ui.Context, compact bool) {
+func (a *app) renderHomeAddMenuRows(c *ui.Context, p palette, activeID string, closeMenu func()) {
+	if paperMenuRow(c, "", lucide.FolderPlus(), tr("新建视图"), false, false).Clicked() {
+		closeMenu()
+		a.openNewHomeViewEditor()
+	}
+	if paperMenuRow(c, "pencil-line", nil, tr("管理当前视图组件"), false, false).Clicked() {
+		closeMenu()
+		a.openEditHomeViewEditor(activeID)
+	}
+	paperMenuDivider(c, p)
+	if paperMenuRow(c, "", lucide.FilePlus2(), tr("新建脚本组件"), false, false).Clicked() {
+		closeMenu()
+		a.newScript()
+		a.router.Push("/edit/" + a.editorID)
+	}
+	if paperMenuRow(c, "file-spreadsheet", nil, tr("新建数据表"), false, false).Clicked() {
+		closeMenu()
+		a.newTable()
+		a.router.Push("/edit/" + a.editorID)
+	}
+	if paperMenuRow(c, "upload", nil, tr("导入脚本 / .bar"), false, false).Clicked() {
+		closeMenu()
+		a.homeImportErr = ""
+		a.homeImportOpen = true
+	}
+	paperMenuDivider(c, p)
+	if paperMenuRow(c, "users", nil, tr("去社区市场"), false, false).Clicked() {
+		closeMenu()
+		a.router.Push("/community")
+	}
+}
+
+func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
+	if !a.viewEdit.open {
+		return
+	}
 	p := pal(c)
 	e := &a.viewEdit
 	if e.selected == nil {
@@ -634,6 +690,7 @@ func (a *app) homeViewEditorPanel(c *ui.Context, compact bool) {
 	}
 	isAll := false
 	title := tr("新建视图")
+	headIcon := viewIconNames[clampIndex(e.iconIdx, len(viewIconNames))]
 	if !e.creating {
 		if idx := a.homeViewIndexByID(e.viewID); idx >= 0 {
 			v := a.set.HomeViews[idx]
@@ -642,159 +699,213 @@ func (a *app) homeViewEditorPanel(c *ui.Context, compact bool) {
 		}
 	}
 
-	card(c.Key("home-view-editor")).Padding(18).Gap(14).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, title).FontSize(fsHeading).FontWeight(600).TextColor(p.text)
-			ui.Spacer(c)
-			if ghostIconBtn(c, icon("x"), tr("取消"), false).Clicked() {
-				e.open = false
-				e.confirmDel = ""
-			}
-		})
-		if isAll {
-			hint(c, tr("内置默认视图「总览」显示所有开启「显示在首页」的组件，可直接勾选调整。"))
-		}
-
-		ui.Row(c).AlignItems(ui.End).Gap(16).Wrap().Children(func() {
-			ui.Column(c).Gap(6).Grow(1).MinWidth(200).Children(func() {
-				label(c, tr("视图名称"))
-				textInput(c.Key("hv-name-in"), &e.name, tr("例如：网络排查、工作台")).FillWidth()
+	paperModal(c, &e.open, 680, 720, title, compact, func(_ ui.Element) {
+		ui.Column(c).FillWidth().Shrink(1).MinHeight(0).Children(func() {
+			// Fixed modal header
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(16, 20).Children(func() {
+				ui.Icon(c, icon(headIcon)).FontSize(16).TextColor(p.accent).Shrink(0)
+				ui.Text(c, title).FontSize(fsHeading).FontWeight(650).TextColor(p.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				if toolbarIconBtn(c, "hv-modal-close", "x", tr("取消"), false, false).Clicked() {
+					e.open = false
+					e.confirmDel = ""
+				}
 			})
-			ui.Column(c).Gap(6).Children(func() {
-				label(c, tr("视图图标"))
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
-					for i, icName := range viewIconNames {
-						i, icName := i, icName
-						active := e.iconIdx == i
-						b := ui.ButtonBase(c.Key("hv-ic:"+icName)).
-							Size(30, 30).
-							Radius(radControl).
-							AlignItems(ui.Center).
-							Justify(ui.Center).
-							Cursor(ui.CursorPointer).
-							Label(icName)
-						fg := p.muted
-						if active {
-							b = b.Background(p.card).BorderWidth(1).BorderColor(p.accent)
-							fg = p.accent
-						} else if b.Hovered() {
-							b = b.Background(p.hover)
-							fg = p.text
-						} else {
-							b = b.Background(p.chip)
+			ui.Box(c).Height(1).FillWidth().Shrink(0).Background(p.hairline)
+
+			// Scrollable body
+			ui.Scroll(c.Key("hv-modal-scroll")).Grow(1).Shrink(1).MinHeight(0).FillWidth().Children(func() {
+				ui.Column(c).FillWidth().Padding(16, 20).Gap(14).Children(func() {
+					if isAll {
+						hint(c, tr("内置默认视图「总览」显示所有开启「显示在首页」的组件，可直接勾选调整。"))
+					}
+
+					ui.Row(c).AlignItems(ui.End).Gap(16).Wrap().Children(func() {
+						ui.Column(c).Gap(6).Grow(1).MinWidth(200).Children(func() {
+							label(c, tr("视图名称"))
+							textInput(c.Key("hv-name-in"), &e.name, tr("例如：网络排查、工作台")).FillWidth()
+						})
+						ui.Column(c).Gap(6).Children(func() {
+							label(c, tr("视图图标"))
+							ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
+								for i, icName := range viewIconNames {
+									i, icName := i, icName
+									active := e.iconIdx == i
+									b := ui.ButtonBase(c.Key("hv-ic:"+icName)).
+										Size(30, 30).
+										Radius(radControl).
+										AlignItems(ui.Center).
+										Justify(ui.Center).
+										Cursor(ui.CursorPointer).
+										Label(icName)
+									fg := p.muted
+									if active {
+										b = b.Background(p.card).BorderWidth(1).BorderColor(p.accent)
+										fg = p.accent
+									} else if b.Hovered() {
+										b = b.Background(p.hover)
+										fg = p.text
+									} else {
+										b = b.Background(p.chip)
+									}
+									if b.Children(func() {
+										ui.Icon(c, icon(icName)).FontSize(14).TextColor(fg)
+									}).Clicked() {
+										e.iconIdx = i
+									}
+								}
+							})
+						})
+					})
+
+					ui.Box(c).Height(1).FillWidth().Background(p.hairline)
+
+					allScripts := a.store.Scripts()
+					var supported []store.Script
+					selectedCount := 0
+					for _, sc := range allScripts {
+						if a.supported(sc) {
+							supported = append(supported, sc)
+							if e.selected[sc.ID] {
+								selectedCount++
+							}
 						}
-						if b.Children(func() {
-							ui.Icon(c, icon(icName)).FontSize(14).TextColor(fg)
-						}).Clicked() {
-							e.iconIdx = i
+					}
+
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+						ui.Text(c, fmt.Sprintf(tr("包含组件（已选 %d 个）"), selectedCount)).
+							FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.muted)
+						ui.Spacer(c)
+						searchW := float32(190)
+						if compact {
+							searchW = 140
 						}
+						textInput(c.Key("hv-search-in"), &e.search, tr("筛选组件名称或 ID")).Width(searchW)
+						if btn(c, tr("全选")).Clicked() {
+							for _, sc := range supported {
+								e.selected[sc.ID] = true
+							}
+						}
+						if btn(c, tr("清空")).Clicked() {
+							e.selected = map[string]bool{}
+						}
+					})
+
+					q := strings.ToLower(strings.TrimSpace(e.search))
+					var filtered []store.Script
+					for _, sc := range supported {
+						disp := a.scriptDisplayName(sc)
+						if q != "" {
+							hay := strings.ToLower(sc.ID + " " + sc.Name + " " + disp)
+							if !strings.Contains(hay, q) {
+								continue
+							}
+						}
+						filtered = append(filtered, sc)
+					}
+
+					cols := 2
+					if compact {
+						cols = 1
+					}
+					checkSVG := barui.DefaultIcon("check")
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						for i := 0; i < len(filtered); i += cols {
+							i := i
+							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Stretch).Children(func() {
+								for j := 0; j < cols; j++ {
+									if i+j >= len(filtered) {
+										ui.Box(c).Grow(1).MinWidth(0)
+										continue
+									}
+									sc := filtered[i+j]
+									disp := a.scriptDisplayName(sc)
+									checked := e.selected[sc.ID]
+									icName := "chart-line"
+									if sc.IsBar() {
+										if sp, err := a.barSpecOf(sc); err == nil {
+											icName = barIconName(sp.Icon)
+										}
+									} else if sc.IsTable() {
+										icName = "file-spreadsheet"
+									} else if meta, err := a.metaOf(sc); err == nil && meta.Icon != "" {
+										icName = meta.Icon
+									}
+									item := ui.ButtonBase(c.Key("hv-pick:"+sc.ID)).
+										Grow(1).
+										MinWidth(0).
+										Height(38).
+										Padding(0, 10).
+										Gap(8).
+										Radius(radControl + 1).
+										AlignItems(ui.Center).
+										Cursor(ui.CursorPointer).
+										Label(disp)
+									fg, icCol := p.text, p.muted
+									if checked {
+										item = item.Background(p.accentSoft).BorderWidth(1).BorderColor(p.accent)
+										icCol = p.accent
+									} else if item.Hovered() {
+										item = item.Background(p.hover).BorderWidth(1).BorderColor(p.border)
+									} else {
+										item = item.Background(p.card).BorderWidth(1).BorderColor(p.hairline)
+										fg = p.muted
+									}
+									if item.Children(func() {
+										ui.Icon(c, icon(icName)).FontSize(14).TextColor(icCol).Shrink(0)
+										ui.Text(c, disp).FontSize(12.5).FontWeight(550).TextColor(fg).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+										if sc.IsBar() {
+											ui.Text(c, "BAR").FontSize(10).FontWeight(600).TextColor(p.faint).NoWrap()
+										} else if sc.IsTable() {
+											ui.Text(c, tr("数据表")).FontSize(10).FontWeight(600).TextColor(p.faint).NoWrap()
+										}
+										if checked {
+											ui.Box(c).Size(16, 16).Radius(8).Background(p.accent).Center().Shrink(0).Children(func() {
+												if checkSVG != nil {
+													ui.Icon(c, checkSVG).FontSize(10.5).TextColor(ui.Hex("#FFFFFF"))
+												}
+											})
+										} else {
+											ui.Box(c).Size(16, 16).Radius(8).BorderWidth(1).BorderColor(p.border).Shrink(0)
+										}
+									}).Clicked() {
+										e.selected[sc.ID] = !checked
+									}
+								}
+							})
+						}
+					})
+
+					if e.note != "" {
+						ui.Text(c, e.note).FontSize(fsSmall).TextColor(p.up)
 					}
 				})
 			})
-		})
 
-		ui.Box(c).Height(1).FillWidth().Background(p.hairline)
-
-		allScripts := a.store.Scripts()
-		var supported []store.Script
-		selectedCount := 0
-		for _, sc := range allScripts {
-			if a.supported(sc) {
-				supported = append(supported, sc)
-				if e.selected[sc.ID] {
-					selectedCount++
-				}
-			}
-		}
-
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			ui.Text(c, fmt.Sprintf(tr("包含组件（已选 %d 个）"), selectedCount)).
-				FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.muted)
-			ui.Spacer(c)
-			textInput(c.Key("hv-search-in"), &e.search, tr("筛选组件名称或 ID")).Width(180)
-			if !compact {
-				if btn(c, tr("全选")).Clicked() {
-					for _, sc := range supported {
-						e.selected[sc.ID] = true
-					}
-				}
-				if btn(c, tr("清空")).Clicked() {
-					e.selected = map[string]bool{}
-				}
-			}
-		})
-
-		q := strings.ToLower(strings.TrimSpace(e.search))
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			for _, sc := range supported {
-				sc := sc
-				disp := a.scriptDisplayName(sc)
-				if q != "" {
-					hay := strings.ToLower(sc.ID + " " + sc.Name + " " + disp)
-					if !strings.Contains(hay, q) {
-						continue
-					}
-				}
-				checked := e.selected[sc.ID]
-				item := ui.ButtonBase(c.Key("hv-pick:"+sc.ID)).
-					Height(34).
-					Padding(0, 10).
-					Gap(8).
-					Radius(radControl + 1).
-					AlignItems(ui.Center).
-					Cursor(ui.CursorPointer).
-					Label(disp)
-				fg := p.text
-				if checked {
-					item = item.Background(p.accentSoft).BorderWidth(1).BorderColor(p.accent)
-				} else if item.Hovered() {
-					item = item.Background(p.hover).BorderWidth(1).BorderColor(p.border)
-				} else {
-					item = item.Background(p.card).BorderWidth(1).BorderColor(p.hairline)
-					fg = p.muted
-				}
-				if item.Children(func() {
-					dotCol := p.hairline
-					if checked {
-						dotCol = p.accent
-					}
-					ui.Box(c).Size(8, 8).Radius(4).Background(dotCol).Shrink(0)
-					ui.Text(c, disp).FontSize(12.5).FontWeight(550).TextColor(fg).NoWrap()
-					if sc.IsBar() {
-						ui.Text(c, "BAR").FontSize(10).FontWeight(600).TextColor(p.faint).NoWrap()
-					}
-				}).Clicked() {
-					e.selected[sc.ID] = !checked
-				}
-			}
-		})
-
-		if e.note != "" {
-			ui.Text(c, e.note).FontSize(fsSmall).TextColor(p.up)
-		}
-
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			if !e.creating && !isAll {
-				delLbl := tr("删除视图")
-				if e.confirmDel == e.viewID {
-					delLbl = tr("确认删除")
-				}
-				if btn(c, delLbl).Clicked() {
+			// Fixed modal footer
+			ui.Box(c).Height(1).FillWidth().Shrink(0).Background(p.hairline)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(12, 20).Children(func() {
+				if !e.creating && !isAll {
+					delLbl := tr("删除视图")
 					if e.confirmDel == e.viewID {
-						a.deleteHomeView(e.viewID)
-						return
+						delLbl = tr("确认删除")
 					}
-					e.confirmDel = e.viewID
+					if btn(c, delLbl).Clicked() {
+						if e.confirmDel == e.viewID {
+							a.deleteHomeView(e.viewID)
+							return
+						}
+						e.confirmDel = e.viewID
+					}
 				}
-			}
-			ui.Spacer(c)
-			if btn(c, tr("取消")).Clicked() {
-				e.open = false
-				e.confirmDel = ""
-			}
-			if paperOutlineBtn(c, tr("保存视图"), true).Clicked() {
-				a.saveHomeViewEditor()
-			}
+				ui.Spacer(c)
+				if paperOutlineBtn(c, tr("取消"), false).Clicked() {
+					e.open = false
+					e.confirmDel = ""
+				}
+				if paperOutlineBtn(c, tr("保存视图"), true).Clicked() {
+					a.saveHomeViewEditor()
+				}
+			})
 		})
 	})
 }

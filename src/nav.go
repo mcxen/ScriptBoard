@@ -21,7 +21,7 @@ var navItems = []navItem{
 	{path: "/", icon: "layout-grid", label: "首页", also: []string{"/full/"}},
 	{path: "/edit", icon: "pencil-line", label: "组件管理", also: []string{"/edit/"}},
 	{path: "/bar", icon: "gauge", label: "菜单管理", also: []string{"/bar/"}},
-	{path: "/community", icon: "users", label: "社区"},
+	{path: "/community", icon: "users", label: "社区", also: []string{"/community/"}},
 	{path: "/settings", icon: "settings", label: "设置", also: []string{"/feeds", "/commands", "/credentials"}},
 }
 
@@ -53,6 +53,7 @@ func (n navItem) active(path string) bool {
 // narrow one, the phone layout, has a bar of tabs under it.
 func (a *app) view(c *ui.Context) {
 	applySkin(c)
+	a.flushToasts(c)
 	a.lastDark = pal(c).dark
 	// The page's own size in DIPs, read first so that the very first frame is
 	// laid out for it. (The root's bounds are not the window's on Android, where
@@ -73,11 +74,22 @@ func (a *app) view(c *ui.Context) {
 
 	setPageWidth(a.set.ContentWidth)
 	root := skinBackground(c, ui.Column(c).Fill())
-	// Escape closes shortcut overlay first, or goes back one page.
+	// Escape closes active overlays first, or goes back one page.
 	if root.OverlayShortcut(0, ui.KeyEscape) {
-		if a.barOverlayID != "" {
+		switch {
+		case a.barOverlayID != "":
 			a.barOverlayID = ""
-		} else {
+		case a.homePreviewID != "":
+			a.homePreviewID = ""
+		case a.viewEdit.open:
+			a.viewEdit.open = false
+			a.viewEdit.confirmDel = ""
+		case a.homeImportOpen:
+			a.homeImportOpen = false
+			a.homeImportErr = ""
+		case a.homeAddMenuOpen:
+			a.homeAddMenuOpen = false
+		default:
 			a.router.Back()
 		}
 	}
@@ -156,6 +168,19 @@ func (a *app) view(c *ui.Context) {
 					case r.Match("/credentials"):
 						r.Title(tr("凭据管理"))
 						a.credentialsPage(c, compact)
+					case r.Match("/community/publish"):
+						r.Title(tr("发布组件"))
+						a.communityPublishPage(c, compact)
+					case r.Match("/community/{id}"):
+						id := r.Param("id")
+						title := tr("组件详情")
+						if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
+							title = w.Name
+						} else if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
+							title = a.comm.detail.Manifest.Name
+						}
+						r.Title(title)
+						a.communityDetailPage(c, id, compact)
 					case r.Match("/community"):
 						r.Title(tr("社区"))
 						a.community(c, compact)
@@ -174,6 +199,7 @@ func (a *app) view(c *ui.Context) {
 				a.tabBar(c, p, path)
 			})
 			a.barShortcutOverlay(c, p)
+			a.homeOverlays(c, compact)
 			return
 		}
 		leftDocks := a.dockedBarComponents(func(pl store.BarPlacement) bool { return pl.LeftSidebar })
@@ -196,6 +222,7 @@ func (a *app) view(c *ui.Context) {
 			}
 		})
 		a.barShortcutOverlay(c, p)
+		a.homeOverlays(c, compact)
 	})
 }
 

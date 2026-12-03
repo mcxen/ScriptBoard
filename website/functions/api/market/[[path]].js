@@ -1,10 +1,11 @@
 // ScriptBoard Open Community Market — Cloudflare Pages Function
 //
 // Zero-login, GitHub-backed widget registry:
-//   GET  /api/market/health         -> service health & repo info
-//   GET  /api/market/index          -> list widgets from index.json (supports ?q=&category=&kind=)
-//   GET  /api/market/widgets/:id    -> fetch manifest + full .js/.bar source
-//   POST /api/market/publish        -> validate & atomically commit widget + index.json to GitHub
+//   GET  /api/market/health                  -> service health & repo info
+//   GET  /api/market/index                   -> list widgets from index.json (supports ?q=&category=&kind=)
+//   GET  /api/market/widgets/:id             -> fetch manifest + full .js/.bar source
+//   GET  /api/market/widgets/:id/:imgFile    -> fetch preview PNG (preview.png / preview-dark.png)
+//   POST /api/market/publish                 -> validate & atomically commit widget + previews + index.json to GitHub
 //
 // Required Pages secret:
 //   GITHUB_TOKEN  (Fine-grained PAT with Contents: Read & Write on GITHUB_REPO)
@@ -16,6 +17,7 @@
 const DEFAULT_REPO = "mcxen/ScriptBoard-Market";
 const DEFAULT_BRANCH = "main";
 const MAX_SOURCE_BYTES = 128 * 1024;
+const MAX_PREVIEW_BYTES = 512 * 1024;
 const VALID_CATEGORIES = new Set(["finance", "system", "network", "life", "dev", "other"]);
 
 const CORS_HEADERS = {
@@ -67,16 +69,35 @@ export async function handleRequest(request, env) {
     return listWidgets(env, repo, branch, url);
   }
 
+  const previewMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})\/(preview(?:-dark)?\.png)$/);
+  if (request.method === "GET" && previewMatch) {
+    return getWidgetPreview(env, repo, branch, previewMatch[1], previewMatch[2]);
+  }
+
   const widgetMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})$/);
   if (request.method === "GET" && widgetMatch) {
-    return getWidget(env, repo, branch, widgetMatch[1]);
+    return getWidget(env, repo, branch, widgetMatch[1], url.origin);
   }
 
   if (request.method === "POST" && subPath === "/publish") {
-    return publishWidget(request, env, repo, branch, mode);
+    return publishWidget(request, env, repo, branch, mode, url.origin);
   }
 
   return fail(404, "未找到该社区接口");
+}
+
+function decorateWidget(w, repo, branch, origin) {
+  const out = {
+    ...w,
+    github_url: `https://github.com/${repo}/tree/${branch}/widgets/${w.id}`,
+  };
+  if (w.preview) {
+    out.preview_url = `${origin}/api/market/widgets/${w.id}/${w.preview}`;
+  }
+  if (w.preview_dark) {
+    out.preview_dark_url = `${origin}/api/market/widgets/${w.id}/${w.preview_dark}`;
+  }
+  return out;
 }
 
 async function listWidgets(env, repo, branch, url) {
@@ -102,10 +123,7 @@ async function listWidgets(env, repo, branch, url) {
 
   const limitRaw = parseInt(url.searchParams.get("limit") || "200", 10);
   const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, limitRaw)) : 200;
-  widgets = widgets.slice(0, limit).map((w) => ({
-    ...w,
-    github_url: `https://github.com/${repo}/tree/${branch}/widgets/${w.id}`,
-  }));
+  widgets = widgets.slice(0, limit).map((w) => decorateWidget(w, repo, branch, url.origin));
 
   return json(
     {
@@ -120,7 +138,7 @@ async function listWidgets(env, repo, branch, url) {
   );
 }
 
-async function getWidget(env, repo, branch, id) {
+async function getWidget(env, repo, branch, id, origin) {
   const manifestRes = await ghRaw(env, repo, `widgets/${id}/manifest.json`, branch);
   if (manifestRes.status === 404) {
     return fail(404, "没有找到该社区组件");
@@ -135,21 +153,69 @@ async function getWidget(env, repo, branch, id) {
     return fail(502, `读取组件源码失败 (${srcRes.status})`);
   }
   const source = await srcRes.text();
+  const decorated = decorateWidget(manifest, repo, branch, origin);
   return json(
     {
-      manifest: {
-        ...manifest,
-        github_url: `https://github.com/${repo}/tree/${branch}/widgets/${id}`,
-      },
+      manifest: decorated,
       source,
-      github_url: `https://github.com/${repo}/tree/${branch}/widgets/${id}`,
+      github_url: decorated.github_url,
     },
     200,
     { "cache-control": "public, max-age=30" },
   );
 }
 
-async function publishWidget(request, env, repo, branch, mode) {
+async function getWidgetPreview(env, repo, branch, id, fileName) {
+  const res = await ghRaw(env, repo, `widgets/${id}/${fileName}`, branch);
+  if (res.status === 404) {
+    return fail(404, "该组件暂未提供预览图");
+  }
+  if (!res.ok) {
+    return fail(502, `读取预览图失败 (${res.status})`);
+  }
+  const bytes = await res.arrayBuffer();
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": "image/png",
+      "cache-control": "public, max-age=3600",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function parseBase64PNG(raw, label) {
+  if (!raw) return null;
+  let b64 = String(raw).trim();
+  const idx = b64.indexOf("base64,");
+  if (b64.startsWith("data:") && idx >= 0) {
+    b64 = b64.slice(idx + 7);
+  }
+  b64 = b64.replace(/\s+/g, "");
+  if (!b64) return null;
+  let bin;
+  try {
+    bin = atob(b64);
+  } catch {
+    throw new Error(`${label} 不是合法的 Base64 PNG 数据`);
+  }
+  if (bin.length > MAX_PREVIEW_BYTES) {
+    throw new Error(`${label} 超过 512 KB 限制`);
+  }
+  // Verify PNG magic signature: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bin.length < 16 ||
+    bin.charCodeAt(0) !== 0x89 ||
+    bin.charCodeAt(1) !== 0x50 ||
+    bin.charCodeAt(2) !== 0x4e ||
+    bin.charCodeAt(3) !== 0x47
+  ) {
+    throw new Error(`${label} 必须是 PNG 格式图片`);
+  }
+  return b64;
+}
+
+async function publishWidget(request, env, repo, branch, mode, origin) {
   if (!env.GITHUB_TOKEN) {
     return fail(503, "社区写入凭证尚未配置（缺少 GITHUB_TOKEN）");
   }
@@ -202,6 +268,15 @@ async function publishWidget(request, env, repo, branch, mode) {
   const name = String(body.name ?? "").trim();
   if (name.length < 1 || name.length > 60) {
     return fail(400, "组件名称长度需为 1 到 60 个字符");
+  }
+
+  let previewB64 = null;
+  let previewDarkB64 = null;
+  try {
+    previewB64 = parseBase64PNG(body.preview_png, "浅色预览图");
+    previewDarkB64 = parseBase64PNG(body.preview_dark_png, "深色预览图");
+  } catch (err) {
+    return fail(400, err.message);
   }
 
   const description = String(body.description ?? "").trim().slice(0, 300);
@@ -263,6 +338,12 @@ async function publishWidget(request, env, repo, branch, mode) {
       created_at: now,
       updated_at: now,
     };
+    if (previewB64) {
+      manifest.preview = "preview.png";
+    }
+    if (previewDarkB64) {
+      manifest.preview_dark = "preview-dark.png";
+    }
 
     const nextWidgets = [manifest, ...existing.filter((w) => w.id !== id)];
     nextWidgets.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0) || String(a.id).localeCompare(String(b.id)));
@@ -273,30 +354,63 @@ async function publishWidget(request, env, repo, branch, mode) {
       widgets: nextWidgets,
     };
 
+    const treeItems = [
+      {
+        path: `widgets/${id}/manifest.json`,
+        mode: "100644",
+        type: "blob",
+        content: JSON.stringify(manifest, null, 2) + "\n",
+      },
+      {
+        path: `widgets/${id}/${file}`,
+        mode: "100644",
+        type: "blob",
+        content: source,
+      },
+      {
+        path: "index.json",
+        mode: "100644",
+        type: "blob",
+        content: JSON.stringify(nextIndex, null, 2) + "\n",
+      },
+    ];
+
+    if (previewB64) {
+      const blobRes = await ghJSON(env, `/repos/${repo}/git/blobs`, {
+        method: "POST",
+        body: { content: previewB64, encoding: "base64" },
+      });
+      if (!blobRes.ok || !blobRes.data?.sha) {
+        return fail(502, `上传浅色预览图失败 (${blobRes.status})`);
+      }
+      treeItems.push({
+        path: `widgets/${id}/preview.png`,
+        mode: "100644",
+        type: "blob",
+        sha: blobRes.data.sha,
+      });
+    }
+    if (previewDarkB64) {
+      const blobRes = await ghJSON(env, `/repos/${repo}/git/blobs`, {
+        method: "POST",
+        body: { content: previewDarkB64, encoding: "base64" },
+      });
+      if (!blobRes.ok || !blobRes.data?.sha) {
+        return fail(502, `上传深色预览图失败 (${blobRes.status})`);
+      }
+      treeItems.push({
+        path: `widgets/${id}/preview-dark.png`,
+        mode: "100644",
+        type: "blob",
+        sha: blobRes.data.sha,
+      });
+    }
+
     const treeRes = await ghJSON(env, `/repos/${repo}/git/trees`, {
       method: "POST",
       body: {
         base_tree: baseTreeSha,
-        tree: [
-          {
-            path: `widgets/${id}/manifest.json`,
-            mode: "100644",
-            type: "blob",
-            content: JSON.stringify(manifest, null, 2) + "\n",
-          },
-          {
-            path: `widgets/${id}/${file}`,
-            mode: "100644",
-            type: "blob",
-            content: source,
-          },
-          {
-            path: "index.json",
-            mode: "100644",
-            type: "blob",
-            content: JSON.stringify(nextIndex, null, 2) + "\n",
-          },
-        ],
+        tree: treeItems,
       },
     });
     if (!treeRes.ok) {
@@ -338,15 +452,14 @@ async function publishWidget(request, env, repo, branch, mode) {
       if (!prRes.ok) {
         return fail(502, `创建投稿 PR 失败 (${prRes.status})`);
       }
+      const decorated = decorateWidget(manifest, repo, branch, origin);
+      decorated.github_url = prRes.data.html_url;
       return json(
         {
           ok: true,
           id,
           mode: "pr",
-          widget: {
-            ...manifest,
-            github_url: prRes.data.html_url,
-          },
+          widget: decorated,
           github_url: prRes.data.html_url,
           pr_url: prRes.data.html_url,
           message: "已自动提交审核 PR，合并后即上架",
@@ -360,24 +473,20 @@ async function publishWidget(request, env, repo, branch, mode) {
       body: { sha: newCommitSha, force: false },
     });
     if (updateRef.ok) {
-      const githubURL = `https://github.com/${repo}/tree/${branch}/widgets/${id}`;
+      const decorated = decorateWidget(manifest, repo, branch, origin);
       return json(
         {
           ok: true,
           id,
           mode: "direct",
-          widget: {
-            ...manifest,
-            github_url: githubURL,
-          },
-          github_url: githubURL,
+          widget: decorated,
+          github_url: decorated.github_url,
           commit_url: `https://github.com/${repo}/commit/${newCommitSha}`,
           message: "已直接发布到开放社区仓库",
         },
         201,
       );
     }
-    // Retry on concurrent non-fast-forward update (422).
     if (updateRef.status !== 422 && updateRef.status !== 409) {
       return fail(502, `推送到社区仓库失败 (${updateRef.status})`);
     }

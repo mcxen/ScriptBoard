@@ -131,6 +131,13 @@ type app struct {
 	// columns and the width of one column, and the cards in the order shown.
 	editing          bool
 	scalePopoverOpen bool
+	homeAddMenuOpen  bool
+	homeAddCtxOpen   bool
+	homeCanvasMenu   bool
+	homePreviewID    string
+	homeImportOpen   bool
+	homeImportText   string
+	homeImportErr    string
 	rz               *resize
 	cols             int
 	unit             float32
@@ -189,6 +196,9 @@ type app struct {
 
 	// Community: open GitHub-backed widget marketplace state.
 	comm commState
+
+	// Unified non-intrusive toast queue (drained in view/settingsView).
+	pendingToasts []ui.Toast
 
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance
@@ -616,7 +626,7 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 				switch {
 				case err != nil:
 					failMsg = err.Error()
-				case res.Stale && !a.store.Settings().Offline:
+				case res.Stale && !a.currentSettings().Offline:
 					failMsg = tr("部分数据源刷新失败")
 				default:
 					if rst, ok := a.refreshStates[sc.ID]; ok && rst.feedErr != "" {
@@ -722,6 +732,13 @@ func (a *app) execute(sc store.Script, vals map[string]float64) (engine.Result, 
 
 // executeOpt is execute; force asks the network for every source, whatever the
 // cache holds (the user pressed refresh).
+func (a *app) currentSettings() store.Settings {
+	if a.store != nil {
+		return a.store.Settings()
+	}
+	return a.set
+}
+
 func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (engine.Result, error) {
 	if sc.IsTable() {
 		return a.tableResult(sc), nil
@@ -744,7 +761,7 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 	}
 	now := a.now()
 	_, tz := now.Zone()
-	set := a.store.Settings()
+	set := a.currentSettings()
 	opt := engine.FetchOptions{TTL: sourceTTL, Offline: set.Offline, Force: force, Lang: curLang()}
 	opt.LiveTTL = s.Meta.LiveTTL()
 	if a.cache != nil {
@@ -838,6 +855,10 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 	if s.Meta.NetProbe != nil {
 		netProbe, npAt, npStale = a.netProbeInput(*s.Meta.NetProbe, force, now)
 	}
+	var metrics map[string][]engine.Point
+	if a.store != nil {
+		metrics = a.store.Metrics()
+	}
 	res, err := s.Run(context.Background(), engine.Input{
 		Now:         now,
 		Lang:        curLang(),
@@ -848,7 +869,7 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 		Granted:     a.grantedList(sc),
 		View:        vals,
 		Page:        a.pageIndexOf(sc.ID),
-		Metrics:     a.store.Metrics(),
+		Metrics:     metrics,
 		Feeds:       a.feedInput(s.Meta.Feeds, now),
 		Commands:    a.commandInput(s.Meta.Commands),
 		Credentials: credRuntime,

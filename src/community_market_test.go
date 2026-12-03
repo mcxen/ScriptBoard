@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,7 +25,7 @@ export function render(ctx) { return { title: "社区金价", big: "¥1508", sub
       render() {
         return {
           tray: { title: "18ms", icon: "lucide:activity" },
-          panel: h("Column", { padding: 12, gap: 6 }, [h("Text", {}, "18ms")])
+          panel: h("Column", { padding: 12, gap: 6 }, [h("Text", {}, "18ms 延迟正常")])
         };
       }
     };
@@ -41,6 +43,7 @@ export function render(ctx) { return { title: "社区金价", big: "¥1508", sub
 			Icon:        "coins",
 			Description: "实时金价走势与参考卡片",
 			Permissions: []string{"network"},
+			SHA256:      "aaaa11112222333344445555666677778888",
 			GitHubURL:   "https://github.com/mcxen/ScriptBoard-Market/tree/main/widgets/comm-gold",
 		},
 		{
@@ -53,6 +56,7 @@ export function render(ctx) { return { title: "社区金价", big: "¥1508", sub
 			Icon:        "activity",
 			Description: "状态栏实时延迟监控",
 			Permissions: []string{"network", "shell"},
+			SHA256:      "bbbb11112222333344445555666677778888",
 			GitHubURL:   "https://github.com/mcxen/ScriptBoard-Market/tree/main/widgets/comm-ping-demo",
 		},
 	}
@@ -107,7 +111,14 @@ export function render(ctx) { return { title: "社区金价", big: "¥1508", sub
 				Icon:        req.Icon,
 				Description: req.Description,
 				Permissions: []string{"network"},
+				SHA256:      "cccc11112222333344445555666677778888",
 				GitHubURL:   "https://github.com/mcxen/ScriptBoard-Market/tree/main/widgets/" + id,
+			}
+			if req.PreviewPNG != "" {
+				item.Preview = "preview.png"
+			}
+			if req.PreviewDarkPNG != "" {
+				item.PreviewDark = "preview-dark.png"
 			}
 			widgets = append([]community.Widget{item}, widgets...)
 			sources[id] = req.Source
@@ -135,13 +146,27 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	tt := ui.NewTester(a.view, 1180, 780)
 	click(t, tt, "社区")
 	settle(tt)
+	settle(tt)
 
-	// Both .js and .bar widgets should appear immediately without login.
+	// Both .js and .bar widgets should appear immediately with local rendered disk cache.
 	requireText(t, tt, "社区金价")
 	requireText(t, tt, "社区 Ping")
 	savePNG(t, tt, "26-community-market")
 
-	// Filter by kind: .bar only.
+	// Verify local cache files were created autonomously (index.json + source json + light/dark PNGs).
+	cacheDir := filepath.Join(a.dataDir, "community-cache")
+	entries, err := os.ReadDir(cacheDir)
+	if err != nil || len(entries) < 5 {
+		t.Fatalf("expected disk cache files in %s, got err=%v count=%d", cacheDir, err, len(entries))
+	}
+
+	// Measure filter chip row Y position before installing (must NOT shift down after install!).
+	filterBefore, ok := tt.Access("全部分类")
+	if !ok {
+		t.Fatalf("missing 全部分类 filter chip on /community")
+	}
+
+	// Filter by kind: .bar only, then click card/details to navigate to dedicated detail page /community/{id}.
 	click(t, tt, "状态栏 .bar")
 	settle(tt)
 	requireText(t, tt, "社区 Ping")
@@ -151,12 +176,24 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Open detail preview for .bar widget and check Shell permission notice.
+	// Click 详情 -> should navigate router to dedicated /community/comm-ping-demo detail page.
 	click(t, tt, "详情")
 	settle(tt)
-	requireText(t, tt, "提示：该组件声明了本地命令或文件权限，建议先审阅下方源码再安装。")
+	settle(tt)
+	if got := a.router.Path(); got != "/community/comm-ping-demo" {
+		t.Fatalf("expected route /community/comm-ping-demo, got %q", got)
+	}
+	// Detail page shows live interactive sandbox output AND permission risk warning before installing.
+	requireText(t, tt, "18ms 延迟正常")
+	requireText(t, tt, "提示：该组件声明了本地命令或文件权限，建议先在左侧审阅源码再安装。")
+	savePNG(t, tt, "26-community-detail")
 
-	// Install .bar widget and verify no duplicate when updating.
+	// Switch to cached screenshot tab on detail page.
+	click(t, tt, "本地渲染截图")
+	settle(tt)
+	requireText(t, tt, "由本机缓存自主渲染（无需原作者上传图片）")
+
+	// Install .bar widget from detail page -> emits unified Toast, does not duplicate on update.
 	beforeCount := len(a.store.Scripts())
 	click(t, tt, "安装到本地")
 	settle(tt)
@@ -167,39 +204,57 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	if !ok || !sc.IsBar() || sc.Origin != store.OriginCommunity {
 		t.Fatalf("installed .bar script mismatch: ok=%v sc=%+v", ok, sc)
 	}
-	// Update in-place should not duplicate.
-	click(t, tt, "更新到最新")
+	// Navigate back to /community catalog and verify top filter bar Y position was NOT squeezed!
+	a.router.Back()
 	settle(tt)
-	if got := len(a.store.Scripts()); got != beforeCount+1 {
-		t.Fatalf("update duplicated .bar script: got %d want %d", got, beforeCount+1)
-	}
-	click(t, tt, "关闭")
-	settle(tt)
-
-	// Switch back to all and install the .js widget too.
 	click(t, tt, "全部")
 	settle(tt)
+	filterAfter, ok := tt.Access("全部分类")
+	if !ok {
+		t.Fatalf("missing 全部分类 filter chip after returning to /community")
+	}
+	if filterAfter.Bounds.Y != filterBefore.Bounds.Y {
+		t.Fatalf("top layout shifted after install notification: before=%.1f after=%.1f", filterBefore.Bounds.Y, filterAfter.Bounds.Y)
+	}
+
+	// Install the .js widget directly from catalog & verify update doesn't duplicate.
 	a.installCommunityWidget(a.comm.items[0])
 	settle(tt)
 	if _, ok := a.installedCommunityScript("comm-gold"); !ok {
 		t.Fatalf("expected comm-gold to be installed")
 	}
+	a.installCommunityWidget(a.comm.items[0])
+	settle(tt)
+	if got := len(a.store.Scripts()); got != beforeCount+2 {
+		t.Fatalf("update duplicated script: got %d want %d", got, beforeCount+2)
+	}
 
-	// Zero-login direct publish flow.
+	// Navigate to /community/publish -> capture Light/Dark screenshots autonomously -> direct publish.
 	click(t, tt, "发布组件")
 	settle(tt)
-	requireText(t, tt, "直接发布组件到开放社区")
+	if got := a.router.Path(); got != "/community/publish" {
+		t.Fatalf("expected route /community/publish, got %q", got)
+	}
+	requireText(t, tt, "效果截图（可选）")
 	a.comm.pubID = "my-custom-js"
 	a.comm.pubName = "自定义测试组件"
 	a.comm.pubAuthor = "极客测试"
 	a.comm.pubDesc = "免登录直接发布测试"
 	a.comm.pubKindIdx = 0
 	a.comm.pubSource = `export function meta(){ return { name: "自定义测试组件", icon: "zap", sources: {} }; }
-export function render(){ return { title: "自定义测试组件", big: "OK", sub: "", lines: [] }; }`
+export function render(){ return { title: "自定义测试组件", big: "OK", sub: "沙箱测试", lines: [] }; }`
+	click(t, tt, "自主截取预览图")
+	settle(tt)
+	if len(a.comm.pubPreviewLightPNG) == 0 || len(a.comm.pubPreviewDarkPNG) == 0 {
+		t.Fatalf("expected autonomous Light/Dark preview PNGs to be captured")
+	}
+	savePNG(t, tt, "26-community-publish")
+
 	click(t, tt, "直接发布")
 	settle(tt)
+	settle(tt)
 
-	// Newly published widget should appear immediately in the catalog.
+	// Should return to /community and show the newly published widget.
 	requireText(t, tt, "自定义测试组件")
 	if a.set.Username != "极客测试" {
 		t.Fatalf("expected author nickname saved, got %q", a.set.Username)
@@ -215,7 +270,7 @@ func TestCommunityMarketEnglishAndMac9(t *testing.T) {
 		setSkin("")
 	})
 
-	// English check (including publish panel open).
+	// English check across /community and /community/publish.
 	a := newTestApp(t)
 	a.set.CommunityURL = srv.URL
 	a.set.Lang = langEN
@@ -225,7 +280,6 @@ func TestCommunityMarketEnglishAndMac9(t *testing.T) {
 	settle(tt)
 	click(t, tt, "Publish")
 	settle(tt)
-	// Clear mock Chinese items before running strict onlyEnglish on UI chrome.
 	a.comm.items = nil
 	a.comm.pubName = "Demo"
 	a.comm.pubAuthor = "Tester"
@@ -234,7 +288,6 @@ func TestCommunityMarketEnglishAndMac9(t *testing.T) {
 	settle(tt)
 	for _, s := range tt.Texts() {
 		if cjk.MatchString(s) {
-			// Skip built-in Chinese script names in the quick-fill strip (user data).
 			isScriptName := false
 			for _, sc := range a.store.Scripts() {
 				if strings.HasPrefix(s, sc.Name) {
@@ -256,6 +309,7 @@ func TestCommunityMarketEnglishAndMac9(t *testing.T) {
 	setSkin(skinMac9)
 	tt2 := ui.NewTester(a2.view, 1180, 780)
 	click(t, tt2, "社区")
+	settle(tt2)
 	settle(tt2)
 	requireText(t, tt2, "社区金价")
 	savePNG(t, tt2, "26-community-market-mac9")

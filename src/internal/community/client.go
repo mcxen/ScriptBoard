@@ -24,20 +24,24 @@ const DefaultRepo = "mcxen/ScriptBoard-Market"
 
 // Widget is one widget entry in the market index.
 type Widget struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"` // "js" or "bar"
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	Author      string   `json:"author"`
-	Category    string   `json:"category"`
-	Icon        string   `json:"icon"`
-	Description string   `json:"description"`
-	Permissions []string `json:"permissions,omitempty"`
-	File        string   `json:"file,omitempty"`
-	SHA256      string   `json:"sha256,omitempty"`
-	CreatedAt   int64    `json:"created_at"`
-	UpdatedAt   int64    `json:"updated_at"`
-	GitHubURL   string   `json:"github_url,omitempty"`
+	ID             string   `json:"id"`
+	Kind           string   `json:"kind"` // "js" or "bar"
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	Author         string   `json:"author"`
+	Category       string   `json:"category"`
+	Icon           string   `json:"icon"`
+	Description    string   `json:"description"`
+	Permissions    []string `json:"permissions,omitempty"`
+	File           string   `json:"file,omitempty"`
+	SHA256         string   `json:"sha256,omitempty"`
+	Preview        string   `json:"preview,omitempty"`
+	PreviewDark    string   `json:"preview_dark,omitempty"`
+	PreviewURL     string   `json:"preview_url,omitempty"`
+	PreviewDarkURL string   `json:"preview_dark_url,omitempty"`
+	CreatedAt      int64    `json:"created_at"`
+	UpdatedAt      int64    `json:"updated_at"`
+	GitHubURL      string   `json:"github_url,omitempty"`
 }
 
 // IndexResponse is returned by GET /api/market/index (or raw index.json).
@@ -58,15 +62,17 @@ type WidgetDetail struct {
 
 // PublishRequest is the zero-login payload sent to POST /api/market/publish.
 type PublishRequest struct {
-	ID          string `json:"id,omitempty"`
-	Kind        string `json:"kind"` // "js" or "bar"
-	Name        string `json:"name"`
-	Version     string `json:"version,omitempty"`
-	Author      string `json:"author,omitempty"`
-	Category    string `json:"category,omitempty"`
-	Icon        string `json:"icon,omitempty"`
-	Description string `json:"description,omitempty"`
-	Source      string `json:"source"`
+	ID             string `json:"id,omitempty"`
+	Kind           string `json:"kind"` // "js" or "bar"
+	Name           string `json:"name"`
+	Version        string `json:"version,omitempty"`
+	Author         string `json:"author,omitempty"`
+	Category       string `json:"category,omitempty"`
+	Icon           string `json:"icon,omitempty"`
+	Description    string `json:"description,omitempty"`
+	Source         string `json:"source"`
+	PreviewPNG     string `json:"preview_png,omitempty"`
+	PreviewDarkPNG string `json:"preview_dark_png,omitempty"`
 }
 
 // PublishResult is returned by POST /api/market/publish.
@@ -123,12 +129,25 @@ func (c *Client) CanPublish() bool {
 	return !isRawRepo
 }
 
+func decorateGitHubWidget(w *Widget, repo string) {
+	if w.GitHubURL == "" {
+		w.GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + w.ID
+	}
+	baseRaw := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(w.ID)
+	if w.Preview != "" && w.PreviewURL == "" {
+		w.PreviewURL = baseRaw + "/" + url.PathEscape(w.Preview)
+	}
+	if w.PreviewDark != "" && w.PreviewDarkURL == "" {
+		w.PreviewDarkURL = baseRaw + "/" + url.PathEscape(w.PreviewDark)
+	}
+}
+
 // List fetches the market catalog index.
 func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 	var out IndexResponse
 	if repo, ok := c.githubRepo(); ok {
 		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/index.json"
-		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil)
+		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/json")
 		if err != nil {
 			return out, err
 		}
@@ -139,9 +158,7 @@ func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 			out.Repo = repo
 		}
 		for i := range out.Widgets {
-			if out.Widgets[i].GitHubURL == "" {
-				out.Widgets[i].GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + out.Widgets[i].ID
-			}
+			decorateGitHubWidget(&out.Widgets[i], repo)
 		}
 		return out, nil
 	}
@@ -160,7 +177,7 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 	}
 	if repo, ok := c.githubRepo(); ok {
 		base := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(id)
-		mData, err := c.fetchURL(ctx, http.MethodGet, base+"/manifest.json", nil)
+		mData, err := c.fetchURL(ctx, http.MethodGet, base+"/manifest.json", nil, "application/json")
 		if err != nil {
 			return out, err
 		}
@@ -175,19 +192,24 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 				file = "widget.js"
 			}
 		}
-		sData, err := c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil)
+		sData, err := c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil, "text/plain, */*")
 		if err != nil {
 			return out, err
 		}
 		out.Source = string(sData)
-		out.GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + id
-		out.Manifest.GitHubURL = out.GitHubURL
+		decorateGitHubWidget(&out.Manifest, repo)
+		out.GitHubURL = out.Manifest.GitHubURL
 		return out, nil
 	}
 	if err := c.do(ctx, http.MethodGet, "/api/market/widgets/"+url.PathEscape(id), nil, &out); err != nil {
 		return out, err
 	}
 	return out, nil
+}
+
+// FetchBytes downloads a raw asset (such as a preview PNG) up to 2 MB.
+func (c *Client) FetchBytes(ctx context.Context, targetURL string) ([]byte, error) {
+	return c.fetchURL(ctx, http.MethodGet, targetURL, nil, "image/png, image/*, */*")
 }
 
 // Publish directly publishes a .js or .bar widget to the open market without
@@ -215,7 +237,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		}
 		payload = b
 	}
-	raw, err := c.fetchURL(ctx, method, c.BaseURL+path, payload)
+	raw, err := c.fetchURL(ctx, method, c.BaseURL+path, payload, "application/json")
 	if err != nil {
 		return err
 	}
@@ -225,7 +247,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	return nil
 }
 
-func (c *Client) fetchURL(ctx context.Context, method, targetURL string, body []byte) ([]byte, error) {
+func (c *Client) fetchURL(ctx context.Context, method, targetURL string, body []byte, accept string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	var rd io.Reader
@@ -239,7 +261,9 @@ func (c *Client) fetchURL(ctx context.Context, method, targetURL string, body []
 	if body != nil {
 		req.Header.Set("content-type", "application/json")
 	}
-	req.Header.Set("accept", "application/json")
+	if accept != "" {
+		req.Header.Set("accept", accept)
+	}
 	httpClient := c.HTTP
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 25 * time.Second}

@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
-	"github.com/lobehub/lobe-mygo/pkg/action"
 	"github.com/lobehub/lobe-mygo/pkg/display"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/bar"
@@ -94,24 +94,32 @@ func (a *app) homeScaleControl(c *ui.Context, compact bool) {
 		})
 	} else {
 		bg := p.card
-		if a.scalePopoverOpen || scaleTrigger.Hovered() {
+		bc := p.border
+		fg := p.muted
+		if a.scalePopoverOpen {
+			bc = p.accent
+			fg = p.accent
+		} else if scaleTrigger.Hovered() {
 			bg = p.hover
+			fg = p.text
 		}
-		scaleTrigger = scaleTrigger.Background(bg).BorderWidth(1).BorderColor(p.border).Children(func() {
-			ui.Text(c, fmtScale(a.scale())).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
+		scaleTrigger = scaleTrigger.Background(bg).BorderWidth(1).BorderColor(bc).Children(func() {
+			ui.Text(c, fmtScale(a.scale())).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(fg).NoWrap()
 		})
 	}
 	if scaleTrigger.Clicked() {
 		a.scalePopoverOpen = !a.scalePopoverOpen
 	}
 	ui.PopoverBase(c, scaleTrigger, &a.scalePopoverOpen, func(panel ui.Element) {
-		pop := panel.Width(220).Padding(14).Gap(10).Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border)
-		if !isMac() {
+		pop := panel.Width(220).Padding(14).Gap(10).Radius(12).Background(elevatedBG(p)).BorderWidth(1).BorderColor(p.border)
+		if isMac() {
+			pop = macBevel(panel.Width(220).Padding(12).Gap(10).Radius(0).Background(macPanel), false)
+		} else {
 			sh := ui.RGBA(28, 25, 23, 0.12)
 			if p.dark {
-				sh = ui.RGBA(0, 0, 0, 0.36)
+				sh = ui.RGBA(0, 0, 0, 0.42)
 			}
-			pop = pop.Shadow(0, 8, 24, 0, sh)
+			pop = pop.Shadow(0, 10, 28, 0, sh)
 		}
 		pop.Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -176,19 +184,22 @@ func (a *app) home(c *ui.Context, compact bool) {
 		if compact {
 			homeHeader(nil)
 			a.homeViewTabs(c, p, false)
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
 					a.switchSizePreset(a.cardSize)
 				}
-			})
-		}
-		if a.viewEdit.open {
-			a.homeViewEditorPanel(c, compact)
-		}
-		if a.editing {
-			ui.Row(c).Padding(8, 12).Gap(10).AlignItems(ui.Center).Radius(radControl + 1).Background(p.chip).Wrap().Children(func() {
-				ui.Text(c, fmt.Sprintf(tr("拖动卡片换位置；拖右下角的角调整大小；修改会按「%s」子视图单独记住。"), sizePresetLabel(a.cardSize))).
-					FontSize(fsSmall).TextColor(p.muted)
+				ui.Spacer(c)
+				a.refreshIconButton(c, "mob-home-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshAllHome(scripts)
+				})
+				if a.editing {
+					if paperToolbarBtn(c, tr("完成"), true).Clicked() {
+						a.editing = false
+						a.rz = nil
+					}
+				} else if paperToolbarBtn(c, tr("编辑布局"), false).Clicked() {
+					a.editing = true
+				}
 			})
 		}
 		if len(scripts) == 0 {
@@ -215,6 +226,33 @@ func (a *app) home(c *ui.Context, compact bool) {
 		a.cols = colsFor(a.contentW(), compact)
 		a.homeGrid(c, items)
 	})
+	if a.store != nil {
+		ui.ContextMenuBase(c, scrollEl, &a.homeCanvasMenu).Popup(func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 188).Children(func() {
+				activeID := ""
+				if activeView != nil {
+					activeID = activeView.ID
+				}
+				a.renderHomeAddMenuRows(c, p, activeID, func() { a.homeCanvasMenu = false })
+				paperMenuDivider(c, p)
+				editLbl := tr("编辑布局")
+				if a.editing {
+					editLbl = tr("完成布局编辑")
+				}
+				if paperMenuRow(c, "layout-grid", nil, editLbl, a.editing, false).Clicked() {
+					a.homeCanvasMenu = false
+					a.editing = !a.editing
+					if !a.editing {
+						a.rz = nil
+					}
+				}
+				if paperMenuRow(c, "refresh-cw", nil, tr("刷新当前视图"), false, false).Clicked() {
+					a.homeCanvasMenu = false
+					a.refreshAllHome(scripts)
+				}
+			})
+		})
+	}
 	if a.homeRefresh.Refreshing && !a.anyHomeRefreshing(scripts) {
 		a.homeRefresh.Refreshing = false
 	}
@@ -301,8 +339,8 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		padSide = 13 * s
 	}
 	titleW := w - 2*padSide - 13 - 10
-	if !narrow {
-		titleW -= 2*22 + 8
+	if !narrow && !a.editing {
+		titleW -= 3*24 + 8
 	}
 	if hasTag {
 		titleW -= 52
@@ -381,10 +419,14 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	}
 	innerW := max(w-2*padding, 80)
 	box := base.Padding(padding).Gap(6 * s).Cursor(ui.CursorPointer)
-	// The buttons show while the pointer is on the card. A touch screen has no
-	// pointer; a refresh under way and the edit layout show them too, and so does
-	// a script that asks for them (layout actions: "always").
-	showActions := box.Hovered() || lay.Actions == "always" || a.touchUI() || a.editing || a.refreshActive(sc.ID)
+	// The buttons show while the pointer is on the card (or while the card's
+	// "..." popover menu is open). A touch screen has no pointer; a refresh
+	// under way and scripts with layout actions: "always" show them too.
+	moreOpen := a.cardMenuOpen("more:" + sc.ID)
+	showActions := !a.editing && (box.Hovered() || *moreOpen || lay.Actions == "always" || a.touchUI() || a.refreshActive(sc.ID))
+	cardMenuItems := func(closeMenu func()) {
+		a.renderCardMenuItems(c, sc, meta, st, viewRes, compSpec, closeMenu)
+	}
 	// A card is its content: its name is in a row of its own only when the layout
 	// asks (title: "show"), and shows over it, with the buttons, on hover. The
 	// height the row would take goes to the chart.
@@ -416,7 +458,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	}
 	el := box.Children(func() {
 		if cv != nil {
-			a.coverCard(c, sc, cv, st.res, lay, title, size, showActions)
+			a.coverCard(c, sc, cv, st.res, lay, title, showActions, cardMenuItems)
 			return
 		}
 		if size == sizeMini {
@@ -438,7 +480,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			}
 		} else {
 			if showTitle {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Row(c).MinHeight(24).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Icon(c, icon(iconName)).FontSize(13).TextColor(p.muted)
 					// The title gives way, with an ellipsis, so the tag and any buttons
 					// stay whole on a small card.
@@ -446,9 +488,12 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 						ui.Text(c, title).FontSize(12).FontWeight(550).TextColor(p.muted).NoWrap()
 					})
 					chip()
-					if !narrow {
-						a.refreshButton(c, sc, showActions)
-						a.sizeButton(c, sc, size, showActions)
+					if !narrow && !a.editing {
+						ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
+							a.refreshButton(c, sc, showActions)
+							a.previewButton(c, sc, showActions)
+							a.cardMoreButton(c, sc, showActions, cardMenuItems)
+						})
 					}
 				})
 			}
@@ -618,15 +663,17 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		}
 		if !a.editing && size != sizeMini {
 			if !showTitle {
-				a.hoverBar(c, sc, title, size, showActions, w)
+				a.hoverBar(c, sc, title, showActions, w, cardMenuItems)
 			} else if narrow {
-				corner := ui.Row(c).Absolute().Top(6).Right(6).AlignItems(ui.Center).Gap(2).Padding(2, 4).Radius(8).Background(p.card.Alpha(0.94)).BorderWidth(1).BorderColor(p.border)
+				corner := ui.Row(c).Absolute().Top(6).Right(6).AlignItems(ui.Center).Gap(2).Padding(2, 4).
+					Radius(radControl + 1).Background(elevatedBG(p).Alpha(0.95)).BorderWidth(1).BorderColor(p.border)
 				if !showActions {
 					corner = corner.Opacity(0).IgnoreInput(true)
 				}
 				corner.Children(func() {
 					a.refreshButton(c, sc, true)
-					a.sizeButton(c, sc, size, true)
+					a.previewButton(c, sc, true)
+					a.cardMoreButton(c, sc, true, cardMenuItems)
 				})
 			}
 		}
@@ -638,7 +685,9 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	// Right click on this card: a menu in the window with its sizes, legend,
 	// menu bar toggle, and compatible visual view swaps. On touch screens, a
 	// long press opens a native bottom action sheet instead.
-	a.cardContextMenu(c, sc, meta, st, viewRes, compSpec, el)
+	if a.store != nil {
+		a.cardContextMenu(c, sc, meta, st, viewRes, compSpec, el)
+	}
 	if !a.editing && el.LongPressed() {
 		a.hapticMedium()
 		a.sheetScriptID = sc.ID
@@ -741,79 +790,97 @@ func splitHeroUnit(raw string) (num, unit string, ok bool) {
 func (a *app) cardContextMenu(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, el ui.Element) {
 	p := pal(c)
 	open := a.cardMenuOpen(sc.ID)
-	curSize := classOf(a.boxOf(sc.ID))
-	item := func(label string, checked bool) bool {
-		if isMac() {
-			return btn(c, label).Clicked()
-		}
-		return popoverMenuRow(c, label, checked, false).Clicked()
-	}
-	divider := func() {
-		ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-	}
 	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
-		pop := panel.MinWidth(172).Padding(6).Gap(2).Background(p.card).Radius(12).BorderWidth(1).BorderColor(p.border)
-		if !isMac() {
-			pop = pop.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.24))
-		}
-		pop.Children(func() {
-			for i, name := range sizeNames() {
-				i := i
-				if item(name, i == curSize) {
-					a.setSize(sc.ID, i)
-					*open = false
-				}
-			}
-			hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
-			hasBar := menuBarOffered(meta)
-			if hasLegend || hasBar {
-				divider()
-			}
-			// The legend of this card: only offered when the chart actually has multiple series.
-			if hasLegend {
-				legend := tr("隐藏图例")
-				if a.set.LegendHidden[sc.ID] {
-					legend = tr("显示图例")
-				}
-				if item(legend, false) {
-					a.toggleLegend(sc.ID)
-					*open = false
-				}
-			}
-			// The menu bar: offered when the script asks for it, and the user
-			// chooses whether the card is there.
-			if hasBar {
-				barLbl := tr("在菜单栏显示")
-				if a.menuBarOn(sc.ID) {
-					barLbl = tr("从菜单栏移除")
-				}
-				if item(barLbl, a.menuBarOn(sc.ID)) {
-					a.toggleMenuBar(sc.ID)
-					*open = false
-				}
-			}
-			// Runtime component swapping directly from the card's context menu.
-			if swaps := visualSwapOptions(st.res); len(swaps) > 1 {
-				divider()
-				baseType := engine.ResultWidgetType(st.res)
-				for _, target := range swaps {
-					target := target
-					if target == compSpec.Type {
-						continue
-					}
-					label := tr("切换为 ") + widgetDisplayName(target)
-					if item(label, false) {
-						if target == baseType {
-							a.setCardStyle(sc.ID, "")
-						} else {
-							a.setCardStyle(sc.ID, "view:"+target)
-						}
-						*open = false
-					}
-				}
-			}
+		paperPopoverPanel(p, panel, 184).Children(func() {
+			a.renderCardMenuItems(c, sc, meta, st, viewRes, compSpec, func() { *open = false })
 		})
 	})
+}
+
+func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
+	p := pal(c)
+	curSize := classOf(a.boxOf(sc.ID))
+	if paperMenuRow(c, "maximize-2", nil, tr("悬浮大图预览"), false, false).Clicked() {
+		closeMenu()
+		a.openHomePreview(sc.ID)
+	}
+	if paperMenuRow(c, "", lucide.ExternalLink(), tr("新页面打开"), false, false).Clicked() {
+		closeMenu()
+		a.router.Push("/full/" + sc.ID)
+	}
+	if paperMenuRow(c, "pencil-line", nil, tr("编辑组件"), false, false).Clicked() {
+		closeMenu()
+		a.router.Push("/edit/" + sc.ID)
+	}
+	if paperMenuRow(c, "refresh-cw", nil, tr("刷新数据"), false, false).Clicked() {
+		closeMenu()
+		a.refreshScript(sc)
+	}
+	paperMenuDivider(c, p)
+	for i, name := range sizeNames() {
+		i := i
+		if paperMenuRow(c, "", nil, name, i == curSize, false).Clicked() {
+			a.setSize(sc.ID, i)
+			closeMenu()
+		}
+	}
+	hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
+	hasBar := menuBarOffered(meta)
+	if hasLegend || hasBar {
+		paperMenuDivider(c, p)
+	}
+	// The legend of this card: only offered when the chart actually has multiple series.
+	if hasLegend {
+		legend := tr("隐藏图例")
+		if a.set.LegendHidden[sc.ID] {
+			legend = tr("显示图例")
+		}
+		if paperMenuRow(c, "", nil, legend, false, false).Clicked() {
+			a.toggleLegend(sc.ID)
+			closeMenu()
+		}
+	}
+	// The menu bar: offered when the script asks for it, and the user
+	// chooses whether the card is there.
+	if hasBar {
+		barLbl := tr("在菜单栏显示")
+		if a.menuBarOn(sc.ID) {
+			barLbl = tr("从菜单栏移除")
+		}
+		if paperMenuRow(c, "", nil, barLbl, a.menuBarOn(sc.ID), false).Clicked() {
+			a.toggleMenuBar(sc.ID)
+			closeMenu()
+		}
+	}
+	// Runtime component swapping directly from the card's context menu.
+	if swaps := visualSwapOptions(st.res); len(swaps) > 1 {
+		paperMenuDivider(c, p)
+		baseType := engine.ResultWidgetType(st.res)
+		for _, target := range swaps {
+			target := target
+			if target == compSpec.Type {
+				continue
+			}
+			label := tr("切换为 ") + widgetDisplayName(target)
+			if paperMenuRow(c, "", nil, label, false, false).Clicked() {
+				if target == baseType {
+					a.setCardStyle(sc.ID, "")
+				} else {
+					a.setCardStyle(sc.ID, "view:"+target)
+				}
+				closeMenu()
+			}
+		}
+	}
+	paperMenuDivider(c, p)
+	remLbl := tr("从首页移除")
+	if v := a.activeHomeView(); v != nil && !v.All {
+		remLbl = tr("从当前视图移除")
+	}
+	if paperMenuRow(c, "x", nil, remLbl, false, true).Clicked() {
+		closeMenu()
+		a.removeFromHome(sc)
+	}
 }
 
 // dimRow shows a row of options for each dimension, such as the range of
@@ -881,12 +948,26 @@ func (a *app) removeRow(c *ui.Context, sc store.Script) {
 	if v := a.activeHomeView(); v != nil && !v.All {
 		tip = tr("从当前视图移除")
 	}
-	ui.Row(c.Key("remove:" + sc.ID)).Absolute().Top(6).Right(6).Padding(2).Radius(radControl).
-		Background(p.card.Alpha(0.92)).BorderWidth(1).BorderColor(p.hairline).Children(func() {
-		if action.ActionIcon(c, icon("x"), action.ActionIconProps{Size: theme.Small, Title: tip}).Clicked() {
-			a.removeFromHome(sc)
-		}
-	})
+	b := ui.ButtonBase(c.Key("remove:" + sc.ID)).
+		Absolute().Top(6).Right(6).
+		Size(24, 24).Radius(6).Center().
+		Cursor(ui.CursorPointer).
+		Tooltip(tip).Label(tip)
+	fg := p.muted
+	if isMac() {
+		b = macBevel(b.Size(22, 22).Radius(0).Background(macFace), false)
+		fg = macBlack
+	} else if b.Hovered() {
+		b = b.Background(p.up.Alpha(0.12)).BorderWidth(1).BorderColor(p.up.Alpha(0.4))
+		fg = p.up
+	} else {
+		b = b.Background(elevatedBG(p).Alpha(0.94)).BorderWidth(1).BorderColor(p.hairline)
+	}
+	if b.Children(func() {
+		ui.Icon(c, icon("x")).FontSize(13).TextColor(fg)
+	}).Clicked() {
+		a.removeFromHome(sc)
+	}
 }
 
 // removeFromHome takes a script off the active Home view (or Overview home=false).
@@ -914,7 +995,7 @@ func (a *app) removeFromHome(sc store.Script) {
 
 func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal(c)
-	inst, _, err := a.ensureBarInstance(sc)
+	inst, sp, err := a.ensureBarInstance(sc)
 	th := barThemeFor(c, barThemeAuto)
 	themeStr := "dark"
 	if !th.dark {
@@ -927,8 +1008,18 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 	} else if err != nil {
 		snap.Error = err.Error()
 	}
+	title := sp.Title
+	if title == "" {
+		title = a.scriptDisplayName(sc)
+	}
+	size := classOf(b)
 	h := max(b.Height*s, 128*s)
 	el := card(c).Width(w).Height(h).Clip().Cursor(ui.CursorPointer)
+	moreOpen := a.cardMenuOpen("more:" + sc.ID)
+	showActions := !a.editing && (el.Hovered() || *moreOpen || a.touchUI() || a.refreshActive(sc.ID))
+	barMenuItems := func(closeMenu func()) {
+		a.renderBarCardMenuItems(c, sc, closeMenu)
+	}
 	el.Children(func() {
 		ui.Scroll(c).Fill().Children(func() {
 			if snap.Panel != nil {
@@ -943,6 +1034,9 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 				})
 			}
 		})
+		if !a.editing && size != sizeMini {
+			a.hoverBar(c, sc, title, showActions, w, barMenuItems)
+		}
 		if a.editing {
 			a.removeRow(c, sc)
 			a.resizeHandle(c, sc.ID, span, b)
@@ -973,37 +1067,49 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 func (a *app) barCardContextMenu(c *ui.Context, sc store.Script, el ui.Element) {
 	p := pal(c)
 	open := a.cardMenuOpen(sc.ID)
-	curSize := classOf(a.boxOf(sc.ID))
-	item := func(label string, checked bool) bool {
-		if isMac() {
-			return btn(c, label).Clicked()
-		}
-		return popoverMenuRow(c, label, checked, false).Clicked()
-	}
 	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
-		pop := panel.MinWidth(168).Padding(6).Gap(2).Background(p.card).Radius(12).BorderWidth(1).BorderColor(p.border)
-		if !isMac() {
-			pop = pop.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.24))
-		}
-		pop.Children(func() {
-			for i, name := range sizeNames() {
-				i := i
-				if item(name, i == curSize) {
-					a.setSize(sc.ID, i)
-					*open = false
-				}
-			}
-			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-			if item(tr("刷新数据"), false) {
-				a.refreshBar(sc.ID)
-				*open = false
-			}
-			if item(tr("编辑"), false) {
-				*open = false
-				a.router.Push("/bar/" + sc.ID)
-			}
+		paperPopoverPanel(p, panel, 180).Children(func() {
+			a.renderBarCardMenuItems(c, sc, func() { *open = false })
 		})
 	})
+}
+
+func (a *app) renderBarCardMenuItems(c *ui.Context, sc store.Script, closeMenu func()) {
+	p := pal(c)
+	curSize := classOf(a.boxOf(sc.ID))
+	if paperMenuRow(c, "maximize-2", nil, tr("悬浮大图预览"), false, false).Clicked() {
+		closeMenu()
+		a.openHomePreview(sc.ID)
+	}
+	if paperMenuRow(c, "", lucide.ExternalLink(), tr("打开菜单管理"), false, false).Clicked() {
+		closeMenu()
+		a.router.Push("/bar/" + sc.ID)
+	}
+	if paperMenuRow(c, "pencil-line", nil, tr("编辑组件"), false, false).Clicked() {
+		closeMenu()
+		a.router.Push("/edit/" + sc.ID)
+	}
+	if paperMenuRow(c, "refresh-cw", nil, tr("刷新数据"), false, false).Clicked() {
+		closeMenu()
+		a.refreshBar(sc.ID)
+	}
+	paperMenuDivider(c, p)
+	for i, name := range sizeNames() {
+		i := i
+		if paperMenuRow(c, "", nil, name, i == curSize, false).Clicked() {
+			a.setSize(sc.ID, i)
+			closeMenu()
+		}
+	}
+	paperMenuDivider(c, p)
+	remLbl := tr("从首页移除")
+	if v := a.activeHomeView(); v != nil && !v.All {
+		remLbl = tr("从当前视图移除")
+	}
+	if paperMenuRow(c, "x", nil, remLbl, false, true).Clicked() {
+		closeMenu()
+		a.removeFromHome(sc)
+	}
 }
 
 func (a *app) cardActionSheet(c *ui.Context) {
@@ -1015,6 +1121,7 @@ func (a *app) cardActionSheet(c *ui.Context) {
 	var actions []mobile.Action
 	if sc.IsBar() {
 		actions = append(actions,
+			mobile.Action{Label: tr("悬浮大图预览"), OnTap: func() { a.openHomePreview(sc.ID) }},
 			mobile.Action{Label: tr("刷新数据"), OnTap: func() { a.refreshBar(sc.ID) }},
 			mobile.Action{Label: tr("编辑"), OnTap: func() { a.router.Push("/bar/" + sc.ID) }},
 		)
@@ -1040,6 +1147,7 @@ func (a *app) cardActionSheet(c *ui.Context) {
 	names := sizeNames()
 	nextSize := (curSize + 1) % len(names)
 	actions = append(actions,
+		mobile.Action{Label: tr("悬浮大图预览"), OnTap: func() { a.openHomePreview(sc.ID) }},
 		mobile.Action{Label: tr("刷新数据"), OnTap: func() { a.refreshScript(sc) }},
 		mobile.Action{Label: tr("切换大小：") + names[nextSize], OnTap: func() { a.setSize(sc.ID, nextSize) }},
 	)

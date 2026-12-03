@@ -123,7 +123,8 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
 
-	// 1. Open New View editor from top bar "+", set name & pick weight + fx only.
+	// 1. Open New View modal from top bar "+" menu, set name & pick weight + fx only.
+	click(t, tt, "添加")
 	click(t, tt, "新建视图")
 	requireText(t, tt, "包含组件（已选 0 个）")
 	a.viewEdit.name = "桌面精选"
