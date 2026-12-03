@@ -15,6 +15,9 @@ import (
 var (
 	macFace      = ui.Hex("#EEEEEE") // a button's face, as AvaMedia's AcPopupFace
 	macPanel     = ui.Hex("#EEEEEE") // a window's background
+	macChrome    = ui.Hex("#DDDDDD") // Platinum top control bar surface
+	macPinstripe = ui.Hex("#CBCBCB") // subtle Platinum horizontal pinstripes
+	macSidebarBG = ui.Hex("#E4E4E4") // Platinum Finder sidebar surface
 	macBlack     = ui.Hex("#111111")
 	macWhite     = ui.Hex("#FFFFFF")
 	macShade     = ui.Hex("#888888") // the shadow side of a bevel, and the hairlines
@@ -47,7 +50,7 @@ func macButton(c *ui.Context, text string, primary bool) ui.Element {
 	if primary {
 		face, fg = macAccent, macWhite
 	}
-	return macBevel(ui.ButtonBase(c).Padding(3, 12).Background(face).Radius(3), false).Children(func() {
+	return macBevel(ui.ButtonBase(c).Height(26).Padding(0, 11).AlignItems(ui.Center).Justify(ui.Center).Background(face).Radius(0), false).Children(func() {
 		ui.Text(c, text).FontSize(fsCaption).TextColor(fg).NoWrap()
 	})
 }
@@ -56,9 +59,9 @@ func macButton(c *ui.Context, text string, primary bool) ui.Element {
 func macTab(c *ui.Context, text string, chosen bool) ui.Element {
 	face, fg := macFace, macBlack
 	if chosen {
-		face, fg = macBlack, macWhite
+		face, fg = macAccent, macWhite
 	}
-	return macBevel(ui.ButtonBase(c).Padding(3, 10).Background(face), chosen).Children(func() {
+	return macBevel(ui.ButtonBase(c).Height(26).Padding(0, 9).AlignItems(ui.Center).Justify(ui.Center).Background(face).Radius(0), chosen).Children(func() {
 		ui.Text(c, text).FontSize(fsCaption).TextColor(fg).NoWrap()
 	})
 }
@@ -134,7 +137,7 @@ func macMenuBarIn(c *ui.Context, a *app, w *mygo.Window) {
 // white with a black edge below; the default row has none.
 func skinTitleBar(c *ui.Context, el ui.Element) ui.Element {
 	if isMac() {
-		return el.Background(macWhite).BorderWidth(0, 0, 2, 0).BorderColor(macBlack)
+		return macChromeFill(el)
 	}
 	return el
 }
@@ -151,18 +154,18 @@ func macCategory(c *ui.Context, title string) {
 	})
 }
 
-// macWindowBar is the title bar of a window: pinstripes, a close box and the
-// title in a white plate.
+// macWindowBar is the title bar of a window: crisp Platinum pinstripes, a close
+// box, and the title centered in a clean plate (no nested double boxes).
 func macWindowBar(c *ui.Context, title string) {
 	ui.Row(c).Height(22).AlignItems(ui.Center).Gap(8).Padding(0, 6).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			for y := r.Y + 3; y < r.Y+r.H-3; y += 2 {
-				p.Fill(ui.Rect{X: r.X + 2, Y: y, W: r.W - 4, H: 1}, macBlack, 0)
+			for y := r.Y + 4; y < r.Y+r.H-3; y += 2 {
+				p.Fill(ui.Rect{X: r.X + 2, Y: y, W: r.W - 4, H: 1}, macShade, 0)
 			}
 		}).
 		BorderWidth(1).BorderColor(macBlack).Background(macPanel).Children(func() {
-		macBevel(ui.Row(c).Size(13, 13).Background(macPanel), false)
-		ui.Row(c).Background(macWhite).Padding(0, 8).BorderWidth(1).BorderColor(macBlack).Children(func() {
+		ui.Box(c).Size(12, 12).Background(macPanel).BorderWidth(1).BorderColor(macBlack)
+		ui.Row(c).Background(macPanel).Padding(0, 8).Children(func() {
 			ui.Text(c, title).FontSize(fsCaption).Bold().TextColor(macBlack).NoWrap()
 		})
 	})
@@ -187,18 +190,47 @@ func macHeader(c *ui.Context, title, subtitle string, actions func()) {
 	})
 }
 
-// macSidebarItem is a row of the sidebar. The chosen one is inverted, as a
-// selected item of the Finder's list was. It reports a click.
-func macSidebarItem(c *ui.Context, label string, iconName string, chosen bool, width float32) bool {
+// macSidebarItem is a row of the Platinum Finder sidebar: flat square row,
+// slate-blue inverted highlight when active, subtle face tint on hover.
+func macSidebarItem(c *ui.Context, label string, iconName string, chosen bool, width float32, trailing func()) bool {
 	fg := macBlack
-	row := ui.ButtonBase(c).Width(width).Padding(4, 8).Gap(8).AlignItems(ui.Center)
+	row := ui.ButtonBase(c).
+		Width(width).
+		Height(30).
+		Padding(0, 9).
+		Gap(8).
+		Radius(0).
+		AlignItems(ui.Center).
+		Justify(ui.Start).
+		Cursor(ui.CursorPointer)
 	if chosen {
-		row = row.Background(macSelection)
+		fg = macWhite
+		row = row.Background(macAccent).BorderWidth(1).BorderColor(macBlack)
+	} else if row.Hovered() {
+		row = row.Background(macFace)
 	}
 	return row.Children(func() {
-		ui.Icon(c, icon(iconName)).FontSize(fsBody).TextColor(fg)
-		ui.Text(c, label).FontSize(fsBody).TextColor(fg)
+		ui.Icon(c, icon(iconName)).FontSize(14).TextColor(fg)
+		ui.Text(c, label).FontSize(fsBody).TextColor(fg).Grow(1).MinWidth(0).NoWrap()
+		if trailing != nil {
+			trailing()
+		}
 	}).Clicked()
+}
+
+// macChromeFill paints subtle classic Mac OS 9 Platinum horizontal pinstripes
+// across the top control bar.
+func macChromeFill(el ui.Element) ui.Element {
+	return el.Background(macChrome).
+		BorderWidth(0, 0, 1, 0).
+		BorderColor(macBlack).
+		InsetShadow(0, 1, 0, 0, macWhite).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, macChrome, 0)
+			for y := r.Y + 4; y < r.Y+r.H-4; y += 3 {
+				p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: 1}, macPinstripe, 0)
+			}
+		})
 }
 
 // macDesktop paints the desk: a flat gray with a fine dot pattern.

@@ -131,15 +131,24 @@ func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Elemen
 					})
 				}
 				padY := float32(0)
-				if isNeon || glow > 0 {
+				if !isMac() && (isNeon || glow > 0) {
 					padY = 6
 					if compactCard {
 						padY = 3
 					}
 				}
-				ui.Box(c).Height(barH + padY*2).Draw(func(pt *ui.Painter, r ui.Rect) {
-					track := ui.Rect{X: r.X, Y: r.Y + padY, W: r.W, H: barH}
-					rad := barH / 2
+				macMode := isMac()
+				drawH := barH
+				if macMode && drawH < 10 {
+					drawH = 10
+				}
+				ui.Box(c).Height(drawH + padY*2).Draw(func(pt *ui.Painter, r ui.Rect) {
+					track := ui.Rect{X: r.X, Y: r.Y + padY, W: r.W, H: drawH}
+					if macMode {
+						paintMacProgressBar(pt, track, frac, from)
+						return
+					}
+					rad := drawH / 2
 					switch style {
 					case "segmented":
 						paintSegmentedBar(pt, track, segs, frac, from, to, trackColor, hasTrack, glow)
@@ -198,6 +207,38 @@ func roundedRectPath(r ui.Rect, rad float32) *ui.Path {
 	p.CubeTo(x0, y0+rad*(1-k), x0+rad*(1-k), y0, x0+rad, y0)
 	p.Close()
 	return p
+}
+
+// paintMacProgressBar draws a classic Mac OS 9 Platinum recessed progress track
+// with a square 1px black outline and crisp segmented Platinum fill.
+func paintMacProgressBar(pt *ui.Painter, track ui.Rect, frac float32, color ui.Color) {
+	if track.W <= 2 || track.H <= 2 {
+		return
+	}
+	// Outer 1px black border + sunken white track with subtle inner bevel.
+	pt.Fill(track, macBlack, 0)
+	inner := ui.Rect{X: track.X + 1, Y: track.Y + 1, W: track.W - 2, H: track.H - 2}
+	pt.Fill(inner, macWhite, 0)
+	pt.Fill(ui.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: 1}, macChrome, 0)
+	pt.Fill(ui.Rect{X: inner.X, Y: inner.Y, W: 1, H: inner.H}, macChrome, 0)
+	if frac <= 0 {
+		return
+	}
+	fillCol := color
+	if fillCol == (ui.Color{}) {
+		fillCol = macAccent
+	}
+	fillW := inner.W * clampF(frac, 0, 1)
+	if fillW < 2 {
+		fillW = 2
+	}
+	fillR := ui.Rect{X: inner.X, Y: inner.Y, W: fillW, H: inner.H}
+	pt.Fill(fillR, fillCol, 0)
+	// Subtle classic Mac OS 9 highlight strip along top & vertical ticks.
+	pt.Fill(ui.Rect{X: fillR.X, Y: fillR.Y, W: fillR.W, H: 1}, ui.RGBA(255, 255, 255, 0.35), 0)
+	for x := fillR.X + 6; x < fillR.X+fillR.W-2; x += 6 {
+		pt.Fill(ui.Rect{X: x, Y: fillR.Y + 1, W: 1, H: fillR.H - 2}, ui.RGBA(255, 255, 255, 0.22), 0)
+	}
 }
 
 func paintSolidBar(pt *ui.Painter, track ui.Rect, rad, frac float32, color, trackCol ui.Color, hasTrack bool) {

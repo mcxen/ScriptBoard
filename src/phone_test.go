@@ -29,16 +29,16 @@ func TestPhoneLayout(t *testing.T) {
 	requireText(t, tt, "体重 · kg")
 
 	click(t, tt, "社区")
-	requireText(t, tt, "登录后可以上传脚本（下载不需要登录）")
+	requireText(t, tt, "开放 GitHub 仓库托管，免登录浏览、安装与发布")
 	savePNG(t, tt, "4-phone-community")
 }
 
-// Desktop: the community page is one sidebar item and lists nothing offline.
+// Desktop: the community page is one sidebar item and shows the offline notice offline.
 func TestCommunityPageOffline(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 960, 640)
 	click(t, tt, "社区")
-	requireText(t, tt, "还没有设置社区地址：到「设置」里填写 Cloudflare Worker 的地址。")
+	requireText(t, tt, "离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。")
 	savePNG(t, tt, "5-community")
 }
 

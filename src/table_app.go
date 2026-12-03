@@ -470,27 +470,31 @@ func (a *app) tableForm(c *ui.Context, compact bool, gridW float32) {
 	}
 	bound := t.Metric != ""
 
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			sectionTitle(c, tr("编辑数据表"))
-			if a.status != "" {
-				ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted)
+	if compact {
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				sectionTitle(c, tr("编辑数据表"))
+				if a.status != "" {
+					ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted)
+				}
+			})
+			ui.Spacer(c)
+			if a.canDelete(a.draft) {
+				label := tr("删除")
+				if a.confirmDelete == a.draft.ID {
+					label = tr("确认删除")
+				}
+				if btn(c, label).Clicked() {
+					a.deleteDraft()
+				}
+			}
+			if primaryBtn(c, tr("保存")).Clicked() {
+				a.saveTable()
 			}
 		})
-		ui.Spacer(c)
-		if a.canDelete(a.draft) {
-			label := tr("删除")
-			if a.confirmDelete == a.draft.ID {
-				label = tr("确认删除")
-			}
-			if btn(c, label).Clicked() {
-				a.deleteDraft()
-			}
-		}
-		if primaryBtn(c, tr("保存")).Clicked() {
-			a.saveTable()
-		}
-	})
+	} else {
+		sectionTitle(c, tr("编辑数据表"))
+	}
 	if !bound {
 		field(c, tr("名称"), "", func() { textInput(c, &a.draft.Name, tr("数据表名称")) })
 		homeSwitch(c, &a.draft.Home)

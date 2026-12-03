@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/layout"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
@@ -196,7 +195,7 @@ func skinBackground(c *ui.Context, el ui.Element) ui.Element {
 // paper elevation by default, or a square beveled panel in Mac OS 9.
 func skinCard(c *ui.Context) ui.Element {
 	if isMac() {
-		return macBevel(layout.Block(c, layout.BlockProps{Variant: layout.BlockFilled}).Radius(0).Background(macPanel), false)
+		return macBevel(ui.Column(c).Radius(0).Background(macPanel), false)
 	}
 	p := pal(c)
 	sh := ui.RGBA(28, 25, 23, 0.035)

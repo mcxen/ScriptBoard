@@ -497,11 +497,14 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 				Label(title)
 			fg, weight := p.muted, 500
 			if isMac() {
-				bg, txtFg := macFace, macBlack
+				bg, txtFg, bdr := macFace, macBlack, macBlack
 				if active {
-					bg, txtFg = macBlack, macWhite
+					bg, txtFg = macAccent, macWhite
 				}
-				tab = macBevel(tab.Background(bg), active).Radius(0)
+				tab = tab.Height(26).Background(bg).BorderWidth(1).BorderColor(bdr).Radius(0)
+				if !active {
+					tab = macBevel(tab, false)
+				}
 				fg = txtFg
 				if active {
 					weight = 650
@@ -570,7 +573,7 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 			Label(tr("新建视图")).
 			Tooltip(tr("新建视图"))
 		if isMac() {
-			addBtn = macBevel(addBtn.Background(macFace), a.viewEdit.open && a.viewEdit.creating).Radius(0)
+			addBtn = macBevel(addBtn.Size(26, 26).Background(macFace), a.viewEdit.open && a.viewEdit.creating).Radius(0)
 		} else if a.viewEdit.open && a.viewEdit.creating {
 			addBtn = addBtn.Background(p.card).BorderWidth(1).BorderColor(p.accent)
 		} else if addBtn.Hovered() {
@@ -601,7 +604,7 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 			Label(tr("管理组件")).
 			Tooltip(tr("自定义当前视图组件"))
 		if isMac() {
-			cfgBtn = macBevel(cfgBtn.Background(macFace), editActive).Radius(0)
+			cfgBtn = macBevel(cfgBtn.Size(26, 26).Background(macFace), editActive).Radius(0)
 		} else if editActive {
 			cfgBtn = cfgBtn.Background(p.card).BorderWidth(1).BorderColor(p.accent)
 		} else if cfgBtn.Hovered() {

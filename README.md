@@ -2,10 +2,21 @@
 
 [![CI](https://github.com/mcxen/ScriptBoard/actions/workflows/ci.yml/badge.svg)](https://github.com/mcxen/ScriptBoard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mcxen/ScriptBoard)](https://github.com/mcxen/ScriptBoard/releases/latest)
+[![Website](https://img.shields.io/badge/Website-scriptboard.pages.dev-172554)](https://scriptboard.pages.dev)
 
-中文名「盯盯板」，英文名 ScriptBoard。用 MyGo（界面）和 moejs（脚本）做的应用，有桌面版，也有安卓版的排版。脚本决定显示什么，图表、图标、全屏查看由应用负责。
+中文名「盯盯板」，英文名 **ScriptBoard**。基于 Go + MyGo（原生界面）与 moejs（轻量脚本运行时）构建的跨平台桌面与菜单栏仪表盘应用，零 Electron 负担。一段 ES 模块脚本或声明式 `.bar` XML 组件，即可同时渲染为**首页数据卡片**、**菜单栏浮动面板 / 下拉菜单**与**桌面置顶悬浮条**，内置 18+ 图表与交互组件，并自带 MCP 服务器支持 AI 直接开发、校验与预览组件。
 
-![首页](docs/images/13-home-mixed-sizes.png)
+> 在线互动介绍页：[scriptboard.pages.dev](https://scriptboard.pages.dev)（支持中英文切换与交互组件体验）
+
+### 首页总览（浅色 Paper & Ink / 深色 Charcoal Ink）
+
+![首页浅色](docs/images/readme-home-light.png)
+
+![首页深色](docs/images/readme-home-dark.png)
+
+### 多视图首页 · 网络排查（Ping Monitor `.bar` + IP 与 12 轮连通性 Bento 看板）
+
+![网络排查视图](docs/images/readme-home-network.png)
 
 ## 下载与安装
 
@@ -56,8 +67,8 @@
 
 「设置 → 外观 → 内容宽度」决定页面内容能有多宽：**自动**（默认）——首页和详情页这类数据页铺满窗口，设置、社区这类文字页保持易读的宽度（约 1120）；**舒适**——所有页面都保持这个宽度；**宽**——放宽到约 1600；**铺满**——所有页面都铺满窗口。有宽度上限的页面居中显示，页面里按宽度排的东西（卡片网格、统计块、图片）跟着同一个上限走。
 
-- **默认**：Lobe 的令牌，蓝色主色，圆角。
-- **Mac OS 9**：整套控件都换成了经典 Mac 的样子，由应用自己画：菜单栏、带横纹的窗口标题栏、有立体边的按钮和分段选项、方形的复选框、反白选中的侧栏、带点阵的桌面、白底的图表区，内置 12px 像素字体（Fusion Pixel 12px，OFL）。浅色外观，深色系统下也保持浅色。窗口本身仍是系统的窗口，只是内容换了样子。
+- **默认（Paper & Ink）**：克制的纸墨现代设计体系（浅色暖纸 `#F5F4F0` / 深色炭黑 `#131314`），普鲁士蓝克制点缀，等宽表格数字（`tnum`）。
+- **Mac OS 9**：整套控件切换为经典 Platinum 风格：顶部经典菜单栏、横纹窗口标题栏、单行整合工具栏、扁平直角面板、方形复选框、点阵桌面与 12px 像素字体（Fusion Pixel 12px，OFL）。浅色外观，深色系统下也保持浅色。
 
 图表样式里有三种复古样式，**任何皮肤下都能用**，在全屏查看的「样式」里选：
 
@@ -65,7 +76,7 @@
 - **像素点**：每个数据点是一个小方块。
 - **网格折线**：折线背后有竖向的网格线。
 
-![Mac OS 9 首页](docs/images/16-mac9-home.png)
+![Mac OS 9 首页](docs/images/readme-mac9-home.png)
 
 ## 中文与英文
 
@@ -95,13 +106,22 @@ Chart(c, ChartProps{
 
 ## 页面
 
-- **首页**：组件卡片，每张卡片是一个脚本的输出。卡片可以**大小不一**（迷你 / 小 / 中 / 大 / 宽）：顶部一次设置全部，每张卡片右上角的按钮或右键菜单单独设置这一张；滑条整体缩放图标与卡片（70% 到 160%）。
-- **编辑布局**：顶部的「编辑布局」打开编辑模式。拖卡片的正文可以换位置；拖卡片右下角的角可以调宽窄和高矮（宽度按列吸附，高度每 16 点一档）；也可以直接把卡片从首页移走；「完成」退出。位置、大小和顺序都保存在设置里，顶部统一切换尺寸时会清掉手动排的位置。
-- 网格是 12 列（窄于 900 点时 6 列，手机 2 列，大、宽卡片占整行）。每一行的最后一张卡片会占满这一行剩下的列，所以窗口拉宽也不会右边空一大块。卡片右上角的刷新按钮立即重新取数（见下文「点击刷新」）。点卡片进入全屏查看（编辑模式里不进入）。
-- **全屏查看**：一个脚本的完整视图，见下文「全屏与图表」。
-- **编辑**：左边选脚本或数据表。脚本支持**可视化**与**源码**双模式：可视化模式提供 10 套即用组件模板（霓虹进度条、完成度环、环形占比、待办清单、状态面板、数据表格、倒计时、世界时钟、打卡热力格、折线图表）、兼容组件**原地替换（保留已有数据）**、按分类可视选图标、平台/菜单栏显示配置、卡片外观布局及组件条目/样式/色板编辑，右边实时预览；源码模式直接写 ES 模块，也可以导入、导出脚本；插件脚本在插件文件夹里改，编辑页只读。数据表：中间是支持实时筛选、任意列排序、数值列汇总、复制行与 CSV/JSON 导入导出的表格。两种东西不混在一起。
-- **社区**：登录后上传脚本，等管理员审核；无需登录即可下载已通过的脚本。
-- **设置**：在电脑上点侧栏底部的「设置」（或按 `⌘,` / `Ctrl+,`）会打开一个单独的窗口，左侧提供 7 个 Tab 分栏（外观、数据、AI 用量、数据源、MCP 服务器、社区、关于与更新）；手机上采用顶部横向 Tab 条切换。
+- **首页与多视图**：顶部支持自定义多视图切换（如「总览」「网络排查」），卡片支持**迷你 / 小 / 中 / 大 / 宽**多种尺寸与 70%–160% 整体缩放；点击「编辑布局」即可拖拽排序、右下角拖拽调宽窄和高矮，修改按视图与尺寸档位分别记住。
+- 网格为 12 列（窄于 900 点时 6 列，手机 2 列，大、宽卡片占整行）。每行最后一张卡片自动补齐剩余列宽；点击卡片进入全屏查看，右键菜单可快速调整尺寸、切换兼容组件形态或加入菜单栏。
+- **全屏查看**：提供「可视化 / 数据表 / 原始数据」三视图与实时图表交互，见下文「全屏与图表」。
+- **组件管理与详情设置**：
+  - **多行分类目录（`/edit`）**：按「自定义与插件 / 金融行情 / 生活与天气 / 网络与监控 / 数据表」分区展示全部脚本、数据表与 `.bar` 组件，支持搜索、按类型筛选与右键快捷操作。
+  - **组件详情页（`/edit/{id}`）**：顶部右侧统一收纳 Lucide 图标快捷栏（运行 / 刷新、复制、导出、还原、重置数据、二次确认删除、保存）；左侧支持**可视化 / 源码**双模式，仅默认展示必要配置，将「卡片显示」「显示器、侧栏与快捷键」「高级设置」折叠收纳，切到「源码」时提供完整宽敞的等宽代码编辑区；右侧支持**中卡 / 大卡 / 菜单面板 / 双览**实时预览。
+  - 可视化模式内置 10 套即用组件模板（霓虹进度条、完成度环、环形占比、待办清单、状态面板、数据表格、倒计时、世界时钟、打卡热力格、折线图表）与兼容组件**原地无损替换**；数据表支持筛选、排序、汇总与 Excel / CSV 导入导出。
+- **菜单管理（`/bar`）**：统一管理所有 `.bar` 组件与支持菜单栏的 JS 脚本，支持菜单栏预览、明暗主题切换、浮动面板 / 下拉菜单配置、输入参数、凭据提供器与 Cookie 会话管理。
+- **社区市场**：基于开放 GitHub 仓库（[`mcxen/ScriptBoard-Market`](https://github.com/mcxen/ScriptBoard-Market)），免登录即可浏览、搜索、筛选（`.js` 卡片 / `.bar` 状态栏 / 分类）、预览源码与权限、一键安装或更新，也可直接发布本地组件。
+- **设置**：桌面端按 `⌘,` / `Ctrl+,` 或点侧栏底部「设置」打开独立设置窗口（外观、数据、AI 用量、数据源、MCP 服务器、社区、关于与更新），支持开启/隐藏**桌面悬浮条**；移动端采用顶部横向 Tab 条切换。
+
+![组件管理目录](docs/images/readme-component-list.png)
+
+![组件详情与双览预览](docs/images/readme-component-detail.png)
+
+![组件源码编辑](docs/images/readme-component-source.png)
 
 窗口宽度小于 640 时改用手机排版：底部标签栏，首页卡片双列排列（大、宽卡片占整行），表单单列排列。
 
@@ -275,15 +295,17 @@ export function meta() {
 
 实现上，只有实时的卡片被画出来时，宿主才每秒检查一次；没有实时卡片显示时什么也不做。历史是整个文件读写的，所以间隔不宜短于 5 秒。
 
-## 菜单栏
+## 菜单栏、`.bar` 组件与桌面悬浮条
 
-脚本在 `meta()` 里写 `menubar: true`，它的卡片就能放进菜单栏（macOS）或通知区（Windows、Linux）。放不放由用户在卡片的右键菜单里选，每张卡片一个图标。
+ScriptBoard 将支持菜单栏的普通 JS 脚本与声明式 `.bar` XML 组件统一纳入侧栏「**菜单管理**」：
 
-结果里可以给 `menubar: {title, tooltip, mono, click}`：macOS 上 `title` 写在图标旁边，Windows 和 Linux 不显示标题，内容都在提示文字里。不写时，标题是卡片的大数字（最多 12 个字），提示是标题加摘要。`mono: true` 用等宽字体画标题（macOS），数字变化时图标宽度不会跳；`click: "open"` 让左键点击直接打开这张卡片，菜单改到右键。
+![菜单管理与 .bar 组件](docs/images/readme-bar-studio.png)
 
-`menu` 是脚本自己的菜单项，每项是 `{separator: true}` 或 `{label, …}`，并且可以是：`items: […]`（子菜单，只显示一层）、`action: "refresh" | "open" | "window"`（刷新这张卡片、在窗口里打开它、把窗口带到前面）、`url`（打开网页，只允许 http 和 https）、`copy`（把文字复制到剪贴板）；都没有就是一行字。每项还可以有 `sub`（第二行小字）、`badge`（行尾的短文字，如计数）、`disabled`、`checked`（前面打勾）。菜单最后是「刷新」「打开盯盯板」和「退出」。
-
-关闭主窗口只是最小化，应用继续运行（菜单栏里的卡片也继续刷新）；点 Dock 或任务栏的图标就能回来。要退出：macOS 用 Cmd-Q 或菜单里的「退出」，Windows 和 Linux 用 Ctrl+Q 或「设置 → 关于 → 退出应用」，菜单栏的菜单里也有「退出」。每分钟刷新一次，缓存在一分钟内的直接用。
+- **普通脚本接入菜单栏**：在 `meta()` 中声明 `menubar: true`，返回 `menubar: {title, tooltip, mono, click}` 与 `menu: [...]` 即可同时作为首页卡片与顶部菜单栏项。支持 **浮动面板（`panel`）**、**原生下拉菜单（`menu`）** 与 **打开详情（`open`）** 三种点击行为；`mono: true` 启用等宽数字防止菜单栏抖动。
+- **声明式 `.bar` 组件**：支持 `<bar>` XML 声明权限、输入参数（`select` / `boolean` / `text` / `password`）、凭据提供器、持久化存储与 ES 模块脚本，内置 **Ping Monitor** 等开箱即用组件，可在浮动面板、左侧栏 / 右侧栏 / 底部侧栏停靠与快捷键之间自由组合，并支持「跟随点击 / 内接显示器 / 外接显示器」多屏定位。
+- **Cookie 会话与凭据**：`.bar` 组件与带联网数据源的 JS 脚本均支持内置 Cookie 会话管理，可直接粘贴 `curl` 命令或 Cookie 字符串按域名自动注入请求头。
+- **桌面悬浮条（Floating Status Bar）**：跨平台桌面置顶精简胶囊条（Windows 默认开启，macOS / Linux 可在「设置 → 外观」开启），实时汇总所有已启用的菜单栏组件，点击任意胶囊项即可在下方展开交互浮层。
+- **后台常驻**：关闭主窗口仅最小化，菜单栏与悬浮条继续定时刷新；macOS 用 `⌘Q`、Windows / Linux 用 `Ctrl+Q` 或托盘菜单「退出」即可彻底关闭。
 
 ## MCP 服务器（设置 → MCP 服务器）
 
@@ -309,6 +331,9 @@ export function meta() {
 | `icon_add` | 保存 SVG 图标（可以指定属于哪个插件）；带脚本或事件属性的 SVG 会被拒绝 |
 | `icon_list` | 列出可用的图标 |
 | `icon_catalog` | 按分类（天气、财经、图表、时间、身体、智能、数据与网络、界面）列出内置图标 |
+| `bar_guide` / `bar_templates` | 返回 `.bar` XML 组件开发规范与内置高质感模板 |
+| `bar_check` / `bar_run` / `bar_preview` | 校验 `.bar` 组件、试运行并输出浅色 / 深色渲染预览图供视觉自检 |
+| `bar_save` / `bar_placement` / `bar_cookies_import` | 保存 `.bar` 组件、配置菜单栏与停靠显示位置或导入 Cookie 会话 |
 
 构建并注册（以 Claude Code 为例，放在项目根目录的 `.mcp.json`）：
 
@@ -327,24 +352,20 @@ go build -o bin/sbmcp ./src/cmd/sbmcp
 
 MCP 工具不需要登录，写入的插件应用里约一秒后可见。
 
-## 社区
+## 社区市场（开放 GitHub 仓库）
 
-社区由 Cloudflare Worker 提供，代码在 [`src/community/`](src/community/)，数据存在 D1 里。
+![开放社区市场](docs/images/readme-community-market.png)
 
-- 下载：任何人，无需登录，`GET /api/scripts/:id/download` 返回可以直接导入的 JSON。
-- 上传：必须登录，提交后待审核。每人每天最多 10 个，单个脚本最大 64 KB。
-- 审核：管理员用管理员密钥（Worker 的 `ADMIN_KEY` 机密）登录 `/admin` 页面，通过或拒绝。管理员密钥不写在代码里，也不放在 App 里。
+ScriptBoard 社区采用**开放 GitHub 仓库 + 无状态直传网关**模式，无需数据库，也无需用户注册登录：
 
-### 本地验证
+- **公开仓库**：[`mcxen/ScriptBoard-Market`](https://github.com/mcxen/ScriptBoard-Market)，透明存放每个组件的 `manifest.json`、源码（`widget.js` / `widget.bar`）与总目录 `index.json`。
+- **线上网关**：部署于 Cloudflare Pages Functions（[`website/functions/api/market/[[path]].js`](website/functions/api/market/%5B%5Bpath%5D%5D.js)），默认地址 `https://scriptboard.pages.dev`；也保留独立 Worker 入口在 [`src/community/`](src/community/)。
+- **免登录直发**：应用内点「发布组件」，可从本地 `.js` / `.bar` 组件一键填充或粘贴代码，直接 `POST /api/market/publish` 校验后原子提交到仓库并立即上架（网关内置 `PUBLISH_MODE=direct|pr` 开关，必要时可随时切为自动提 PR 审核）。
+- **自定义源**：在「设置 → 社区」中留空即连接官方开放市场；也可填入自建网关地址或任意公开 GitHub 仓库地址（只读浏览安装）。
 
 ```bash
-cd ScriptBoard/src/community
-npx wrangler d1 migrations apply scriptboard-community --local
-npx wrangler dev --local --port 8787
-# 另开一个终端（ADMIN_KEY 写在 src/community/.dev.vars 里，只用于本地）
-ADMIN_KEY=$(sed -n 's/^ADMIN_KEY=//p' .dev.vars) BASE=http://localhost:8787 ./scripts/smoke-test.sh
-cd ../..
-SB_COMMUNITY_URL=http://localhost:8787 SB_ADMIN_KEY=$(sed -n 's/^ADMIN_KEY=//p' src/community/.dev.vars) go test ./src/internal/community/
+# 验证线上开放市场连接
+SB_COMMUNITY_URL=https://scriptboard.pages.dev go test -v ./src/internal/community/ -run TestLiveMarket
 ```
 
 ## 运行与测试
@@ -518,9 +539,10 @@ export function render(ctx) {
 | `src/internal/usage` | AI 用量各提供方 |
 | `src/internal/spec`、`src/internal/caps`、`src/internal/iconcat` | 插件规范校验、平台能力与图标分类 |
 | `src/internal/plugins`、`src/internal/mcpsvc` | 插件与图标文件夹、MCP 协议与工具实现（应用和独立程序共用） |
-| `src/internal/community` | 社区接口客户端 |
+| `src/internal/community` | 开放 GitHub 社区市场客户端（支持 `.js` / `.bar` 浏览、详情预览与免登录直发） |
 | `src/cmd/sbmcp` | 独立 MCP 服务器（stdio） |
-| `src/community/` | Cloudflare Worker：社区接口、D1 表结构、审核页 |
+| `website/` | 双语官网与 Cloudflare Pages Functions 社区市场直传网关（`functions/api/market/`） |
+| `src/community/` | 独立 Cloudflare Worker 社区网关入口 |
 | `ScriptWidgets/` | Android 桌面小组件原型（基于 MuJS 与 JNI） |
 
 ## 已知限制
@@ -528,6 +550,5 @@ export function render(ctx) {
 - AI 余额接口没有用真实密钥验证（见上）。
 - 数据源的健康状态不落盘；`exec:` 之外的协议没有沙箱，`file://` 和 `tcp://` 能读到本机和内网的内容，只在你自己添加的数据源上使用。
 - 英文只覆盖界面与内置脚本；社区里别人写的脚本用什么语言，由脚本自己决定。
-- 社区还没有部署到你的 Cloudflare 账号，本地验证通过。
 - 安卓版只做了排版，构建见上面的命令。
 - 插件的改动靠每秒检查文件夹实现，不是即时的文件监视。

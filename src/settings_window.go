@@ -75,14 +75,15 @@ func (a *app) settingsView(c *ui.Context) {
 		quitApp()
 	}
 	root.Children(func() {
-		switch {
-		case isMac():
-			macMenuBarIn(c, a, w)
-		default:
-			titleBarIn(c, a, w, func() {
+		titleBarIn(c, a, w, func() {
+			if isMac() {
+				ui.Row(c).Background(macChrome).Padding(2, 8).Children(func() {
+					ui.Text(c, tr("设置")).FontSize(fsCaption).Bold().TextColor(macBlack).NoWrap()
+				})
+			} else {
 				ui.Text(c, tr("设置")).FontSize(fsSmall).FontWeight(550).TextColor(pal(c).muted).Padding(0, 8)
-			})
-		}
+			}
+		})
 		a.settingsBody(c, false, false)
 	})
 }

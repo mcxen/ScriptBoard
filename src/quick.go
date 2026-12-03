@@ -62,8 +62,8 @@ func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualIn
 		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
 			ui.Text(c, in.Label+"（"+unit+"）").FontSize(fsSmall).TextColor(p.muted).Ellipsis("…").Shrink(1).MinWidth(0)
 		})
-		ui.Row(c).Shrink(0).Width(112).Children(func() {
-			numberInput(c, v, 0, 1e6, step).Width(112)
+		ui.Row(c).Shrink(0).Width(104).ClipX().Children(func() {
+			numberInput(c, v, 0, 1e6, step).FillWidth()
 		})
 		recordBtn()
 	})

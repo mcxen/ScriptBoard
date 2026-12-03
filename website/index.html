@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>盯盯板 ScriptBoard — 写一段脚本，长出你的桌面与菜单栏仪表盘</title>
+  <meta name="description" content="盯盯板 (ScriptBoard) — 用 Go 原生驱动的轻量脚本看板，一段 ES 模块或 .bar 组件同时渲染为首页卡片、菜单栏浮动面板与桌面悬浮条，支持中英文与 MCP AI 联动。" />
+  <meta property="og:title" content="盯盯板 · ScriptBoard" />
+  <meta property="og:description" content="Native Go desktop & menu bar widget dashboard powered by lightweight ES modules and .bar components." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23172554'/%3E%3Crect x='4' y='4' width='7' height='7' rx='1.5' fill='%23ffffff'/%3E%3Crect x='13' y='4' width='7' height='4' rx='1' fill='%23ffffff' fill-opacity='0.55'/%3E%3Crect x='13' y='10' width='7' height='10' rx='1.5' fill='%23ffffff' fill-opacity='0.85'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1.5' fill='%23ffffff' fill-opacity='0.45'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Blueprint grain & fixed precision rulers -->
+  <div class="blueprint-grain" aria-hidden="true"></div>
+  <div class="ruler-x" aria-hidden="true"></div>
+  <div class="ruler-y" aria-hidden="true"></div>
+
+  <!-- Fixed Left Sidebar Navigation (Desktop >= 1152px) -->
+  <nav class="side-nav" aria-label="Primary navigation">
+    <a class="brand-row" href="#overview">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="1.5" fill="currentColor" />
+        <rect x="13" y="2.5" width="8.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.45" />
+        <rect x="13" y="9" width="8.5" height="12.5" rx="1.5" fill="currentColor" fill-opacity="0.82" />
+        <rect x="2.5" y="13" width="8.5" height="8.5" rx="1.5" fill="currentColor" fill-opacity="0.38" />
+      </svg>
+      <span data-i18n="brandName">盯盯板 · ScriptBoard</span>
+    </a>
+
+    <div class="nav-group">
+      <div class="nav-heading" data-i18n="navOverview">概览</div>
+      <a class="nav-link" href="#get-started" data-i18n="navGetStarted">开始使用</a>
+      <a class="nav-link" href="#features" data-i18n="navFeatures">高级组件</a>
+      <a class="nav-link" href="#menubar" data-i18n="navMenubar">菜单栏与悬浮条</a>
+      <a class="nav-link" href="#editor" data-i18n="navEditor">可视化与脚本</a>
+      <a class="nav-link" href="#mcp" data-i18n="navMcp">MCP 与 AI 联动</a>
+      <a class="nav-link" href="#how-it-works" data-i18n="navHowItWorks">工作原理</a>
+      <a class="nav-link" href="#privacy" data-i18n="navPrivacy">隐私与安全</a>
+      <a class="nav-link" href="#platforms" data-i18n="navPlatforms">支持平台</a>
+      <a class="nav-link" href="#pricing" data-i18n="navPricing">开源免费</a>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-heading" data-i18n="navResources">资源</div>
+      <a class="nav-link" href="https://github.com/mcxen/ScriptBoard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="nav-link" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="navReleases">下载安装包</a>
+      <a class="nav-link" href="https://github.com/mcxen/ScriptBoard#readme" target="_blank" rel="noopener noreferrer" data-i18n="navDocs">完整文档</a>
+      <a class="nav-link" href="https://github.com/mcxen/ScriptBoard/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer" data-i18n="navCommunity">组件规范</a>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-heading" data-i18n="navMore">语言</div>
+      <div class="lang-switch" role="group" aria-label="Language switcher">
+        <button class="lang-btn active" type="button" data-set-lang="zh">中文</button>
+        <button class="lang-btn" type="button" data-set-lang="en">EN</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Centered Blueprint Column -->
+  <main class="page-shell">
+    <div class="blueprint-col">
+      <!-- Narrow / Mobile Header -->
+      <div class="mobile-top">
+        <a class="brand-row" href="#overview">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="1.5" fill="currentColor" />
+            <rect x="13" y="2.5" width="8.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.45" />
+            <rect x="13" y="9" width="8.5" height="12.5" rx="1.5" fill="currentColor" fill-opacity="0.82" />
+            <rect x="2.5" y="13" width="8.5" height="8.5" rx="1.5" fill="currentColor" fill-opacity="0.38" />
+          </svg>
+          <span data-i18n="brandName">盯盯板 · ScriptBoard</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button class="lang-btn active" type="button" data-set-lang="zh">中文</button>
+          <button class="lang-btn" type="button" data-set-lang="en">EN</button>
+        </div>
+      </div>
+
+      <!-- HERO / OVERVIEW -->
+      <header id="overview" class="hero">
+        <div class="hero-copy">
+          <h1 class="hero-title">
+            <span data-i18n="heroTitlePrefix">用轻量脚本，构建你的</span>
+            <span style="display:inline-flex;align-items:center;gap:4px">
+              <svg class="inline-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="1.5" fill="currentColor" />
+                <rect x="13" y="2.5" width="8.5" height="4.5" rx="1" fill="currentColor" fill-opacity="0.55" />
+                <rect x="13" y="9" width="8.5" height="12.5" rx="1.5" fill="currentColor" fill-opacity="0.85" />
+                <rect x="2.5" y="13" width="8.5" height="8.5" rx="1.5" fill="currentColor" fill-opacity="0.4" />
+              </svg>
+              <span data-i18n="heroTitleBrand">ScriptBoard</span>
+            </span>
+            <span data-i18n="heroTitleSuffix">桌面与菜单栏看板</span>
+          </h1>
+          <p class="hero-desc" data-i18n-html="heroDesc"></p>
+        </div>
+
+        <div class="hero-actions">
+          <a class="pill-primary" href="#get-started">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span data-i18n="heroCtaDownload">下载 v0.1.23</span>
+          </a>
+          <a class="pill-secondary" href="https://github.com/mcxen/ScriptBoard" target="_blank" rel="noopener noreferrer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span data-i18n="heroCtaGithub">GitHub 仓库</span>
+            <span class="pill-meta" id="gh-stars"></span>
+          </a>
+        </div>
+
+        <!-- Hero Interactive Split Stage (mirroring p-mirror.com's 2-pane hero frame) -->
+        <div class="stage">
+          <div class="stage-split">
+            <div class="stage-pane">
+              <div class="code-frame-dots" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="code-frame">
+                <div class="code-frame-head">
+                  <span data-i18n="heroStageCodeTag">script · fx-live.js</span>
+                  <span style="color:#0070ff">ES Module</span>
+                </div>
+                <div class="code-frame-body" id="hero-code-body"></div>
+                <div class="hero-dim-bar" id="hero-dim-bar"></div>
+              </div>
+              <div style="margin-top:8px;font-size:11px;color:var(--caption)" data-i18n="heroHintClick">点下方币种实时联动右侧预览</div>
+            </div>
+
+            <div class="stage-pane">
+              <div class="mac-win">
+                <div class="mac-chrome">
+                  <div class="traffic-lights" aria-hidden="true">
+                    <span class="tl-r"></span><span class="tl-y"></span><span class="tl-g"></span>
+                  </div>
+                  <div class="mac-tray-pill">
+                    <span class="tray-dot"></span>
+                    <span id="hero-tray-text">$ 7.0824</span>
+                  </div>
+                </div>
+                <div class="mac-body" id="hero-mac-body"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- GET STARTED -->
+      <section id="get-started" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="gsTitle">开始使用</h2>
+          <p class="sec-p" data-i18n="gsIntro"></p>
+
+          <div class="dl-grid">
+            <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
+              <div>
+                <div class="dl-name" data-i18n="gsDlMac">macOS 通用版</div>
+                <div class="dl-meta">scriptboard-0.1.23.dmg</div>
+              </div>
+              <span style="color:var(--nav)">↗</span>
+            </a>
+            <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
+              <div>
+                <div class="dl-name" data-i18n="gsDlWin">Windows 安装包</div>
+                <div class="dl-meta">amd64 / arm64 .exe</div>
+              </div>
+              <span style="color:var(--nav)">↗</span>
+            </a>
+            <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
+              <div>
+                <div class="dl-name" data-i18n="gsDlLinux">Linux 包</div>
+                <div class="dl-meta">.deb / .tar.gz</div>
+              </div>
+              <span style="color:var(--nav)">↗</span>
+            </a>
+            <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
+              <div>
+                <div class="dl-name" data-i18n="gsDlAndroid">Android APK</div>
+                <div class="dl-meta">scriptboard-0.1.23.apk</div>
+              </div>
+              <span style="color:var(--nav)">↗</span>
+            </a>
+          </div>
+
+          <ul class="sec-list">
+            <li data-i18n-html="gsStep1"></li>
+            <li data-i18n-html="gsStep2"></li>
+          </ul>
+
+          <button class="cmd-box" type="button" data-copy="xattr -dr com.apple.quarantine /Applications/ScriptBoard.app">
+            <span class="cmd-code">xattr -dr com.apple.quarantine /Applications/ScriptBoard.app</span>
+            <span class="cmd-copy">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span class="copy-lbl" data-i18n="copyBtn">复制</span>
+            </span>
+          </button>
+
+          <ul class="sec-list">
+            <li data-i18n-html="gsStep3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- FEATURES: 6 INTERACTIVE ADVANCED COMPONENT SHOWCASES -->
+      <section id="features" class="section">
+        <div class="section-head">
+          <h2 class="sec-title" data-i18n="featTitle">高级组件</h2>
+          <p class="sec-p" data-i18n="featIntro"></p>
+        </div>
+
+        <ul class="feature-list">
+          <!-- Feature 1: Interactive Financial Chart (Area / Candle / Retro + Crosshair) -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-single">
+                <div class="stage-toolbar">
+                  <span class="stage-tag" data-i18n="f1Tag">chart · area / candle / retro</span>
+                  <div class="seg-bar">
+                    <button class="seg-btn active" type="button" data-fx-mode="area" data-i18n="f1ModeArea">面积图</button>
+                    <button class="seg-btn" type="button" data-fx-mode="candle" data-i18n="f1ModeCandle">K 线</button>
+                    <button class="seg-btn" type="button" data-fx-mode="retro" data-i18n="f1ModeRetro">复古网格</button>
+                  </div>
+                </div>
+                <div id="widget-fx"></div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f1Title"></h3>
+              <p data-i18n="f1Desc"></p>
+            </div>
+          </li>
+
+          <!-- Feature 2: Dual Surface Gold KV (Home Card + Menu Bar Floating Panel / Dropdown) -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-single" style="padding-bottom:10px;border-bottom:1px solid var(--border)">
+                <div class="stage-toolbar">
+                  <span class="stage-tag" data-i18n="f2TagBar">菜单栏 · 浮动面板 / 下拉菜单</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <div class="seg-bar">
+                      <button class="seg-btn active" type="button" data-gold-mode="panel" data-i18n="f2ModePanel">浮动面板</button>
+                      <button class="seg-btn" type="button" data-gold-mode="menu" data-i18n="f2ModeMenu">下拉菜单</button>
+                    </div>
+                    <div class="seg-bar">
+                      <button class="seg-btn active" type="button" data-gold-theme="light" data-i18n="f2ThemeLight">浅色</button>
+                      <button class="seg-btn" type="button" data-gold-theme="dark" data-i18n="f2ThemeDark">深色</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="stage-split">
+                <div class="stage-pane" id="widget-gold-card"></div>
+                <div class="stage-pane" id="widget-gold-bar"></div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f2Title"></h3>
+              <p data-i18n="f2Desc"></p>
+            </div>
+          </li>
+
+          <!-- Feature 3: Bento IP & 12-Round Network Connectivity Matrix -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-single">
+                <div class="stage-toolbar">
+                  <span class="stage-tag" data-i18n="f3Tag">bento · ip-dashboard.js</span>
+                </div>
+                <div id="widget-bento"></div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f3Title"></h3>
+              <p data-i18n="f3Desc"></p>
+            </div>
+          </li>
+
+          <!-- Feature 4: LED Dot-Matrix, Neon & Concentric Rings -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-single">
+                <div class="stage-toolbar">
+                  <span class="stage-tag" data-i18n="f4Tag">progressBar · matrix / neon / ring</span>
+                  <div class="seg-bar">
+                    <button class="seg-btn active" type="button" data-hud-mode="matrix" data-i18n="f4ModeMatrix">LED 点阵</button>
+                    <button class="seg-btn" type="button" data-hud-mode="neon" data-i18n="f4ModeNeon">霓虹灯管</button>
+                    <button class="seg-btn" type="button" data-hud-mode="ring" data-i18n="f4ModeRing">完成度环</button>
+                  </div>
+                </div>
+                <div id="widget-hud"></div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f4Title"></h3>
+              <p data-i18n="f4Desc"></p>
+            </div>
+          </li>
+
+          <!-- Feature 5: Live World Clock + .bar Ping Monitor -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-split">
+                <div class="stage-pane">
+                  <div class="stage-toolbar" style="margin-bottom:10px">
+                    <span class="stage-tag" data-i18n="f5TagLeft">clock</span>
+                    <div class="seg-bar">
+                      <button class="seg-btn active" type="button" data-clock-mode="world" data-i18n="f5World">世界</button>
+                      <button class="seg-btn" type="button" data-clock-mode="analog" data-i18n="f5Analog">指针</button>
+                      <button class="seg-btn" type="button" data-clock-mode="digital" data-i18n="f5Digital">数字</button>
+                    </div>
+                  </div>
+                  <div id="widget-clock"></div>
+                </div>
+                <div class="stage-pane">
+                  <div class="stage-toolbar" style="margin-bottom:10px">
+                    <span class="stage-tag" data-i18n="f5TagRight">.bar · Ping Monitor</span>
+                  </div>
+                  <div id="widget-ping"></div>
+                </div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f5Title"></h3>
+              <p data-i18n="f5Desc"></p>
+            </div>
+          </li>
+
+          <!-- Feature 6: Always-on-top Floating Status Capsule -->
+          <li class="feature-item">
+            <div class="stage">
+              <div class="stage-single">
+                <div class="stage-toolbar">
+                  <span class="stage-tag" data-i18n="f6Tag">floatingBar · desktop capsule</span>
+                </div>
+                <div id="widget-floatbar"></div>
+              </div>
+            </div>
+            <div class="feature-caption">
+              <h3 data-i18n="f6Title"></h3>
+              <p data-i18n="f6Desc"></p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- MENU BAR & .BAR -->
+      <section id="menubar" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="mbTitle"></h2>
+          <p class="sec-p" data-i18n="mbIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="mbList1"></li>
+            <li data-i18n-html="mbList2"></li>
+            <li data-i18n-html="mbList3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- VISUAL & CODE EDITOR -->
+      <section id="editor" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="edTitle"></h2>
+          <p class="sec-p" data-i18n="edIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="edList1"></li>
+            <li data-i18n-html="edList2"></li>
+            <li data-i18n-html="edList3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- MCP & AI -->
+      <section id="mcp" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="mcpTitle"></h2>
+          <p class="sec-p" data-i18n="mcpIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="mcpList1"></li>
+            <li data-i18n-html="mcpList2"></li>
+          </ul>
+          <button class="cmd-box" type="button" data-copy='{"mcpServers":{"scriptboard":{"url":"http://127.0.0.1:41932/mcp"}}}'>
+            <span class="cmd-code">{"mcpServers":{"scriptboard":{"url":"http://127.0.0.1:41932/mcp"}}}</span>
+            <span class="cmd-copy">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span class="copy-lbl" data-i18n="copyBtn">复制</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- HOW IT WORKS -->
+      <section id="how-it-works" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="hiwTitle"></h2>
+          <p class="sec-p" data-i18n="hiwIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="hiwList1"></li>
+            <li data-i18n-html="hiwList2"></li>
+            <li data-i18n-html="hiwList3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- PRIVACY & SECURITY -->
+      <section id="privacy" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="privTitle"></h2>
+          <p class="sec-p" data-i18n="privIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="privList1"></li>
+            <li data-i18n-html="privList2"></li>
+            <li data-i18n-html="privList3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- PLATFORMS -->
+      <section id="platforms" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="platTitle"></h2>
+          <p class="sec-p" data-i18n="platIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="platList1"></li>
+            <li data-i18n-html="platList2"></li>
+            <li data-i18n-html="platList3"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- PRICING / OPEN SOURCE -->
+      <section id="pricing" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="priceTitle"></h2>
+          <p class="sec-p" data-i18n="priceIntro"></p>
+          <ul class="sec-list">
+            <li data-i18n-html="priceList1"></li>
+            <li data-i18n-html="priceList2"></li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- FOOTER -->
+      <footer class="site-footer">
+        <div class="footer-links">
+          <a href="https://github.com/mcxen/ScriptBoard#readme" target="_blank" rel="noopener noreferrer" data-i18n="footerDocs">完整文档</a>
+          <a href="https://github.com/mcxen/ScriptBoard/releases" target="_blank" rel="noopener noreferrer" data-i18n="footerReleases">历史版本</a>
+          <a href="https://github.com/mcxen/ScriptBoard" target="_blank" rel="noopener noreferrer" data-i18n="footerGithub">GitHub</a>
+        </div>
+        <p class="footer-note" data-i18n="footerNote"></p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="./i18n.js"></script>
+  <script src="./widgets.js"></script>
+</body>
+</html>

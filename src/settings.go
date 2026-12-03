@@ -108,7 +108,7 @@ func (a *app) settingsNav(c *ui.Context, p palette, activeKey string) {
 		Children(func() {
 			if isMac() {
 				for _, t := range settingsTabs {
-					if macSidebarItem(c, tr(t.label), t.icon, t.key == activeKey, settingsNavWidth-20) {
+					if macSidebarItem(c, tr(t.label), t.icon, t.key == activeKey, settingsNavWidth-20, nil) {
 						a.settingsTab = t.key
 					}
 				}
@@ -296,11 +296,28 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 
 	case "community":
 		group(c, singleTitle("社区"), compact,
-			row{title: tr("社区地址"), note: tr("Cloudflare Worker 的地址，留空则不用社区"), control: func() {
-				if textInput(c, &a.set.CommunityURL, "https://…workers.dev").Width(inputW).
-					Keyboard(ui.KeyboardURL).
-					Capitalize(ui.CapitalizeNone).
-					Autocorrect(false).
+			row{title: tr("社区地址"), note: tr("留空默认连接官方开放 GitHub 市场；也可填写自建网关或 GitHub 仓库地址"), control: func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					if textInput(c, &a.set.CommunityURL, "https://scriptboard.pages.dev").Width(inputW).
+						Keyboard(ui.KeyboardURL).
+						Capitalize(ui.CapitalizeNone).
+						Autocorrect(false).
+						ReturnKey(ui.ReturnDone).
+						Changed() {
+						a.comm.loaded = false
+						a.saveSettings()
+					}
+					if a.set.CommunityURL != "" {
+						if btn(c, tr("恢复默认")).Clicked() {
+							a.set.CommunityURL = ""
+							a.comm.loaded = false
+							a.saveSettings()
+						}
+					}
+				})
+			}},
+			row{title: tr("默认发布署名"), note: tr("免登录发布组件时默认显示的作者昵称（可选）"), control: func() {
+				if textInput(c, &a.set.Username, tr("匿名开发者")).Width(inputW).
 					ReturnKey(ui.ReturnDone).
 					Changed() {
 					a.saveSettings()

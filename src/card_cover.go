@@ -47,7 +47,13 @@ func (a *app) touchUI() bool { return isMobile() }
 // and out of the pointer's way, so a click is the card's own.
 func (a *app) coverCard(c *ui.Context, sc store.Script, cv *cover, res engine.Result, lay engine.Layout, title string, size int, show bool) {
 	p := pal(c)
-	ui.Image(c, cv.bm).Fit(ui.Cover).Absolute().Fill().Radius(radCard)
+	imgRad := float32(radCard)
+	ctrlRad := float32(radControl)
+	panelRad := float32(radControl + 2)
+	if isMac() {
+		imgRad, ctrlRad, panelRad = 0, 0, 0
+	}
+	ui.Image(c, cv.bm).Fit(ui.Cover).Absolute().Fill().Radius(imgRad)
 	over := ui.Column(c).Absolute().Fill().Padding(10).Gap(6).PassThrough()
 	if !show {
 		over = over.Opacity(0).IgnoreInput(true)
@@ -55,13 +61,21 @@ func (a *app) coverCard(c *ui.Context, sc store.Script, cv *cover, res engine.Re
 	over.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Spacer(c)
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2, 4).Radius(radControl).Background(p.card.Alpha(0.9)).Children(func() {
+			topBar := ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2, 4).Radius(ctrlRad).Background(p.card.Alpha(0.9))
+			if isMac() {
+				topBar = macBevel(topBar.Background(macPanel), false)
+			}
+			topBar.Children(func() {
 				a.refreshButton(c, sc, true)
 				a.sizeButton(c, sc, size, true)
 			})
 		})
 		ui.Spacer(c)
-		ui.Column(c).Gap(4).Padding(10).Radius(radControl + 2).Background(p.card.Alpha(0.92)).Children(func() {
+		botBar := ui.Column(c).Gap(4).Padding(10).Radius(panelRad).Background(p.card.Alpha(0.92))
+		if isMac() {
+			botBar = macBevel(botBar.Background(macPanel), false)
+		}
+		botBar.Children(func() {
 			ui.Text(c, title).FontSize(fsCaption).FontWeight(600).NoWrap()
 			if lay.Summary != "hide" && res.Sub != "" {
 				ui.Text(c, res.Sub).FontSize(fsSmall).TextColor(p.muted).NoWrap()
@@ -93,7 +107,12 @@ func (a *app) sizeButton(c *ui.Context, sc store.Script, size int, show bool) {
 // there for assistive technology.
 func (a *app) hoverBar(c *ui.Context, sc store.Script, title string, size int, show bool, w float32) {
 	p := pal(c)
-	bar := ui.Row(c).Absolute().Top(8).Right(8).AlignItems(ui.Center).Gap(4).Padding(3, 7).Radius(9).Background(p.card.Alpha(0.92)).BorderWidth(1).BorderColor(p.border)
+	var bar ui.Element
+	if isMac() {
+		bar = macBevel(ui.Row(c).Absolute().Top(6).Right(6).AlignItems(ui.Center).Gap(4).Padding(2, 6).Radius(0).Background(macPanel), false)
+	} else {
+		bar = ui.Row(c).Absolute().Top(8).Right(8).AlignItems(ui.Center).Gap(4).Padding(3, 7).Radius(9).Background(p.card.Alpha(0.92)).BorderWidth(1).BorderColor(p.border)
+	}
 	if !show {
 		bar = bar.Opacity(0).IgnoreInput(true)
 	}

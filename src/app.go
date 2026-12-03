@@ -187,11 +187,8 @@ type app struct {
 	credBrowserURL map[string]string
 	credLoginHook  func(context.Context, cred.Spec) (cred.SecretPayload, error)
 
-	// Community: the list, the login form and the upload description.
-	comm       commState
-	authUser   string
-	authPass   string
-	uploadDesc string
+	// Community: open GitHub-backed widget marketplace state.
+	comm commState
 
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance

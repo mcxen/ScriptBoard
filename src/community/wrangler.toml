@@ -1,14 +1,11 @@
 name = "scriptboard-community"
 main = "src/index.js"
-compatibility_date = "2025-09-01"
+compatibility_date = "2024-11-01"
 
-# Create the database once with: npx wrangler d1 create scriptboard-community
-# then paste the database_id it prints here.
-[[d1_databases]]
-binding = "DB"
-database_name = "scriptboard-community"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+[vars]
+GITHUB_REPO = "mcxen/ScriptBoard-Market"
+GITHUB_BRANCH = "main"
+PUBLISH_MODE = "direct"
 
-[[rules]]
-type = "Text"
-globs = ["**/*.html"]
+# Set the repository-scoped token once:
+#   npx wrangler secret put GITHUB_TOKEN

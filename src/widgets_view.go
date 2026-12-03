@@ -577,7 +577,11 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 		return ui.Column(c).Gap(colGap).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(topGap).Children(func() {
 				ui.Text(c, it.Label).FontSize(titleFS).FontWeight(600).TextColor(p.text).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Row(c).Padding(2, 8).Radius(6).Background(p.chip).AlignItems(ui.Center).Shrink(0).Children(func() {
+				tagEl := ui.Row(c).Padding(2, 8).Radius(6).Background(p.chip).AlignItems(ui.Center).Shrink(0)
+				if isMac() {
+					tagEl = ui.Row(c).Padding(1, 7).Radius(0).Background(macWhite).BorderWidth(1).BorderColor(macShade).AlignItems(ui.Center).Shrink(0)
+				}
+				tagEl.Children(func() {
 					ui.Text(c, tag).FontSize(10.5).FontWeight(550).TextColor(p.muted).NoWrap()
 				})
 			})

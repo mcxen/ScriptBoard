@@ -1,5 +1,6 @@
-// Package community is the app's client for the community Worker: listing
-// and downloading approved scripts, registering, logging in and uploading.
+// Package community is the app's client for ScriptBoard's open GitHub-backed
+// widget marketplace. Anyone can browse, search, install, and publish .js or
+// .bar widgets without logging in.
 package community
 
 import (
@@ -15,20 +16,75 @@ import (
 	"time"
 )
 
-// Script is an approved script as the community lists it.
-type Script struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Icon        string `json:"icon"`
-	Description string `json:"description"`
-	Author      string `json:"author_name"`
-	Downloads   int    `json:"downloads"`
-	CreatedAt   int64  `json:"created_at"`
+// DefaultBaseURL is the official ScriptBoard open community market gateway.
+const DefaultBaseURL = "https://scriptboard.pages.dev"
+
+// DefaultRepo is the public GitHub repository backing the official market.
+const DefaultRepo = "mcxen/ScriptBoard-Market"
+
+// Widget is one widget entry in the market index.
+type Widget struct {
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"` // "js" or "bar"
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	Author      string   `json:"author"`
+	Category    string   `json:"category"`
+	Icon        string   `json:"icon"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions,omitempty"`
+	File        string   `json:"file,omitempty"`
+	SHA256      string   `json:"sha256,omitempty"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	GitHubURL   string   `json:"github_url,omitempty"`
 }
 
-// Client talks to one community Worker.
+// IndexResponse is returned by GET /api/market/index (or raw index.json).
+type IndexResponse struct {
+	Version   int      `json:"version"`
+	Repo      string   `json:"repo"`
+	Branch    string   `json:"branch,omitempty"`
+	UpdatedAt int64    `json:"updated_at"`
+	Widgets   []Widget `json:"widgets"`
+}
+
+// WidgetDetail is returned by GET /api/market/widgets/{id}.
+type WidgetDetail struct {
+	Manifest  Widget `json:"manifest"`
+	Source    string `json:"source"`
+	GitHubURL string `json:"github_url,omitempty"`
+}
+
+// PublishRequest is the zero-login payload sent to POST /api/market/publish.
+type PublishRequest struct {
+	ID          string `json:"id,omitempty"`
+	Kind        string `json:"kind"` // "js" or "bar"
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Author      string `json:"author,omitempty"`
+	Category    string `json:"category,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	Description string `json:"description,omitempty"`
+	Source      string `json:"source"`
+}
+
+// PublishResult is returned by POST /api/market/publish.
+type PublishResult struct {
+	OK        bool   `json:"ok"`
+	ID        string `json:"id"`
+	Mode      string `json:"mode"` // "direct" or "pr"
+	Widget    Widget `json:"widget"`
+	GitHubURL string `json:"github_url,omitempty"`
+	CommitURL string `json:"commit_url,omitempty"`
+	PRURL     string `json:"pr_url,omitempty"`
+	Message   string `json:"message,omitempty"`
+}
+
+// Client talks to a ScriptBoard community market gateway (or directly reads a
+// public GitHub repository URL like https://github.com/owner/repo).
 type Client struct {
-	BaseURL string // for example https://scriptboard-community.example.workers.dev
+	BaseURL string
 	HTTP    *http.Client
 }
 
@@ -36,78 +92,121 @@ type Client struct {
 func New(baseURL string) *Client {
 	return &Client{
 		BaseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
-		HTTP:    &http.Client{Timeout: 15 * time.Second},
+		HTTP:    &http.Client{Timeout: 20 * time.Second},
 	}
 }
 
 // Configured reports whether a community address is set.
 func (c *Client) Configured() bool { return c.BaseURL != "" }
 
-// List returns the newest approved scripts.
-func (c *Client) List(ctx context.Context, limit int) ([]Script, error) {
-	var out struct {
-		Scripts []Script `json:"scripts"`
+// githubRepo extracts "owner/repo" when BaseURL points directly to a GitHub
+// repository (e.g. https://github.com/mcxen/ScriptBoard-Market).
+func (c *Client) githubRepo() (string, bool) {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil || !strings.EqualFold(u.Host, "github.com") {
+		return "", false
 	}
-	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/scripts?limit=%d", limit), "", nil, &out); err != nil {
-		return nil, err
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return "", false
 	}
-	return out.Scripts, nil
+	return parts[0] + "/" + strings.TrimSuffix(parts[1], ".git"), true
 }
 
-// Download returns the JSON of an approved script, in the form the app
-// imports. It counts as one download on the community.
-func (c *Client) Download(ctx context.Context, id string) (string, error) {
-	raw, err := c.raw(ctx, http.MethodGet, "/api/scripts/"+url.PathEscape(id)+"/download", "", nil)
-	return string(raw), err
-}
-
-// Register creates an account and returns its login token.
-func (c *Client) Register(ctx context.Context, username, password string) (string, error) {
-	return c.auth(ctx, "/api/auth/register", username, password)
-}
-
-// Login returns the login token of an account.
-func (c *Client) Login(ctx context.Context, username, password string) (string, error) {
-	return c.auth(ctx, "/api/auth/login", username, password)
-}
-
-// Logout ends the session of token.
-func (c *Client) Logout(ctx context.Context, token string) error {
-	return c.do(ctx, http.MethodPost, "/api/auth/logout", token, struct{}{}, nil)
-}
-
-// Upload sends a script for review. It needs a login token. The script is
-// not public until the admin approves it.
-func (c *Client) Upload(ctx context.Context, token string, name, icon, description, source string) (id, message string, err error) {
-	var out struct {
-		ID      string `json:"id"`
-		Status  string `json:"status"`
-		Message string `json:"message"`
+// CanPublish reports whether this source supports direct zero-login publishing.
+// Direct GitHub repo URLs are read-only; gateway URLs support publishing.
+func (c *Client) CanPublish() bool {
+	if !c.Configured() {
+		return false
 	}
-	body := map[string]string{"name": name, "icon": icon, "description": description, "source": source}
-	if err := c.do(ctx, http.MethodPost, "/api/scripts", token, body, &out); err != nil {
-		return "", "", err
-	}
-	return out.ID, out.Message, nil
+	_, isRawRepo := c.githubRepo()
+	return !isRawRepo
 }
 
-func (c *Client) auth(ctx context.Context, path, username, password string) (string, error) {
-	var out struct {
-		Token string `json:"token"`
+// List fetches the market catalog index.
+func (c *Client) List(ctx context.Context) (IndexResponse, error) {
+	var out IndexResponse
+	if repo, ok := c.githubRepo(); ok {
+		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/index.json"
+		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return out, err
+		}
+		if err := json.Unmarshal(data, &out); err != nil {
+			return out, err
+		}
+		if out.Repo == "" {
+			out.Repo = repo
+		}
+		for i := range out.Widgets {
+			if out.Widgets[i].GitHubURL == "" {
+				out.Widgets[i].GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + out.Widgets[i].ID
+			}
+		}
+		return out, nil
 	}
-	body := map[string]string{"username": username, "password": password}
-	if err := c.do(ctx, http.MethodPost, path, "", body, &out); err != nil {
-		return "", err
+	if err := c.do(ctx, http.MethodGet, "/api/market/index", nil, &out); err != nil {
+		return out, err
 	}
-	if out.Token == "" {
-		return "", errors.New("服务器没有返回登录凭证")
-	}
-	return out.Token, nil
+	return out, nil
 }
 
-// do sends one JSON request and decodes the reply into out, when out is set.
-// A failed request returns the message the Worker gave.
-func (c *Client) do(ctx context.Context, method, path, token string, body, out any) error {
+// Get fetches a widget's manifest and full source code (.js or .bar).
+func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
+	var out WidgetDetail
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return out, errors.New("组件 ID 不能为空")
+	}
+	if repo, ok := c.githubRepo(); ok {
+		base := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(id)
+		mData, err := c.fetchURL(ctx, http.MethodGet, base+"/manifest.json", nil)
+		if err != nil {
+			return out, err
+		}
+		if err := json.Unmarshal(mData, &out.Manifest); err != nil {
+			return out, err
+		}
+		file := out.Manifest.File
+		if file == "" {
+			if out.Manifest.Kind == "bar" {
+				file = "widget.bar"
+			} else {
+				file = "widget.js"
+			}
+		}
+		sData, err := c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil)
+		if err != nil {
+			return out, err
+		}
+		out.Source = string(sData)
+		out.GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + id
+		out.Manifest.GitHubURL = out.GitHubURL
+		return out, nil
+	}
+	if err := c.do(ctx, http.MethodGet, "/api/market/widgets/"+url.PathEscape(id), nil, &out); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// Publish directly publishes a .js or .bar widget to the open market without
+// requiring login or a manual PR.
+func (c *Client) Publish(ctx context.Context, req PublishRequest) (PublishResult, error) {
+	var out PublishResult
+	if !c.CanPublish() {
+		return out, errors.New("当前社区源为只读 GitHub 仓库，请使用开放市场网关地址发布")
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/market/publish", req, &out); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	if !c.Configured() {
+		return errors.New("还没有设置社区地址")
+	}
 	var payload []byte
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -116,7 +215,7 @@ func (c *Client) do(ctx context.Context, method, path, token string, body, out a
 		}
 		payload = b
 	}
-	raw, err := c.raw(ctx, method, path, token, payload)
+	raw, err := c.fetchURL(ctx, method, c.BaseURL+path, payload)
 	if err != nil {
 		return err
 	}
@@ -126,27 +225,26 @@ func (c *Client) do(ctx context.Context, method, path, token string, body, out a
 	return nil
 }
 
-func (c *Client) raw(ctx context.Context, method, path, token string, body []byte) ([]byte, error) {
-	if !c.Configured() {
-		return nil, errors.New("还没有设置社区地址")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+func (c *Client) fetchURL(ctx context.Context, method, targetURL string, body []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, rd)
 	if err != nil {
 		return nil, err
 	}
 	if body != nil {
 		req.Header.Set("content-type", "application/json")
 	}
-	if token != "" {
-		req.Header.Set("authorization", "Bearer "+token)
+	req.Header.Set("accept", "application/json")
+	httpClient := c.HTTP
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 25 * time.Second}
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("连不上社区：%w", err)
 	}

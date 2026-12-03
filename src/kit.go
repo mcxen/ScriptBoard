@@ -72,6 +72,10 @@ func pal(c *ui.Context) palette {
 	if tk.Dark {
 		rowSel = ui.RGBA(255, 255, 255, 0.085)
 	}
+	if isMac() {
+		sidebar = ui.Hex("#E4E4E4")
+		rowSel = macAccent
+	}
 	return palette{
 		dark:         tk.Dark,
 		canvas:       tk.BgLayout,
@@ -334,8 +338,13 @@ func group(c *ui.Context, title string, compact bool, rows ...row) {
 	})
 }
 
-// chip is a small rounded tag.
+// chip is a small rounded tag (square bordered tag in Mac OS 9).
 func chip(c *ui.Context, text string, fg, bg ui.Color) ui.Element {
+	if isMac() {
+		return ui.Row(c).Padding(2, 7).Radius(0).Background(bg).BorderWidth(1).BorderColor(macShade).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, text).FontSize(fsTiny).FontWeight(600).TextColor(fg).NoWrap()
+		})
+	}
 	return ui.Row(c).Padding(3, 9).Radius(99).Background(bg).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, text).FontSize(fsTiny).FontWeight(600).TextColor(fg).NoWrap()
 	})
@@ -359,6 +368,11 @@ func deltaChip(c *ui.Context, pct float64) ui.Element {
 		txt = "▼ " + sign(pct)
 		fg = p.down
 		bg = p.down.Alpha(0.09)
+	}
+	if isMac() {
+		return ui.Row(c).Padding(1, 6).Radius(0).Background(macWhite).BorderWidth(1).BorderColor(fg.Alpha(0.55)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, txt).FontSize(fsTiny).FontWeight(600).FontFeatures("tnum").TextColor(fg).NoWrap()
+		})
 	}
 	return ui.Row(c).Padding(2, 7).Radius(6).Background(bg).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, txt).FontSize(fsTiny).FontWeight(550).FontFeatures("tnum").TextColor(fg).NoWrap()

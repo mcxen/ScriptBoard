@@ -231,9 +231,16 @@ func calendarCell(c *ui.Context, cell, month, today, chosen time.Time, v calView
 	if v.Compact {
 		boxRad = 5
 	}
+	if isMac() {
+		boxRad = 0
+	}
 	box := ui.Column(c).Radius(boxRad)
 	if isToday {
-		box = box.Background(p.accentSoft)
+		if isMac() {
+			box = box.Background(macSelection).BorderWidth(1).BorderColor(macBlack)
+		} else {
+			box = box.Background(p.accentSoft)
+		}
 	} else if isChosen {
 		box = box.Background(p.chip)
 	}

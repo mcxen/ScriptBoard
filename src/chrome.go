@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/store"
 )
 
 // The window's title row, as notes and Kero draw it. On macOS the window keeps
@@ -81,6 +83,13 @@ func desktopTopBar(c *ui.Context, a *app, p palette, path string) {
 				AlignItems(ui.Center).
 				Gap(8).
 				DragWindow()
+			if isMac() {
+				sideBarTop = sideBarTop.
+					Background(macSidebarBG).
+					BorderWidth(0, 1, 1, 0).
+					BorderColor(macBlack).
+					InsetShadow(0, 1, 0, 0, macWhite)
+			}
 			if !ownControls {
 				sideBarTop = sideBarTop.Padding(0, 10, 0, 0)
 			} else {
@@ -90,8 +99,13 @@ func desktopTopBar(c *ui.Context, a *app, p palette, path string) {
 				if !ownControls {
 					ui.Box(c).Width(trafficInset).Shrink(0)
 				}
-				ui.Box(c).Size(8, 8).Radius(2.5).Background(p.text).Shrink(0)
-				ui.Text(c, appName()).FontSize(13.5).FontWeight(650).LetterSpacing(-0.3).TextColor(p.text).NoWrap()
+				if isMac() {
+					ui.Box(c).Size(9, 9).Radius(0).Background(macBlack).Shrink(0)
+					ui.Text(c, appName()).FontSize(fsCaption).Bold().TextColor(macBlack).NoWrap()
+				} else {
+					ui.Box(c).Size(8, 8).Radius(2.5).Background(p.text).Shrink(0)
+					ui.Text(c, appName()).FontSize(13.5).FontWeight(650).LetterSpacing(-0.3).TextColor(p.text).NoWrap()
+				}
 				ui.Spacer(c)
 				if sidebarToggle(c, "panel-left", tr("收起侧栏")).Clicked() {
 					a.toggleSidebar()
@@ -109,6 +123,9 @@ func desktopTopBar(c *ui.Context, a *app, p palette, path string) {
 				Gap(10).
 				AlignItems(ui.Center).
 				DragWindow()
+			if isMac() {
+				mainTop = macChromeFill(mainTop)
+			}
 			mainTop.Children(func() {
 				a.topBarMainContent(c, p, path)
 				if ownControls {
@@ -128,6 +145,9 @@ func desktopTopBar(c *ui.Context, a *app, p palette, path string) {
 		AlignItems(ui.Center).
 		Gap(10).
 		DragWindow()
+	if isMac() {
+		bar = macChromeFill(bar)
+	}
 	if !ownControls {
 		bar = bar.Padding(0, 14, 0, 0)
 	} else {
@@ -154,8 +174,14 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
 			a.homeViewTabs(c, p, true)
 			if a.width >= 1160 {
-				ui.Text(c, fmt.Sprintf(tr("%d 个组件"), len(scripts))).
-					FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap().Shrink(0)
+				cnt := ui.Row(c).AlignItems(ui.Center).Shrink(0)
+				if isMac() {
+					cnt = cnt.Background(macChrome).Padding(2, 6)
+				}
+				cnt.Children(func() {
+					ui.Text(c, fmt.Sprintf(tr("%d 个组件"), len(scripts))).
+						FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
+				})
 			}
 			ui.Spacer(c)
 		})
@@ -165,9 +191,15 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 			}
 			ui.Box(c).Width(1).Height(16).Background(p.hairline)
 			a.homeScaleControl(c, false)
-			a.refreshIconButton(c, "home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-				a.refreshAllHome(scripts)
-			})
+			if isMac() {
+				if toolbarIconBtn(c, "home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).Clicked() {
+					a.refreshAllHome(scripts)
+				}
+			} else {
+				a.refreshIconButton(c, "home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshAllHome(scripts)
+				})
+			}
 			if a.editing {
 				addBtn := ui.ButtonBase(c.Key("home-edit-add")).
 					Size(28, 28).Radius(7).Center().
@@ -210,10 +242,20 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 		case path == "/edit":
 			ui.Text(c, tr("组件管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
 		case strings.HasPrefix(path, "/edit/"):
+			if id := strings.TrimPrefix(path, "/edit/"); id != "" && id != a.editorRouteID {
+				a.editorRouteID = id
+				a.openEditor(id)
+			}
 			ui.BackButton(c, a.router)
 			ui.Text(c, tr("组件设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
 			if a.draft.Name != "" {
 				ui.Text(c, "· "+a.scriptDisplayName(a.draft)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
+			}
+			if a.draftDirty() {
+				chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
+			}
+			if a.status != "" {
+				ui.Text(c, a.status).FontSize(11.5).TextColor(p.muted).SingleLine().Ellipsis("…")
 			}
 		case path == "/bar" || strings.HasPrefix(path, "/bar/"):
 			ui.Text(c, tr("菜单管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
@@ -223,7 +265,10 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 				}
 			}
 		case path == "/community":
-			ui.Text(c, tr("社区")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+			ui.Text(c, tr("社区市场")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+			if len(a.comm.items) > 0 {
+				chip(c, fmt.Sprintf(tr("%d 个组件"), len(a.comm.items)), p.muted, p.chip)
+			}
 		case path == "/feeds":
 			ui.BackButton(c, a.router)
 			ui.Text(c, tr("数据源")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
@@ -240,6 +285,189 @@ func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
 		}
 		ui.Spacer(c)
 	})
+	if strings.HasPrefix(path, "/edit/") && a.draft.ID != "" {
+		a.editorTopBarActions(c, p)
+	}
+	if path == "/community" {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			if primaryBtn(c.Key("comm-top-pub"), tr("发布组件")).Clicked() {
+				if a.comm.publishOpen {
+					a.comm.publishOpen = false
+				} else {
+					a.openPublishPanel()
+				}
+			}
+			if toolbarIconBtn(c, "comm-top-refresh", "refresh-cw", tr("刷新市场"), false, false).Clicked() {
+				a.refreshCommunity()
+			}
+		})
+	}
+}
+
+func toolbarIconBtn(c *ui.Context, key, iconName, tip string, danger, active bool) ui.Element {
+	p := pal(c)
+	if isMac() {
+		b := ui.ButtonBase(c.Key(key)).
+			Size(26, 26).
+			Radius(0).
+			Center().
+			Cursor(ui.CursorPointer).
+			Tooltip(tip).
+			Label(tip)
+		fg := macBlack
+		if active {
+			b = b.Background(macAccent).BorderWidth(1).BorderColor(macBlack)
+			fg = macWhite
+		} else {
+			bg := macFace
+			if b.Hovered() {
+				bg = macWhite
+				if danger {
+					fg = p.up
+				}
+			}
+			b = macBevel(b.Background(bg), false)
+		}
+		return b.Children(func() {
+			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(fg)
+		})
+	}
+	b := ui.ButtonBase(c.Key(key)).
+		Size(28, 28).
+		Radius(radControl).
+		Center().
+		Cursor(ui.CursorPointer).
+		Tooltip(tip).
+		Label(tip)
+	fg := p.muted
+	if active {
+		b = b.Background(p.accentSoft)
+		fg = p.accent
+	} else if b.Hovered() {
+		if danger {
+			b = b.Background(p.up.Alpha(0.12))
+			fg = p.up
+		} else {
+			b = b.Background(p.hover)
+			fg = p.text
+		}
+	} else if danger {
+		fg = p.muted
+	}
+	return b.Children(func() {
+		ui.Icon(c, icon(iconName)).FontSize(14).TextColor(fg)
+	})
+}
+
+func (a *app) editorTopBarActions(c *ui.Context, p palette) {
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+		switch {
+		case a.draft.IsTable():
+			a.editorTopBarDeleteBtn(c, p)
+			if a.canDelete(a.draft) {
+				ui.Box(c).Width(1).Height(16).Background(p.hairline)
+			}
+			if paperToolbarBtn(c, tr("保存"), true).Clicked() {
+				a.saveTable()
+				if a.status == tr("已保存") {
+					c.Toast(tr("已保存"))
+				}
+			}
+		case a.draft.IsBar():
+			if toolbarIconBtn(c, "tb-bar-ref:"+a.draft.ID, "refresh-cw", tr("刷新"), false, false).Clicked() {
+				a.refreshBar(a.draft.ID)
+			}
+			if toolbarIconBtn(c, "tb-bar-dup:"+a.draft.ID, "copy", tr("复制"), false, false).Clicked() {
+				a.duplicateDraft()
+				c.Toast(tr("已复制"))
+			}
+			if toolbarIconBtn(c, "tb-bar-exp:"+a.draft.ID, "download", tr("导出"), false, a.panel == "export").Clicked() {
+				if a.panel == "export" {
+					a.panel = ""
+				} else {
+					a.panel, a.transferText, a.transferErr = "export", a.draft.Source, ""
+				}
+			}
+			a.editorTopBarDeleteBtn(c, p)
+			ui.Box(c).Width(1).Height(16).Background(p.hairline)
+			if paperToolbarBtn(c, tr("保存"), true).Clicked() {
+				a.saveDraft()
+				if a.status == tr("已保存") {
+					c.Toast(tr("已保存"))
+				}
+			}
+		default:
+			if toolbarIconBtn(c, "tb-run:"+a.draft.ID, "play", tr("运行"), false, false).Clicked() {
+				a.invalidate(draftKey)
+			}
+			if toolbarIconBtn(c, "tb-dup:"+a.draft.ID, "copy", tr("复制"), false, false).Clicked() {
+				a.duplicateDraft()
+				c.Toast(tr("已复制"))
+			}
+			if toolbarIconBtn(c, "tb-exp:"+a.draft.ID, "download", tr("导出"), false, a.panel == "export").Clicked() {
+				if a.panel == "export" {
+					a.panel = ""
+				} else {
+					a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
+				}
+			}
+			if a.originOf(a.draft) == store.OriginBuiltin {
+				if toolbarIconBtn(c, "tb-restore:"+a.draft.ID, "rotate-ccw", tr("还原"), false, false).Clicked() {
+					a.restoreDraft()
+					if a.status == tr("已还原") || a.status == tr("已还原为内置版本") {
+						c.Toast(tr("已还原"))
+					}
+				}
+			}
+			if a.confirmReset == a.draft.ID {
+				b := ui.ButtonBase(c.Key("tb-reset:"+a.draft.ID)).
+					Height(28).Padding(0, 9).Radius(radControl).
+					Background(p.warn.Alpha(0.14)).BorderWidth(1).BorderColor(p.warn.Alpha(0.45)).
+					AlignItems(ui.Center).Gap(5).Cursor(ui.CursorPointer).
+					Tooltip(tr("确认重置")).Label(tr("确认重置"))
+				if b.Children(func() {
+					ui.Icon(c, icon("eraser")).FontSize(13).TextColor(p.warn)
+					ui.Text(c, tr("确认重置")).FontSize(11.5).FontWeight(600).TextColor(p.warn).NoWrap()
+				}).Clicked() {
+					a.clickReset(a.draft)
+				}
+			} else if toolbarIconBtn(c, "tb-reset:"+a.draft.ID, "eraser", tr("重置数据"), false, false).Clicked() {
+				a.clickReset(a.draft)
+			}
+			a.editorTopBarDeleteBtn(c, p)
+			ui.Box(c).Width(1).Height(16).Background(p.hairline)
+			if paperToolbarBtn(c, tr("保存"), true).Clicked() {
+				a.saveDraft()
+				if a.status == tr("已保存") {
+					c.Toast(tr("已保存"))
+				}
+			}
+		}
+	})
+}
+
+func (a *app) editorTopBarDeleteBtn(c *ui.Context, p palette) {
+	if !a.canDelete(a.draft) {
+		return
+	}
+	if a.confirmDelete == a.draft.ID {
+		b := ui.ButtonBase(c.Key("tb-del:"+a.draft.ID)).
+			Height(28).Padding(0, 9).Radius(radControl).
+			Background(p.up.Alpha(0.13)).BorderWidth(1).BorderColor(p.up.Alpha(0.45)).
+			AlignItems(ui.Center).Gap(5).Cursor(ui.CursorPointer).
+			Tooltip(tr("确认删除")).Label(tr("确认删除"))
+		if b.Children(func() {
+			ui.Icon(c, icon("trash-2")).FontSize(13).TextColor(p.up)
+			ui.Text(c, tr("确认删除")).FontSize(11.5).FontWeight(600).TextColor(p.up).NoWrap()
+		}).Clicked() {
+			a.deleteDraft()
+			c.Toast(tr("已删除"))
+		}
+		return
+	}
+	if toolbarIconBtn(c, "tb-del:"+a.draft.ID, "trash-2", tr("删除"), true, false).Clicked() {
+		a.deleteDraft()
+	}
 }
 
 func paperToolbarBtn(c *ui.Context, text string, solidInk bool) ui.Element {

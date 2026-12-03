@@ -393,17 +393,23 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 		sub = a.scriptNote(sc)
 	}
 
+	cardRad := float32(radCard - 2)
+	if isMac() {
+		cardRad = 0
+	}
 	b := ui.ButtonBase(c.Key("ecard:"+sc.ID)).
 		Grow(1).
 		MinWidth(0).
 		Padding(12, 14).
-		Radius(radCard - 2).
+		Radius(cardRad).
 		Background(p.card).
 		BorderWidth(1).
 		BorderColor(p.hairline).
 		AlignItems(ui.Stretch).
 		Cursor(ui.CursorPointer)
-	if b.Hovered() {
+	if isMac() {
+		b = macBevel(b.Background(macPanel), false)
+	} else if b.Hovered() {
 		b = b.Background(p.hover).BorderColor(p.border)
 	}
 	if b.Clicked() {
@@ -564,88 +570,13 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		return
 	}
 
-	codeRows := max(24, int((a.height-230)/17))
+	useTopBar := !compact
+	codeRows := max(26, int((a.height-195)/17))
 	if compact {
 		codeRows = 16
 	}
 
-	renderDeleteBtn := func() {
-		if !a.canDelete(a.draft) {
-			return
-		}
-		confirming := a.confirmDelete == a.draft.ID
-		lbl := tr("删除")
-		if confirming {
-			lbl = tr("确认删除")
-		}
-		var b ui.Element
-		if confirming && !isMac() {
-			b = ui.ButtonBase(c.Key("ed-del:"+a.draft.ID)).
-				Padding(5, 11).
-				Radius(radControl).
-				Background(p.up.Alpha(0.12)).
-				BorderWidth(1).
-				BorderColor(p.up.Alpha(0.45)).
-				Cursor(ui.CursorPointer)
-			b.Children(func() {
-				ui.Text(c, lbl).FontSize(fsSmall).FontWeight(600).TextColor(p.up).NoWrap()
-			})
-		} else {
-			b = btn(c.Key("ed-del:"+a.draft.ID), lbl)
-		}
-		if b.Clicked() {
-			a.deleteDraft()
-			if confirming {
-				c.Toast(tr("已删除"))
-			}
-		}
-	}
-
 	renderBarDetailForm := func(sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, instErr error) {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-			sectionTitle(c, tr("组件设置"))
-			if a.draftDirty() {
-				chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
-			}
-			ui.Spacer(c)
-			if btn(c, tr("刷新")).Clicked() {
-				a.refreshBar(sc.ID)
-			}
-			renderDeleteBtn()
-			moreLbl := tr("更多操作")
-			if a.editorMoreOpen {
-				moreLbl = tr("收起")
-			}
-			if btn(c, moreLbl).Clicked() {
-				a.editorMoreOpen = !a.editorMoreOpen
-			}
-			if primaryBtn(c, tr("保存")).Clicked() {
-				a.saveDraft()
-				if a.status == tr("已保存") {
-					c.Toast(tr("已保存"))
-				}
-			}
-		})
-		if a.status != "" {
-			ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
-		}
-		if a.editorMoreOpen {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-				if btn(c, tr("复制")).Clicked() {
-					a.duplicateDraft()
-					c.Toast(tr("已复制"))
-				}
-				if btn(c, tr("导出")).Clicked() {
-					a.panel, a.transferText, a.transferErr = "export", sc.Source, ""
-				}
-			})
-		}
-		a.transferPanel(c)
-		if instErr != nil {
-			ui.Text(c, instErr.Error()).FontSize(fsSmall).TextColor(p.up)
-		}
-		a.specInfoAlerts(c, a.draft)
-
 		tabs := []string{tr("基本设置"), tr("源码")}
 		if compact {
 			tabs = []string{tr("基本设置"), tr("源码"), tr("预览")}
@@ -653,7 +584,31 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		if a.barDetailTab >= len(tabs) {
 			a.barDetailTab = 0
 		}
-		choose(c, &a.barDetailTab, tabs...)
+		if useTopBar {
+			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+				sectionTitle(c, tr("组件设置"))
+				ui.Spacer(c)
+				choose(c, &a.barDetailTab, tabs...)
+			})
+		} else {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+				sectionTitle(c, tr("组件设置"))
+				if a.draftDirty() {
+					chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
+				}
+				ui.Spacer(c)
+				a.editorTopBarActions(c, p)
+			})
+			if a.status != "" {
+				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
+			}
+			choose(c, &a.barDetailTab, tabs...)
+		}
+		a.transferPanel(c)
+		if instErr != nil {
+			ui.Text(c, instErr.Error()).FontSize(fsSmall).TextColor(p.up)
+		}
+		a.specInfoAlerts(c, a.draft)
 
 		switch a.barDetailTab {
 		case 1:
@@ -713,60 +668,32 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			return
 		}
 		draftMeta, draftMetaErr := a.metaOf(a.draft)
-		ui.Column(c).Gap(6).Children(func() {
+		if useTopBar {
+			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+				sectionTitle(c, tr("编辑脚本"))
+				ui.Spacer(c)
+				if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
+					a.invalidate(draftKey)
+				}
+			})
+		} else {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 				sectionTitle(c, tr("编辑脚本"))
 				if a.draftDirty() {
 					chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
 				}
 				ui.Spacer(c)
-				if btn(c, tr("运行")).Clicked() {
-					a.invalidate(draftKey)
-				}
-				renderDeleteBtn()
-				moreLbl := tr("更多操作")
-				if a.editorMoreOpen {
-					moreLbl = tr("收起")
-				}
-				if btn(c, moreLbl).Clicked() {
-					a.editorMoreOpen = !a.editorMoreOpen
-				}
-				if primaryBtn(c, tr("保存")).Clicked() {
-					a.saveDraft()
-					if a.status == tr("已保存") {
-						c.Toast(tr("已保存"))
-					}
-				}
+				a.editorTopBarActions(c, p)
 			})
 			if a.status != "" {
 				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
 			}
-			if a.editorMoreOpen {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-					if btn(c, tr("复制")).Clicked() {
-						a.duplicateDraft()
-						c.Toast(tr("已复制"))
-					}
-					if a.originOf(a.draft) == store.OriginBuiltin {
-						if btn(c, tr("还原")).Clicked() {
-							a.restoreDraft()
-							if a.status == tr("已还原") {
-								c.Toast(tr("已还原"))
-							}
-						}
-					}
-					if btn(c, tr("导出")).Clicked() {
-						a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
-					}
-					a.resetButton(c, a.draft)
-				})
+			if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
+				a.invalidate(draftKey)
 			}
-		})
+		}
 		a.transferPanel(c)
 		a.specInfoAlerts(c, a.draft)
-		if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
-			a.invalidate(draftKey)
-		}
 		if a.editMode == 0 {
 			a.specSummaryCaption(c, a.draft)
 			a.visualScriptEditor(c, compact, draftMeta, draftMetaErr)

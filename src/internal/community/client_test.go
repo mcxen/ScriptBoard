@@ -1,97 +1,139 @@
 package community
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
-	"time"
 )
 
-// TestCommunityFlow runs against a community Worker, for example one started
-// with `wrangler dev --local`. It needs SB_COMMUNITY_URL and SB_ADMIN_KEY.
-func TestCommunityFlow(t *testing.T) {
-	base, key := os.Getenv("SB_COMMUNITY_URL"), os.Getenv("SB_ADMIN_KEY")
-	if base == "" || key == "" {
-		t.Skip("set SB_COMMUNITY_URL and SB_ADMIN_KEY to run against a community Worker")
+func TestClientListGetPublish(t *testing.T) {
+	var widgets []Widget
+	sources := map[string]string{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/market/index":
+			_ = json.NewEncoder(w).Encode(IndexResponse{
+				Version: 1,
+				Repo:    "mcxen/ScriptBoard-Market",
+				Widgets: widgets,
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/market/publish":
+			var req PublishRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			id := req.ID
+			if id == "" {
+				id = "demo-widget"
+			}
+			m := Widget{
+				ID:          id,
+				Kind:        req.Kind,
+				Name:        req.Name,
+				Version:     "1.0.0",
+				Author:      req.Author,
+				Category:    req.Category,
+				Icon:        req.Icon,
+				Description: req.Description,
+				GitHubURL:   "https://github.com/mcxen/ScriptBoard-Market/tree/main/widgets/" + id,
+			}
+			widgets = append([]Widget{m}, widgets...)
+			sources[id] = req.Source
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(PublishResult{
+				OK:        true,
+				ID:        id,
+				Mode:      "direct",
+				Widget:    m,
+				GitHubURL: m.GitHubURL,
+				Message:   "已直接发布到开放社区仓库",
+			})
+		case r.Method == http.MethodGet && len(r.URL.Path) > len("/api/market/widgets/"):
+			id := r.URL.Path[len("/api/market/widgets/"):]
+			for _, item := range widgets {
+				if item.ID == id {
+					_ = json.NewEncoder(w).Encode(WidgetDetail{
+						Manifest:  item,
+						Source:    sources[id],
+						GitHubURL: item.GitHubURL,
+					})
+					return
+				}
+			}
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cl := New(srv.URL)
+	if !cl.Configured() || !cl.CanPublish() {
+		t.Fatalf("expected configured publishable client")
 	}
+
 	ctx := context.Background()
-	c := New(base)
-
-	user := fmt.Sprintf("go_%d", time.Now().UnixNano()%1_000_000_000)
-	token, err := c.Register(ctx, user, "correct-horse")
+	res, err := cl.Publish(ctx, PublishRequest{
+		ID:          "demo-js",
+		Kind:        "js",
+		Name:        "Demo JS",
+		Author:      "tester",
+		Category:    "dev",
+		Icon:        "code",
+		Description: "test widget",
+		Source:      "export function meta(){return {name:'Demo JS'};}\nexport function render(){return {title:'ok'};}",
+	})
 	if err != nil {
-		t.Fatalf("register: %v", err)
+		t.Fatalf("publish: %v", err)
 	}
-	if _, err := c.Login(ctx, user, "wrong-password"); err == nil {
-		t.Error("login with a wrong password succeeded")
-	}
-	if _, _, err := c.Upload(ctx, "", "anon", "", "", src()); err == nil {
-		t.Error("upload without a login succeeded")
+	if !res.OK || res.ID != "demo-js" {
+		t.Fatalf("unexpected publish result: %+v", res)
 	}
 
-	id, msg, err := c.Upload(ctx, token, "Go 测试脚本", "coins", "from the Go test", src())
-	if err != nil {
-		t.Fatalf("upload: %v", err)
-	}
-	if id == "" || msg == "" {
-		t.Fatalf("upload gave id %q, message %q", id, msg)
-	}
-	if _, err := c.Download(ctx, id); err == nil {
-		t.Error("a pending script downloaded")
-	}
-
-	adminPost(t, base, key, "/api/admin/scripts/"+id+"/review", `{"action":"approve"}`)
-
-	list, err := c.List(ctx, 50)
+	idx, err := cl.List(ctx)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	found := false
-	for _, s := range list {
-		found = found || s.ID == id
+	if len(idx.Widgets) != 1 || idx.Widgets[0].ID != "demo-js" {
+		t.Fatalf("unexpected index: %+v", idx)
 	}
-	if !found {
-		t.Errorf("approved script %s not in the list", id)
-	}
-	raw, err := c.Download(ctx, id)
+
+	detail, err := cl.Get(ctx, "demo-js")
 	if err != nil {
-		t.Fatalf("download: %v", err)
+		t.Fatalf("get: %v", err)
 	}
-	var doc struct {
-		Format string `json:"format"`
-		Name   string `json:"name"`
-	}
-	if err := json.Unmarshal([]byte(raw), &doc); err != nil || doc.Format != "scriptboard/1" || doc.Name != "Go 测试脚本" {
-		t.Errorf("download %q: %v", raw, err)
-	}
-	if err := c.Logout(ctx, token); err != nil {
-		t.Errorf("logout: %v", err)
+	if detail.Manifest.Name != "Demo JS" || detail.Source == "" {
+		t.Fatalf("unexpected detail: %+v", detail)
 	}
 }
 
-func src() string {
-	return `export function meta() { return { name: "Go 测试脚本", icon: "coins", sources: {} }; }
-export function render(ctx) { return { title: "t", big: "1", sub: "s", lines: [], chart: null }; }`
+func TestGitHubRepoDetection(t *testing.T) {
+	cl := New("https://github.com/mcxen/ScriptBoard-Market")
+	if cl.CanPublish() {
+		t.Fatalf("direct github repo url should be read-only")
+	}
+	repo, ok := cl.githubRepo()
+	if !ok || repo != "mcxen/ScriptBoard-Market" {
+		t.Fatalf("got repo=%q ok=%v", repo, ok)
+	}
 }
 
-func adminPost(t *testing.T, base, key, path, body string) {
-	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, strings.TrimRight(base, "/")+path, bytes.NewBufferString(body))
-	req.Header.Set("content-type", "application/json")
-	req.Header.Set("x-admin-key", key)
-	resp, err := http.DefaultClient.Do(req)
+// TestLiveMarket checks a live market gateway when SB_COMMUNITY_URL is set.
+func TestLiveMarket(t *testing.T) {
+	base := os.Getenv("SB_COMMUNITY_URL")
+	if base == "" {
+		t.Skip("set SB_COMMUNITY_URL to run against a live market gateway")
+	}
+	cl := New(base)
+	idx, err := cl.List(context.Background())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("live list: %v", err)
 	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("admin %s: %s %s", path, resp.Status, b)
-	}
+	t.Logf("live market %s has %d widgets", idx.Repo, len(idx.Widgets))
 }

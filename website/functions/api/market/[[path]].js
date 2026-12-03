@@ -1,0 +1,523 @@
+// ScriptBoard Open Community Market — Cloudflare Pages Function
+//
+// Zero-login, GitHub-backed widget registry:
+//   GET  /api/market/health         -> service health & repo info
+//   GET  /api/market/index          -> list widgets from index.json (supports ?q=&category=&kind=)
+//   GET  /api/market/widgets/:id    -> fetch manifest + full .js/.bar source
+//   POST /api/market/publish        -> validate & atomically commit widget + index.json to GitHub
+//
+// Required Pages secret:
+//   GITHUB_TOKEN  (Fine-grained PAT with Contents: Read & Write on GITHUB_REPO)
+// Optional env vars:
+//   GITHUB_REPO   (default: "mcxen/ScriptBoard-Market")
+//   GITHUB_BRANCH (default: "main")
+//   PUBLISH_MODE  (default: "direct"; set "pr" to open pull requests instead of direct commit)
+
+const DEFAULT_REPO = "mcxen/ScriptBoard-Market";
+const DEFAULT_BRANCH = "main";
+const MAX_SOURCE_BYTES = 128 * 1024;
+const VALID_CATEGORIES = new Set(["finance", "system", "network", "life", "dev", "other"]);
+
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "content-type",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+};
+
+// Best-effort per-isolate sliding-window rate limiter (stops spam loops).
+const ipHits = new Map();
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_PUBLISH = 30;
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  try {
+    return await handleRequest(request, env);
+  } catch (err) {
+    console.error("market api error:", err);
+    return fail(500, "社区服务内部错误：" + (err?.message || "unknown"));
+  }
+}
+
+export async function handleRequest(request, env) {
+  const url = new URL(request.url);
+  const fullPath = url.pathname.replace(/\/+$/, "") || "/";
+  const subPath = fullPath.startsWith("/api/market")
+    ? fullPath.slice("/api/market".length) || "/"
+    : fullPath;
+
+  const repo = (env.GITHUB_REPO || DEFAULT_REPO).trim();
+  const branch = (env.GITHUB_BRANCH || DEFAULT_BRANCH).trim();
+  const mode = (env.PUBLISH_MODE || "direct").trim().toLowerCase() === "pr" ? "pr" : "direct";
+
+  if (request.method === "GET" && (subPath === "/health" || subPath === "/api/health")) {
+    return json({
+      ok: true,
+      repo,
+      branch,
+      mode,
+      configured: Boolean(env.GITHUB_TOKEN),
+    });
+  }
+
+  if (request.method === "GET" && (subPath === "/" || subPath === "/index" || subPath === "/widgets")) {
+    return listWidgets(env, repo, branch, url);
+  }
+
+  const widgetMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})$/);
+  if (request.method === "GET" && widgetMatch) {
+    return getWidget(env, repo, branch, widgetMatch[1]);
+  }
+
+  if (request.method === "POST" && subPath === "/publish") {
+    return publishWidget(request, env, repo, branch, mode);
+  }
+
+  return fail(404, "未找到该社区接口");
+}
+
+async function listWidgets(env, repo, branch, url) {
+  const idx = await fetchIndex(env, repo, branch);
+  let widgets = Array.isArray(idx.widgets) ? idx.widgets.slice() : [];
+
+  const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+  const category = (url.searchParams.get("category") || "").trim().toLowerCase();
+  const kind = (url.searchParams.get("kind") || "").trim().toLowerCase();
+
+  if (kind === "js" || kind === "bar") {
+    widgets = widgets.filter((w) => w.kind === kind);
+  }
+  if (category && category !== "all" && VALID_CATEGORIES.has(category)) {
+    widgets = widgets.filter((w) => (w.category || "other") === category);
+  }
+  if (q) {
+    widgets = widgets.filter((w) => {
+      const hay = `${w.id || ""} ${w.name || ""} ${w.description || ""} ${w.author || ""} ${w.category || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  const limitRaw = parseInt(url.searchParams.get("limit") || "200", 10);
+  const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, limitRaw)) : 200;
+  widgets = widgets.slice(0, limit).map((w) => ({
+    ...w,
+    github_url: `https://github.com/${repo}/tree/${branch}/widgets/${w.id}`,
+  }));
+
+  return json(
+    {
+      version: 1,
+      repo,
+      branch,
+      updated_at: idx.updated_at || 0,
+      widgets,
+    },
+    200,
+    { "cache-control": "public, max-age=15" },
+  );
+}
+
+async function getWidget(env, repo, branch, id) {
+  const manifestRes = await ghRaw(env, repo, `widgets/${id}/manifest.json`, branch);
+  if (manifestRes.status === 404) {
+    return fail(404, "没有找到该社区组件");
+  }
+  if (!manifestRes.ok) {
+    return fail(502, `读取组件清单失败 (${manifestRes.status})`);
+  }
+  const manifest = await manifestRes.json();
+  const file = manifest.file || (manifest.kind === "bar" ? "widget.bar" : "widget.js");
+  const srcRes = await ghRaw(env, repo, `widgets/${id}/${file}`, branch);
+  if (!srcRes.ok) {
+    return fail(502, `读取组件源码失败 (${srcRes.status})`);
+  }
+  const source = await srcRes.text();
+  return json(
+    {
+      manifest: {
+        ...manifest,
+        github_url: `https://github.com/${repo}/tree/${branch}/widgets/${id}`,
+      },
+      source,
+      github_url: `https://github.com/${repo}/tree/${branch}/widgets/${id}`,
+    },
+    200,
+    { "cache-control": "public, max-age=30" },
+  );
+}
+
+async function publishWidget(request, env, repo, branch, mode) {
+  if (!env.GITHUB_TOKEN) {
+    return fail(503, "社区写入凭证尚未配置（缺少 GITHUB_TOKEN）");
+  }
+
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  if (!allowRate(ip)) {
+    return fail(429, "发布过于频繁，请几分钟后再试");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return fail(400, "请求内容不是合法 JSON");
+  }
+  if (!body || typeof body !== "object") {
+    return fail(400, "请求体不能为空");
+  }
+
+  const source = String(body.source ?? "");
+  const sourceTrimmed = source.trim();
+  if (!sourceTrimmed) {
+    return fail(400, "组件源码不能为空");
+  }
+  const byteLen = new TextEncoder().encode(source).length;
+  if (byteLen > MAX_SOURCE_BYTES) {
+    return fail(413, "组件源码过大，上限为 128 KB");
+  }
+
+  let kind = String(body.kind ?? "").trim().toLowerCase();
+  if (!kind) {
+    kind = /<bar[\s>]/i.test(sourceTrimmed) ? "bar" : "js";
+  }
+  if (kind !== "js" && kind !== "bar") {
+    return fail(400, "组件类型仅支持 js 或 bar");
+  }
+
+  if (kind === "js") {
+    const hasMeta = /export\s+(async\s+)?function\s+meta\s*\(|export\s+const\s+meta\b/.test(source);
+    const hasRender = /export\s+(async\s+)?function\s+render\s*\(|export\s+const\s+render\b/.test(source);
+    if (!hasMeta || !hasRender) {
+      return fail(400, "JS 脚本必须导出 meta() 和 render(ctx)");
+    }
+  } else {
+    if (!/<bar[\s>]/i.test(source) || !/<\/bar>/i.test(source) || !/<script[\s>]/i.test(source)) {
+      return fail(400, ".bar 组件必须包含 <bar>、</bar> 和 <script>");
+    }
+  }
+
+  const name = String(body.name ?? "").trim();
+  if (name.length < 1 || name.length > 60) {
+    return fail(400, "组件名称长度需为 1 到 60 个字符");
+  }
+
+  const description = String(body.description ?? "").trim().slice(0, 300);
+  const author = (String(body.author ?? "").trim() || "匿名开发者").slice(0, 40);
+  const rawCategory = String(body.category ?? "other").trim().toLowerCase();
+  const category = VALID_CATEGORIES.has(rawCategory) ? rawCategory : "other";
+  const rawIcon = String(body.icon ?? "").trim().toLowerCase();
+  const icon = /^[a-z0-9-]{1,40}$/.test(rawIcon) ? rawIcon : kind === "bar" ? "panel-top" : "box";
+  const rawVersion = String(body.version ?? "1.0.0").trim();
+  const version = /^[0-9A-Za-z._-]{1,24}$/.test(rawVersion) ? rawVersion : "1.0.0";
+  const explicitID = String(body.id ?? "").trim().toLowerCase();
+  if (explicitID && !/^[a-z0-9][a-z0-9-]{1,47}$/.test(explicitID)) {
+    return fail(400, "组件 ID 仅支持小写字母、数字和短横线（2-48 字符）");
+  }
+
+  const permissions = detectPermissions(kind, source);
+  const digest = await sha256Hex(source);
+  const file = kind === "bar" ? "widget.bar" : "widget.js";
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const refData = await ghJSON(env, `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+    if (!refData.ok) {
+      return fail(502, `读取仓库分支失败 (${refData.status})`);
+    }
+    const headSha = refData.data.object.sha;
+
+    const commitData = await ghJSON(env, `/repos/${repo}/git/commits/${headSha}`);
+    if (!commitData.ok) {
+      return fail(502, `读取仓库提交失败 (${commitData.status})`);
+    }
+    const baseTreeSha = commitData.data.tree.sha;
+
+    const idx = await fetchIndex(env, repo, headSha);
+    const existing = Array.isArray(idx.widgets) ? idx.widgets : [];
+    const existingIDs = new Set(existing.map((w) => w.id));
+
+    let id = explicitID;
+    if (id) {
+      if (existingIDs.has(id)) {
+        return fail(409, `组件 ID「${id}」已存在，请换一个 ID 或留空自动生成`);
+      }
+    } else {
+      id = generateUniqueID(name, existingIDs);
+    }
+
+    const now = Date.now();
+    const manifest = {
+      id,
+      kind,
+      name,
+      version,
+      author,
+      category,
+      icon,
+      description,
+      permissions,
+      file,
+      sha256: digest,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const nextWidgets = [manifest, ...existing.filter((w) => w.id !== id)];
+    nextWidgets.sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0) || String(a.id).localeCompare(String(b.id)));
+    const nextIndex = {
+      version: 1,
+      repo,
+      updated_at: now,
+      widgets: nextWidgets,
+    };
+
+    const treeRes = await ghJSON(env, `/repos/${repo}/git/trees`, {
+      method: "POST",
+      body: {
+        base_tree: baseTreeSha,
+        tree: [
+          {
+            path: `widgets/${id}/manifest.json`,
+            mode: "100644",
+            type: "blob",
+            content: JSON.stringify(manifest, null, 2) + "\n",
+          },
+          {
+            path: `widgets/${id}/${file}`,
+            mode: "100644",
+            type: "blob",
+            content: source,
+          },
+          {
+            path: "index.json",
+            mode: "100644",
+            type: "blob",
+            content: JSON.stringify(nextIndex, null, 2) + "\n",
+          },
+        ],
+      },
+    });
+    if (!treeRes.ok) {
+      return fail(502, `写入 Git Tree 失败 (${treeRes.status})`);
+    }
+
+    const commitMsg = `publish(${kind}): ${name} (${id}) by ${author}`;
+    const newCommitRes = await ghJSON(env, `/repos/${repo}/git/commits`, {
+      method: "POST",
+      body: {
+        message: commitMsg,
+        tree: treeRes.data.sha,
+        parents: [headSha],
+      },
+    });
+    if (!newCommitRes.ok) {
+      return fail(502, `创建 Git 提交失败 (${newCommitRes.status})`);
+    }
+    const newCommitSha = newCommitRes.data.sha;
+
+    if (mode === "pr") {
+      const prBranch = `submit/${id}-${randomHex(2)}`;
+      const createRef = await ghJSON(env, `/repos/${repo}/git/refs`, {
+        method: "POST",
+        body: { ref: `refs/heads/${prBranch}`, sha: newCommitSha },
+      });
+      if (!createRef.ok) {
+        return fail(502, `创建投稿分支失败 (${createRef.status})`);
+      }
+      const prRes = await ghJSON(env, `/repos/${repo}/pulls`, {
+        method: "POST",
+        body: {
+          title: commitMsg,
+          head: prBranch,
+          base: branch,
+          body: `Zero-login submission from ScriptBoard.\n\n- **ID**: \`${id}\`\n- **Kind**: \`${kind}\`\n- **Author**: ${author}\n- **Category**: \`${category}\`\n- **Permissions**: ${permissions.length ? permissions.join(", ") : "none"}\n\n${description}`,
+        },
+      });
+      if (!prRes.ok) {
+        return fail(502, `创建投稿 PR 失败 (${prRes.status})`);
+      }
+      return json(
+        {
+          ok: true,
+          id,
+          mode: "pr",
+          widget: {
+            ...manifest,
+            github_url: prRes.data.html_url,
+          },
+          github_url: prRes.data.html_url,
+          pr_url: prRes.data.html_url,
+          message: "已自动提交审核 PR，合并后即上架",
+        },
+        201,
+      );
+    }
+
+    const updateRef = await ghJSON(env, `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: "PATCH",
+      body: { sha: newCommitSha, force: false },
+    });
+    if (updateRef.ok) {
+      const githubURL = `https://github.com/${repo}/tree/${branch}/widgets/${id}`;
+      return json(
+        {
+          ok: true,
+          id,
+          mode: "direct",
+          widget: {
+            ...manifest,
+            github_url: githubURL,
+          },
+          github_url: githubURL,
+          commit_url: `https://github.com/${repo}/commit/${newCommitSha}`,
+          message: "已直接发布到开放社区仓库",
+        },
+        201,
+      );
+    }
+    // Retry on concurrent non-fast-forward update (422).
+    if (updateRef.status !== 422 && updateRef.status !== 409) {
+      return fail(502, `推送到社区仓库失败 (${updateRef.status})`);
+    }
+  }
+
+  return fail(409, "社区仓库正忙，请重试发布");
+}
+
+async function fetchIndex(env, repo, ref) {
+  const res = await ghRaw(env, repo, "index.json", ref);
+  if (res.status === 404) {
+    return { version: 1, repo, updated_at: 0, widgets: [] };
+  }
+  if (!res.ok) {
+    throw new Error(`GitHub index fetch failed (${res.status})`);
+  }
+  return await res.json();
+}
+
+function ghHeaders(env, accept = "application/vnd.github+json") {
+  const headers = {
+    accept,
+    "user-agent": "ScriptBoard-Market/1.0",
+    "x-github-api-version": "2022-11-28",
+  };
+  if (env.GITHUB_TOKEN) {
+    headers.authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  }
+  return headers;
+}
+
+async function ghRaw(env, repo, filePath, ref) {
+  const cleanPath = filePath
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+  const url = `https://api.github.com/repos/${repo}/contents/${cleanPath}?ref=${encodeURIComponent(ref)}`;
+  return fetch(url, {
+    headers: ghHeaders(env, "application/vnd.github.raw+json"),
+    cf: { cacheTtl: 0 },
+  });
+}
+
+async function ghJSON(env, apiPath, opts = {}) {
+  const init = {
+    method: opts.method || "GET",
+    headers: ghHeaders(env),
+  };
+  if (opts.body !== undefined) {
+    init.headers["content-type"] = "application/json";
+    init.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(`https://api.github.com${apiPath}`, init);
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+  return { ok: res.ok, status: res.status, data };
+}
+
+function detectPermissions(kind, source) {
+  const perms = new Set();
+  if (/https?:\/\/|\bfetch\s*\(|\$http\b|sources\s*:\s*\{[^}]*url/i.test(source)) {
+    perms.add("network");
+  }
+  if (kind === "bar") {
+    if (/\$metrix\.exec\b|\$shell\b|<command\b|\bexec\s*\(/i.test(source)) {
+      perms.add("shell");
+    }
+    if (/\$cookies\b|cookies\s*:/i.test(source)) {
+      perms.add("cookies");
+    }
+  } else {
+    if (/\bexec\s*:|protocol\s*:\s*['"]exec['"]|\$metrix\.exec\b/i.test(source)) {
+      perms.add("exec");
+    }
+    if (/\bfile\s*:|protocol\s*:\s*['"]file['"]/i.test(source)) {
+      perms.add("files");
+    }
+  }
+  return [...perms];
+}
+
+function generateUniqueID(name, existingIDs) {
+  let base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 36);
+  if (base.length < 2) {
+    base = "widget";
+  }
+  if (!existingIDs.has(base)) {
+    return base;
+  }
+  for (let i = 0; i < 10; i++) {
+    const candidate = `${base.slice(0, 42)}-${randomHex(2)}`;
+    if (!existingIDs.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `widget-${randomHex(4)}`;
+}
+
+function randomHex(bytes) {
+  const arr = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...arr].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function allowRate(ip) {
+  const now = Date.now();
+  const arr = (ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (arr.length >= RATE_MAX_PUBLISH) {
+    ipHits.set(ip, arr);
+    return false;
+  }
+  arr.push(now);
+  ipHits.set(ip, arr);
+  return true;
+}
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      ...CORS_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function fail(status, message) {
+  return json({ ok: false, error: message }, status);
+}

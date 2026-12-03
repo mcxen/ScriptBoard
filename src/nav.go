@@ -102,11 +102,7 @@ func (a *app) view(c *ui.Context) {
 		p := pal(c)
 		a.syncSystemBars(p.dark)
 		path := a.router.Path()
-		switch {
-		// A phone has no menu bar and no window buttons, whatever the skin.
-		case isMac() && !compact:
-			macMenuBar(c, a)
-		case !compact:
+		if !compact {
 			desktopTopBar(c, a, p, path)
 		}
 		if !strings.HasPrefix(path, "/bar/") {
@@ -271,30 +267,29 @@ func (a *app) sidebar(c *ui.Context, p palette, path string) {
 	if isMac() {
 		borderCol = macBlack
 	}
-	topPad := float32(8)
-	if isMac() {
-		topPad = 14
-	}
-	ui.Column(c).Width(sidebarWidth).Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(borderCol).Padding(topPad, 12, 14, 12).Gap(3).Children(func() {
+	ui.Column(c).Width(sidebarWidth).Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(borderCol).Padding(8, 10, 12, 10).Gap(3).Children(func() {
 		if isMac() {
-			ui.Row(c).AlignItems(ui.Center).Gap(9).Padding(4, 8, 18, 8).Children(func() {
-				macBevel(ui.Row(c).Size(10, 10).Background(macBlack), false)
-				ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, appName()).FontSize(15).FontWeight(650).LetterSpacing(-0.35).TextColor(p.text)
-					ui.Text(c, tr("脚本小组件")).FontSize(10.5).TextColor(p.faint)
-				})
-				if sidebarToggle(c, "panel-left", tr("收起侧栏")).Clicked() {
-					a.toggleSidebar()
-				}
-			})
 			for _, n := range mainNavItems {
-				if macSidebarItem(c, tr(n.label), n.icon, n.active(path), sidebarWidth-20) {
+				if macSidebarItem(c, tr(n.label), n.icon, n.active(path), sidebarWidth-20, nil) {
 					a.goTo(n.path)
 				}
 			}
 			ui.Spacer(c)
-			ui.Column(c).BorderWidth(1, 0, 0, 0).BorderColor(p.border).Padding(8, 0, 0, 0).Gap(2).Children(func() {
-				if macSidebarItem(c, tr(settingsNavItem.label), settingsNavItem.icon, settingsNavItem.active(path) || a.settingsWin != nil, sidebarWidth-20) {
+			ui.Column(c).BorderWidth(1, 0, 0, 0).BorderColor(macShade).InsetShadow(0, 1, 0, 0, macWhite).Padding(8, 0, 0, 0).Gap(3).Children(func() {
+				shortcut := "⌘,"
+				if ownControls {
+					shortcut = "Ctrl+,"
+				}
+				lit := settingsNavItem.active(path) || a.settingsWin != nil
+				if macSidebarItem(c, tr(settingsNavItem.label), settingsNavItem.icon, lit, sidebarWidth-20, func() {
+					if !isMobile() {
+						scFg := p.faint
+						if lit {
+							scFg = macWhite
+						}
+						ui.Text(c, shortcut).FontSize(fsTiny).TextColor(scFg)
+					}
+				}) {
 					a.goTo(settingsNavItem.path)
 				}
 				a.sidebarStatus(c, p)
@@ -342,11 +337,6 @@ func (a *app) sidebarRail(c *ui.Context, p palette, path string) {
 		borderCol = macBlack
 	}
 	ui.Column(c).Width(railWidth).Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(borderCol).Padding(10, 6, 14, 6).Gap(6).AlignItems(ui.Center).Children(func() {
-		if isMac() {
-			if sidebarToggle(c, "panel-left", tr("展开侧栏")).Clicked() {
-				a.toggleSidebar()
-			}
-		}
 		for _, n := range mainNavItems {
 			if macOrRailItem(c, n, n.active(path), p) {
 				a.goTo(n.path)
@@ -375,6 +365,16 @@ func (a *app) toggleSidebar() {
 // panel's icon.
 func sidebarToggle(c *ui.Context, iconName, title string) ui.Element {
 	p := pal(c)
+	if isMac() {
+		b := ui.ButtonBase(c).Size(24, 24).Radius(0).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(title)
+		bg := macFace
+		if b.Hovered() {
+			bg = macWhite
+		}
+		return macBevel(b.Background(bg), false).Children(func() {
+			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(macBlack)
+		})
+	}
 	b := ui.ButtonBase(c).Size(26, 26).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(title)
 	if b.Hovered() {
 		b = b.Background(p.hover)
@@ -387,16 +387,25 @@ func sidebarToggle(c *ui.Context, iconName, title string) ui.Element {
 // macOrRailItem is one place in the rail: its icon, chosen as a filled square.
 func macOrRailItem(c *ui.Context, n navItem, chosen bool, p palette) bool {
 	label := tr(n.label)
-	el := ui.ButtonBase(c).Size(34, 34).Radius(8).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+	rad := float32(8)
+	if isMac() {
+		rad = 0
+	}
+	el := ui.ButtonBase(c).Size(34, 34).Radius(rad).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
 	fg := p.muted
 	if isMac() {
-		fg = p.text
+		fg = macBlack
+		if chosen {
+			fg = macWhite
+		}
 	} else if chosen {
 		fg = p.text
 	}
 	if chosen {
 		el = el.Background(p.rowSel)
-		if !isMac() && !p.dark {
+		if isMac() {
+			el = el.BorderWidth(1).BorderColor(macBlack)
+		} else if !p.dark {
 			el = el.BorderWidth(1).BorderColor(p.hairline)
 		}
 	} else if el.Hovered() {

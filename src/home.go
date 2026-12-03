@@ -71,24 +71,36 @@ func (a *app) homeScaleControl(c *ui.Context, compact bool) {
 	}
 	p := pal(c)
 	triggerH := float32(28)
+	rad := float32(radControl)
 	if isMac() {
-		triggerH = 30
+		triggerH = 26
+		rad = 0
 	}
 	scaleTrigger := ui.ButtonBase(c).
 		Height(triggerH).
 		Padding(0, 9).
-		Radius(radControl).
+		Radius(rad).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Cursor(ui.CursorPointer).
 		Tooltip(tr("缩放比例"))
-	bg := p.card
-	if a.scalePopoverOpen || scaleTrigger.Hovered() {
-		bg = p.hover
+	if isMac() {
+		bg := macFace
+		if a.scalePopoverOpen || scaleTrigger.Hovered() {
+			bg = macWhite
+		}
+		scaleTrigger = macBevel(scaleTrigger.Background(bg), a.scalePopoverOpen).Children(func() {
+			ui.Text(c, fmtScale(a.scale())).FontSize(fsCaption).FontFeatures("tnum").TextColor(macBlack).NoWrap()
+		})
+	} else {
+		bg := p.card
+		if a.scalePopoverOpen || scaleTrigger.Hovered() {
+			bg = p.hover
+		}
+		scaleTrigger = scaleTrigger.Background(bg).BorderWidth(1).BorderColor(p.border).Children(func() {
+			ui.Text(c, fmtScale(a.scale())).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
+		})
 	}
-	scaleTrigger = scaleTrigger.Background(bg).BorderWidth(1).BorderColor(p.border).Children(func() {
-		ui.Text(c, fmtScale(a.scale())).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
-	})
 	if scaleTrigger.Clicked() {
 		a.scalePopoverOpen = !a.scalePopoverOpen
 	}
@@ -161,46 +173,14 @@ func (a *app) home(c *ui.Context, compact bool) {
 		})
 	}
 	scrollEl := pageFull(c, compact, func() {
-		sizeControls := func() {
-			if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
-				a.switchSizePreset(a.cardSize)
-			}
-			if !compact {
-				ui.Box(c).Width(1).Height(16).Background(p.hairline)
-				a.homeScaleControl(c, false)
-			}
-		}
-		editControls := func() {
-			if a.editing {
-				if paperOutlineBtn(c, "+ "+tr("添加组件"), false).Clicked() && activeView != nil {
-					a.openEditHomeViewEditor(activeView.ID)
-				}
-				if paperOutlineBtn(c, tr("重置本尺寸"), false).Clicked() {
-					a.resetActivePresetSizes()
-					c.Toast(tr("已重置布局"))
-				}
-				if paperOutlineBtn(c, tr("完成"), true).Clicked() {
-					a.editing = false
-					a.rz = nil
-				}
-				return
-			}
-			if paperOutlineBtn(c, tr("编辑布局"), false).Clicked() {
-				a.editing = true
-			}
-		}
 		if compact {
 			homeHeader(nil)
 			a.homeViewTabs(c, p, false)
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				sizeControls()
+				if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
+					a.switchSizePreset(a.cardSize)
+				}
 			})
-		} else if isMac() {
-			homeHeader(func() {
-				sizeControls()
-				editControls()
-			})
-			a.homeViewTabs(c, p, false)
 		}
 		if a.viewEdit.open {
 			a.homeViewEditorPanel(c, compact)
@@ -391,7 +371,9 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	// inline: its text and buttons are over it while the pointer is on it.
 	cv := a.coverOf(sc, st.res, ready && size != sizeMini && !a.editing && lay.Image != "inline")
 	padding := 18 * s
-	if narrow {
+	if isMac() {
+		padding = 13 * s
+	} else if narrow {
 		padding = 13 * s
 	}
 	if cv != nil {
