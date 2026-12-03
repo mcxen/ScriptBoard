@@ -130,6 +130,7 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
+| `style` | `"dots" \| "vector"` | `"dots"` | `"dots"`：Apple/Stripe 风格交错点阵世界地图（每个点按实时太阳高度角自动区分白昼/暮光金/夜半球亮度）；`"vector"`：Natural Earth 1:110m 真实海岸线矢量轮廓 |
 | `height` | `number` | `150` | 地图高度（DIP），建议 `140–164` |
 | `frameless` | `boolean` | `true`（经由 `$ui.worldMap`） | 透明无边框融入毛玻璃面板；设为 `false` 显示浅海洋底与 1px 细框 |
 | `showDayNight` | `boolean` | `true` | 按当前 UTC 时间实时计算并绘制地球昼夜晨昏线与夜半球阴影 |

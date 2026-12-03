@@ -59,7 +59,6 @@ func projectWorld(lon, lat float64, r ui.Rect) (float32, float32) {
 func subsolarPoint(t time.Time) (latDeg, lonDeg float64) {
 	utc := t.UTC()
 	dayOfYear := float64(utc.YearDay())
-	// Declination angle δ in degrees.
 	latDeg = -23.44 * math.Cos(2*math.Pi*(dayOfYear+10.0)/365.24)
 	utcHours := float64(utc.Hour()) + float64(utc.Minute())/60.0 + float64(utc.Second())/3600.0
 	lonDeg = (12.0 - utcHours) * 15.0
@@ -70,97 +69,6 @@ func subsolarPoint(t time.Time) (latDeg, lonDeg float64) {
 		lonDeg += 360
 	}
 	return latDeg, lonDeg
-}
-
-// worldLandmasses holds simplified but crisp vector coastline polygons in
-// [lon, lat] degree pairs for offline native rendering.
-var worldLandmasses = [][][2]float64{
-	// North America
-	{
-		{-168, 65}, {-161, 70}, {-141, 70}, {-128, 70}, {-110, 69}, {-94, 69},
-		{-82, 64}, {-78, 53}, {-66, 58}, {-55, 52}, {-60, 46}, {-67, 45},
-		{-70, 42}, {-76, 36}, {-81, 31}, {-80, 25}, {-83, 29}, {-90, 29},
-		{-97, 26}, {-96, 19}, {-90, 21}, {-87, 19}, {-83, 15}, {-83, 10},
-		{-78, 8}, {-80, 7}, {-85, 10}, {-92, 14}, {-104, 19}, {-110, 24},
-		{-117, 32}, {-124, 40}, {-124, 49}, {-132, 54}, {-140, 60}, {-152, 60},
-		{-162, 55}, {-166, 60},
-	},
-	// Greenland
-	{
-		{-52, 60}, {-42, 60}, {-32, 68}, {-20, 74}, {-18, 80}, {-40, 80},
-		{-62, 78}, {-56, 70},
-	},
-	// Baffin / Arctic islands
-	{
-		{-84, 73}, {-70, 72}, {-64, 65}, {-75, 64}, {-82, 68},
-	},
-	// Cuba
-	{{-85, 22}, {-79, 23}, {-74, 20}, {-79, 21}},
-	// South America
-	{
-		{-78, 9}, {-72, 12}, {-62, 10}, {-50, 2}, {-35, -6}, {-38, -14},
-		{-41, -22}, {-49, -27}, {-54, -34}, {-62, -39}, {-66, -46}, {-68, -54},
-		{-73, -53}, {-74, -44}, {-72, -34}, {-71, -18}, {-81, -5}, {-79, 2},
-	},
-	// Europe (mainland)
-	{
-		{-9, 37}, {-9, 43}, {-2, 44}, {-4, 48}, {2, 51}, {8, 54},
-		{10, 58}, {6, 62}, {16, 69}, {28, 71}, {32, 66}, {24, 60},
-		{28, 60}, {21, 55}, {14, 54}, {18, 49}, {28, 46}, {29, 41},
-		{24, 38}, {19, 40}, {16, 38}, {12, 42}, {13, 45}, {8, 44},
-		{3, 42}, {-5, 36},
-	},
-	// UK & Ireland
-	{{-6, 50}, {1, 51}, {1, 55}, {-3, 58}, {-6, 56}, {-4, 52}},
-	{{-10, 52}, {-6, 52}, {-6, 55}, {-10, 54}},
-	// Iceland
-	{{-24, 64}, {-14, 64}, {-14, 66}, {-23, 66}},
-	// Africa
-	{
-		{-17, 15}, {-13, 28}, {-6, 36}, {10, 37}, {15, 32}, {25, 32},
-		{33, 31}, {39, 22}, {43, 12}, {51, 11}, {46, 3}, {40, -5},
-		{40, -15}, {35, -24}, {28, -33}, {18, -34}, {14, -22}, {12, -12},
-		{9, -2}, {9, 4}, {2, 6}, {-8, 5}, {-15, 11},
-	},
-	// Madagascar
-	{{44, -25}, {47, -25}, {50, -13}, {47, -15}, {44, -20}},
-	// Asia (mainland)
-	{
-		{28, 41}, {36, 41}, {41, 46}, {50, 47}, {60, 55}, {68, 68},
-		{85, 73}, {108, 75}, {135, 72}, {162, 69}, {178, 66}, {168, 60},
-		{160, 53}, {155, 58}, {142, 55}, {140, 47}, {132, 43}, {129, 35},
-		{126, 38}, {122, 40}, {118, 39}, {122, 31}, {120, 24}, {114, 22},
-		{108, 21}, {109, 12}, {104, 10}, {103, 1}, {100, 6}, {98, 16},
-		{92, 22}, {86, 21}, {80, 14}, {77, 8}, {73, 19}, {68, 24},
-		{60, 25}, {56, 26}, {50, 29}, {59, 22}, {52, 16}, {44, 13},
-		{35, 29}, {36, 36},
-	},
-	// Sri Lanka
-	{{80, 6}, {82, 7}, {81, 10}, {79, 8}},
-	// Taiwan
-	{{120, 22}, {122, 25}, {121, 25}, {120, 23}},
-	// Japan
-	{{130, 31}, {133, 34}, {139, 35}, {141, 41}, {145, 44}, {141, 45}, {139, 39}, {135, 36}, {130, 34}},
-	// Philippines
-	{{120, 14}, {122, 18}, {124, 14}, {126, 7}, {122, 7}},
-	// Sumatra
-	{{95, 5}, {99, 3}, {105, -6}, {102, -4}, {96, 1}},
-	// Java
-	{{106, -6}, {114, -8}, {114, -7}, {106, -7}},
-	// Borneo
-	{{109, 1}, {117, 6}, {118, 1}, {116, -3}, {110, -2}},
-	// New Guinea
-	{{132, -2}, {141, -3}, {150, -10}, {143, -8}, {136, -5}},
-	// Australia
-	{
-		{114, -22}, {122, -17}, {131, -12}, {136, -12}, {142, -11}, {146, -18},
-		{153, -27}, {150, -37}, {141, -38}, {135, -34}, {124, -34}, {115, -34},
-		{113, -27},
-	},
-	// Tasmania
-	{{145, -41}, {148, -41}, {147, -43}, {145, -43}},
-	// New Zealand
-	{{167, -46}, {172, -43}, {174, -41}, {178, -37}, {173, -35}, {173, -40}, {168, -44}},
 }
 
 func parseWorldMarkers(raw any) []worldMarker {
@@ -232,7 +140,7 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	props := n.Props
 	baseTh := st.themeFor(th)
 
-	height := float32(148)
+	height := float32(150)
 	if hv, ok := PropFloat(props, "height"); ok && hv >= 72 {
 		height = hv
 	}
@@ -240,8 +148,14 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	if rv, ok := PropFloat(props, "radius"); ok && rv >= 0 {
 		radius = rv
 	}
+	styleStr, _ := PropString(props, "style")
+	style := strings.ToLower(strings.TrimSpace(styleStr))
+	if style == "" {
+		style = "dots"
+	}
+
 	showDayNight := propBool(props, "showDayNight", true)
-	showGrid := propBool(props, "showGrid", true)
+	showGrid := propBool(props, "showGrid", style == "vector")
 	showSun := propBool(props, "showSun", false)
 	showCrosshair := propBool(props, "showCrosshair", true)
 	frameless := propBool(props, "frameless", false)
@@ -256,20 +170,27 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 
 	// Theme-aware cartographic palette (Paper & Ink light / Charcoal Ink dark).
 	var oceanBg, landFill, landStroke, gridCol, nightShade, twilightCol ui.Color
+	var dotDay, dotNight, dotTwilight ui.Color
 	if th.Dark {
 		oceanBg = ui.RGBA(18, 22, 30, 0.36)
-		landFill = ui.RGBA(185, 200, 220, 0.20)
-		landStroke = ui.RGBA(210, 224, 242, 0.24)
+		landFill = ui.RGBA(185, 200, 220, 0.22)
+		landStroke = ui.RGBA(210, 224, 242, 0.28)
 		gridCol = ui.RGBA(255, 255, 255, 0.05)
-		nightShade = ui.RGBA(4, 7, 15, 0.34)
-		twilightCol = ui.RGBA(217, 155, 67, 0.34)
+		nightShade = ui.RGBA(4, 7, 15, 0.36)
+		twilightCol = ui.RGBA(217, 155, 67, 0.36)
+		dotDay = ui.RGBA(218, 226, 238, 0.56)
+		dotNight = ui.RGBA(140, 154, 178, 0.20)
+		dotTwilight = ui.RGBA(225, 170, 92, 0.54)
 	} else {
 		oceanBg = ui.RGBA(35, 83, 122, 0.035)
-		landFill = ui.RGBA(35, 83, 122, 0.14)
-		landStroke = ui.RGBA(35, 83, 122, 0.24)
+		landFill = ui.RGBA(35, 83, 122, 0.16)
+		landStroke = ui.RGBA(35, 83, 122, 0.28)
 		gridCol = ui.RGBA(28, 25, 23, 0.055)
-		nightShade = ui.RGBA(18, 28, 46, 0.13)
-		twilightCol = ui.RGBA(180, 105, 20, 0.35)
+		nightShade = ui.RGBA(18, 28, 46, 0.14)
+		twilightCol = ui.RGBA(180, 105, 20, 0.36)
+		dotDay = ui.RGBA(35, 83, 122, 0.50)
+		dotNight = ui.RGBA(35, 62, 92, 0.18)
+		dotTwilight = ui.RGBA(190, 118, 32, 0.52)
 	}
 	if frameless {
 		oceanBg = ui.Transparent
@@ -278,7 +199,9 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 		oceanBg = th.Resolve(bgStr, colortheme.RoleSurface, st.pal, st.rawColor, oceanBg)
 	}
 	if landStr, ok := PropString(props, "landColor"); ok {
-		landFill = th.Resolve(landStr, colortheme.RoleAccent, st.pal, st.rawColor, landFill)
+		cCustom := th.Resolve(landStr, colortheme.RoleAccent, st.pal, st.rawColor, landFill)
+		landFill = cCustom
+		dotDay = cCustom
 	}
 
 	box := ui.Box(c).FillWidth().Height(height).Radius(radius).
@@ -294,7 +217,12 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 			return
 		}
 		pt.Clip(r, radius, func() {
-			// 1. Subtle cartographic graticule.
+			subLat, subLon := subsolarPoint(utcTime)
+			decRad := subLat * math.Pi / 180.0
+			sinDec := math.Sin(decRad)
+			cosDec := math.Cos(decRad)
+
+			// 1. Optional subtle cartographic graticule.
 			if showGrid {
 				for _, lat := range []float64{-30, 0, 30, 60} {
 					_, y := projectWorld(0, lat, r)
@@ -314,29 +242,88 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 				}
 			}
 
-			// 2. Vector landmasses.
-			for _, poly := range worldLandmasses {
-				if len(poly) < 3 {
-					continue
-				}
-				p := &ui.Path{}
-				for i, ptDeg := range poly {
-					px, py := projectWorld(ptDeg[0], ptDeg[1], r)
-					if i == 0 {
-						p.MoveTo(px, py)
-					} else {
-						p.LineTo(px, py)
+			// 2. Render landmasses: either Apple/Stripe dotted matrix or Natural Earth 1:110m vector polygons.
+			if style == "dots" {
+				cellW := r.W / float32(worldDotCols)
+				cellH := r.H / float32(worldDotRows)
+				dotR := clampF(minF(cellW, cellH)*0.34, 0.85, 2.2)
+
+				dayPath := &ui.Path{}
+				nightPath := &ui.Path{}
+				twilightPath := &ui.Path{}
+
+				for row := 0; row < worldDotRows; row++ {
+					lat := worldMapMaxLat - (float64(row)+0.5)/float64(worldDotRows)*(worldMapMaxLat-worldMapMinLat)
+					latRad := lat * math.Pi / 180.0
+					sinLat := math.Sin(latRad)
+					cosLat := math.Cos(latRad)
+					stagger := 0.0
+					if row%2 == 1 {
+						stagger = 0.25
+					}
+					py := r.Y + (float32(row)+0.5)*cellH
+					baseIdx := row * worldDotCols
+					for col := 0; col < worldDotCols; col++ {
+						idx := baseIdx + col
+						if (worldDotBits[idx>>3] & (1 << uint(idx&7))) == 0 {
+							continue
+						}
+						lon := worldMapMinLon + (float64(col)+0.5+stagger)/float64(worldDotCols)*(worldMapMaxLon-worldMapMinLon)
+						px := r.X + (float32(col)+0.5+float32(stagger))*cellW
+						if !showDayNight {
+							dayPath.Circle(px, py, dotR)
+							continue
+						}
+						dLonRad := (lon - subLon) * math.Pi / 180.0
+						sinAlt := sinLat*sinDec + cosLat*cosDec*math.Cos(dLonRad)
+						switch {
+						case sinAlt > 0.07:
+							dayPath.Circle(px, py, dotR)
+						case sinAlt < -0.07:
+							nightPath.Circle(px, py, dotR*0.92)
+						default:
+							twilightPath.Circle(px, py, dotR*1.02)
+						}
 					}
 				}
-				p.Close()
-				pt.FillPath(p, landFill)
-				pt.StrokePath(p, 0.65, landStroke)
+				pt.FillPath(nightPath, dotNight)
+				pt.FillPath(dayPath, dotDay)
+				if showDayNight {
+					pt.FillPath(twilightPath, dotTwilight)
+				}
+			} else {
+				// Natural Earth 1:110m vector coastlines.
+				off := 0
+				for _, rlen := range worldLandRingLens {
+					nPts := int(rlen)
+					if nPts < 3 || off+nPts*2 > len(worldLandCoords) {
+						off += nPts * 2
+						continue
+					}
+					p := &ui.Path{}
+					var prevLon float64
+					started := false
+					for i := 0; i < nPts; i++ {
+						lon := float64(worldLandCoords[off+i*2]) * 0.1
+						lat := float64(worldLandCoords[off+i*2+1]) * 0.1
+						px, py := projectWorld(lon, lat, r)
+						if !started || math.Abs(lon-prevLon) > 180 {
+							p.MoveTo(px, py)
+							started = true
+						} else {
+							p.LineTo(px, py)
+						}
+						prevLon = lon
+					}
+					p.Close()
+					pt.FillPath(p, landFill)
+					pt.StrokePath(p, 0.55, landStroke)
+					off += nPts * 2
+				}
 			}
 
-			// 3. Real-time solar day/night terminator.
+			// 3. Solar day/night terminator curve (plus shaded night polygon in vector mode).
 			if showDayNight {
-				subLat, subLon := subsolarPoint(utcTime)
-				decRad := subLat * math.Pi / 180.0
 				tanDec := math.Tan(decRad)
 				if math.Abs(tanDec) < 0.015 {
 					if tanDec >= 0 {
@@ -345,7 +332,7 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 						tanDec = -0.015
 					}
 				}
-				steps := 90
+				steps := 96
 				termPath := &ui.Path{}
 				shadePath := &ui.Path{}
 				for i := 0; i <= steps; i++ {
@@ -362,22 +349,25 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 						shadePath.LineTo(px, py)
 					}
 				}
-				// Close night polygon toward whichever pole is in darkness.
-				darkPoleY := r.Y + r.H // south pole dark when northern summer (subLat > 0)
-				if subLat < 0 {
-					darkPoleY = r.Y // north pole dark when northern winter
+				if style != "dots" {
+					darkPoleY := r.Y + r.H
+					if subLat < 0 {
+						darkPoleY = r.Y
+					}
+					shadePath.LineTo(r.X+r.W, darkPoleY)
+					shadePath.LineTo(r.X, darkPoleY)
+					shadePath.Close()
+					pt.FillPath(shadePath, nightShade)
+					pt.StrokePath(termPath, 0.85, twilightCol)
+				} else {
+					pt.StrokePath(termPath, 0.65, twilightCol.Alpha(0.24))
 				}
-				shadePath.LineTo(r.X+r.W, darkPoleY)
-				shadePath.LineTo(r.X, darkPoleY)
-				shadePath.Close()
-				pt.FillPath(shadePath, nightShade)
-				pt.StrokePath(termPath, 0.9, twilightCol)
 
 				if showSun {
 					sx, sy := projectWorld(subLon, subLat, r)
 					sunCol := baseTh.Warning
-					pt.FillPath((&ui.Path{}).Circle(sx, sy, 5.5), sunCol.Alpha(0.22))
-					pt.FillPath((&ui.Path{}).Circle(sx, sy, 2.3), sunCol.Alpha(0.85))
+					pt.FillPath((&ui.Path{}).Circle(sx, sy, 5.2), sunCol.Alpha(0.20))
+					pt.FillPath((&ui.Path{}).Circle(sx, sy, 2.1), sunCol.Alpha(0.85))
 				}
 			}
 
@@ -410,8 +400,8 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 				if m.Color != "" {
 					mc = th.Resolve(m.Color, colortheme.RoleAccent, st.pal, st.rawColor, mc)
 				}
-				pt.FillPath((&ui.Path{}).Circle(mx, my, 4.2), baseTh.Surface.Alpha(0.75))
-				pt.FillPath((&ui.Path{}).Circle(mx, my, 2.3), mc.Alpha(0.85))
+				pt.FillPath((&ui.Path{}).Circle(mx, my, 3.8), baseTh.Surface.Alpha(0.80))
+				pt.FillPath((&ui.Path{}).Circle(mx, my, 2.1), mc.Alpha(0.88))
 			}
 
 			for _, m := range activeMarkers {
@@ -421,15 +411,15 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 					mc = th.Resolve(m.Color, colortheme.RoleAccent, st.pal, st.rawColor, mc)
 				}
 				if showCrosshair {
-					pt.Line(r.X, my, r.X+r.W, my, 0.75, mc.Alpha(0.24))
-					pt.Line(mx, r.Y, mx, r.Y+r.H, 0.75, mc.Alpha(0.24))
+					pt.Line(r.X, my, r.X+r.W, my, 0.7, mc.Alpha(0.22))
+					pt.Line(mx, r.Y, mx, r.Y+r.H, 0.7, mc.Alpha(0.22))
 				}
 				if m.Pulse {
-					pt.FillPath((&ui.Path{}).Circle(mx, my, 10.5), mc.Alpha(0.16))
-					pt.StrokePath((&ui.Path{}).Circle(mx, my, 7.2), 1.0, mc.Alpha(0.45))
+					pt.FillPath((&ui.Path{}).Circle(mx, my, 10.0), mc.Alpha(0.16))
+					pt.StrokePath((&ui.Path{}).Circle(mx, my, 6.8), 1.0, mc.Alpha(0.45))
 				}
-				pt.FillPath((&ui.Path{}).Circle(mx, my, 4.6), baseTh.Surface)
-				pt.FillPath((&ui.Path{}).Circle(mx, my, 3.3), mc)
+				pt.FillPath((&ui.Path{}).Circle(mx, my, 4.4), baseTh.Surface)
+				pt.FillPath((&ui.Path{}).Circle(mx, my, 3.1), mc)
 
 				if m.Label != "" {
 					span := ui.Span{
@@ -500,6 +490,13 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 			}
 		})
 	}
+}
+
+func minF(a, b float32) float32 {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func roundRectPath(x, y, w, h, rad float32) *ui.Path {

@@ -826,12 +826,12 @@ var builtinTemplates = []Template{
 		Features:         []string{"material=\"glass\"", "$ui.createNav", "$ui.navStack", "$ui.navRow", "$ui.hero", "$ui.worldMap(frameless)", "Escape/Back pop"},
 		DesignNotes:      "Zero nested stat cards and zero solid CTA pills. Mirrors Weather Bar's exact 26px top bar, 48px light-weight tnum Hero with right wireframe glyph, inline 12px micro-metric strip, 1px dividers, and frameless WorldMap floating directly on VibrancyGlass.",
 		Source: `<bar protocol-version="0"
-     version="1.1.0"
+     version="1.2.0"
      id="world-clock-map"
      title="世界时钟 · 地图"
      category="life"
      icon="globe"
-     description="极简毛玻璃多级交互世界时钟：点击任意城市进入二级世界地图页（含实时昼夜晨昏线与坐标定位），支持返回与 Esc 回退。"
+     description="极简毛玻璃多级交互世界时钟：点击任意城市进入二级世界地图页（Natural Earth 1:110m 点阵/轮廓双风格、实时昼夜晨昏线与坐标定位），支持返回与 Esc 回退。"
      refresh="30s"
      material="glass">
   <script><![CDATA[
@@ -852,6 +852,7 @@ var builtinTemplates = []Template{
     const nav = $ui.createNav("list");
     let pinnedId = "beijing";
     let use12h = false;
+    let mapStyle = "dots";
     let copied = false;
 
     function pad2(n) {
@@ -913,6 +914,8 @@ var builtinTemplates = []Template{
         if (savedPin) pinnedId = savedPin;
         const saved12 = await $metrix.storage.get("use12h");
         if (saved12 === "1") use12h = true;
+        const savedStyle = await $metrix.storage.get("mapStyle");
+        if (savedStyle === "dots" || savedStyle === "vector") mapStyle = savedStyle;
       },
       async scheduled() {
         $metrix.invalidate();
@@ -929,6 +932,12 @@ var builtinTemplates = []Template{
           $metrix.invalidate();
         };
 
+        const toggleMapStyle = () => {
+          mapStyle = mapStyle === "dots" ? "vector" : "dots";
+          $metrix.storage.set("mapStyle", mapStyle);
+          $metrix.invalidate();
+        };
+
         const setPinned = (id) => {
           pinnedId = id;
           $metrix.storage.set("pinnedId", id);
@@ -942,6 +951,7 @@ var builtinTemplates = []Template{
             tooltip: pinned.name + " " + formatClock(pinnedD, false) + " (" + pinned.tz + ")",
             menu: [
               { label: use12h ? "切换为 24 小时制" : "切换为 12 小时制", onClick: toggle12h },
+              { label: mapStyle === "dots" ? "切换为矢量轮廓地图" : "切换为点阵世界地图", onClick: toggleMapStyle },
               { separator: true },
               ...CITIES.slice(0, 5).map(c => ({
                 label: (c.id === pinnedId ? "✓ " : "") + c.name + "  " + formatClock(cityDate(c, nowMs), false),
@@ -1012,6 +1022,12 @@ var builtinTemplates = []Template{
                 backLabel: "返回",
                 actions: [
                   $ui.iconButton({
+                    icon: "layers",
+                    color: mapStyle === "vector" ? "accent" : "textMuted",
+                    tooltip: mapStyle === "dots" ? "切换为矢量轮廓地图" : "切换为点阵世界地图",
+                    onClick: toggleMapStyle
+                  }),
+                  $ui.iconButton({
                     icon: "pin",
                     color: isPinned ? "accent" : "textMuted",
                     background: isPinned ? "accentSurface" : "",
@@ -1045,6 +1061,7 @@ var builtinTemplates = []Template{
                   $ui.divider(),
                   $ui.worldMap({
                     height: 152,
+                    style: mapStyle,
                     frameless: true,
                     showDayNight: true,
                     showSun: true,

@@ -978,9 +978,9 @@ const barUIKitJS = `(function () {
   function worldMap(opts) {
     return h("WorldMap", Object.assign({
       height: 150,
+      style: "dots",
       frameless: true,
       showDayNight: true,
-      showGrid: true,
       showCrosshair: true
     }, opts || {}));
   }

@@ -125,11 +125,33 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 	if !foundBack || !foundTokyo || !foundRegion {
 		t.Fatalf("expected 返回, 东京, 日本 on detail page, got texts=%v", ttDark.Texts())
 	}
-	saveBarTestPNG(t, ttDark, "27-bar-worldclock-map-dark")
+	saveBarTestPNG(t, ttDark, "27-bar-worldclock-map-dots-dark")
 
 	ttLight.Frame()
 	ttLight.Frame()
-	saveBarTestPNG(t, ttLight, "27-bar-worldclock-map-light")
+	saveBarTestPNG(t, ttLight, "27-bar-worldclock-map-dots-light")
+
+	// 2b. Toggle style to Natural Earth 1:110m vector coastlines via tray menu action and verify.
+	var styleActID string
+	for _, m := range snap2.Tray.Menu {
+		if m.Label == "切换为矢量轮廓地图" {
+			styleActID = m.ActionID
+			break
+		}
+	}
+	if styleActID == "" {
+		t.Fatalf("missing style toggle menu action")
+	}
+	if _, ok := inst.InvokeActionSync(styleActID, 3*time.Second); !ok {
+		t.Fatalf("invoke style toggle failed")
+	}
+	ttDark.Frame()
+	ttDark.Frame()
+	saveBarTestPNG(t, ttDark, "27-bar-worldclock-map-vector-dark")
+	ttLight.Frame()
+	ttLight.Frame()
+	saveBarTestPNG(t, ttLight, "27-bar-worldclock-map-vector-light")
+	snap2 = inst.Snapshot()
 
 	// 3. Clicking another city on WorldMap (via onSelect -> OnChangeID) switches detail to London.
 	var mapActionID string
