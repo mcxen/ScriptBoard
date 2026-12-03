@@ -161,7 +161,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 					if aid, ok := ac.register(pv); ok {
 						n.OnClickID = aid
 					}
-				case "onChange":
+				case "onChange", "onSelect":
 					if aid, ok := ac.register(pv); ok {
 						n.OnChangeID = aid
 					}

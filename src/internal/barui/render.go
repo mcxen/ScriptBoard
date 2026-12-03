@@ -501,6 +501,9 @@ func renderNodeWith(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	case "Chart":
 		renderChart(c, n, th, st)
 		return
+	case "WorldMap":
+		renderWorldMap(c, n, th, opts, st)
+		return
 	}
 
 	var el ui.Element
@@ -1986,6 +1989,24 @@ func parseShortcutSpec(s string) (ui.Modifiers, ui.Key, bool) {
 	k := strings.ToUpper(strings.TrimSpace(parts[len(parts)-1]))
 	if len(k) == 1 && k[0] >= 'A' && k[0] <= 'Z' {
 		return mod, ui.KeyA + ui.Key(k[0]-'A'), true
+	}
+	switch k {
+	case "ESC", "ESCAPE":
+		return mod, ui.KeyEscape, true
+	case "BACK":
+		return mod, ui.KeyBack, true
+	case "BACKSPACE":
+		return mod, ui.KeyBackspace, true
+	case "ENTER", "RETURN":
+		return mod, ui.KeyEnter, true
+	case "LEFT":
+		return mod, ui.KeyLeft, true
+	case "RIGHT":
+		return mod, ui.KeyRight, true
+	case "UP":
+		return mod, ui.KeyUp, true
+	case "DOWN":
+		return mod, ui.KeyDown, true
 	}
 	return 0, 0, false
 }

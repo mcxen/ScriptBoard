@@ -817,6 +817,169 @@ const barUIKitJS = `(function () {
     return h("Row", { fillWidth: true, gap: 12, wrap: true }, cells);
   }
 
+  function createNav(initialRoute, initialParams) {
+    var rootName = String(initialRoute || "index");
+    var stack = [{ name: rootName, params: initialParams || {} }];
+    function trigger() {
+      if (typeof $metrix !== "undefined" && $metrix && typeof $metrix.invalidate === "function") {
+        $metrix.invalidate();
+      }
+    }
+    var nav = {
+      push: function (name, params) {
+        if (!name) return;
+        stack.push({ name: String(name), params: params || {} });
+        trigger();
+      },
+      pop: function () {
+        if (stack.length <= 1) return false;
+        stack.pop();
+        trigger();
+        return true;
+      },
+      replace: function (name, params) {
+        if (!name) return;
+        stack[stack.length - 1] = { name: String(name), params: params || {} };
+        trigger();
+      },
+      reset: function (params) {
+        stack = [{ name: rootName, params: params || {} }];
+        trigger();
+      },
+      is: function (name) {
+        return stack[stack.length - 1].name === String(name);
+      }
+    };
+    Object.defineProperties(nav, {
+      current: { get: function () { return stack[stack.length - 1]; } },
+      name: { get: function () { return stack[stack.length - 1].name; } },
+      params: { get: function () { return stack[stack.length - 1].params || {}; } },
+      depth: { get: function () { return stack.length; } },
+      canGoBack: { get: function () { return stack.length > 1; } },
+      stack: { get: function () { return stack.slice(); } }
+    });
+    return nav;
+  }
+
+  function navBar(opts) {
+    opts = opts || {};
+    var backLabel = opts.backLabel != null ? String(opts.backLabel) : "";
+    var title = opts.title != null ? String(opts.title) : "";
+    var subtitle = opts.subtitle != null ? String(opts.subtitle) : "";
+    var actions = Array.isArray(opts.actions) ? opts.actions : (opts.actions ? [opts.actions] : []);
+
+    var backBtn = null;
+    if (typeof opts.onBack === "function") {
+      backBtn = h("Row", {
+        alignItems: "center",
+        gap: 3,
+        padding: backLabel ? [3, 8, 3, 4] : [4, 6, 4, 4],
+        radius: 7,
+        background: "surfaceSubtle",
+        onClick: opts.onBack
+      },
+        h("Icon", { name: "chevron-left", fontSize: 13, width: 13, height: 13, shrink: 0, textColor: "accent" }),
+        backLabel ? h("Text", { fontSize: 11.5, fontWeight: 500, textColor: "accent", singleLine: true }, backLabel) : null
+      );
+    }
+
+    var titleNode = h("Column", { grow: 1, gap: 1 },
+      title ? h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, title) : null,
+      subtitle ? h("Text", { fontSize: 10.5, textColor: "textMuted", singleLine: true }, subtitle) : null
+    );
+
+    var rowChildren = [];
+    if (backBtn) rowChildren.push(backBtn);
+    rowChildren.push(titleNode);
+    for (var i = 0; i < actions.length; i++) {
+      if (actions[i]) rowChildren.push(actions[i]);
+    }
+    return h("Row", { fillWidth: true, alignItems: "center", gap: 8, minHeight: 28 }, rowChildren);
+  }
+
+  function navRow(opts) {
+    var merged = Object.assign({ chevron: true }, opts || {});
+    return h("ListRow", merged);
+  }
+
+  function navStack(nav, routes, opts) {
+    opts = opts || {};
+    routes = routes || {};
+    var cur = nav && nav.current ? nav.current : { name: "index", params: {} };
+    var handler = routes[cur.name];
+    if (typeof handler !== "function") {
+      var keys = Object.keys(routes);
+      if (keys.length > 0 && typeof routes[keys[0]] === "function") {
+        handler = routes[keys[0]];
+      }
+    }
+    var rendered = typeof handler === "function" ? handler(cur.params || {}, nav) : null;
+
+    var children = [];
+    var pageProps = {};
+    if (rendered && typeof rendered === "object" && !rendered.type) {
+      // Page descriptor: { title, subtitle, backLabel, actions, showNavBar, body, header }
+      var showBar = rendered.showNavBar != null ? !!rendered.showNavBar : !!(nav && nav.canGoBack);
+      if (rendered.header) {
+        children.push(rendered.header);
+      } else if (showBar) {
+        children.push(navBar({
+          title: rendered.title,
+          subtitle: rendered.subtitle,
+          backLabel: rendered.backLabel != null ? rendered.backLabel : (opts.backLabel != null ? opts.backLabel : ""),
+          actions: rendered.actions,
+          onBack: nav && nav.canGoBack ? function () { nav.pop(); } : null
+        }));
+        if (rendered.divider !== false) {
+          children.push(h("Divider", {}));
+        }
+      }
+      if (Array.isArray(rendered.body)) {
+        for (var i = 0; i < rendered.body.length; i++) {
+          if (rendered.body[i]) children.push(rendered.body[i]);
+        }
+      } else if (rendered.body) {
+        children.push(rendered.body);
+      }
+      if (rendered.preferredWidth) pageProps.preferredWidth = rendered.preferredWidth;
+      if (rendered.preferredHeight) pageProps.preferredHeight = rendered.preferredHeight;
+    } else if (rendered) {
+      children.push(rendered);
+    }
+
+    var shortcuts = Object.assign({}, opts.shortcuts || {});
+    if (nav && nav.canGoBack && opts.escToBack !== false) {
+      var doPop = function () { nav.pop(); };
+      if (!shortcuts.Escape) shortcuts.Escape = doPop;
+      if (!shortcuts.Back) shortcuts.Back = doPop;
+    }
+
+    var rootProps = Object.assign({
+      preferredWidth: 312,
+      padding: [10, 14, 14, 14],
+      gap: 10,
+      fillWidth: true,
+      safeArea: true
+    }, opts.containerProps || {}, pageProps);
+    if (opts.preferredWidth) rootProps.preferredWidth = opts.preferredWidth;
+    if (opts.preferredHeight) rootProps.preferredHeight = opts.preferredHeight;
+    if (opts.padding != null) rootProps.padding = opts.padding;
+    if (opts.gap != null) rootProps.gap = opts.gap;
+    if (Object.keys(shortcuts).length > 0) {
+      rootProps.shortcuts = shortcuts;
+    }
+    return h("Column", rootProps, children);
+  }
+
+  function worldMap(opts) {
+    return h("WorldMap", Object.assign({
+      height: 148,
+      showDayNight: true,
+      showGrid: true,
+      showCrosshair: true
+    }, opts || {}));
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -838,6 +1001,11 @@ const barUIKitJS = `(function () {
     commandDot: commandDot,
     commandValue: commandValue,
     commandFieldStrip: commandFieldStrip,
+    createNav: createNav,
+    navBar: navBar,
+    navRow: navRow,
+    navStack: navStack,
+    worldMap: worldMap,
     empty: empty,
     skeleton: skeleton,
     footer: footer,

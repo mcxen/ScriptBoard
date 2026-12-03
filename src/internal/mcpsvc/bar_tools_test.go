@@ -481,7 +481,7 @@ func TestBarTemplatesPreviewAndActionArgWorkflow(t *testing.T) {
 
 	// 4. app_info exposes barTemplates and upgraded VDOM/runtime capabilities.
 	infoOut, infoErr := callMCPTool(t, srv, "app_info", nil)
-	if infoErr || !strings.Contains(infoOut, `"Ring"`) || !strings.Contains(infoOut, `"barTemplates": 6`) {
+	if infoErr || !strings.Contains(infoOut, `"Ring"`) || !strings.Contains(infoOut, `"WorldMap"`) || !strings.Contains(infoOut, `"$ui.navStack"`) || !strings.Contains(infoOut, `"barTemplates": 7`) {
 		t.Fatalf("unexpected app_info (err=%v): %s", infoErr, infoOut)
 	}
 }

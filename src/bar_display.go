@@ -322,10 +322,10 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 
 	var win *mygo.Window
 	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func(c *ui.Context) {
+		build(c)
 		if c.Shortcut(0, ui.KeyEscape) && win != nil {
 			win.Close()
 		}
-		build(c)
 	})))
 	win.OnBlur(func() {
 		win.Close()

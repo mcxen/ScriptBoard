@@ -460,9 +460,6 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 	var win *mygo.Window
 	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func(c *ui.Context) {
 		applySkin(c)
-		if c.Shortcut(0, ui.KeyEscape) && win != nil {
-			win.Close()
-		}
 		th := barThemeFor(c, barThemeAuto)
 		if it.IsBar {
 			sc, ok := a.store.Script(id)
@@ -486,6 +483,9 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 			}, func(aid string, arg any) {
 				a.invokeBarActionWithArg(id, aid, arg)
 			})
+			if c.Shortcut(0, ui.KeyEscape) && win != nil {
+				win.Close()
+			}
 			return
 		}
 		sc, ok := a.store.Script(id)
@@ -499,6 +499,9 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		_, vals := a.viewOf(id, meta.Dims)
 		st := a.ensure(a.runKeyOf(id, sc, meta, vals), sc, vals)
 		a.renderScriptMenuCard(c, sc, st, meta, th, true)
+		if c.Shortcut(0, ui.KeyEscape) && win != nil {
+			win.Close()
+		}
 	})))
 	win.OnBlur(func() {
 		win.Close()
