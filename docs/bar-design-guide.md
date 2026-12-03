@@ -1,0 +1,154 @@
+# ScriptBoard `.bar` 菜单栏组件优雅设计指南
+
+> 本文档面向 `.bar` 组件作者与 AI 助手（MCP `bar_guide` 的完整图文规范版），总结了 ScriptBoard 标志性的 **Apple Native Glass（类天气面板）无框毛玻璃设计语言**、**多级页面导航栈（`$ui.navStack`）** 与 **原生矢量地图（`$ui.worldMap`）** 最佳实践。
+
+---
+
+## 1. 核心审美：向内置「天气面板」看齐
+
+ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weather Bar）与 `world-clock-map` 为代表的 **无框毛玻璃分层（Frameless Glass Layering）**：
+
+| 设计维度 | 推荐做法（Weather Bar 标杆） | 避免做法（反模式） |
+| --- | --- | --- |
+| **背景与外框** | `<bar ... material="glass">`，外层统一 `preferredWidth: 300`, `padding: [10, 16, 16, 16]`, `gap: 12..14`, `safeArea: true` | 在毛玻璃浮窗里反复套娃带灰底、圆角和边框的 `$ui.card` / `$ui.statGrid` |
+| **顶部导航栏** | **26px 极简无框顶栏**：左图标（13px muted）+ 13px Semibold 标题 + 同行 muted 副标题 + 右侧 **26×26 无边框悬停图标微按钮**（`$ui.iconButton`） | 在 26px 顶栏塞蓝色实心大胶囊按钮、多层标题或无关文字按钮 |
+| **主数据区（Hero）** | `$ui.hero`：**44–52px 超轻体（`fontWeight: 300`）** + `letterSpacing: -1.6..-2` + `fontFeatures: "tnum"`，右侧配 40–52px 线框图标，下方一行 12px 图标 + 数值微指标 | 小号粗体数字、缺少 `tnum` 导致秒数抖动、下方再堆 3 个灰底小卡片 |
+| **层级分隔** | 用 **1px `$ui.divider()`** 把面板自然切分为 3–4 个呼吸感明确的区块 | 用重阴影、厚边框或色块强行分区 |
+| **图表与地图** | 面积曲线、`4px` 区间条（`$ui.rangeRow`）或 `frameless: true` 的 `$ui.worldMap`，直接悬浮在毛玻璃表面 | 给图表和地图加粗外框、深色不透明底框 |
+| **色彩克制** | 全部使用语义 Token（`text` / `textMuted` / `textFaint` / `accent` / `warning` / `success` / `danger`），自动适配浅色、深色与毛玻璃 | 硬编码 `#000` / `#fff`、滥用霓虹发光或彩虹徽章 |
+
+---
+
+## 2. 菜单栏多级页面导航规范（`$ui.createNav` + `$ui.navStack`）
+
+菜单栏浮窗空间紧凑，适合采用 **「一级总览列表 → 点击钻取二级详情页 → 返回」** 的苹果原生交互结构（适用于世界时钟、服务器/节点延迟、多账号配额、多城市天气、GitHub 通知详情等场景）。
+
+### 2.1 四件套原语
+
+1. **`const nav = $ui.createNav("list")`**
+   - 组件内建路由历史栈：`nav.push(name, params)`、`nav.pop()`、`nav.replace(name, params)`、`nav.reset()`；
+   - 状态属性：`nav.canGoBack`、`nav.depth`、`nav.current`、`nav.name`、`nav.params`；
+   - 每次切换自动调用 `$metrix.invalidate()` 刷新界面。
+2. **`$ui.navRow({ icon, iconPlain, iconColor, title, subtitle, value, active, onClick })`**
+   - 统一的可钻取列表行：左侧清爽无底框图标（`iconPlain: true`）、主副标题、右侧 `tnum` 等宽数值 + `›` 箭头。
+3. **`$ui.navBar({ title, subtitle, backLabel, actions, onBack })`**
+   - 26px 无框二级页顶栏：左侧悬停微亮 `< 返回`、同行标题与淡色副标题、右侧 26×26 `$ui.iconButton` 操作位。
+4. **`$ui.navStack(nav, routes, opts)`**
+   - 声明式页面分发容器：二级页只需返回 `{ title, subtitle, backLabel, actions, body }`，框架自动渲染 `$ui.navBar` + `1px Divider`；
+   - **宿主级快捷键联动**：只要 `nav.canGoBack === true`，自动注册 `Escape` 与 `Back`（鼠标侧键 / macOS 触控板手势），**按 `Esc` 优先退回上一级，回到根页再按 `Esc` 才关闭菜单栏浮窗**。
+
+### 2.2 最小优雅范例（列表 → 地图详情页）
+
+```xml
+<bar protocol-version="0" version="1.0.0" id="demo-nav-map"
+     title="节点时钟" category="life" icon="globe"
+     refresh="30s" material="glass">
+  <script><![CDATA[
+    const NODES = [
+      { id: "tokyo",  name: "东京", region: "日本", lat: 35.68, lon: 139.69, tz: "UTC+9", offsetMin: 540 },
+      { id: "london", name: "伦敦", region: "英国", lat: 51.51, lon: -0.13,  tz: "UTC+0", offsetMin: 0 }
+    ];
+    const nav = $ui.createNav("list");
+    let pinned = "tokyo";
+
+    export default {
+      render() {
+        const now = Date.now();
+        return {
+          tray: { title: "TYO", icon: "lucide:globe" },
+          panel: $ui.navStack(nav, {
+            list: () => h("Column", { fillWidth: true, gap: 10 },
+              $ui.topBar({ icon: "globe", title: "节点列表" }),
+              $ui.divider(),
+              ...NODES.map(n => $ui.navRow({
+                key: n.id,
+                icon: "clock",
+                iconPlain: true,
+                title: n.name,
+                subtitle: n.region + " · " + n.tz,
+                value: n.tz,
+                active: n.id === pinned,
+                onClick: () => nav.push("detail", { id: n.id })
+              }))
+            ),
+            detail: ({ id }) => {
+              const cur = NODES.find(x => x.id === id) || NODES[0];
+              return {
+                title: cur.name,
+                subtitle: cur.region,
+                backLabel: "返回",
+                actions: [
+                  $ui.iconButton({
+                    icon: "pin",
+                    color: cur.id === pinned ? "accent" : "textMuted",
+                    background: cur.id === pinned ? "accentSurface" : "",
+                    tooltip: "设为菜单栏主项",
+                    onClick: () => { pinned = cur.id; $metrix.invalidate(); }
+                  })
+                ],
+                body: [
+                  $ui.hero({
+                    value: cur.tz,
+                    fontSize: 44,
+                    label: cur.name,
+                    secondary: cur.region,
+                    icon: "globe",
+                    iconSize: 40,
+                    metrics: [
+                      { icon: "compass", value: cur.lat.toFixed(1) + "°N" },
+                      { icon: "map-pin", value: cur.lon.toFixed(1) + "°E" }
+                    ]
+                  }),
+                  $ui.divider(),
+                  $ui.worldMap({
+                    height: 152,
+                    frameless: true,
+                    showDayNight: true,
+                    showSun: true,
+                    utcMs: now,
+                    markers: NODES.map(n => ({
+                      id: n.id, lat: n.lat, lon: n.lon, label: n.name, active: n.id === cur.id
+                    })),
+                    onSelect: nextId => nav.replace("detail", { id: nextId })
+                  })
+                ]
+              };
+            }
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>
+```
+
+---
+
+## 3. 原生矢量地图 `$ui.worldMap` / `h("WorldMap")` 参数一览
+
+纯 Skia 离线绘制，无需任何外部瓦片或网络权限，自动适配浅色、深色与毛玻璃：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `height` | `number` | `150` | 地图高度（DIP），建议 `140–164` |
+| `frameless` | `boolean` | `true`（经由 `$ui.worldMap`） | 透明无边框融入毛玻璃面板；设为 `false` 显示浅海洋底与 1px 细框 |
+| `showDayNight` | `boolean` | `true` | 按当前 UTC 时间实时计算并绘制地球昼夜晨昏线与夜半球阴影 |
+| `showSun` | `boolean` | `false` | 标出当前太阳直射点 |
+| `showGrid` | `boolean` | `true` | 极淡经纬参考线（赤道与本初子午线略深） |
+| `showCrosshair` | `boolean` | `true` | 选中标记点的经纬十字辅助线 |
+| `markers` | `Array` | `[]` | `[{ id, lat, lon, label, active, pulse, color }]`，`active: true` 自动带脉冲光环与防裁切标签胶囊 |
+| `arcs` | `Array` | `[]` | `[{ fromLat, fromLon, toLat, toLon, color }]`，虚线弧线连接两点（适合 IP / Ping 链路展示） |
+| `onSelect` | `(id) => void` | — | 点击地图上任意标记点时触发，配合 `nav.replace(...)` 实现地图内秒切城市/节点 |
+
+---
+
+## 4. 发布前自检清单（推荐走 MCP 闭环）
+
+1. **参考标杆模板**：运行 `bar_templates` / `bar_template_get("world-clock-map")` 或 `bar_template_get("native-glass")`；
+2. **静态与沙箱校验**：调用 `bar_check`（零警告）→ `bar_run` 测试点击钻取与返回；
+3. **明暗双主题视觉体检**：调用 `bar_preview` 检查 `lightPath` 与 `darkPath` 截图：
+   - 顶栏是否保持 26px 克制，无多余大色块按钮？
+   - Hero 数字是否开启 `tnum`、字重轻盈、无裁切？
+   - 是否去除了不必要的灰底嵌套小卡片？
+   - 二级页是否支持 `< 返回` 点击与 `Esc` 键盘回退？
+4. **一键分享到社区**：在应用内打开「社区 → 发布组件」，无需登录即可直接发布到开放 GitHub 市场 [`mcxen/ScriptBoard-Market`](https://github.com/mcxen/ScriptBoard-Market)。

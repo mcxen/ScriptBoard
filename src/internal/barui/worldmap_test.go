@@ -110,17 +110,20 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 	}
 
 	// Verify WorldMap detail page text & capture Light/Dark screenshots.
-	foundBack, foundTokyo := false, false
+	foundBack, foundTokyo, foundRegion := false, false, false
 	for _, txt := range ttDark.Texts() {
 		if txt == "返回" {
 			foundBack = true
 		}
-		if txt == "东京 · 日本" {
+		if txt == "东京" {
 			foundTokyo = true
 		}
+		if txt == "日本" {
+			foundRegion = true
+		}
 	}
-	if !foundBack || !foundTokyo {
-		t.Fatalf("expected 返回 and 东京 · 日本 on detail page, got texts=%v", ttDark.Texts())
+	if !foundBack || !foundTokyo || !foundRegion {
+		t.Fatalf("expected 返回, 东京, 日本 on detail page, got texts=%v", ttDark.Texts())
 	}
 	saveBarTestPNG(t, ttDark, "27-bar-worldclock-map-dark")
 
@@ -146,13 +149,13 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 	ttDark.Frame()
 	foundLondon := false
 	for _, txt := range ttDark.Texts() {
-		if txt == "伦敦 · 英国" {
+		if txt == "伦敦" {
 			foundLondon = true
 			break
 		}
 	}
 	if !foundLondon {
-		t.Fatalf("expected 伦敦 · 英国 after map pin select, got %v", ttDark.Texts())
+		t.Fatalf("expected 伦敦 after map pin select, got %v", ttDark.Texts())
 	}
 
 	// 4. Press Escape -> pops back to Level 1 list!

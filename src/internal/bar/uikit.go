@@ -872,29 +872,33 @@ const barUIKitJS = `(function () {
     if (typeof opts.onBack === "function") {
       backBtn = h("Row", {
         alignItems: "center",
-        gap: 3,
-        padding: backLabel ? [3, 8, 3, 4] : [4, 6, 4, 4],
-        radius: 7,
-        background: "surfaceSubtle",
+        gap: 2,
+        height: 26,
+        padding: backLabel ? [0, 6, 0, 2] : [0, 5, 0, 5],
+        radius: 6,
+        hover: { background: "surfaceHover" },
+        pressed: { background: "surfacePressed" },
+        tooltip: backLabel || "Back",
         onClick: opts.onBack
       },
-        h("Icon", { name: "chevron-left", fontSize: 13, width: 13, height: 13, shrink: 0, textColor: "accent" }),
-        backLabel ? h("Text", { fontSize: 11.5, fontWeight: 500, textColor: "accent", singleLine: true }, backLabel) : null
+        h("Icon", { name: "chevron-left", fontSize: 14, width: 14, height: 14, shrink: 0, textColor: "textMuted" }),
+        backLabel ? h("Text", { fontSize: 12, fontWeight: 500, textColor: "textMuted", singleLine: true }, backLabel) : null
       );
     }
 
-    var titleNode = h("Column", { grow: 1, gap: 1 },
-      title ? h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, title) : null,
-      subtitle ? h("Text", { fontSize: 10.5, textColor: "textMuted", singleLine: true }, subtitle) : null
-    );
-
     var rowChildren = [];
     if (backBtn) rowChildren.push(backBtn);
-    rowChildren.push(titleNode);
+    if (title) {
+      rowChildren.push(h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, title));
+    }
+    if (subtitle) {
+      rowChildren.push(h("Text", { fontSize: 12, textColor: "textMuted", singleLine: true, shrink: 1 }, subtitle));
+    }
+    rowChildren.push(h("Spacer", {}));
     for (var i = 0; i < actions.length; i++) {
       if (actions[i]) rowChildren.push(actions[i]);
     }
-    return h("Row", { fillWidth: true, alignItems: "center", gap: 8, minHeight: 28 }, rowChildren);
+    return h("Row", { fillWidth: true, alignItems: "center", gap: 6, height: 26 }, rowChildren);
   }
 
   function navRow(opts) {
@@ -955,9 +959,9 @@ const barUIKitJS = `(function () {
     }
 
     var rootProps = Object.assign({
-      preferredWidth: 312,
-      padding: [10, 14, 14, 14],
-      gap: 10,
+      preferredWidth: 300,
+      padding: [10, 16, 16, 16],
+      gap: 12,
       fillWidth: true,
       safeArea: true
     }, opts.containerProps || {}, pageProps);
@@ -973,7 +977,8 @@ const barUIKitJS = `(function () {
 
   function worldMap(opts) {
     return h("WorldMap", Object.assign({
-      height: 148,
+      height: 150,
+      frameless: true,
       showDayNight: true,
       showGrid: true,
       showCrosshair: true

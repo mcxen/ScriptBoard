@@ -18,7 +18,7 @@ A §.bar§ component is an XML bundle containing permissions, user-configurable 
 
 ## 1. Quick-Start Design Workflow (MCP Visual Loop)
 
-1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the 6 built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§).
+1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the 7 built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§, §world-clock-map§).
 2. **Validate structure & compilation**: call §bar_check§ before saving.
 3. **Test data, Cookies & interactions in sandbox**: call §bar_run§ (with §mockFetch§, §curl§/§cookieHeader§, §useSavedState§, §actionID§ + §actionArg§ for switches/tabs).
 4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§) and receive automatic contrast/overflow/layout audit warnings.
@@ -34,6 +34,10 @@ ScriptBoard's flagship visual aesthetic combines **Paper & Ink restraint** with 
 - **Oversized Light Hero Typography**: Use §$ui.hero({ value, unit, label, secondary, icon, metrics })§ (§fontSize: 44–52§, §fontWeight: 300§, §letterSpacing: -1.5..-2§, §fontFeatures: "tnum"§, §contentTransition: { numeric: true }§) paired with a crisp right-side wireframe icon or clean Ring and one horizontal line of 12px §tnum§ micro-metrics.
 - **Restrained Archival Color**: Default to §text§, §textMuted§, §accent§, §success§, §warning§, and §danger§ semantic tokens (or muted archival tones §#23537A§, §#2A7B62§, §#C26D2D§); avoid unrequested neon glows, LED matrices, or rainbow badges unless explicitly desired.
 - **Range Bars & Stale-While-Error**: Use §$ui.rangeRow(...)§ for low/high distributions (latency bounds, temperatures, P50–P99) and §$ui.staleError(lastError)§ to surface refresh failures without wiping cached data.
+- **Anti-Patterns (Never Do on Glass)**:
+  - Do NOT nest gray-filled bordered §$ui.statGrid§ / §$ui.card§ boxes below a Hero when a 12px §icon + tnum§ micro-metric row (§$ui.hero({ metrics })§) communicates the same data cleanly.
+  - Do NOT put solid colored CTA pills (§Button variant="primary"§) in the 26px top bar — use borderless 26×26 §$ui.iconButton§ micro-buttons (e.g. §pin§, §copy§, §refresh-cw§).
+  - Do NOT draw heavy outer borders around §WorldMap§ or sparkline §Chart§ on glass — use §frameless: true§ so graphics float directly on OS vibrancy.
 
 ---
 
@@ -122,6 +126,45 @@ Export default object:
 
 ---
 
+## 4.5. Multi-Level Navigation Stack (§$ui.createNav§ & §$ui.navStack§)
+
+Menu bar panels support native multi-level drill-down (e.g. city/node/account list → detail map/chart sub-page → Back / §Esc§). Always use the built-in navigation primitives rather than ad-hoc booleans:
+
+- §const nav = $ui.createNav("list")§ — stateful history stack with §nav.push(name, params)§, §nav.pop()§, §nav.replace(name, params)§, §nav.reset()§, §nav.canGoBack§, §nav.depth§, §nav.current§, §nav.params§ (auto-triggers §$metrix.invalidate()§).
+- §$ui.navRow({ icon, iconPlain, iconColor, title, subtitle, value, active, onClick })§ — clickable drill-down §ListRow§ with trailing §chevron-right§ indicator.
+- §$ui.navBar({ title, subtitle, backLabel, actions, onBack })§ — Weather-Bar-grade 26px borderless navigation header (hover-tinted §< 返回§ button + title/subtitle + right 26×26 §$ui.iconButton§ slot).
+- §$ui.navStack(nav, routes, opts)§ — declarative stack container (§preferredWidth: 300§, §padding: [10, 16, 16, 16]§, §gap: 12§, §safeArea: true§). When a sub-page route returns a page descriptor §{ title, subtitle, backLabel, actions, body }§, §navStack§ automatically renders §$ui.navBar§ + §1px Divider§ and registers §Escape§ + §Back§ shortcuts so pressing §Esc§ or swiping Back pops one level before closing the OS flyout.
+
+§§§js
+const nav = $ui.createNav("list");
+return {
+  tray: { title: "BJ 19:24", icon: "lucide:globe" },
+  panel: $ui.navStack(nav, {
+    list: () => h("Column", { gap: 10 }, [
+      $ui.topBar({ icon: "globe", title: "世界时钟" }),
+      $ui.divider(),
+      ...cities.map(c => $ui.navRow({
+        icon: "sun", iconPlain: true, title: c.name, subtitle: c.tz, value: c.time,
+        onClick: () => nav.push("map", { id: c.id })
+      }))
+    ]),
+    map: ({ id }) => ({
+      title: city.name,
+      subtitle: city.region,
+      backLabel: "返回",
+      actions: [$ui.iconButton({ icon: "pin", onClick: pinCity })],
+      body: [
+        $ui.hero({ value: city.time, fontSize: 44, label: "白天", secondary: city.tz, icon: "sun", metrics: [...] }),
+        $ui.divider(),
+        $ui.worldMap({ height: 152, frameless: true, showDayNight: true, showSun: true, markers, onSelect: id => nav.replace("map", { id }) })
+      ]
+    })
+  })
+};
+§§§
+
+---
+
 ## 5. Styling Tokens & Aesthetic Conventions
 
 ### Semantic Theme Tokens (Adapt Automatically to Light / Dark / Glass)
@@ -149,6 +192,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
   - §Progress§: §value§, §max§ (100), §height§, §style§ (§"solid"§ | §"gradient"§ | §"segmented"§ | §"matrix"§), §color§, §toColor§, §segments§, §animate§ (matrix shimmer).
   - §Ring§: circular progress ring — §value§, §max§ (100), §size§ (default 74), §thickness§, §style§ (§"solid"§ | §"gradient"§ | §"matrix"§), §color§, §toColor§, §label§, §sublabel§.
   - §Chart§: §type§ (§"line"§ | §"area"§ | §"bar"§ | §"sparkline"§), §height§, §curve: "monotone"§, §strokeWidth§, §xDomain§, §referenceLine§ (§number§ or §{ value, color }§), §series: [{ name, color, fill: { from, to }, points: [{ x, y }] }]§.
+  - §WorldMap§ (shorthand §$ui.worldMap(opts)§): offline native vector world map — §height§ (default 150), §frameless: true§ (transparent borderless glass integration), §showDayNight: true§ (real-time solar terminator), §showSun: true§ (subsolar marker), §showGrid: true§, §showCrosshair: true§, §utcMs§ (optional timestamp override), §markers: [{ id, lat, lon, label, active, pulse, color }]§, §arcs: [{ fromLat, fromLon, toLat, toLon, color }]§, §onSelect: id => ...§ (click any marker pin on the map).
 - **Interactive Controls** (testable via MCP §bar_run§ / §bar_preview§ with §actionID§ + §actionArg§):
   - §Button§: §variant§ (§"primary"§ | §"danger"§ | §"soft"§ | §"ghost"§), §icon§, §disabled§, §onClick: () => ...§.
   - §Segmented§: §value§, §options: [{ value, label }]§, §onChange: val => ...§.

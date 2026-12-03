@@ -244,6 +244,7 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	showGrid := propBool(props, "showGrid", true)
 	showSun := propBool(props, "showSun", false)
 	showCrosshair := propBool(props, "showCrosshair", true)
+	frameless := propBool(props, "frameless", false)
 
 	utcTime := time.Now().UTC()
 	if ms, ok := PropFloat(props, "utcMs"); ok && ms > 0 {
@@ -256,19 +257,22 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	// Theme-aware cartographic palette (Paper & Ink light / Charcoal Ink dark).
 	var oceanBg, landFill, landStroke, gridCol, nightShade, twilightCol ui.Color
 	if th.Dark {
-		oceanBg = ui.RGBA(18, 22, 30, 0.72)
-		landFill = ui.RGBA(175, 190, 212, 0.22)
-		landStroke = ui.RGBA(198, 212, 232, 0.28)
-		gridCol = ui.RGBA(255, 255, 255, 0.06)
-		nightShade = ui.RGBA(4, 7, 15, 0.44)
+		oceanBg = ui.RGBA(18, 22, 30, 0.36)
+		landFill = ui.RGBA(185, 200, 220, 0.20)
+		landStroke = ui.RGBA(210, 224, 242, 0.24)
+		gridCol = ui.RGBA(255, 255, 255, 0.05)
+		nightShade = ui.RGBA(4, 7, 15, 0.34)
 		twilightCol = ui.RGBA(217, 155, 67, 0.34)
 	} else {
-		oceanBg = ui.RGBA(35, 83, 122, 0.055)
-		landFill = ui.RGBA(35, 83, 122, 0.16)
-		landStroke = ui.RGBA(35, 83, 122, 0.28)
-		gridCol = ui.RGBA(28, 25, 23, 0.065)
-		nightShade = ui.RGBA(18, 28, 46, 0.16)
+		oceanBg = ui.RGBA(35, 83, 122, 0.035)
+		landFill = ui.RGBA(35, 83, 122, 0.14)
+		landStroke = ui.RGBA(35, 83, 122, 0.24)
+		gridCol = ui.RGBA(28, 25, 23, 0.055)
+		nightShade = ui.RGBA(18, 28, 46, 0.13)
 		twilightCol = ui.RGBA(180, 105, 20, 0.35)
+	}
+	if frameless {
+		oceanBg = ui.Transparent
 	}
 	if bgStr, ok := PropString(props, "background"); ok {
 		oceanBg = th.Resolve(bgStr, colortheme.RoleSurface, st.pal, st.rawColor, oceanBg)
@@ -279,8 +283,10 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 
 	box := ui.Box(c).FillWidth().Height(height).Radius(radius).
 		Background(oceanBg).
-		BorderWidth(1).BorderColor(baseTh.Border).
 		Clip()
+	if !frameless {
+		box = box.BorderWidth(1).BorderColor(baseTh.Border)
+	}
 	box = applySizeProps(box, props)
 
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {

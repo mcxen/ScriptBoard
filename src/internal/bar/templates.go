@@ -817,34 +817,34 @@ var builtinTemplates = []Template{
 	{
 		ID:               "world-clock-map",
 		Name:             "World Clock · Map Drill-down",
-		Style:            "Multi-Level NavStack + Vector World Map",
+		Style:            "Weather-Bar Glass + NavStack + WorldMap",
 		Category:         "life",
 		Icon:             "globe",
-		Description:      "Interactive menu bar world clock demonstrating $ui.createNav / $ui.navStack / $ui.navRow drill-down from a city list into a real-time day/night vector WorldMap detail page with Back & Esc navigation.",
-		RecommendedWidth: 320,
-		Tags:             []string{"clock", "world-map", "navigation", "drill-down", "day-night", "offline"},
-		Features:         []string{"$ui.createNav", "$ui.navStack", "$ui.navRow", "$ui.worldMap", "Escape/Back pop"},
-		DesignNotes:      "Root page lists global cities with tabular numerals and chevron drill-down rows. Clicking any city pushes a detail page with an automatic back bar, live solar day/night WorldMap, clickable city pins, and pin-to-tray action.",
+		Description:      "Frameless Apple-native glass world clock modeled on Weather Bar: 26px borderless top bar, $ui.navRow drill-down into a 48px light tnum Hero + inline micro-metrics + frameless day/night vector WorldMap.",
+		RecommendedWidth: 300,
+		Tags:             []string{"clock", "world-map", "navigation", "drill-down", "glass", "day-night", "offline"},
+		Features:         []string{"material=\"glass\"", "$ui.createNav", "$ui.navStack", "$ui.navRow", "$ui.hero", "$ui.worldMap(frameless)", "Escape/Back pop"},
+		DesignNotes:      "Zero nested stat cards and zero solid CTA pills. Mirrors Weather Bar's exact 26px top bar, 48px light-weight tnum Hero with right wireframe glyph, inline 12px micro-metric strip, 1px dividers, and frameless WorldMap floating directly on VibrancyGlass.",
 		Source: `<bar protocol-version="0"
-     version="1.0.0"
+     version="1.1.0"
      id="world-clock-map"
      title="世界时钟 · 地图"
      category="life"
      icon="globe"
-     description="菜单栏世界时钟：点击任意城市进入二级世界地图详情页（含实时昼夜晨昏线与坐标定位），支持返回与 Esc 回退。"
+     description="极简毛玻璃多级交互世界时钟：点击任意城市进入二级世界地图页（含实时昼夜晨昏线与坐标定位），支持返回与 Esc 回退。"
      refresh="30s"
      material="glass">
   <script><![CDATA[
     const CITIES = [
-      { id: "beijing",      code: "BJ",  name: "北京",   region: "中国",   tz: "UTC+8",  offsetMin: 480,  lat: 39.90,  lon: 116.41 },
-      { id: "tokyo",        code: "TYO", name: "东京",   region: "日本",   tz: "UTC+9",  offsetMin: 540,  lat: 35.68,  lon: 139.69 },
-      { id: "singapore",    code: "SGP", name: "新加坡", region: "新加坡", tz: "UTC+8",  offsetMin: 480,  lat: 1.35,   lon: 103.82 },
-      { id: "dubai",        code: "DXB", name: "迪拜",   region: "阿联酋", tz: "UTC+4",  offsetMin: 240,  lat: 25.20,  lon: 55.27 },
-      { id: "london",       code: "LDN", name: "伦敦",   region: "英国",   tz: "UTC+0",  offsetMin: 0,    lat: 51.51,  lon: -0.13 },
-      { id: "paris",        code: "PAR", name: "巴黎",   region: "法国",   tz: "UTC+1",  offsetMin: 60,   lat: 48.86,  lon: 2.35 },
-      { id: "newyork",      code: "NYC", name: "纽约",   region: "美国",   tz: "UTC-5",  offsetMin: -300, lat: 40.71,  lon: -74.01 },
-      { id: "sanfrancisco", code: "SFO", name: "旧金山", region: "美国",   tz: "UTC-8",  offsetMin: -480, lat: 37.77,  lon: -122.42 },
-      { id: "sydney",       code: "SYD", name: "悉尼",   region: "澳大利亚", tz: "UTC+11", offsetMin: 660, lat: -33.87, lon: 151.21 }
+      { id: "beijing",      code: "BJ",  name: "北京",   region: "中国",     tz: "UTC+8",  offsetMin: 480,  lat: 39.90,  lon: 116.41 },
+      { id: "tokyo",        code: "TYO", name: "东京",   region: "日本",     tz: "UTC+9",  offsetMin: 540,  lat: 35.68,  lon: 139.69 },
+      { id: "singapore",    code: "SGP", name: "新加坡", region: "新加坡",   tz: "UTC+8",  offsetMin: 480,  lat: 1.35,   lon: 103.82 },
+      { id: "dubai",        code: "DXB", name: "迪拜",   region: "阿联酋",   tz: "UTC+4",  offsetMin: 240,  lat: 25.20,  lon: 55.27 },
+      { id: "london",       code: "LDN", name: "伦敦",   region: "英国",     tz: "UTC+0",  offsetMin: 0,    lat: 51.51,  lon: -0.13 },
+      { id: "paris",        code: "PAR", name: "巴黎",   region: "法国",     tz: "UTC+1",  offsetMin: 60,   lat: 48.86,  lon: 2.35 },
+      { id: "newyork",      code: "NYC", name: "纽约",   region: "美国",     tz: "UTC-5",  offsetMin: -300, lat: 40.71,  lon: -74.01 },
+      { id: "sanfrancisco", code: "SFO", name: "旧金山", region: "美国",     tz: "UTC-8",  offsetMin: -480, lat: 37.77,  lon: -122.42 },
+      { id: "sydney",       code: "SYD", name: "悉尼",   region: "澳大利亚", tz: "UTC+11", offsetMin: 660,  lat: -33.87, lon: 151.21 }
     ];
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -852,6 +852,7 @@ var builtinTemplates = []Template{
     const nav = $ui.createNav("list");
     let pinnedId = "beijing";
     let use12h = false;
+    let copied = false;
 
     function pad2(n) {
       return (n < 10 ? "0" : "") + n;
@@ -882,10 +883,10 @@ var builtinTemplates = []Template{
     }
 
     function formatDayPhase(hour) {
-      if (hour >= 6 && hour < 9)   return { label: "清晨", icon: "sun",  tone: "warning" };
-      if (hour >= 9 && hour < 17)  return { label: "白天", icon: "sun",  tone: "accent" };
-      if (hour >= 17 && hour < 20) return { label: "黄昏", icon: "sun",  tone: "warning" };
-      return { label: "夜晚", icon: "moon", tone: "neutral" };
+      if (hour >= 6 && hour < 9)   return { label: "清晨", icon: "sun",  color: "warning" };
+      if (hour >= 9 && hour < 17)  return { label: "白天", icon: "sun",  color: "warning" };
+      if (hour >= 17 && hour < 20) return { label: "黄昏", icon: "sun",  color: "warning" };
+      return { label: "夜晚", icon: "moon", color: "accent" };
     }
 
     function formatDiffHours(city, nowMs) {
@@ -949,15 +950,25 @@ var builtinTemplates = []Template{
             ]
           },
           panel: $ui.navStack(nav, {
-            list: () => h("Column", { fillWidth: true, gap: 8 },
-              h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-                h("Icon", { name: "globe", fontSize: 14, textColor: "accent" }),
-                h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", grow: 1, singleLine: true }, "世界时钟"),
-                $ui.badge("UTC " + pad2(utcD.getUTCHours()) + ":" + pad2(utcD.getUTCMinutes()), "neutral"),
-                h("Button", { variant: "soft", onClick: toggle12h }, use12h ? "12h" : "24h")
+            list: () => h("Column", { fillWidth: true, gap: 10 },
+              h("Row", { fillWidth: true, alignItems: "center", gap: 6, height: 26 },
+                h("Icon", { name: "globe", fontSize: 13, textColor: "textMuted" }),
+                h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, "世界时钟"),
+                h("Text", { fontSize: 12, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, "UTC " + pad2(utcD.getUTCHours()) + ":" + pad2(utcD.getUTCMinutes())),
+                h("Spacer"),
+                h("Row", {
+                  alignItems: "center",
+                  height: 24,
+                  padding: [0, 7],
+                  radius: 6,
+                  hover: { background: "surfaceHover" },
+                  pressed: { background: "surfacePressed" },
+                  tooltip: "切换 12/24 小时制",
+                  onClick: toggle12h
+                }, h("Text", { fontSize: 11.5, fontWeight: 500, fontFeatures: "tnum", textColor: "textMuted" }, use12h ? "12h" : "24h"))
               ),
               $ui.divider(),
-              h("Scroll", { fillWidth: true, maxHeight: 356 },
+              h("Scroll", { fillWidth: true, maxHeight: 416 },
                 h("Column", { fillWidth: true, gap: 2 },
                   CITIES.map(c => {
                     const d = cityDate(c, nowMs);
@@ -968,17 +979,16 @@ var builtinTemplates = []Template{
                       key: c.id,
                       icon: phase.icon,
                       iconPlain: true,
+                      iconColor: phase.color,
                       title: c.name,
                       subtitle: sub,
                       value: formatClock(d, false),
                       active: c.id === pinnedId,
-                      onClick: () => nav.push("map", { id: c.id })
+                      onClick: () => { copied = false; nav.push("map", { id: c.id }); }
                     });
                   })
                 )
-              ),
-              $ui.divider(),
-              $ui.footer("点击城市查看世界地图定位", null)
+              )
             ),
 
             map: (params) => {
@@ -989,19 +999,53 @@ var builtinTemplates = []Template{
               const dateStr = (d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日 " + WEEKDAYS[d.getUTCDay()];
               const isPinned = city.id === pinnedId;
 
+              const copyTime = () => {
+                $metrix.copy(city.name + " " + dateStr + " " + formatClock(d, false) + " (" + city.tz + ")");
+                copied = true;
+                $metrix.invalidate();
+                setTimeout(() => { copied = false; $metrix.invalidate(); }, 1400);
+              };
+
               return {
-                title: city.name + " · " + city.region,
-                subtitle: city.tz + " · " + dateStr,
+                title: city.name,
+                subtitle: city.region,
                 backLabel: "返回",
                 actions: [
-                  h("Button", {
-                    variant: isPinned ? "soft" : "primary",
+                  $ui.iconButton({
+                    icon: "pin",
+                    color: isPinned ? "accent" : "textMuted",
+                    background: isPinned ? "accentSurface" : "",
+                    tooltip: isPinned ? "当前菜单栏主时钟" : "设为菜单栏主时钟",
                     onClick: () => setPinned(city.id)
-                  }, isPinned ? "已设为主时钟" : "设为菜单栏")
+                  }),
+                  $ui.iconButton({
+                    icon: "copy",
+                    status: copied ? "ok" : "",
+                    tooltip: "复制当地时间",
+                    onClick: copyTime
+                  })
                 ],
                 body: [
+                  $ui.hero({
+                    value: formatClock(d, false),
+                    fontSize: 44,
+                    fontWeight: 300,
+                    letterSpacing: -1.6,
+                    label: phase.label,
+                    secondary: dateStr + " · " + city.tz,
+                    icon: phase.icon,
+                    iconColor: phase.color,
+                    iconSize: 40,
+                    metrics: [
+                      { icon: "clock", value: diff, tooltip: "相对本地时差" },
+                      { icon: "compass", value: formatLat(city), tooltip: "纬度" },
+                      { icon: "map-pin", value: formatLon(city), tooltip: "经度" }
+                    ]
+                  }),
+                  $ui.divider(),
                   $ui.worldMap({
-                    height: 156,
+                    height: 152,
+                    frameless: true,
                     showDayNight: true,
                     showSun: true,
                     showCrosshair: true,
@@ -1014,33 +1058,16 @@ var builtinTemplates = []Template{
                       active: c.id === city.id,
                       pulse: c.id === city.id
                     })),
-                    onSelect: (id) => nav.replace("map", { id })
+                    onSelect: (id) => { copied = false; nav.replace("map", { id }); }
                   }),
-                  h("Row", { fillWidth: true, alignItems: "center", gap: 10 },
-                    h("Text", { fontSize: 32, fontWeight: 300, fontFeatures: "tnum", textColor: "text", singleLine: true }, formatClock(d, false)),
-                    h("Column", { gap: 3, grow: 1, alignItems: "start" },
-                      $ui.badge(phase.label, phase.tone),
-                      h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true }, dateStr)
-                    ),
-                    h("Button", {
-                      variant: "soft",
-                      onClick: () => $metrix.copy(city.name + " " + dateStr + " " + formatClock(d, false) + " (" + city.tz + ")")
-                    }, "复制")
-                  ),
-                  $ui.divider(),
-                  $ui.statGrid([
-                    { label: "相对本地", value: diff, tone: diff === "本地" ? "accent" : "text" },
-                    { label: "纬度", value: formatLat(city) },
-                    { label: "经度", value: formatLon(city) }
-                  ], 3),
-                  $ui.footer("点击地图上其他城市可快速切换 · Esc 返回", null)
+                  h("Text", { fontSize: 11, textColor: "textFaint", singleLine: true }, "点击地图城市切换 · Esc 返回")
                 ]
               };
             }
           }, {
-            preferredWidth: 320,
-            padding: [10, 14, 14, 14],
-            gap: 10
+            preferredWidth: 300,
+            padding: [10, 16, 16, 16],
+            gap: 12
           })
         };
       }
