@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.24
+
+- Zero-Login Open GitHub Widget Marketplace (`src/community.go`, `src/internal/community/`, `src/chrome.go`, `src/settings.go`, `website/functions/api/market/`):
+  - **Open GitHub Registry (`mcxen/ScriptBoard-Market`)**: Replaces D1/login/admin moderation with a transparent public GitHub widget repository + stateless Cloudflare Pages Function gateway (`https://scriptboard.pages.dev/api/market/*`) for instant zero-login direct publishing (`.js` & `.bar`) with atomic commits, permission detection, SHA-256 checksums, and optional PR mode toggle.
+  - **Marketplace UX Upgrade**: Adds search, kind (`.js` / `.bar`) and category filters, inline source & permission review drawer (highlighting local Shell/File capabilities), in-place install & update without duplication, and zero-login direct publish with local widget quick-fill.
+- Menu Bar Multi-Level Navigation & Native Vector `WorldMap` (`src/internal/bar/uikit.go`, `src/internal/bar/templates.go`, `src/internal/barui/worldmap.go`, `src/bar_display.go`, `src/floating_bar.go`, `src/internal/mcpsvc/`):
+  - **Reusable `$ui` NavStack Abstraction**: Adds `$ui.createNav`, `$ui.navStack`, `$ui.navBar`, and `$ui.navRow` for multi-level drill-down inside menu bar panels, with layered `Escape` / `Back` shortcut handling that pops sub-pages before closing the flyout.
+  - **Offline Vector `WorldMap` Node & `world-clock-map` Template**: Adds native Skia-rendered `WorldMap` VDOM node with real-time solar day/night terminator, subsolar point, crosshairs, geodesic arcs, and clickable city pins (`onSelect`), showcased by the new `world-clock-map` `.bar` template.
+- Component Detail Icon Toolbar & Mac OS 9 Platinum Overhaul (`src/chrome.go`, `src/editor.go`, `src/skin_mac9.go`, `src/kit.go`, `src/progress_view.go`, `src/card_cover.go`, `src/calendar_view.go`, `src/widgets_view.go`):
+  - **Top-Right Lucide Toolbar**: Moves component detail actions (Run/Refresh, Duplicate, Export, Restore, Reset Data, Delete, Save) to compact top-right Lucide icon buttons and collapses secondary layout/advanced sections.
+  - **Unified Mac OS 9 Platinum Chrome & Widgets**: Unifies Mac OS 9 top control bar and Finder sidebar without duplicate bars or nested framing, and adapts progress bars, chips, cover cards, calendar cells, and countdown badges to crisp square Platinum geometry.
+
 ## 0.1.23
 
 - Unified Component Cookie Sessions & Editor Context Menu (`src/app.go`, `src/bar_manager.go`, `src/bar_view.go`, `src/editor.go`):
