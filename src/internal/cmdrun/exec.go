@@ -144,7 +144,7 @@ func Execute(ctx context.Context, spec Spec, params map[string]string, trigger s
 		return rec
 	}
 	rec.Params = masked
-	if IsTrustedBuiltin(spec) {
+	if IsTrustedBuiltin(spec) && spec.ID == BuiltinPingID {
 		if err := ValidateBuiltinPingParams(resolved); err != nil {
 			rec.Error = err.Error()
 			return rec

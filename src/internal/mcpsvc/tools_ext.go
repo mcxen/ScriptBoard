@@ -779,7 +779,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			"allowExec":                allowExec,
 			"platform":                 map[string]string{"os": caps.OS(), "kind": caps.Platform()},
 			"widgetTypes":              engine.ChartTypes,
-			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "Spacer", "Divider"},
+			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "Spacer", "Divider"},
 			"barRuntimeAPIs":           []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
 			"cookieSupport":            true,
 			"storageSupport":           true,

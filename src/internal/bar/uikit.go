@@ -985,6 +985,26 @@ const barUIKitJS = `(function () {
     }, opts || {}));
   }
 
+  function qrCode(opts) {
+    if (typeof opts === "string") opts = { value: opts };
+    return h("QRCode", Object.assign({
+      size: 104,
+      quietZone: 2,
+      ec: "L"
+    }, opts || {}));
+  }
+
+  function stampCard(opts) {
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    return h("StampCard", Object.assign({
+      perforated: true,
+      pattern: "guilloche",
+      padding: 10,
+      gap: 6
+    }, opts || {}), kids);
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -1011,6 +1031,8 @@ const barUIKitJS = `(function () {
     navRow: navRow,
     navStack: navStack,
     worldMap: worldMap,
+    qrCode: qrCode,
+    stampCard: stampCard,
     empty: empty,
     skeleton: skeleton,
     footer: footer,

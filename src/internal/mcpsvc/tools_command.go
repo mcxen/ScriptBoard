@@ -250,6 +250,8 @@ func (s Server) callCommand(name string, a map[string]any) (string, bool, error)
 		if reset {
 			if cmdrun.IsTrustedBuiltin(sp) && sp.ID == cmdrun.BuiltinPingID {
 				sp.Display = cmdrun.BuiltinPingSpec().Display.Clone()
+			} else if cmdrun.IsTrustedBuiltin(sp) && sp.ID == cmdrun.BuiltinWiFiID {
+				sp.Display = cmdrun.BuiltinWiFiSpec().Display.Clone()
 			} else {
 				sp.Display = nil
 			}

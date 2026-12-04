@@ -111,12 +111,17 @@ func builtinPingDisplayStyle() *DisplayStyle {
 // IsTrustedBuiltin reports whether spec matches an unmodified shipped built-in command
 // that may run without enabling the global arbitrary-exec toggle.
 func IsTrustedBuiltin(s Spec) bool {
-	return s.Builtin &&
-		s.ID == BuiltinPingID &&
-		s.Shell == BuiltinPingShell &&
-		s.Command == BuiltinPingCommand &&
-		s.WorkDir == "" &&
-		len(s.Env) == 0
+	if !s.Builtin || s.WorkDir != "" || len(s.Env) != 0 {
+		return false
+	}
+	switch s.ID {
+	case BuiltinPingID:
+		return s.Shell == BuiltinPingShell && s.Command == BuiltinPingCommand
+	case BuiltinWiFiID:
+		return s.Shell == BuiltinWiFiShell && s.Command == BuiltinWiFiCommand
+	default:
+		return false
+	}
 }
 
 // ValidateBuiltinPingParams enforces strict safety constraints on net-ping parameters.

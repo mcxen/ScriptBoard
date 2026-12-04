@@ -52,17 +52,24 @@ var (
 	cmdEveryTxt = []string{"仅手动", "10 秒", "30 秒", "1 分钟", "5 分钟"}
 )
 
-// ensureBuiltinCommands seeds shipped command tasks (such as net-ping) once,
+// ensureBuiltinCommands seeds shipped command tasks (such as net-ping and net-wifi) once,
 // backfilling default display styles on unmodified legacy entries.
 func (a *app) ensureBuiltinCommands() error {
-	if sp, ok := a.store.Command(cmdrun.BuiltinPingID); ok {
-		if sp.Builtin && sp.Display == nil && cmdrun.IsTrustedBuiltin(sp) {
-			sp.Display = cmdrun.BuiltinPingSpec().Display.Clone()
-			return a.store.SaveCommand(sp)
+	for _, builtin := range []cmdrun.Spec{cmdrun.BuiltinPingSpec(), cmdrun.BuiltinWiFiSpec()} {
+		if sp, ok := a.store.Command(builtin.ID); ok {
+			if sp.Builtin && sp.Display == nil && cmdrun.IsTrustedBuiltin(sp) {
+				sp.Display = builtin.Display.Clone()
+				if err := a.store.SaveCommand(sp); err != nil {
+					return err
+				}
+			}
+			continue
 		}
-		return nil
+		if err := a.store.SaveCommand(builtin); err != nil {
+			return err
+		}
 	}
-	return a.store.SaveCommand(cmdrun.BuiltinPingSpec())
+	return nil
 }
 
 func (a *app) allowCommandExec(sp cmdrun.Spec) bool {
@@ -368,6 +375,8 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 			iconName := "terminal"
 			if sp.ID == cmdrun.BuiltinPingID {
 				iconName = "activity"
+			} else if sp.ID == cmdrun.BuiltinWiFiID {
+				iconName = "wifi"
 			}
 			iconBadge(c, iconName, p.accent, 34)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
@@ -863,8 +872,8 @@ func (a *app) formCommandSpec(test bool) (cmdrun.Spec, error) {
 	if sp.MaxHistory <= 0 {
 		sp.MaxHistory = cmdrun.DefaultMaxHistory
 	}
-	// If the user edits the built-in net-ping command text/shell cleanly, preserve ID while Builtin stays true only when unchanged.
-	if sp.ID == cmdrun.BuiltinPingID && !cmdrun.IsTrustedBuiltin(sp) {
+	// If the user edits a built-in command text/shell cleanly, preserve ID while Builtin stays true only when unchanged.
+	if (sp.ID == cmdrun.BuiltinPingID || sp.ID == cmdrun.BuiltinWiFiID) && !cmdrun.IsTrustedBuiltin(sp) {
 		sp.Builtin = false
 	}
 	if err := sp.Validate(); err != nil {

@@ -876,6 +876,8 @@ var enText = map[string]string{
 	"编辑命令任务":     "Edit command",
 	"网络 Ping 检测": "Network Ping Monitor",
 	"快速检测本机到目标主机的 ICMP 延迟、抖动与丢包率（支持自定义目标与历史趋势）": "Check local ICMP latency, jitter, and packet loss with custom targets and history",
+	"本机 Wi-Fi 信息": "Local Wi-Fi Info",
+	"只读获取当前设备的 Wi-Fi 网络名称、局域网 IP、网关、频段信道、信号强度与加密方式（不读取系统密码）": "Read-only local Wi-Fi SSID, LAN IP, gateway, band/channel, signal strength, and security (never reads passwords)",
 	"目标主机":    "Target host",
 	"发包数":     "Ping count",
 	"仅手动":     "Manual only",

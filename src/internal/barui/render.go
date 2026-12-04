@@ -504,6 +504,12 @@ func renderNodeWith(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	case "WorldMap":
 		renderWorldMap(c, n, th, opts, st)
 		return
+	case "QRCode":
+		renderQRCode(c, n, th, opts, st)
+		return
+	case "StampCard":
+		renderStampCard(c, n, th, opts, st)
+		return
 	}
 
 	var el ui.Element
