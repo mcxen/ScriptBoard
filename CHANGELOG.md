@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.26
+
+- Built-In Read-Only `net-wifi` Command (`src/internal/cmdrun/builtin_wifi.go`, `src/internal/cmdrun/builtin_ping.go`, `src/internal/cmdrun/exec.go`, `src/commands.go`, `src/i18n_en.go`):
+  - **Cross-Platform Local Wi-Fi Inspection**: Adds a trusted, read-only built-in `net-wifi` command that inspects SSID, LAN IP, gateway, subnet mask, DNS, MAC, PHY standard, band/channel, RSSI, transmit rate, security mode, and DHCP lease without ever reading keychain passwords.
+- Offline Native `QRCode` & `StampCard` `.bar` VDOM Primitives (`src/internal/barui/qrcode.go`, `src/internal/barui/stampcard.go`, `src/internal/barui/render.go`, `src/internal/bar/uikit.go`, `src/internal/mcpsvc/tools_ext.go`):
+  - **Pure-Go Offline `QRCode` (`$ui.qrCode`)**: Implements an ISO/IEC 18004 Byte-mode QR encoder (V1–V10, UTF-8, EC L/M, inverted mode, pixel-aligned Skia rendering) with zero external dependencies.
+  - **Archival `StampCard` (`$ui.stampCard`)**: Renders serrated postage-stamp / passport-visa silhouettes with monochrome hexagonal guilloché security contour lines that adapt automatically to Light & Dark themes.
+- Passport-Style `wifi-permit` `.bar` Template & Example (`src/internal/bar/templates.go`, `docs/examples/wifi-permit.bar`):
+  - **Scannable Plain-Text & Wi-Fi Join QR Permit**: Showcases the new primitives with a monochrome `ENTRY PERMISSION` Wi-Fi card featuring dynamic signal flag bars, bilingual network telemetry, gateway stamp box, and one-click toggle between structured plain-text QR and standard `WIFI:` join QR.
+
 ## 0.1.25
 
 - Main Interface Interaction & Visual Upgrade (`src/home.go`, `src/home_views.go`, `src/home_overlays.go`, `src/card_cover.go`, `src/fullview.go`, `src/kit.go`, `src/chrome.go`, `src/nav.go`):
