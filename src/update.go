@@ -55,9 +55,19 @@ func updateSourceName(s string) string {
 	return tr("自动")
 }
 
+// newUpdateHTTPClient returns the HTTP client passed to mygo.Updater.SetHTTPClient
+// so manifest checks and archive downloads share proxy and timeout policy.
+func newUpdateHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: netproxy.Transport(),
+	}
+}
+
 // applyUpdateSource points mygo's updater at the chosen source. Auto uses
 // the mirror for Chinese locales only.
 func applyUpdateSource(choice string) {
+	mygo.Updater.SetHTTPClient(newUpdateHTTPClient())
 	useMirror := choice == updateSourceMirror ||
 		choice == updateSourceAuto && curLang() == langZH
 	if !useMirror {

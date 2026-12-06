@@ -87,6 +87,14 @@ func TestTrayFlyoutOptionsNonActivating(t *testing.T) {
 	if wantHidden := runtime.GOOS == "darwin"; opts.Hidden != wantHidden {
 		t.Fatalf("opts.Hidden = %v, want %v", opts.Hidden, wantHidden)
 	}
+	if opts.BackgroundColor != "" {
+		t.Fatalf("opts.BackgroundColor = %q, want empty for vibrancy popover", opts.BackgroundColor)
+	}
+
+	solidOpts := trayFlyoutOptions(nil, 300, 420, mygo.VibrancyNone, func(*ui.Context) {})
+	if solidOpts.BackgroundColor == "" {
+		t.Fatalf("solid flyout BackgroundColor = empty, want opaque light-dark color")
+	}
 }
 
 func TestTrayPanelWindowOptionsNonActivating(t *testing.T) {

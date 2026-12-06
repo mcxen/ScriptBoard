@@ -63,3 +63,13 @@ func TestMirrorSourceFallsBackOnTamperedFile(t *testing.T) {
 		t.Fatal("foreign URL mirrored")
 	}
 }
+
+func TestUpdateHTTPClientConfig(t *testing.T) {
+	cl := newUpdateHTTPClient()
+	if cl == nil || cl.Timeout <= 0 || cl.Transport == nil {
+		t.Fatalf("unexpected update HTTP client: %+v", cl)
+	}
+	applyUpdateSource(updateSourceGitHub)
+	applyUpdateSource(updateSourceMirror)
+	applyUpdateSource(updateSourceAuto)
+}

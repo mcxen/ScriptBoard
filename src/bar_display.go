@@ -256,6 +256,13 @@ func (a *app) openTrayPanelWindow(id string, t *mygo.Tray, pref string, panelW, 
 	return a.openTrayPanelWindowWithMaterial(id, t, pref, panelW, panelH, "popover", build)
 }
 
+func trayFlyoutBackgroundColor(vib mygo.Vibrancy) string {
+	if vib == mygo.VibrancyNone {
+		return "light-dark(#fbfbfa, #1d1f23)"
+	}
+	return ""
+}
+
 func trayFlyoutOptions(t *mygo.Tray, panelW, panelH int, vib mygo.Vibrancy, build func(c *ui.Context)) mygo.FlyoutOptions {
 	return mygo.FlyoutOptions{
 		Tray:      t,
@@ -269,11 +276,12 @@ func trayFlyoutOptions(t *mygo.Tray, panelW, panelH int, vib mygo.Vibrancy, buil
 		// activateIgnoringOtherApps:YES, which raises ScriptBoard's main window
 		// over the user's active app. A non-popover Flyout uses a nonactivating
 		// NSPanel at NSPopUpMenuWindowLevel so only the menu bar panel opens.
-		Popover:      false,
-		Vibrancy:     vib,
-		Shadow:       true,
-		CornerRadius: 14,
-		Content:      ui.View(build),
+		Popover:         false,
+		Vibrancy:        vib,
+		BackgroundColor: trayFlyoutBackgroundColor(vib),
+		Shadow:          true,
+		CornerRadius:    14,
+		Content:         ui.View(build),
 	}
 }
 
@@ -283,6 +291,7 @@ func trayPanelWindowOptions(pos mygo.Point, panelW, panelH int, vib mygo.Vibranc
 		Frameless:         true,
 		Transparent:       vib != mygo.VibrancyNone,
 		Vibrancy:          vib,
+		BackgroundColor:   trayFlyoutBackgroundColor(vib),
 		CornerRadius:      14,
 		Width:             panelW,
 		Height:            panelH,

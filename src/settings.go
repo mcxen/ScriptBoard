@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/feed"
@@ -325,10 +327,20 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 		)
 
 	case "about":
+		crashLogPath := "crash.log"
+		if logDir, err := mygo.App.Path(mygo.PathLogs); err == nil && logDir != "" {
+			crashLogPath = filepath.Join(logDir, "crash.log")
+		}
 		aboutRows := []row{
 			{title: appName(), control: muted(versionString())},
 			{title: tr("数据文件"), note: a.store.Path()},
 			{title: tr("插件目录"), note: plugins.PluginDir(a.dataDir)},
+			{title: tr("崩溃日志"), note: crashLogPath, control: func() {
+				if btn(c, tr("复制路径")).Clicked() {
+					copyText(crashLogPath)
+					c.Toast(tr("已复制崩溃日志路径"))
+				}
+			}},
 		}
 		if a.pluginNote != "" {
 			aboutRows = append(aboutRows, row{title: tr("有插件没能加载"), note: a.pluginNote})

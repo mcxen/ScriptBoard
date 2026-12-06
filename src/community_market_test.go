@@ -193,6 +193,11 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "由本机缓存自主渲染（无需原作者上传图片）")
 
+	// Switch to Markdown docs tab -> renders Front Matter and Markdown table.
+	click(t, tt, "说明文档")
+	settle(tt)
+	requireText(t, tt, "组件规格与权限")
+
 	// Install .bar widget from detail page -> emits unified Toast, does not duplicate on update.
 	beforeCount := len(a.store.Scripts())
 	click(t, tt, "安装到本地")

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -438,6 +442,49 @@ func (a *app) attach(w *mygo.Window) {
 	a.applyMCP()
 	a.syncMenuBar()
 	a.syncBarMenuBar()
+	a.setupThumbBar(w)
+}
+
+// setupThumbBar registers Windows taskbar thumbnail preview buttons (ignored
+// on platforms where SetThumbBar returns ErrUnsupported).
+func (a *app) setupThumbBar(w *mygo.Window) {
+	if w == nil {
+		return
+	}
+	icon := thumbRefreshIconPNG()
+	if len(icon) == 0 {
+		return
+	}
+	_ = w.SetThumbBar([]mygo.ThumbButton{
+		{
+			Icon:    icon,
+			ToolTip: tr("刷新全部卡片"),
+			Click: func(*mygo.ThumbButton, *mygo.Window) {
+				a.refreshAllHome(a.store.Scripts())
+			},
+		},
+	})
+}
+
+func thumbRefreshIconPNG() []byte {
+	const size = 16
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	cx, cy := 7.5, 7.5
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			dx := float64(x) - cx
+			dy := float64(y) - cy
+			r := math.Hypot(dx, dy)
+			if r >= 4.0 && r <= 6.2 && !(dx > 1.5 && dy < -1.0) {
+				img.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 235})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 func (a *app) effectiveDark() bool {

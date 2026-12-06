@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/community"
@@ -999,7 +1000,7 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 		showcase := func() {
 			card(c).FillWidth().Padding(18).Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-					segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"))
+					segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
 					ui.Spacer(c)
 					if a.comm.detailTab == 0 {
 						if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
@@ -1022,6 +1023,8 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 					a.communityLiveSandboxView(c, detail, compact)
 				case 1:
 					a.communityCachedScreenshotView(c, detail)
+				case 3:
+					a.communityMarkdownDocView(c, detail)
 				default:
 					srcCopy := detail.Source
 					textArea(c, &srcCopy, "", 16).
@@ -1567,5 +1570,86 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 			ui.Column(c).Grow(3).MinWidth(0).Children(formCard)
 			ui.Column(c).Width(330).Shrink(0).Children(previewCard)
 		})
+	})
+}
+
+func markdownDocView(c *ui.Context, src string) ui.Element {
+	opts := markdown.Options{}
+	opts.EnableFrontmatter()
+	opts.OnLink = func(dest string) {
+		if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") {
+			c.OpenURL(dest)
+		}
+	}
+	return markdown.View(c.Key("md-doc"), src, &opts)
+}
+
+func escapeMDCell(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.ReplaceAll(s, "|", "\\|")
+}
+
+func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
+	m := detail.Manifest
+	kind := ".js"
+	if m.Kind == "bar" {
+		kind = ".bar"
+	}
+	author := m.Author
+	if author == "" {
+		author = tr("匿名开发者")
+	}
+	ver := m.Version
+	if ver == "" {
+		ver = "1.0.0"
+	}
+
+	var b strings.Builder
+	b.WriteString("---\n")
+	fmt.Fprintf(&b, "id: %s\n", m.ID)
+	fmt.Fprintf(&b, "name: %q\n", m.Name)
+	fmt.Fprintf(&b, "kind: %s\n", kind)
+	fmt.Fprintf(&b, "version: %q\n", ver)
+	fmt.Fprintf(&b, "author: %q\n", author)
+	fmt.Fprintf(&b, "category: %s\n", m.Category)
+	if m.SHA256 != "" {
+		fmt.Fprintf(&b, "sha256: %s\n", m.SHA256)
+	}
+	b.WriteString("---\n\n")
+
+	if desc := strings.TrimSpace(m.Description); desc != "" {
+		b.WriteString(desc)
+		b.WriteString("\n\n")
+	}
+
+	fmt.Fprintf(&b, "### %s\n\n", tr("组件规格与权限"))
+	fmt.Fprintf(&b, "| %s | %s |\n", tr("项目"), tr("详情"))
+	b.WriteString("| --- | --- |\n")
+	fmt.Fprintf(&b, "| %s | `%s` |\n", tr("类型"), escapeMDCell(kind))
+	fmt.Fprintf(&b, "| %s | %s |\n", tr("分类"), escapeMDCell(categoryLabel(m.Category)))
+	fmt.Fprintf(&b, "| %s | `v%s` |\n", tr("版本"), escapeMDCell(ver))
+	fmt.Fprintf(&b, "| %s | %s |\n", tr("作者"), escapeMDCell(author))
+
+	if len(m.Permissions) == 0 {
+		fmt.Fprintf(&b, "| %s | %s |\n", tr("权限"), tr("无特殊权限：仅本地纯前端计算展示"))
+	} else {
+		var labels []string
+		for _, perm := range m.Permissions {
+			lbl, _ := permissionLabel(perm)
+			labels = append(labels, "`"+escapeMDCell(lbl)+"`")
+		}
+		fmt.Fprintf(&b, "| %s | %s |\n", tr("权限"), strings.Join(labels, " · "))
+	}
+
+	if detail.GitHubURL != "" {
+		fmt.Fprintf(&b, "| GitHub | [%s](%s) |\n", escapeMDCell(detail.GitHubURL), detail.GitHubURL)
+	}
+	return b.String()
+}
+
+func (a *app) communityMarkdownDocView(c *ui.Context, detail community.WidgetDetail) {
+	ui.Column(c).FillWidth().Padding(4, 2).Children(func() {
+		markdownDocView(c, buildCommunityDetailMarkdown(detail)).FillWidth()
 	})
 }
