@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.28
+
+- Home Bottom-Row Resizable Widths (`src/layout.go`, `src/home_layout_test.go`, `src/responsive_test.go`, `src/card_layout_test.go`):
+  - **Preserve Trailing Card Widths**: Updates `packRows()` so non-last rows continue filling trailing gaps while the bottom row preserves each card's own column span, allowing trailing widgets to be freely resized via corner drag or size menu instead of being forced to full row width.
+- Component Directory Grid Alignment (`src/editor.go`):
+  - **Equal-Width Directory Cards**: Applies `Shrink(1).Basis(0).MinWidth(0)` to component directory grid cards and spacers so multi-column cards stay evenly sized without text overflow.
+- Community Examples & Tests (`docs/examples/agy-resets.bar`, `docs/examples/agy-resets.js`, `src/internal/barui/agy_resets_test.go`):
+  - **AgyResets Reference Widgets**: Adds Apple Native Glass `.bar` (26-week color-coded heatmap + `$ui.navStack` timeline/detail drill-down) and cross-platform `.js` card examples with automated check and preview tests.
+
 ## 0.1.27
 
 - Home Multi-View & Layout State Structural Refactoring (`src/app.go`, `src/home.go`, `src/home_views.go`, `src/home_overlays.go`, `src/layout.go`, `src/pagewidth.go`):
