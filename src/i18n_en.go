@@ -1227,4 +1227,8 @@ var enText = map[string]string{
 	"导入组件":                          "Import widget",
 	"导入并打开":                         "Import & open",
 	"粘贴脚本 JSON、ES 模块源码，或 .bar XML 组件定义：": "Paste script JSON, ES module source, or .bar XML definition:",
+	"已从首页移除，在「组件管理」里可以再显示":          "Removed from home; show it again in Widgets",
+	"在「组件管理」里新建脚本，或到「社区」下载别人写好的。":   "Create a script in Widgets, or download one from Community.",
+	"已添加到首页":                         "Added to Home",
+	"已导入 .bar 组件":                  "Imported .bar widget",
 }

@@ -9,13 +9,26 @@ import (
 var builtinFS embed.FS
 
 // Builtin is a script that ships with the app. ID is its file name without
-// the extension, which is also its ID in the store.
+// the extension, which is also its ID in the store. Optional built-ins remain
+// bundled for existing installs (upgrade, trust, restore) and tests, while fresh
+// installs only seed the core set.
 type Builtin struct {
-	ID     string
-	Source string
+	ID       string
+	Source   string
+	Optional bool
 }
 
-// Builtins returns the scripts that ship with the app, in a fixed order.
+var optionalBuiltins = map[string]bool{
+	"world-clock":    true,
+	"year-countdown": true,
+	"bing":           true,
+	"aqi-neon":       true,
+	"gold-kv":        true,
+	"hs300":          true,
+	"btc":            true,
+}
+
+// Builtins returns the scripts bundled with the app, in a fixed order.
 func Builtins() []Builtin {
 	order := []string{
 		"weight", "cal", "world-clock", "year-countdown",
@@ -29,7 +42,12 @@ func Builtins() []Builtin {
 		if err != nil {
 			panic("missing builtin script " + id + ": " + err.Error())
 		}
-		out = append(out, Builtin{ID: strings.TrimSpace(id), Source: string(b)})
+		trimmed := strings.TrimSpace(id)
+		out = append(out, Builtin{
+			ID:       trimmed,
+			Source:   string(b),
+			Optional: optionalBuiltins[trimmed],
+		})
 	}
 	return out
 }

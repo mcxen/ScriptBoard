@@ -74,7 +74,7 @@ func (a *app) updateGroup(c *ui.Context, compact bool) {
 					}
 					if choose(c, &cur, names...) {
 						a.set.UpdateSource = updateChoices[cur]
-						a.saveSettings()
+						a.persistSettings()
 						applyUpdateSource(a.set.UpdateSource)
 					}
 				}},

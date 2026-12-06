@@ -216,7 +216,6 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 					a.set.Lang = []string{"", langZH, langEN}[a.langIdx]
 					setLang(a.set.Lang)
 					a.saveSettings()
-					a.invalidateAll()
 					if a.win != nil {
 						a.win.SetTitle(appName())
 					}
@@ -229,7 +228,7 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 				idx := widthIndex(a.set.ContentWidth)
 				if choose(c, &idx, tr("自动"), tr("舒适"), tr("宽"), tr("铺满")) {
 					a.set.ContentWidth = widthModes[idx]
-					a.saveSettings()
+					a.persistSettings()
 				}
 			}},
 			row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows 默认开启，macOS / Linux 也可启用）"), control: func() {
@@ -320,7 +319,7 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 				if textInput(c, &a.set.Username, tr("匿名开发者")).Width(inputW).
 					ReturnKey(ui.ReturnDone).
 					Changed() {
-					a.saveSettings()
+					a.persistSettings()
 				}
 			}},
 		)

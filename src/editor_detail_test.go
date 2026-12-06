@@ -23,7 +23,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	if a.router.Path() != "/edit" {
 		t.Fatalf("path = %q, want /edit", a.router.Path())
 	}
-	for _, want := range []string{"金融行情", "生活与天气", "网络与监控", "数据表", "汇率", "世界时钟", "Ping Monitor", "体重数据", "菜单栏"} {
+	for _, want := range []string{"金融行情", "生活与天气", "网络与监控", "数据表", "实时汇率", "七日天气", "Ping Monitor", "体重数据", "菜单栏"} {
 		requireText(t, tt, want)
 	}
 	absent(t, tt, "编辑脚本", "保存")
@@ -53,16 +53,16 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	click(t, tt, "源码")
 	requireText(t, tt, ".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本")
 
-	// 3. Navigate back to /edit and click a menubar JS script -> opens /edit/world-clock
+	// 3. Navigate back to /edit and click a menubar JS script -> opens /edit/fx
 	// with BOTH script editing AND menu bar / dock placement + Menu panel preview.
 	a.router.Back()
 	settle(tt)
 	if a.router.Path() != "/edit" {
 		t.Fatalf("expected Back to return to /edit, got %q", a.router.Path())
 	}
-	click(t, tt, "世界时钟")
-	if a.router.Path() != "/edit/world-clock" {
-		t.Fatalf("path after clicking 世界时钟 = %q, want /edit/world-clock", a.router.Path())
+	click(t, tt, "实时汇率")
+	if a.router.Path() != "/edit/fx" {
+		t.Fatalf("path after clicking 实时汇率 = %q, want /edit/fx", a.router.Path())
 	}
 	requireText(t, tt, "编辑脚本")
 	requireText(t, tt, "显示位置")
@@ -100,7 +100,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 	// Built-in menubar script: secondary controls are collapsed by default;
 	// switching to 源码 tab hides form clutter to give the code editor clean space.
 	tt := ui.NewTester(a.view, 1320, 960)
-	a.router.Push("/edit/world-clock")
+	a.router.Push("/edit/fx")
 	settle(tt)
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "卡片显示")

@@ -139,7 +139,7 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	}
 	requireText(t, tt, "体重 · kg")
 	requireTextStart(t, tt, "USD / CNY")
-	absent(t, tt, "世界时钟")
+	absent(t, tt, "七日天气 · 上海")
 
 	// 2. Reorder cards on the custom view without affecting Overview order.
 	customID := a.set.ActiveHomeView
@@ -162,7 +162,7 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 
 	click(t, tt, "总览")
 	requireText(t, tt, "体重 · kg")
-	requireText(t, tt, "世界时钟")
+	requireText(t, tt, "七日天气 · 上海")
 	requireTextStart(t, tt, "USD / CNY")
 
 	// 4. Reload app from disk and verify custom view & network view persist cleanly.
@@ -317,4 +317,89 @@ func TestHomeViewsEnglishParity(t *testing.T) {
 	requireText(t, tt, "Edit view")
 	requireText(t, tt, "Save view")
 	onlyEnglish(t, tt, "home-views-editor-en")
+}
+
+func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
+	a := newTestApp(t)
+	a.width = 1600
+	a.height = 900
+
+	// 1. Cross-window capNow isolation: rendering settingsView must not cap Home contentW().
+	baseW := a.contentW()
+	stWin := ui.NewTester(a.settingsView, 780, 640)
+	settle(stWin)
+	if got := a.contentW(); got != baseW {
+		t.Fatalf("contentW changed after settingsView render: got %v, want %v", got, baseW)
+	}
+
+	// 2. Desktop docked panels deduct dockSideWidth from Home contentW(); mobile ignores desktop docks.
+	pl := a.barPlacement("sb-ping")
+	pl.Enabled = true
+	pl.LeftSidebar = true
+	pl.RightSidebar = true
+	a.setBarPlacement("sb-ping", pl)
+	if got, want := a.contentW(), baseW-2*dockSideWidth; got != want {
+		t.Fatalf("contentW with left+right docks = %v, want %v", got, want)
+	}
+	a.compact = true
+	if got := a.contentW(); got != 1600-2*pad(true) {
+		t.Fatalf("compact contentW = %v, should ignore desktop docks", got)
+	}
+	a.compact = false
+	pl.LeftSidebar, pl.RightSidebar = false, false
+	a.setBarPlacement("sb-ping", pl)
+
+	// 3. Layout/view persistence does not invalidate cached script runs.
+	sentinel := &runState{}
+	a.runs["weight"] = sentinel
+	a.selectHomeView(homeViewNetworkID)
+	a.switchSizePreset(0)
+	a.toggleSidebar()
+	a.setSize("sb-ping", 2)
+	if a.runs["weight"] != sentinel {
+		t.Fatalf("layout/view changes unexpectedly invalidated cached script runs")
+	}
+
+	// 4. Custom view edits must not overwrite Overview legacy CardBoxes.
+	if _, leaked := a.set.CardBoxes["sb-ping"]; leaked {
+		t.Fatalf("custom view setSize polluted global Overview CardBoxes: %+v", a.set.CardBoxes)
+	}
+
+	// 5. Creating/importing from Home on an active custom view adds the widget to that view and removeFromHome does not leak a.status.
+	a.newScript()
+	a.draft.Name = "定制视图新建脚本"
+	a.saveDraft()
+	createdID := a.draft.ID
+	if got := a.activeHomeScripts(); len(got) == 0 || got[len(got)-1].ID != createdID {
+		t.Fatalf("newScript + saveDraft did not join active custom view: %+v", got)
+	}
+
+	a.status = ""
+	a.pendingToasts = nil
+	a.removeFromHome(a.draft)
+	if a.status != "" {
+		t.Fatalf("removeFromHome leaked into a.status: %q", a.status)
+	}
+	if len(a.pendingToasts) == 0 {
+		t.Fatalf("removeFromHome expected a toast notification")
+	}
+
+	// 6. Deleting a script cleans up HomeViews, SizeBoxes, ticks, and open preview state.
+	a.homePreviewID = createdID
+	ticks["hero:"+createdID] = &tickState{shown: 42}
+	a.deleteDraft()
+	a.deleteDraft()
+	if a.homePreviewID != "" {
+		t.Fatalf("deleteDraft left stale homePreviewID=%q", a.homePreviewID)
+	}
+	if _, ok := ticks["hero:"+createdID]; ok {
+		t.Fatalf("deleteDraft left stale tick state for %q", createdID)
+	}
+	for _, v := range a.set.HomeViews {
+		for _, id := range v.Scripts {
+			if id == createdID {
+				t.Fatalf("deleted script %q remained in HomeView %q", createdID, v.ID)
+			}
+		}
+	}
 }

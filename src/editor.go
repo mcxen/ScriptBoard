@@ -59,7 +59,7 @@ func (a *app) newScript() {
 	id := fmt.Sprintf("script-%d", a.now().UnixNano())
 	a.editorID = id
 	a.editorRouteID = id
-	a.draft = store.Script{ID: id, Name: tr("新脚本"), Source: engine.DefaultSourceFor(curLang()), Origin: store.OriginUser}
+	a.draft = store.Script{ID: id, Name: tr("新脚本"), Home: true, Source: engine.DefaultSourceFor(curLang()), Origin: store.OriginUser}
 	a.status = tr("未保存")
 	a.visual.sourceSig = ""
 	a.visual.iconOpen = false
@@ -90,6 +90,9 @@ func (a *app) duplicateDraft() {
 		a.status = tr("复制失败：") + err.Error()
 		return
 	}
+	if sc.Home {
+		a.syncScriptToActiveCustomView(sc.ID)
+	}
 	a.editorID = sc.ID
 	a.editorRouteID = sc.ID
 	a.draft = sc
@@ -118,9 +121,13 @@ func (a *app) saveDraft() {
 			delete(a.barInsts, a.draft.ID)
 		}
 	}
+	_, existed := a.store.Script(a.draft.ID)
 	if err := a.store.SaveScript(a.draft); err != nil {
 		a.status = tr("保存失败：") + err.Error()
 		return
+	}
+	if !existed && a.draft.Home {
+		a.syncScriptToActiveCustomView(a.draft.ID)
 	}
 	a.invalidate(a.draft.ID)
 	a.invalidate(draftKey)
@@ -646,19 +653,7 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 	var barSnap bar.Snapshot
 	var barPl store.BarPlacement
 	if a.draft.IsBar() {
-		th := barThemeFor(c, a.barPreviewTheme)
-		themeName := "dark"
-		if !th.dark {
-			themeName = "light"
-		}
-		var inst *bar.Instance
-		inst, barSpec, barInstErr = a.ensureBarInstance(a.draft)
-		if barInstErr == nil && inst != nil {
-			inst.SetAppearance(themeName, false)
-			barSnap = inst.Snapshot()
-		} else if barInstErr != nil {
-			barSnap.Error = barInstErr.Error()
-		}
+		barSpec, _, barSnap, barInstErr = a.barSnapshotForTheme(c, a.draft, a.barPreviewTheme)
 		barPl = a.barPlacement(a.draft.ID)
 	}
 

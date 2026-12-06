@@ -283,10 +283,14 @@ func (a *app) saveTable() {
 	if t == nil {
 		return
 	}
+	_, existed := a.store.Script(a.draft.ID)
 	if t.Metric == "" {
 		if err := a.store.SaveScript(a.draft); err != nil {
 			a.status = tr("保存失败：") + err.Error()
 			return
+		}
+		if !existed && a.draft.Home {
+			a.syncScriptToActiveCustomView(a.draft.ID)
 		}
 		a.invalidate(a.draft.ID)
 		a.invalidate(draftKey)
@@ -303,6 +307,9 @@ func (a *app) saveTable() {
 	if err := a.store.SaveScript(stored); err != nil {
 		a.status = tr("保存失败：") + err.Error()
 		return
+	}
+	if !existed && a.draft.Home {
+		a.syncScriptToActiveCustomView(a.draft.ID)
 	}
 	a.loadBound(&a.draft)
 	a.invalidateMetric(t.Metric)

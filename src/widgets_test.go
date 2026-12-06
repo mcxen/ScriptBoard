@@ -231,18 +231,39 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 // unnecessary plot chart controls.
 func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	a := newTestApp(t)
-	wantPresent := []string{
-		"gold-kv", "aqi-neon",
-		"year-countdown", "world-clock", "ip-dashboard",
+	wantCore := []string{
+		"weight", "cal", "fx", "weather", "goldk", "ip-dashboard",
+		"sb-ping", "weight-data", "gold-data",
 	}
-	for _, id := range wantPresent {
+	for _, id := range wantCore {
 		if _, ok := a.store.Script(id); !ok {
-			t.Fatalf("missing builtin %q", id)
+			t.Fatalf("missing core builtin %q", id)
+		}
+	}
+	wantTrimmed := []string{
+		"world-clock", "year-countdown", "bing", "aqi-neon", "gold-kv", "hs300", "btc",
+	}
+	for _, id := range wantTrimmed {
+		if _, ok := a.store.Script(id); ok {
+			t.Errorf("optional builtin %q should not be pre-installed on fresh install", id)
 		}
 	}
 	for id := range retiredBuiltins {
 		if _, ok := a.store.Script(id); ok {
 			t.Errorf("retired builtin %q should not ship anymore", id)
+		}
+	}
+
+	// Existing installs retain optional built-ins across startup/ensureBuiltins.
+	for _, id := range wantTrimmed {
+		seedOptionalBuiltin(t, a, id)
+	}
+	if err := a.ensureBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range wantTrimmed {
+		if _, ok := a.store.Script(id); !ok {
+			t.Fatalf("existing optional builtin %q was unexpectedly removed by ensureBuiltins", id)
 		}
 	}
 
@@ -272,6 +293,8 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 // recording right in fullView, and panels shows stats & date labels.
 func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "year-countdown")
+	seedOptionalBuiltin(t, a, "world-clock")
 	tt := ui.NewTester(a.view, 1180, 820)
 
 	// 1. weight (dot plot + quick entry input)

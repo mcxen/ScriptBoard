@@ -102,10 +102,10 @@ func TestGenerateLiveReadmeScreenshots(t *testing.T) {
 	settle(tt)
 	saveDocPNG(tt, "readme-component-list")
 
-	// 6. Component Detail with new top-right Lucide icon toolbar + Dual preview (Gold KV)
-	a.openEditor("gold-kv")
-	a.editorRouteID = "gold-kv"
-	a.router.Push("/edit/gold-kv")
+	// 6. Component Detail with new top-right Lucide icon toolbar + Dual preview (FX)
+	a.openEditor("fx")
+	a.editorRouteID = "fx"
+	a.router.Push("/edit/fx")
 	waitLive(tt, 1500*time.Millisecond)
 	a.visual.previewSize = 3 // 双览 (Home card + Menu bar panel)
 	settle(tt)

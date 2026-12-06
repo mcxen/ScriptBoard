@@ -244,6 +244,9 @@ func (a *app) deleteDraft() {
 		a.status = tr("删除失败：") + err.Error()
 		return
 	}
+	if !isBar {
+		a.cleanupDeletedScript(id)
+	}
 	a.invalidate(id)
 	a.editorID = ""
 	a.editorRouteID = ""

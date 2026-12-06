@@ -45,7 +45,7 @@ func (a *app) floatingBarEnabled() bool {
 func (a *app) setFloatingBarEnabled(on bool) {
 	v := on
 	a.set.FloatingBar = &v
-	a.saveSettings()
+	a.persistSettings()
 	a.syncFloatingBar()
 }
 
@@ -53,7 +53,7 @@ func (a *app) resetFloatingBarPosition() {
 	a.set.FloatingBarHasXY = false
 	a.set.FloatingBarX = 0
 	a.set.FloatingBarY = 0
-	a.saveSettings()
+	a.persistSettings()
 	if a.floatingBarWin != nil {
 		w := a.floatingBarW
 		if w <= 0 {
@@ -256,7 +256,7 @@ func (a *app) syncFloatingBar() {
 			a.set.FloatingBarX = b.X
 			a.set.FloatingBarY = b.Y
 			a.set.FloatingBarHasXY = true
-			a.saveSettings()
+			a.persistSettings()
 		}
 	})
 	win.OnClosed(func() {

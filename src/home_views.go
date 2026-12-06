@@ -10,7 +10,6 @@ import (
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 
 	"scriptboard/src/internal/barui"
-	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
 
@@ -214,7 +213,7 @@ func (a *app) activeHomeView() *store.HomeView {
 }
 
 // selectHomeView switches the active Home view tab and restores its remembered
-// S/M/L size mode and per-component layout boxes.
+// S/M/L size mode.
 func (a *app) selectHomeView(id string) {
 	idx := a.homeViewIndexByID(id)
 	if idx < 0 {
@@ -223,15 +222,9 @@ func (a *app) selectHomeView(id string) {
 	a.set.ActiveHomeView = id
 	v := a.set.HomeViews[idx]
 	a.cardSize = clampSizePreset(v.SizeMode)
-	preset := sizePresetKey(a.cardSize)
-	if v.SizeBoxes != nil {
-		a.set.CardBoxes = cloneCardBoxes(v.SizeBoxes[preset])
-	} else {
-		a.set.CardBoxes = nil
-	}
 	a.rz = nil
 	a.viewEdit.open = false
-	a.saveSettings()
+	a.persistSettings()
 }
 
 // switchSizePreset switches the active view between S/M/L sub-views while
@@ -240,35 +233,16 @@ func (a *app) switchSizePreset(mode int) {
 	mode = clampSizePreset(mode)
 	a.cardSize = mode
 	if idx := a.activeHomeViewIndex(); idx >= 0 {
-		v := &a.set.HomeViews[idx]
-		v.SizeMode = mode
-		preset := sizePresetKey(mode)
-		if v.SizeBoxes != nil {
-			a.set.CardBoxes = cloneCardBoxes(v.SizeBoxes[preset])
-		} else {
-			a.set.CardBoxes = nil
-		}
+		a.set.HomeViews[idx].SizeMode = mode
 	}
 	a.rz = nil
-	a.saveSettings()
+	a.persistSettings()
 }
 
 // resetActivePresetSizes clears custom per-card sizes in the current S/M/L preset only.
 func (a *app) resetActivePresetSizes() {
-	preset := sizePresetKey(a.cardSize)
-	if idx := a.activeHomeViewIndex(); idx >= 0 {
-		v := &a.set.HomeViews[idx]
-		if v.SizeBoxes != nil {
-			delete(v.SizeBoxes, preset)
-		}
-		if v.All {
-			a.set.CardSizes = nil
-		}
-		a.set.CardBoxes = nil
-	}
 	a.rz = nil
-	a.saveSettings()
-	a.status = fmt.Sprintf(tr("已重置「%s」尺寸预设为默认布局"), sizePresetLabel(a.cardSize))
+	a.setAllSizes(a.cardSize)
 }
 
 func (a *app) activeHomeScripts() []store.Script {
@@ -403,9 +377,8 @@ func (a *app) saveHomeViewEditor() {
 		a.set.HomeViews = append(a.set.HomeViews, v)
 		a.set.ActiveHomeView = id
 		a.cardSize = 1
-		a.set.CardBoxes = nil
 		a.rz = nil
-		a.saveSettings()
+		a.persistSettings()
 		e.open = false
 		return
 	}
@@ -429,7 +402,7 @@ func (a *app) saveHomeViewEditor() {
 				_ = a.store.SaveScript(sc)
 			}
 		}
-		a.saveSettings()
+		a.persistSettings()
 		e.open = false
 		return
 	}
@@ -450,7 +423,7 @@ func (a *app) saveHomeViewEditor() {
 		}
 	}
 	v.Scripts = next
-	a.saveSettings()
+	a.persistSettings()
 	e.open = false
 }
 
@@ -460,21 +433,19 @@ func (a *app) deleteHomeView(id string) {
 		return
 	}
 	a.set.HomeViews = append(a.set.HomeViews[:idx], a.set.HomeViews[idx+1:]...)
+	delete(a.viewTabMenus, id)
 	if a.set.ActiveHomeView == id {
 		if len(a.set.HomeViews) > 0 {
 			a.set.ActiveHomeView = a.set.HomeViews[0].ID
-			cur := a.set.HomeViews[0]
-			a.cardSize = clampSizePreset(cur.SizeMode)
-			a.set.CardBoxes = cloneCardBoxes(cur.SizeBoxes[sizePresetKey(a.cardSize)])
+			a.cardSize = clampSizePreset(a.set.HomeViews[0].SizeMode)
 		} else {
 			a.set.ActiveHomeView = ""
-			a.set.CardBoxes = nil
 		}
 	}
 	a.rz = nil
 	a.viewEdit.open = false
 	a.viewEdit.confirmDel = ""
-	a.saveSettings()
+	a.persistSettings()
 }
 
 // homeViewTabs draws the switchable view pills plus quick "+" action menu and
@@ -929,4 +900,144 @@ func formatWidgetCount(n int) string {
 	return fmt.Sprintf(tr("%d 个组件"), n)
 }
 
-func unusedEngineImportGuard(_ engine.Meta) {}
+// syncScriptToActiveCustomView adds id to the currently selected custom view
+// when a newly created or imported component is marked to show on Home.
+func (a *app) syncScriptToActiveCustomView(id string) {
+	if id == "" {
+		return
+	}
+	idx := a.activeHomeViewIndex()
+	if idx < 0 || a.set.HomeViews[idx].All {
+		return
+	}
+	v := &a.set.HomeViews[idx]
+	if slices.Contains(v.Scripts, id) {
+		return
+	}
+	v.Scripts = append(v.Scripts, id)
+	a.persistSettings()
+}
+
+// toggleScriptHome toggles Overview home visibility from component workspaces and
+// keeps custom active views consistent when turning visibility on.
+func (a *app) toggleScriptHome(sc store.Script) {
+	sc.Home = !sc.Home
+	if err := a.store.SaveScript(sc); err != nil {
+		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
+		return
+	}
+	if sc.Home {
+		a.syncScriptToActiveCustomView(sc.ID)
+		a.pushToast(tr("已添加到首页"), "", "success", "", nil)
+		return
+	}
+	a.pushToast(tr("已从首页移除"), "", "success", "", nil)
+}
+
+func removeIDFromSlice(list []string, id string) ([]string, bool) {
+	if len(list) == 0 {
+		return list, false
+	}
+	out := list[:0:0]
+	changed := false
+	for _, x := range list {
+		if x == id {
+			changed = true
+			continue
+		}
+		out = append(out, x)
+	}
+	if !changed {
+		return list, false
+	}
+	return out, true
+}
+
+// cleanupDeletedScript purges all Home view references, layout overrides, and
+// transient UI caches belonging to a deleted script or .bar component.
+func (a *app) cleanupDeletedScript(id string) {
+	if id == "" {
+		return
+	}
+	settingsChanged := false
+	for i := range a.set.HomeViews {
+		v := &a.set.HomeViews[i]
+		if next, ok := removeIDFromSlice(v.Scripts, id); ok {
+			v.Scripts = next
+			settingsChanged = true
+		}
+		if next, ok := removeIDFromSlice(v.Order, id); ok {
+			v.Order = next
+			settingsChanged = true
+		}
+		for _, boxes := range v.SizeBoxes {
+			if _, ok := boxes[id]; ok {
+				delete(boxes, id)
+				settingsChanged = true
+			}
+		}
+	}
+	if next, ok := removeIDFromSlice(a.set.CardOrder, id); ok {
+		a.set.CardOrder = next
+		settingsChanged = true
+	}
+	if _, ok := a.set.CardBoxes[id]; ok {
+		delete(a.set.CardBoxes, id)
+		settingsChanged = true
+	}
+	if _, ok := a.set.CardSizes[id]; ok {
+		delete(a.set.CardSizes, id)
+		settingsChanged = true
+	}
+	if _, ok := a.set.LegendHidden[id]; ok {
+		delete(a.set.LegendHidden, id)
+		settingsChanged = true
+	}
+	if next, ok := removeIDFromSlice(a.set.MenuBar, id); ok {
+		a.set.MenuBar = next
+		settingsChanged = true
+	}
+	if _, ok := a.set.BarPlacements[id]; ok {
+		delete(a.set.BarPlacements, id)
+		settingsChanged = true
+	}
+	if settingsChanged && a.store != nil {
+		a.persistSettings()
+	}
+
+	if a.homePreviewID == id {
+		a.homePreviewID = ""
+	}
+	if a.sheetScriptID == id {
+		a.sheetScriptID = ""
+		a.sheetOpen = false
+	}
+	if a.barOverlayID == id {
+		a.barOverlayID = ""
+	}
+	if a.confirmDelete == id {
+		a.confirmDelete = ""
+	}
+	if a.confirmReset == id {
+		a.confirmReset = ""
+	}
+	delete(a.cardMenus, id)
+	delete(a.cardMenus, "more:"+id)
+	delete(a.styles, id)
+	delete(a.fullModes, id)
+	delete(a.dims, id)
+	delete(a.sels, id)
+	delete(a.sels, "full:"+id)
+	delete(a.pinnedSels, id)
+	delete(a.hiddenSeries, id)
+	delete(a.checkOverrides, id)
+	delete(a.carouselIdx, id)
+	delete(a.pagerDragX, id)
+	delete(a.pagerDragSwiped, id)
+	for k := range a.shown {
+		if k == id || strings.HasPrefix(k, id+"|") {
+			delete(a.shown, k)
+		}
+	}
+	clearScriptTicks(id)
+}

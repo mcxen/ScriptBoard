@@ -11,7 +11,6 @@ import (
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
 
-	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -46,14 +45,19 @@ func (a *app) contentW() float32 {
 		w = a.width
 	}
 	if !a.compact {
-		w -= a.sidebarW()
+		leftDockW, rightDockW, _ := a.dockInsets()
+		w -= a.sidebarW() + leftDockW + rightDockW
 	}
 	w -= 2 * pad(a.compact)
-	// What the page itself is capped at (pagewidth.go).
-	if capNow > 0 && w > capNow {
-		w = capNow
+	// Match pageIn's width cap using the main window's active route rather than shared cross-window globals.
+	path := "/"
+	if a.router != nil {
+		path = a.router.Path()
 	}
-	return w
+	if limit := pageCap(a.set.ContentWidth, isDataRoute(path)); limit > 0 && w > limit {
+		w = limit
+	}
+	return max(w, 120)
 }
 
 // sizeOf is the size of a home card: its own when the user gave it one, else
@@ -129,16 +133,12 @@ func (a *app) homeScaleControl(c *ui.Context, compact bool) {
 			})
 			if slider(c, &a.set.CardScale, 0.7, 1.6).Width(192).Changed() {
 				a.set.CardScale = float64(a.scale())
-				if err := a.store.SetSettings(a.set); err != nil {
-					a.set = a.store.Settings()
-				}
+				a.persistSettings()
 			}
 			if math.Abs(float64(a.scale())-1) > 0.01 {
 				if paperOutlineBtn(c, tr("恢复默认"), false).FillWidth().Clicked() {
 					a.set.CardScale = 1
-					if err := a.store.SetSettings(a.set); err != nil {
-						a.set = a.store.Settings()
-					}
+					a.persistSettings()
 				}
 			}
 		})
@@ -212,7 +212,7 @@ func (a *app) home(c *ui.Context, compact bool) {
 						}
 					})
 				} else {
-					empty(c, "layout-grid", tr("还没有组件"), tr("在「编辑」里新建脚本，或到「社区」下载别人写好的。"))
+					empty(c, "layout-grid", tr("还没有组件"), tr("在「组件管理」里新建脚本，或到「社区」下载别人写好的。"))
 				}
 			})
 			return
@@ -873,11 +873,7 @@ func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Me
 		}
 	}
 	paperMenuDivider(c, p)
-	remLbl := tr("从首页移除")
-	if v := a.activeHomeView(); v != nil && !v.All {
-		remLbl = tr("从当前视图移除")
-	}
-	if paperMenuRow(c, "x", nil, remLbl, false, true).Clicked() {
+	if paperMenuRow(c, "x", nil, a.removeFromHomeLabel(), false, true).Clicked() {
 		closeMenu()
 		a.removeFromHome(sc)
 	}
@@ -940,14 +936,11 @@ func fitText(s string, width, fs float32) string {
 	return s
 }
 
-// removeRow is the × of a card in edit mode: it takes the card off the home
-// page. The script stays in 编辑, where it can be put back with 显示在首页.
+// removeRow is the × of a card in edit mode: it takes the card off the active
+// view (or Overview). The script stays in 组件管理, where it can be restored.
 func (a *app) removeRow(c *ui.Context, sc store.Script) {
 	p := pal(c)
-	tip := tr("从首页移除")
-	if v := a.activeHomeView(); v != nil && !v.All {
-		tip = tr("从当前视图移除")
-	}
+	tip := a.removeFromHomeLabel()
 	b := ui.ButtonBase(c.Key("remove:" + sc.ID)).
 		Absolute().Top(6).Right(6).
 		Size(24, 24).Radius(6).Center().
@@ -970,6 +963,13 @@ func (a *app) removeRow(c *ui.Context, sc store.Script) {
 	}
 }
 
+func (a *app) removeFromHomeLabel() string {
+	if v := a.activeHomeView(); v != nil && !v.All {
+		return tr("从当前视图移除")
+	}
+	return tr("从首页移除")
+}
+
 // removeFromHome takes a script off the active Home view (or Overview home=false).
 func (a *app) removeFromHome(sc store.Script) {
 	if idx := a.activeHomeViewIndex(); idx >= 0 && !a.set.HomeViews[idx].All {
@@ -981,33 +981,21 @@ func (a *app) removeFromHome(sc store.Script) {
 			}
 		}
 		v.Scripts = kept
-		a.saveSettings()
-		a.status = tr("已从当前视图移除")
+		a.persistSettings()
+		a.pushToast(tr("已从当前视图移除"), "", "success", "", nil)
 		return
 	}
 	sc.Home = false
 	if err := a.store.SaveScript(sc); err != nil {
-		a.status = tr("移除失败：") + err.Error()
+		a.pushToast(tr("移除失败：")+err.Error(), "", "error", "", nil)
 		return
 	}
-	a.status = tr("已从首页移除，在「编辑」里可以再显示")
+	a.pushToast(tr("已从首页移除，在「组件管理」里可以再显示"), "", "success", "", nil)
 }
 
 func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal(c)
-	inst, sp, err := a.ensureBarInstance(sc)
-	th := barThemeFor(c, barThemeAuto)
-	themeStr := "dark"
-	if !th.dark {
-		themeStr = "light"
-	}
-	var snap bar.Snapshot
-	if err == nil && inst != nil {
-		inst.SetAppearance(themeStr, false)
-		snap = inst.Snapshot()
-	} else if err != nil {
-		snap.Error = err.Error()
-	}
+	sp, th, snap, _ := a.barSnapshotForTheme(c, sc, barThemeAuto)
 	title := sp.Title
 	if title == "" {
 		title = a.scriptDisplayName(sc)
@@ -1102,11 +1090,7 @@ func (a *app) renderBarCardMenuItems(c *ui.Context, sc store.Script, closeMenu f
 		}
 	}
 	paperMenuDivider(c, p)
-	remLbl := tr("从首页移除")
-	if v := a.activeHomeView(); v != nil && !v.All {
-		remLbl = tr("从当前视图移除")
-	}
-	if paperMenuRow(c, "x", nil, remLbl, false, true).Clicked() {
+	if paperMenuRow(c, "x", nil, a.removeFromHomeLabel(), false, true).Clicked() {
 		closeMenu()
 		a.removeFromHome(sc)
 	}
@@ -1129,7 +1113,7 @@ func (a *app) cardActionSheet(c *ui.Context) {
 			actions = append(actions, mobile.Action{Label: tr("分享脚本"), OnTap: func() { a.shareScript(sc) }})
 		}
 		actions = append(actions, mobile.Action{
-			Label:       tr("从首页移除"),
+			Label:       a.removeFromHomeLabel(),
 			Destructive: true,
 			OnTap:       func() { a.removeFromHome(sc) },
 		})
@@ -1189,7 +1173,7 @@ func (a *app) cardActionSheet(c *ui.Context) {
 		actions = append(actions, mobile.Action{Label: tr("分享脚本"), OnTap: func() { a.shareScript(sc) }})
 	}
 	actions = append(actions, mobile.Action{
-		Label:       tr("从首页移除"),
+		Label:       a.removeFromHomeLabel(),
 		Destructive: true,
 		OnTap:       func() { a.removeFromHome(sc) },
 	})

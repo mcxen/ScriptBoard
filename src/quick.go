@@ -38,10 +38,14 @@ func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualIn
 	recordBtn := func() {
 		if btn(c, tr("记录")).Shrink(0).Clicked() {
 			if err := a.recordMetric(in.Metric, *v); err != nil {
-				a.quickNote = tr("记录失败：") + err.Error()
+				msg := tr("记录失败：") + err.Error()
+				a.quickNote = msg
+				a.pushToast(msg, "", "error", "", nil)
 				a.hapticError()
 			} else {
-				a.quickNote = fmt.Sprintf(tr("已记录 %s %.2f"), in.Label, *v)
+				msg := fmt.Sprintf(tr("已记录 %s %.2f"), in.Label, *v)
+				a.quickNote = msg
+				a.pushToast(msg, "", "success", "", nil)
 				a.hapticSuccess()
 			}
 		}

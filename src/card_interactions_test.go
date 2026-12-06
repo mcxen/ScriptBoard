@@ -74,6 +74,7 @@ export function render(ctx) {
 
 func TestBingDeclarativePagerAndActions(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "bing")
 	sc, ok := a.store.Script("bing")
 	if !ok {
 		t.Fatal("missing bing builtin")

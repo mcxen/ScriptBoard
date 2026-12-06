@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 
-	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -29,20 +28,26 @@ func (a *app) homeEditFloatingBar(c *ui.Context, compact bool) {
 	ui.Overlay(c, func() {
 		wrap := ui.Column(c).Absolute().Left(0).Right(0).Bottom(16).AlignItems(ui.Center).PassThrough()
 		if compact {
-			wrap = wrap.Bottom(68).Padding(0, 12)
+			_, _, safeBottom, _ := c.SafeArea()
+			bottomOffset := float32(16)
+			if safeBottom <= 120 {
+				bottomOffset = max(68, 66+safeBottom)
+			}
+			wrap = wrap.Bottom(bottomOffset).Padding(0, 12)
 		} else {
-			wrap = wrap.Left(a.sidebarW())
+			leftDockW, rightDockW, bottomDockH := a.dockInsets()
+			wrap = wrap.Left(a.sidebarW() + leftDockW).Right(rightDockW).Bottom(16 + bottomDockH)
 		}
 		wrap.Children(func() {
 			var pill ui.Element
 			if isMac() {
-				pill = macBevel(ui.Row(c).Padding(6, 12).Gap(10).AlignItems(ui.Center).Background(macPanel).Radius(0), false)
+				pill = macBevel(ui.Row(c).MaxWidthPercent(100).Padding(6, 12).Gap(10).AlignItems(ui.Center).Background(macPanel).Radius(0), false)
 			} else {
 				sh := ui.RGBA(28, 25, 23, 0.14)
 				if p.dark {
 					sh = ui.RGBA(0, 0, 0, 0.44)
 				}
-				pill = ui.Row(c).Padding(6, 8, 6, 14).Gap(10).AlignItems(ui.Center).
+				pill = ui.Row(c).MaxWidthPercent(100).Padding(6, 8, 6, 14).Gap(10).AlignItems(ui.Center).
 					Radius(99).Background(elevatedBG(p)).BorderWidth(1).BorderColor(p.border).Shadow(0, 8, 24, 0, sh)
 			}
 			pill.Children(func() {
@@ -50,8 +55,8 @@ func (a *app) homeEditFloatingBar(c *ui.Context, compact bool) {
 				if compact {
 					msg = fmt.Sprintf(tr("拖动换位置 · 按「%s」预设记住"), sizePresetLabel(a.cardSize))
 				}
-				ui.Text(c, msg).FontSize(fsSmall).TextColor(p.muted).NoWrap()
-				if paperToolbarBtn(c.Key("edit-float-done"), tr("完成"), true).Clicked() {
+				ui.Text(c, msg).FontSize(fsSmall).TextColor(p.muted).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+				if paperToolbarBtn(c.Key("edit-float-done"), tr("完成"), true).Shrink(0).Clicked() {
 					a.editing = false
 					a.rz = nil
 				}
@@ -217,19 +222,7 @@ func (a *app) homePreviewModal(c *ui.Context, compact bool) {
 }
 
 func (a *app) barPreviewModal(c *ui.Context, p palette, open *bool, sc store.Script, modalW, maxH, padX float32, compact bool) {
-	inst, sp, instErr := a.ensureBarInstance(sc)
-	th := barThemeFor(c, a.barPreviewTheme)
-	themeName := "dark"
-	if !th.dark {
-		themeName = "light"
-	}
-	var snap bar.Snapshot
-	if instErr == nil && inst != nil {
-		inst.SetAppearance(themeName, false)
-		snap = inst.Snapshot()
-	} else if instErr != nil {
-		snap.Error = instErr.Error()
-	}
+	sp, th, snap, _ := a.barSnapshotForTheme(c, sc, a.barPreviewTheme)
 	title := sp.Title
 	if title == "" {
 		title = a.scriptDisplayName(sc)

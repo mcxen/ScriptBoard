@@ -10,6 +10,8 @@ import (
 func TestFloatingBarItemsWidthAndPosition(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
+	seedOptionalBuiltin(t, a, "gold-kv")
+	seedOptionalBuiltin(t, a, "world-clock")
 
 	// Enable gold-kv and world-clock in menu bar.
 	a.toggleMenuBar("gold-kv")
@@ -90,6 +92,7 @@ func TestFloatingBarViewAndSettingsToggleEnglish(t *testing.T) {
 	onlyEnglish(t, tt, "floatingBar:empty")
 
 	// With active menu script.
+	seedOptionalBuiltin(t, a, "world-clock")
 	a.toggleMenuBar("world-clock")
 	tt2 := ui.NewTester(a.floatingBarView, 320, floatingBarHeight)
 	settle(tt2)

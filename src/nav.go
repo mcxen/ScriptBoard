@@ -93,12 +93,12 @@ func (a *app) view(c *ui.Context) {
 			a.router.Back()
 		}
 	}
-	shortcutBars := a.dockedBarComponents(func(pl store.BarPlacement) bool { return pl.Shortcut })
-	if len(shortcutBars) > 0 && root.OverlayShortcut(ui.Alt, ui.KeyW) {
+	docks := a.collectDockGroups()
+	if len(docks.shortcut) > 0 && root.OverlayShortcut(ui.Alt, ui.KeyW) {
 		if a.barOverlayID != "" {
 			a.barOverlayID = ""
 		} else {
-			a.barOverlayID = shortcutBars[0].ID
+			a.barOverlayID = docks.shortcut[0].ID
 		}
 	}
 	// Cmd+, (macOS) or Ctrl+, (Windows/Linux) opens the settings window.
@@ -121,7 +121,10 @@ func (a *app) view(c *ui.Context) {
 			a.barRouteID = ""
 		}
 		if !strings.HasPrefix(path, "/edit/") {
-			a.editorRouteID = ""
+			if a.editorRouteID != "" {
+				a.editorRouteID = ""
+				a.status = ""
+			}
 		}
 		pages := func() {
 			skinSurface(c, ui.Column(c).Grow(1)).Children(func() {
@@ -202,23 +205,19 @@ func (a *app) view(c *ui.Context) {
 			a.homeOverlays(c, compact)
 			return
 		}
-		leftDocks := a.dockedBarComponents(func(pl store.BarPlacement) bool { return pl.LeftSidebar })
-		rightDocks := a.dockedBarComponents(func(pl store.BarPlacement) bool { return pl.RightSidebar })
-		bottomDocks := a.dockedBarComponents(func(pl store.BarPlacement) bool { return pl.BottomBar })
-
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 			a.sidebar(c, p, path)
-			if len(leftDocks) > 0 {
-				a.renderBarDockSide(c, p, leftDocks, false)
+			if len(docks.left) > 0 {
+				a.renderBarDockSide(c, p, docks.left, false)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
 				ui.Column(c).Grow(1).MinHeight(0).FillWidth().Children(pages)
-				if len(bottomDocks) > 0 {
-					a.renderBarDockBottom(c, p, bottomDocks)
+				if len(docks.bottom) > 0 {
+					a.renderBarDockBottom(c, p, docks.bottom)
 				}
 			})
-			if len(rightDocks) > 0 {
-				a.renderBarDockSide(c, p, rightDocks, true)
+			if len(docks.right) > 0 {
+				a.renderBarDockSide(c, p, docks.right, true)
 			}
 		})
 		a.barShortcutOverlay(c, p)
@@ -228,7 +227,7 @@ func (a *app) view(c *ui.Context) {
 
 func (a *app) renderBarDockSide(c *ui.Context, p palette, list []store.Script, right bool) {
 	col := ui.Column(c).
-		Width(324).
+		Width(dockSideWidth).
 		FillHeight().
 		Background(p.sidebar).
 		BorderColor(p.hairline).
@@ -261,7 +260,7 @@ func (a *app) renderBarDockSide(c *ui.Context, p palette, list []store.Script, r
 func (a *app) renderBarDockBottom(c *ui.Context, p palette, list []store.Script) {
 	ui.Column(c).
 		FillWidth().
-		Height(250).
+		Height(dockBottomHeight).
 		Background(p.sidebar).
 		BorderWidth(1, 0, 0, 0).
 		BorderColor(p.hairline).
@@ -385,7 +384,7 @@ func (a *app) sidebarRail(c *ui.Context, p palette, path string) {
 // toggleSidebar folds the sidebar or opens it again, and keeps the choice.
 func (a *app) toggleSidebar() {
 	a.set.SidebarCollapsed = !a.set.SidebarCollapsed
-	a.saveSettings()
+	a.persistSettings()
 }
 
 // sidebarToggle is the button that folds the sidebar: a square with the

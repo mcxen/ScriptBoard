@@ -79,19 +79,35 @@ func (a *app) importText(text string) error {
 // importScript is importText for a script of a known origin: one downloaded
 // from the community is kept with its community id.
 func (a *app) importScript(text, origin, communityID string) error {
+	fromHome := a.router.Path() == "/"
 	if bar.IsBarSource(text) {
 		sc, err := a.importBarSource(text)
 		if err != nil {
 			return err
 		}
+		changed := false
 		if origin != "" {
 			sc.Origin = origin
 			sc.CommunityID = communityID
+			changed = true
+		}
+		if fromHome && !sc.Home {
+			sc.Home = true
+			changed = true
+		}
+		if changed {
 			if err := a.store.SaveScript(sc); err != nil {
 				return err
 			}
 		}
-		a.status = tr("已导入")
+		if sc.Home {
+			a.syncScriptToActiveCustomView(sc.ID)
+		}
+		if fromHome {
+			a.pushToast(tr("已导入"), "", "success", "", nil)
+		} else {
+			a.status = tr("已导入")
+		}
 		if strings.HasPrefix(a.router.Path(), "/edit") {
 			a.openEditor(sc.ID)
 			a.editorRouteID = sc.ID
@@ -110,9 +126,16 @@ func (a *app) importScript(text, origin, communityID string) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
+	if sc.Home {
+		a.syncScriptToActiveCustomView(sc.ID)
+	}
 	a.editorID = ""
 	a.openEditor(sc.ID)
-	a.status = tr("已导入")
+	if fromHome {
+		a.pushToast(tr("已导入"), "", "success", "", nil)
+	} else {
+		a.status = tr("已导入")
+	}
 	if a.compact || strings.HasPrefix(a.router.Path(), "/edit") {
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)

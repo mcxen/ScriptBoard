@@ -16,6 +16,7 @@ import (
 
 func TestComponentCapabilitiesAndMenuBarFallback(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "gold-kv")
 
 	// gold-kv supports both Home card and Menu bar surfaces.
 	gold, ok := a.store.Script("gold-kv")
@@ -50,6 +51,7 @@ func TestComponentCapabilitiesAndMenuBarFallback(t *testing.T) {
 func TestEditorDualPreviewForGoldAndEnglish(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "gold-kv")
 	tt := ui.NewTester(a.view, 1360, 900)
 	a.router.Push("/edit/gold-kv")
 	settle(tt)
@@ -126,6 +128,7 @@ export function render(ctx) {
 
 func TestEditorCardContextMenuEditSource(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "gold-kv")
 	tt := ui.NewTester(a.view, 1280, 860)
 	a.router.Push("/edit")
 	settle(tt)

@@ -134,6 +134,7 @@ export function render(ctx) {
 	}
 
 	// 4. Clock runtime style switch (analog -> digital).
+	seedOptionalBuiltin(t, a, "world-clock")
 	a.router.Push("/full/world-clock")
 	settle(tt)
 	click(t, tt, "数字")

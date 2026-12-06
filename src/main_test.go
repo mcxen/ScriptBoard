@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
 )
 
 // TestMain fixes the language to Chinese, which the page tests read; the
@@ -39,6 +42,29 @@ func newTestApp(t *testing.T) *app {
 	}
 	t.Cleanup(a.closeBarInstances)
 	return a
+}
+
+// seedOptionalBuiltin installs an optional bundled script into a test store
+// for widget/surface tests that specifically exercise that component.
+func seedOptionalBuiltin(t *testing.T, a *app, id string) {
+	t.Helper()
+	for _, b := range engine.Builtins() {
+		if b.ID != id {
+			continue
+		}
+		s, err := engine.Compile(b.ID+".js", b.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.store.SaveScript(store.Script{
+			ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: true,
+			Origin: store.OriginBuiltin, Size: s.Meta.DefaultSize,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatalf("unknown optional builtin %q", id)
 }
 
 // settle draws frames until page transitions and animations are done, as a
@@ -104,7 +130,7 @@ func TestHomePage(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "首页")
 	requireTextStart(t, tt, "USD / CNY") // fx script, sample data offline; the title gives way to the buttons on a narrow card
-	requireText(t, tt, "世界时钟")
+	requireText(t, tt, "体重 · kg")
 	savePNG(t, tt, "1-home-medium")
 
 	click(t, tt, "大")

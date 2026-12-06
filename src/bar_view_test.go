@@ -194,9 +194,9 @@ func TestMenuManageRegularScripts(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1280, 820)
-	a.router.Push("/bar/world-clock")
+	a.router.Push("/bar/fx")
 	settle(tt)
-	requireText(t, tt, "世界时钟")
+	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "来源")
 	absent(t, tt, "在组件管理中编辑")
@@ -239,15 +239,15 @@ func TestComponentManagerCategoriesAndCollapse(t *testing.T) {
 	for _, cat := range []string{"金融行情", "生活与天气", "网络与监控", "数据表"} {
 		requireText(t, tt, cat)
 	}
-	requireText(t, tt, "加密货币")
+	requireText(t, tt, "实时汇率")
 
 	// Collapse 金融行情 category and verify its items hide.
 	click(t, tt, "金融行情")
-	absent(t, tt, "加密货币")
+	absent(t, tt, "实时汇率")
 
 	// Expand again.
 	click(t, tt, "金融行情")
-	requireText(t, tt, "加密货币")
+	requireText(t, tt, "实时汇率")
 
 	// English translations for category headers.
 	setLang(langEN)
@@ -644,13 +644,13 @@ func TestBarRailSwitchWithoutRouterPush(t *testing.T) {
 
 	// Clicking another component in the left rail must update selection without
 	// pushing a new route (which would animate/jitter the whole page).
-	click(t, tt, "世界时钟")
+	click(t, tt, "实时汇率")
 	settle(tt)
 	if a.router.Path() != "/bar" {
 		t.Fatalf("path after clicking rail item = %q, want /bar", a.router.Path())
 	}
-	if a.barSelectedID != "world-clock" {
-		t.Fatalf("barSelectedID = %q, want world-clock", a.barSelectedID)
+	if a.barSelectedID != "fx" {
+		t.Fatalf("barSelectedID = %q, want fx", a.barSelectedID)
 	}
 
 	// Deep-linking via /bar/{id} selects that component, and subsequent rail
@@ -660,9 +660,9 @@ func TestBarRailSwitchWithoutRouterPush(t *testing.T) {
 	if a.barSelectedID != "sb-ping" {
 		t.Fatalf("barSelectedID after Push = %q, want sb-ping", a.barSelectedID)
 	}
-	click(t, tt, "世界时钟")
+	click(t, tt, "实时汇率")
 	settle(tt)
-	if a.barSelectedID != "world-clock" {
-		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want world-clock", a.barSelectedID)
+	if a.barSelectedID != "fx" {
+		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want fx", a.barSelectedID)
 	}
 }

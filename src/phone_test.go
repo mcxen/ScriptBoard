@@ -73,6 +73,10 @@ func TestImportExport(t *testing.T) {
 
 func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	a := newTestApp(t)
+	a.now = func() time.Time { return time.Date(2026, 12, 6, 9, 30, 0, 0, time.Local) }
+	seedOptionalBuiltin(t, a, "year-countdown")
+	seedOptionalBuiltin(t, a, "world-clock")
+	a.set.CardOrder = []string{"weight", "cal", "world-clock", "year-countdown"}
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	settle(tt)
@@ -105,7 +109,7 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	hhmm := a.now().UTC().Add(8 * time.Hour).Format("15:04")
 	tm, ok2 := tt.Access(hhmm)
 	if !ok2 {
-		t.Fatalf("missing world clock time %q on phone home", hhmm)
+		t.Fatalf("missing world clock time %q on phone home (city bounds=%+v, texts=%v)", hhmm, city.Bounds, tt.Texts())
 	}
 	if city.Bounds.W <= 0 || city.Bounds.X+city.Bounds.W > tm.Bounds.X+1 {
 		t.Errorf("world clock city %+v overlaps time %+v", city.Bounds, tm.Bounds)

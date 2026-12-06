@@ -47,9 +47,7 @@ func (a *app) toggleLegend(id string) {
 		a.set.LegendHidden = map[string]bool{}
 	}
 	a.set.LegendHidden[id] = !a.set.LegendHidden[id]
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
+	a.persistSettings()
 }
 
 // cardStats is the card's figures in their own block under the chart, set off

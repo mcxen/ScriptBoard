@@ -59,6 +59,9 @@ func (a *app) liveCheck() {
 	}
 	now := a.now()
 	for _, sc := range a.store.Scripts() {
+		if sc.IsBar() || sc.IsTable() {
+			continue
+		}
 		meta, err := a.metaOf(sc)
 		if err != nil || meta.Live == nil {
 			continue

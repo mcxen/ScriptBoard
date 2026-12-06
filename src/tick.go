@@ -23,6 +23,12 @@ type tickState struct {
 
 var ticks = map[string]*tickState{}
 
+// clearScriptTicks removes animation states belonging to a deleted script.
+func clearScriptTicks(id string) {
+	delete(ticks, "card:"+id)
+	delete(ticks, "hero:"+id)
+}
+
 // tickNumber is the value to show for key, moving toward v. It asks for a
 // new frame while it moves.
 func tickNumber(c *ui.Context, key string, v float64) float64 {

@@ -73,14 +73,12 @@ func (a *app) boxOf(id string) store.CardBox {
 			return b
 		}
 	}
-	if v == nil || v.All {
+	if (v == nil || v.All) && a.cardSize == 1 {
 		if b, ok := a.set.CardBoxes[id]; ok && b.Span >= 1 && b.Height > 0 {
 			return b
 		}
-		if a.cardSize == 1 {
-			if n, ok := a.set.CardSizes[id]; ok && n >= 0 && n <= sizeMini {
-				return store.CardBox{Span: gridSpans[n], Height: cardSizes[n][1]}
-			}
+		if n, ok := a.set.CardSizes[id]; ok && n >= 0 && n <= sizeMini {
+			return store.CardBox{Span: gridSpans[n], Height: cardSizes[n][1]}
 		}
 	}
 	if a.cardSize == 1 {
@@ -92,15 +90,14 @@ func (a *app) boxOf(id string) store.CardBox {
 		}
 	}
 	size := clampSizePreset(a.cardSize)
-	if v == nil || v.All {
-		size = a.sizeOf(id)
-	}
 	return store.CardBox{Span: gridSpans[size], Height: cardSizes[size][1]}
 }
 
 func (a *app) setCardBoxForActivePreset(id string, box store.CardBox) {
 	preset := sizePresetKey(a.cardSize)
-	if idx := a.activeHomeViewIndex(); idx >= 0 {
+	idx := a.activeHomeViewIndex()
+	isAll := idx < 0 || a.set.HomeViews[idx].All
+	if idx >= 0 {
 		v := &a.set.HomeViews[idx]
 		if v.SizeBoxes == nil {
 			v.SizeBoxes = map[string]map[string]store.CardBox{}
@@ -110,10 +107,12 @@ func (a *app) setCardBoxForActivePreset(id string, box store.CardBox) {
 		}
 		v.SizeBoxes[preset][id] = box
 	}
-	if a.set.CardBoxes == nil {
-		a.set.CardBoxes = map[string]store.CardBox{}
+	if isAll && a.cardSize == 1 {
+		if a.set.CardBoxes == nil {
+			a.set.CardBoxes = map[string]store.CardBox{}
+		}
+		a.set.CardBoxes[id] = box
 	}
-	a.set.CardBoxes[id] = box
 }
 
 // sizeMini is the smallest card: only its number, no title and no curve.
@@ -148,9 +147,7 @@ func sizeIndex(name string) int {
 // setSize gives a card one of the size menu's sizes within the active S/M/L preset.
 func (a *app) setSize(id string, size int) {
 	a.setCardBoxForActivePreset(id, store.CardBox{Span: gridSpans[size], Height: cardSizes[size][1]})
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
+	a.persistSettings()
 }
 
 // setAllSizes gives every card the same size again in the chosen preset, and
@@ -158,25 +155,31 @@ func (a *app) setSize(id string, size int) {
 func (a *app) setAllSizes(size int) {
 	size = clampSizePreset(size)
 	a.cardSize = size
-	if idx := a.activeHomeViewIndex(); idx >= 0 {
+	idx := a.activeHomeViewIndex()
+	isAll := idx < 0 || a.set.HomeViews[idx].All
+	if idx >= 0 {
 		v := &a.set.HomeViews[idx]
 		v.SizeMode = size
 		if v.SizeBoxes != nil {
 			delete(v.SizeBoxes, sizePresetKey(size))
 		}
 	}
-	a.set.CardSizes = nil
-	a.set.CardBoxes = nil
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	if isAll {
+		a.set.CardSizes = nil
+		a.set.CardBoxes = nil
 	}
+	a.persistSettings()
 }
 
 // orderedHome is the scripts in the order the user arranged the home cards;
 // cards not arranged yet follow, in the order of the scripts.
 func (a *app) orderedHome(scripts []store.Script) []store.Script {
+	order := a.set.CardOrder
+	if v := a.activeHomeView(); v != nil && v.All && len(order) == 0 && len(v.Order) > 0 {
+		order = v.Order
+	}
 	pos := map[string]int{}
-	for i, id := range a.set.CardOrder {
+	for i, id := range order {
 		pos[id] = i
 	}
 	type keyed struct {
@@ -185,7 +188,7 @@ func (a *app) orderedHome(scripts []store.Script) []store.Script {
 	}
 	ks := make([]keyed, len(scripts))
 	for i, sc := range scripts {
-		k := len(a.set.CardOrder) + i
+		k := len(order) + i
 		if p, ok := pos[sc.ID]; ok {
 			k = p
 		}
@@ -326,9 +329,7 @@ func (a *app) resizeHandle(c *ui.Context, id string, span int, b store.CardBox) 
 		a.applyResize()
 	case a.rz != nil && a.rz.id == id:
 		a.rz = nil
-		if err := a.store.SetSettings(a.set); err != nil {
-			a.set = a.store.Settings()
-		}
+		a.persistSettings()
 	}
 }
 
@@ -382,7 +383,5 @@ func (a *app) moveCard(from, to string) {
 	} else {
 		a.set.CardOrder = reordered
 	}
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
+	a.persistSettings()
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -29,14 +30,14 @@ const (
 
 var widthModes = []string{widthAuto, widthComfortable, widthWide, widthFull}
 
-// widthMode is the chosen mode; capNow is the cap of the page being drawn. Both
-// are written and read on the UI thread, as the page is built.
-var (
-	widthMode atomic.Value
-	capNow    float32
-)
+// widthMode is the active ContentWidth setting used by pageIn.
+var widthMode atomic.Value
 
 func init() { widthMode.Store(widthAuto) }
+
+func isDataRoute(path string) bool {
+	return path == "/" || strings.HasPrefix(path, "/full/")
+}
 
 // setPageWidth picks a width mode. An unknown name is auto.
 func setPageWidth(name string) {
@@ -72,7 +73,6 @@ func pageCap(mode string, data bool) float32 {
 func pageIn(c *ui.Context, compact, data bool, body func()) ui.Element {
 	limit := pageCap(widthMode.Load().(string), data)
 	return ui.Scroll(c).Grow(1).Padding(pad(compact)).Children(func() {
-		capNow = limit
 		if limit == 0 {
 			ui.Column(c).Gap(gapSection).Children(body)
 			return

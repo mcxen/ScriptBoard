@@ -222,6 +222,7 @@ type app struct {
 	barImportText         string
 	barImportErr          string
 	barOverlayID          string
+	barMoreOpen           bool
 	barInputDrafts        map[string]map[string]string
 	barCookieOpen         bool
 	barCookieURL          string
@@ -377,10 +378,13 @@ func newApp(dir string, offline bool) (*app, error) {
 	return a, nil
 }
 
-// seed writes the built-in scripts and sample values into an empty store.
+// seed writes the core built-in scripts and sample values into an empty store.
 func (a *app) seed() error {
 	var scripts []store.Script
 	for _, b := range engine.Builtins() {
+		if b.Optional {
+			continue
+		}
 		s, err := engine.Compile(b.ID+".js", b.Source)
 		if err != nil {
 			return fmt.Errorf("builtin %s: %w", b.ID, err)
@@ -899,18 +903,25 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 	return res, err
 }
 
-// saveSettings writes the working copy and drops every run, since the
-// settings can change what scripts show.
-func (a *app) saveSettings() {
+// persistSettings writes the working settings copy to disk and redraws both
+// windows without invalidating cached script runs. Use saveSettings instead when
+// a setting changes what scripts compute or display.
+func (a *app) persistSettings() {
 	if err := a.store.SetSettings(a.set); err != nil {
 		a.set = a.store.Settings()
 	}
-	a.invalidateAll()
 	// A setting may be changed in either window: redraw both.
 	a.post(func() {})
 	if a.settingsWin != nil {
 		a.settingsWin.Update(func() {})
 	}
+}
+
+// saveSettings writes the working copy and drops every run, since the
+// settings can change what scripts show.
+func (a *app) saveSettings() {
+	a.persistSettings()
+	a.invalidateAll()
 }
 
 // fmtTime formats a Unix millisecond time for lists: local month, day, hour
@@ -986,6 +997,9 @@ func (a *app) ensureBuiltins() error {
 	}
 	for _, b := range engine.Builtins() {
 		sc, ok := a.store.Script(b.ID)
+		if !ok && b.Optional {
+			continue
+		}
 		if ok && !refreshBuiltin(b.ID, sc.Source) {
 			// A script saved before origins existed learns that it is built in.
 			if sc.Origin == "" {

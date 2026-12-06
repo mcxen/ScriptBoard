@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/action"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/bar"
@@ -29,14 +30,12 @@ var (
 	barDisplaySVG    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>`))
 )
 
-var barMoreOpen bool
-
 func (a *app) selectBarComponent(id string) {
 	if a.barSelectedID == id {
 		return
 	}
 	a.barSelectedID = id
-	barMoreOpen = false
+	a.barMoreOpen = false
 	a.barPlacementsMoreOpen = false
 	a.barSourceOpen = false
 	a.barCookieOpen = false
@@ -333,19 +332,7 @@ func (a *app) barImportBox(c *ui.Context, p palette) {
 }
 
 func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bool) {
-	th := barThemeFor(c, a.barPreviewTheme)
-	themeName := "dark"
-	if !th.dark {
-		themeName = "light"
-	}
-	inst, sp, instErr := a.ensureBarInstance(sc)
-	var snap bar.Snapshot
-	if instErr == nil && inst != nil {
-		inst.SetAppearance(themeName, false)
-		snap = inst.Snapshot()
-	} else if instErr != nil {
-		snap.Error = instErr.Error()
-	}
+	sp, _, snap, _ := a.barSnapshotForTheme(c, sc, a.barPreviewTheme)
 	pl := a.barPlacement(sc.ID)
 
 	title := sp.Title
@@ -396,40 +383,40 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 				a.refreshGhostButton(c, "bar-ws-ref:"+sc.ID, sc.ID, func() {
 					a.refreshBar(sc.ID)
 				})
-				if ghostIconBtn(c, barMoreSVG, tr("更多操作"), barMoreOpen).Clicked() {
-					barMoreOpen = !barMoreOpen
+				moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
+				if moreBtn.Clicked() {
+					a.barMoreOpen = !a.barMoreOpen
 				}
-			})
-
-			if barMoreOpen {
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Padding(6, 0, 0, 0).Children(func() {
-					if btn(c, tr("在组件管理中编辑")).Clicked() {
-						barMoreOpen = false
-						a.router.Push("/edit/" + sc.ID)
-					}
-					homeLbl := tr("显示在首页")
-					if sc.Home {
-						homeLbl = tr("从首页移除")
-					}
-					if btn(c, homeLbl).Clicked() {
-						sc.Home = !sc.Home
-						_ = a.store.SaveScript(sc)
-						barMoreOpen = false
-					}
-					if btn(c, tr("导出 .bar 源码")).Clicked() {
-						a.barImportOpen = true
-						a.barImportText = sc.Source
-						a.barImportErr = ""
-						barMoreOpen = false
-					}
-					if a.originOf(sc) != store.OriginBuiltin {
-						if btn(c, tr("删除组件")).Clicked() {
-							_ = a.deleteBarComponent(sc.ID)
-							barMoreOpen = false
+				ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+					paperPopoverPanel(p, panel, 188).Children(func() {
+						if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+							a.barMoreOpen = false
+							a.router.Push("/edit/" + sc.ID)
 						}
-					}
+						homeLbl := tr("显示在首页")
+						if sc.Home {
+							homeLbl = tr("从首页移除")
+						}
+						if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+							a.toggleScriptHome(sc)
+							a.barMoreOpen = false
+						}
+						if paperMenuRow(c, "download", nil, tr("导出 .bar 源码"), false, false).Clicked() {
+							a.barImportOpen = true
+							a.barImportText = sc.Source
+							a.barImportErr = ""
+							a.barMoreOpen = false
+						}
+						if a.originOf(sc) != store.OriginBuiltin {
+							paperMenuDivider(c, p)
+							if paperMenuRow(c, "trash-2", nil, tr("删除组件"), false, true).Clicked() {
+								_ = a.deleteBarComponent(sc.ID)
+								a.barMoreOpen = false
+							}
+						}
+					})
 				})
-			}
+			})
 		})
 
 	// Workspace body: Preview stage + Right inspector
@@ -1066,22 +1053,90 @@ func barRelativeTime(updated, now time.Time) string {
 	return fmt.Sprintf(tr("%d 小时前"), hrs)
 }
 
-// dockedBarComponents returns enabled .bar components and menubar scripts whose
-// placement matches pick.
-func (a *app) dockedBarComponents(pick func(store.BarPlacement) bool) []store.Script {
-	var out []store.Script
+const (
+	dockSideWidth    = 324
+	dockBottomHeight = 250
+)
+
+type dockGroups struct {
+	left, right, bottom, shortcut []store.Script
+}
+
+// collectDockGroups gathers all enabled .bar and menubar dock targets in a single pass.
+func (a *app) collectDockGroups() dockGroups {
+	var g dockGroups
+	if a.store == nil {
+		return g
+	}
 	for _, sc := range a.menuManageScripts() {
-		var pl store.BarPlacement
-		if sc.IsBar() {
-			pl = a.barPlacement(sc.ID)
-		} else {
-			pl = a.scriptDockPlacement(sc.ID)
+		pl := a.placementFor(sc)
+		if !pl.Enabled {
+			continue
 		}
-		if pl.Enabled && pick(pl) {
-			out = append(out, sc)
+		if pl.LeftSidebar {
+			g.left = append(g.left, sc)
+		}
+		if pl.RightSidebar {
+			g.right = append(g.right, sc)
+		}
+		if pl.BottomBar {
+			g.bottom = append(g.bottom, sc)
+		}
+		if pl.Shortcut {
+			g.shortcut = append(g.shortcut, sc)
 		}
 	}
-	return out
+	return g
+}
+
+func (a *app) placementFor(sc store.Script) store.BarPlacement {
+	if sc.IsBar() {
+		return a.barPlacement(sc.ID)
+	}
+	return a.scriptDockPlacement(sc.ID)
+}
+
+// dockInsets returns the desktop widths/heights currently occupied by enabled docked panels.
+func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
+	if a.compact || len(a.set.BarPlacements) == 0 || a.store == nil {
+		return 0, 0, 0
+	}
+	for id, pl := range a.set.BarPlacements {
+		if !pl.Enabled {
+			continue
+		}
+		if _, ok := a.store.Script(id); !ok {
+			continue
+		}
+		if pl.LeftSidebar {
+			leftW = dockSideWidth
+		}
+		if pl.RightSidebar {
+			rightW = dockSideWidth
+		}
+		if pl.BottomBar {
+			bottomH = dockBottomHeight
+		}
+	}
+	return leftW, rightW, bottomH
+}
+
+// barSnapshotForTheme ensures the .bar runtime matches themeChoice and returns its latest snapshot.
+func (a *app) barSnapshotForTheme(c *ui.Context, sc store.Script, themeChoice int) (bar.Spec, barTheme, bar.Snapshot, error) {
+	th := barThemeFor(c, themeChoice)
+	themeStr := "dark"
+	if !th.dark {
+		themeStr = "light"
+	}
+	inst, sp, err := a.ensureBarInstance(sc)
+	var snap bar.Snapshot
+	if err == nil && inst != nil {
+		inst.SetAppearance(themeStr, false)
+		snap = inst.Snapshot()
+	} else if err != nil {
+		snap.Error = err.Error()
+	}
+	return sp, th, snap, err
 }
 
 func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, compact bool) {
@@ -1125,32 +1180,31 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 					a.refreshScript(sc)
 					a.syncMenuBar()
 				})
-				if ghostIconBtn(c, barMoreSVG, tr("更多操作"), barMoreOpen).Clicked() {
-					barMoreOpen = !barMoreOpen
+				moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
+				if moreBtn.Clicked() {
+					a.barMoreOpen = !a.barMoreOpen
 				}
-			})
-
-			if barMoreOpen {
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Padding(6, 0, 0, 0).Children(func() {
-					if btn(c, tr("在组件管理中编辑")).Clicked() {
-						barMoreOpen = false
-						a.router.Push("/edit/" + sc.ID)
-					}
-					if btn(c, tr("查看全屏详情")).Clicked() {
-						barMoreOpen = false
-						a.router.Push("/full/" + sc.ID)
-					}
-					homeLbl := tr("显示在首页")
-					if sc.Home {
-						homeLbl = tr("从首页移除")
-					}
-					if btn(c, homeLbl).Clicked() {
-						sc.Home = !sc.Home
-						_ = a.store.SaveScript(sc)
-						barMoreOpen = false
-					}
+				ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+					paperPopoverPanel(p, panel, 188).Children(func() {
+						if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+							a.barMoreOpen = false
+							a.router.Push("/edit/" + sc.ID)
+						}
+						if paperMenuRow(c, "", lucide.ExternalLink(), tr("查看全屏详情"), false, false).Clicked() {
+							a.barMoreOpen = false
+							a.router.Push("/full/" + sc.ID)
+						}
+						homeLbl := tr("显示在首页")
+						if sc.Home {
+							homeLbl = tr("从首页移除")
+						}
+						if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+							a.toggleScriptHome(sc)
+							a.barMoreOpen = false
+						}
+					})
 				})
-			}
+			})
 		})
 
 	previewStage := func() {
@@ -1475,47 +1529,26 @@ func (a *app) barShortcutOverlay(c *ui.Context, p palette) {
 		a.barOverlayID = ""
 		return
 	}
-	var pl store.BarPlacement
-	if sc.IsBar() {
-		pl = a.barPlacement(sc.ID)
-	} else {
-		pl = a.scriptDockPlacement(sc.ID)
-	}
-	if !pl.Enabled {
+	if pl := a.placementFor(sc); !pl.Enabled {
 		a.barOverlayID = ""
 		return
 	}
 
-	backdrop := ui.Column(c.Key("bar-shortcut-overlay")).
-		Absolute().
-		Top(0).Right(0).Bottom(0).Left(0).
-		Background(ui.Hex("#000000").Alpha(0.38)).
-		Center()
-	backdrop.Children(func() {
-		box := ui.Column(c).Gap(8).AlignItems(ui.End).Children(func() {
+	open := true
+	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
+		backdrop.Padding(24).Background(ui.Hex("#000000").Alpha(0.38))
+		panel.Gap(8).AlignItems(ui.End).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(10).Background(p.card.Alpha(0.92)).BorderWidth(1).BorderColor(p.border).Children(func() {
 				if btn(c, tr("打开组件详情")).Clicked() {
-					a.barOverlayID = ""
+					open = false
 					a.router.Push("/bar/" + sc.ID)
 				}
 				if btn(c, tr("关闭")).Clicked() {
-					a.barOverlayID = ""
+					open = false
 				}
 			})
 			if sc.IsBar() {
-				th := barThemeFor(c, barThemeAuto)
-				themeName := "dark"
-				if !th.dark {
-					themeName = "light"
-				}
-				inst, _, err := a.ensureBarInstance(sc)
-				var snap bar.Snapshot
-				if err == nil && inst != nil {
-					inst.SetAppearance(themeName, false)
-					snap = inst.Snapshot()
-				} else if err != nil {
-					snap.Error = err.Error()
-				}
+				_, th, snap, _ := a.barSnapshotForTheme(c, sc, barThemeAuto)
 				renderBarPanelInteractive(c, snap, th, 300, "", func(aid string) {
 					a.invokeBarAction(sc.ID, aid)
 				}, func(aid string, arg any) {
@@ -1531,8 +1564,8 @@ func (a *app) barShortcutOverlay(c *ui.Context, p palette) {
 				a.renderScriptMenuCard(c, sc, st, meta, barThemeFor(c, barThemeAuto), false)
 			}
 		})
-		if backdrop.Clicked() && !box.Hovered() {
-			a.barOverlayID = ""
-		}
 	})
+	if !open {
+		a.barOverlayID = ""
+	}
 }

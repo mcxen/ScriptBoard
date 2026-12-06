@@ -135,7 +135,7 @@ func barIconName(raw string) string {
 		if validIconName.MatchString(s) && loadIcon(s) != nil {
 			return s
 		}
-		return "sparkles"
+		return "layout-grid"
 	}
 }
 
@@ -166,7 +166,7 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 		if name == "" {
 			name = sc.ID
 		}
-		return engine.Meta{Name: name, Icon: "sparkles"}
+		return engine.Meta{Name: name, Icon: "layout-grid"}
 	}
 	name := sp.Title
 	if name == "" {
@@ -479,6 +479,7 @@ func (a *app) deleteBarComponent(id string) error {
 	if err := a.store.DeleteScript(id); err != nil {
 		return err
 	}
+	a.cleanupDeletedScript(id)
 	if a.barSelectedID == id {
 		a.barSelectedID = ""
 		if list := a.barScripts(); len(list) > 0 {
@@ -506,14 +507,31 @@ func (a *app) openBarFileDialog() {
 		}
 		data, readErr := os.ReadFile(paths[0])
 		a.post(func() {
+			fromHome := a.router.Path() == "/"
 			if readErr != nil {
-				a.barImportErr = readErr.Error()
+				msg := readErr.Error()
+				a.barImportErr = msg
+				if fromHome {
+					a.pushToast(msg, "", "error", "", nil)
+				}
 				return
 			}
 			sc, impErr := a.importBarSource(string(data))
 			if impErr != nil {
-				a.barImportErr = fmt.Sprintf("%s (%s): %v", tr("导入失败"), filepath.Base(paths[0]), impErr)
+				msg := fmt.Sprintf("%s (%s): %v", tr("导入失败"), filepath.Base(paths[0]), impErr)
+				a.barImportErr = msg
+				if fromHome {
+					a.pushToast(msg, "", "error", "", nil)
+				}
 				return
+			}
+			if fromHome {
+				if !sc.Home {
+					sc.Home = true
+					_ = a.store.SaveScript(sc)
+				}
+				a.syncScriptToActiveCustomView(sc.ID)
+				a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
 			}
 			a.barImportErr = ""
 			a.barImportOpen = false
