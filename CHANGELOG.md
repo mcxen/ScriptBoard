@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.27
+
+- Home Multi-View & Layout State Structural Refactoring (`src/app.go`, `src/home.go`, `src/home_views.go`, `src/home_overlays.go`, `src/layout.go`, `src/pagewidth.go`):
+  - **Split UI Persistence vs Script Invalidation**: Adds `persistSettings()` for layout, view/preset switching, sidebar collapse, floating bar positioning, legend toggles, and UI-only preferences so switching views or resizing cards never drops cached script runs (`saveSettings()` remains reserved for execution-affecting settings).
+  - **Cross-Window & Dock Width Isolation**: Eliminates the shared global `capNow` race between the main window and standalone settings window, computes `contentW()` directly per route while deducting desktop left/right dock widths (`dockInsets()`), and adapts mobile edit-mode floating pill offsets to `c.SafeArea()`.
+  - **Multi-View Lifecycle & Cleanups**: Prevents custom view card resizing/resetting from polluting Overview legacy `CardBoxes`, keeps new/duplicated/imported widgets synced to the active custom view, and purges stale view references, layout boxes, menus, and animation ticks (`clearScriptTicks`) on component deletion.
+- Unified Workspace Overlays & Feedback (`src/nav.go`, `src/bar_view.go`, `src/bar_manager.go`, `src/quick.go`, `src/transfer.go`, `src/live_app.go`):
+  - **Unified Toast & Overlay Hygiene**: Routes Home quick-entry, remove-from-view, and Home import feedback through `pushToast()` without leaking `a.status` across routes; replaces package-global `barMoreOpen` with `PopoverBase`, upgrades `barShortcutOverlay` to `ui.DialogBase`, consolidates `.bar` snapshots via `barSnapshotForTheme()`, and collects docked bar groups in a single pass (`collectDockGroups()`).
+- Curated Core Built-In Set (`src/internal/engine/builtins.go`, `src/app.go`):
+  - **Streamlined First-Run Dashboard**: Marks secondary showcase scripts as optional bundled built-ins while keeping them available for existing installs, restoration, and targeted tests.
+
 ## 0.1.26
 
 - Built-In Read-Only `net-wifi` Command (`src/internal/cmdrun/builtin_wifi.go`, `src/internal/cmdrun/builtin_ping.go`, `src/internal/cmdrun/exec.go`, `src/commands.go`, `src/i18n_en.go`):

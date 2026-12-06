@@ -24,7 +24,7 @@ window.SB_I18N = {
     heroTitleSuffix: "桌面与菜单栏看板",
     heroDesc:
       "用 Go 原生驱动，零 Electron 负担。一段 ES 模块或 .bar 组件，即可同时渲染为<u>首页数据卡片</u>、<u>菜单栏浮动面板</u>与<u>桌面置顶悬浮条</u>。内置 18+ 专业图表与交互组件，并自带 MCP 服务器让 AI 帮你写、测、看效果。",
-    heroCtaDownload: "下载 v0.1.26",
+    heroCtaDownload: "下载 v0.1.27",
     heroCtaGithub: "GitHub 仓库",
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "实时渲染",
@@ -187,7 +187,7 @@ window.SB_I18N = {
     heroTitleSuffix: "",
     heroDesc:
       "A native Go application with zero Electron overhead. Write a tiny ES module or .bar component and render it simultaneously as a <u>home dashboard card</u>, a <u>menu bar floating panel</u>, and a <u>desktop floating status bar</u>. Ships with 18+ rich charts & widgets plus a built-in MCP server for AI agents.",
-    heroCtaDownload: "Download v0.1.26",
+    heroCtaDownload: "Download v0.1.27",
     heroCtaGithub: "Star on GitHub",
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "Live render",
