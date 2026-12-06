@@ -1,0 +1,564 @@
+<bar protocol-version="0"
+     version="1.0.0"
+     id="agy-resets"
+     title="AgyResets"
+     category="developer"
+     icon="rotate-ccw"
+     description="追踪 Google Antigravity 中 Gemini 配额重置公告：展示最近重置时间、累计/平均/最长间隔、26 周按重置类型着色的热力图与完整公告时间线。数据来自 agyresets.com 公开只读 API，与官方无隶属关系。"
+     homepage="https://agyresets.com"
+     refresh="15m"
+     material="glass">
+  <permissions>
+    <network origin="https://agyresets.com" />
+  </permissions>
+  <inputs>
+    <input name="weeks" type="select" label="热力图周数" default="26">
+      <option value="26" label="26 周（半年）" />
+      <option value="16" label="16 周（4 个月）" />
+      <option value="12" label="12 周（季度）" />
+    </input>
+  </inputs>
+  <script><![CDATA[
+    const API_BASE = "https://agyresets.com/api/v1";
+    const WEBSITE_URL = "https://agyresets.com";
+    const DAY_MS = 86400000;
+    const MAX_PAGES = 20;
+    const CACHE_KEY = "agy_resets_cache_v1";
+
+    const nav = $ui.createNav("overview");
+
+    let dashboard = loadCached();
+    let loading = false;
+    let lastError = "";
+
+    function loadCached() {
+      try {
+        const raw = $metrix.storage.get(CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.latest && Array.isArray(parsed.history)) return parsed;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveCached(data) {
+      try {
+        $metrix.storage.set(CACHE_KEY, JSON.stringify(data));
+      } catch (_) {}
+    }
+
+    function pad2(n) {
+      return n < 10 ? "0" + n : String(n);
+    }
+
+    // Pure-math US Pacific (America/Los_Angeles) offset in minutes without Intl timeZone dependency.
+    // US DST: starts 2nd Sunday of March at 02:00 PST (10:00 UTC), ends 1st Sunday of November at 02:00 PDT (09:00 UTC).
+    function nthSundayOfMonthUTC(year, monthIndex, nth) {
+      const firstDow = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
+      const firstSunday = 1 + ((7 - firstDow) % 7);
+      return firstSunday + (nth - 1) * 7;
+    }
+
+    function isPacificDST(utcMs) {
+      const d = new Date(utcMs);
+      const y = d.getUTCFullYear();
+      const dstStart = Date.UTC(y, 2, nthSundayOfMonthUTC(y, 2, 2), 10, 0, 0);
+      const dstEnd = Date.UTC(y, 10, nthSundayOfMonthUTC(y, 10, 1), 9, 0, 0);
+      return utcMs >= dstStart && utcMs < dstEnd;
+    }
+
+    function toPacificDateKey(utcMs) {
+      const offsetHours = isPacificDST(utcMs) ? -7 : -8;
+      const d = new Date(utcMs + offsetHours * 3600000);
+      return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+    }
+
+    function todayPacificUTCDate(nowMs) {
+      const parts = toPacificDateKey(nowMs).split("-");
+      return new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+    }
+
+    function formatRelative(iso, nowMs, en) {
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "--";
+      const deltaSec = Math.round((ts - nowMs) / 1000);
+      const absSec = Math.abs(deltaSec);
+      if (absSec < 45) return en ? "Just now" : "刚刚";
+      const units = [
+        { s: 31536000, zh: "年", en: "y" },
+        { s: 2592000, zh: "个月", en: "mo" },
+        { s: 604800, zh: "周", en: "w" },
+        { s: 86400, zh: "天", en: "d" },
+        { s: 3600, zh: "小时", en: "h" },
+        { s: 60, zh: "分钟", en: "m" }
+      ];
+      for (let i = 0; i < units.length; i++) {
+        if (absSec >= units[i].s) {
+          const amount = Math.max(1, Math.abs(Math.round(deltaSec / units[i].s)));
+          if (en) return amount + units[i].en + (deltaSec < 0 ? " ago" : " left");
+          return amount + units[i].zh + (deltaSec < 0 ? "前" : "后");
+        }
+      }
+      return en ? "1m ago" : "1分钟前";
+    }
+
+    function formatTrayShort(iso, nowMs) {
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "AGY";
+      const absSec = Math.abs(Math.round((nowMs - ts) / 1000));
+      if (absSec < 60) return "now";
+      if (absSec < 3600) return Math.round(absSec / 60) + "m";
+      if (absSec < 86400) return Math.round(absSec / 3600) + "h";
+      if (absSec < 604800) return Math.round(absSec / 86400) + "d";
+      return Math.round(absSec / 604800) + "w";
+    }
+
+    function formatLocalDateTime(iso, en) {
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "--";
+      const d = new Date(ts);
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      const hh = pad2(d.getHours());
+      const mm = pad2(d.getMinutes());
+      return en ? (pad2(m) + "/" + pad2(day) + " " + hh + ":" + mm) : (m + "月" + day + "日 " + hh + ":" + mm);
+    }
+
+    function formatFullDateTime(iso) {
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "--";
+      const d = new Date(ts);
+      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) +
+        " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+
+    function formatUpdatedAt(iso, nowMs, en) {
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "";
+      const mins = Math.max(0, Math.floor((nowMs - ts) / 60000));
+      if (mins === 0) return en ? "Just updated" : "刚刚更新";
+      if (mins < 60) return en ? (mins + "m ago") : (mins + "分钟前更新");
+      const hrs = Math.floor(mins / 60);
+      return en ? (hrs + "h ago") : (hrs + "小时前更新");
+    }
+
+    function formatDays(val, en) {
+      if (typeof val !== "number" || !isFinite(val)) return "--";
+      const num = Math.abs(val - Math.round(val)) < 0.05 ? String(Math.round(val)) : val.toFixed(1);
+      return en ? (num + "d") : (num + " 天");
+    }
+
+    function kindLabel(kind, en) {
+      if (kind === "weekly") return en ? "Weekly" : "每周重置";
+      if (kind === "rate_limit") return en ? "Rate limit" : "触发限流";
+      return en ? "General" : "公告重置";
+    }
+
+    function kindTone(kind) {
+      if (kind === "weekly") return "success";
+      if (kind === "rate_limit") return "warning";
+      return "accent";
+    }
+
+    // Paper & Ink archival colors for the 3 reset kinds.
+    function kindHex(kind, dark) {
+      if (kind === "weekly") return dark ? "#4AA884" : "#2A7B62";
+      if (kind === "rate_limit") return dark ? "#D99B43" : "#C26D2D";
+      return dark ? "#4A8AC4" : "#23537A";
+    }
+
+    function calculateLongestGap(records) {
+      const times = [];
+      for (let i = 0; i < records.length; i++) {
+        const ts = Date.parse(records[i].announced_at);
+        if (!isNaN(ts)) times.push(ts);
+      }
+      times.sort(function(a, b) { return a - b; });
+      let longest = 0;
+      for (let i = 1; i < times.length; i++) {
+        const diff = (times[i] - times[i - 1]) / DAY_MS;
+        if (diff > longest) longest = diff;
+      }
+      return longest;
+    }
+
+    function buildHeatmap(records, weeks, nowMs) {
+      const agg = {};
+      for (let i = 0; i < records.length; i++) {
+        const rec = records[i];
+        const ts = Date.parse(rec.announced_at);
+        if (isNaN(ts)) continue;
+        const key = toPacificDateKey(ts);
+        const cur = agg[key];
+        if (!cur) {
+          agg[key] = { kind: rec.kind || "unspecified", ts: ts, count: 1 };
+        } else {
+          const isLatest = ts >= cur.ts;
+          agg[key] = {
+            kind: isLatest ? (rec.kind || "unspecified") : cur.kind,
+            ts: isLatest ? ts : cur.ts,
+            count: cur.count + 1
+          };
+        }
+      }
+
+      const utcToday = todayPacificUTCDate(nowMs);
+      const mondayOffset = (utcToday.getUTCDay() + 6) % 7;
+      const currentMonday = new Date(utcToday.getTime() - mondayOffset * DAY_MS);
+      const firstMonday = new Date(currentMonday.getTime() - (weeks - 1) * 7 * DAY_MS);
+
+      const cols = [];
+      for (let w = 0; w < weeks; w++) {
+        const col = [];
+        for (let wd = 0; wd < 7; wd++) {
+          const d = new Date(firstMonday.getTime() + (w * 7 + wd) * DAY_MS);
+          const key = d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+          const item = agg[key];
+          col.push({
+            dateKey: key,
+            kind: item ? item.kind : null,
+            count: item ? item.count : 0,
+            isFuture: d.getTime() > utcToday.getTime()
+          });
+        }
+        cols.push(col);
+      }
+      return cols;
+    }
+
+    async function fetchAllResets() {
+      const records = [];
+      let cursor = null;
+      let hasMore = true;
+      let page = 0;
+      while (hasMore) {
+        if (page >= MAX_PAGES) throw new Error("History pagination exceeded " + MAX_PAGES + " pages");
+        const query = cursor === null ? "?limit=100" : ("?limit=100&cursor=" + encodeURIComponent(cursor));
+        const res = await fetch(API_BASE + "/resets" + query, {
+          headers: { Accept: "application/json" }
+        });
+        if (!res.ok) throw new Error("History API HTTP " + res.status);
+        const body = await res.json();
+        if (body && Array.isArray(body.data)) {
+          for (let i = 0; i < body.data.length; i++) records.push(body.data[i]);
+        }
+        const pg = (body && body.pagination) || {};
+        hasMore = !!pg.has_more;
+        cursor = pg.next_cursor || null;
+        page += 1;
+        if (hasMore && !cursor) break;
+      }
+      return records;
+    }
+
+    async function refreshData() {
+      if (loading) return;
+      loading = true;
+      $metrix.invalidate();
+      try {
+        const pair = await Promise.all([
+          fetch(API_BASE + "/status", { headers: { Accept: "application/json" } }),
+          fetchAllResets()
+        ]);
+        const statusRes = pair[0];
+        const history = pair[1];
+        if (!statusRes.ok) throw new Error("Status API HTTP " + statusRes.status);
+        const statusBody = await statusRes.json();
+        const data = (statusBody && statusBody.data) || {};
+        const latest = data.latest_reset;
+        const stats = data.stats || {};
+        if (!latest) throw new Error("No latest reset record");
+
+        const next = {
+          latest: latest,
+          total: typeof stats.total === "number" ? stats.total : history.length,
+          averageDays: typeof stats.avg_interval_days === "number" ? stats.avg_interval_days : null,
+          longestDays: typeof stats.longest_gap_days === "number" ? stats.longest_gap_days : calculateLongestGap(history),
+          history: history,
+          generatedAt: (statusBody.meta && statusBody.meta.generated_at) || new Date().toISOString()
+        };
+        dashboard = next;
+        lastError = "";
+        saveCached(next);
+      } catch (err) {
+        lastError = err && err.message ? String(err.message) : String(err);
+      } finally {
+        loading = false;
+        $metrix.invalidate();
+      }
+    }
+
+    function renderHeatmapSection(history, weeks, nowMs, dark, en) {
+      const cols = buildHeatmap(history, weeks, nowMs);
+      // Inner width is 324 - 32 = 292px. Choose cell size & gap to fit cleanly.
+      const cellSize = weeks <= 12 ? 18 : (weeks <= 16 ? 14 : 9);
+      const cellGap = weeks <= 12 ? 4 : (weeks <= 16 ? 3 : 2);
+      const cellRadius = weeks <= 16 ? 3 : 2;
+
+      const legendItem = function(kind, label) {
+        return h("Row", { gap: 4, alignItems: "center" },
+          h("Box", { width: 7, height: 7, radius: 2, background: kindHex(kind, dark) }),
+          h("Text", { fontSize: 10, color: "textMuted" }, label)
+        );
+      };
+
+      return h("Column", { fillWidth: true, gap: 7 },
+        h("Row", { fillWidth: true, alignItems: "center" },
+          h("Text", { fontSize: 11, fontWeight: "semibold", color: "textMuted" },
+            en ? (weeks + "-WEEK HEATMAP") : (weeks + " 周重置热力图")
+          ),
+          $ui.spacer(),
+          h("Row", { gap: 8, alignItems: "center" },
+            legendItem("weekly", en ? "Weekly" : "每周"),
+            legendItem("rate_limit", en ? "Limit" : "限流"),
+            legendItem("unspecified", en ? "Other" : "其他")
+          )
+        ),
+        h("Row", { gap: cellGap, alignItems: "start" },
+          ...cols.map(function(col, ci) {
+            return h("Column", { key: "w-" + ci, gap: cellGap },
+              ...col.map(function(cell, ri) {
+                const bg = cell.isFuture
+                  ? "transparent"
+                  : (cell.kind ? kindHex(cell.kind, dark) : "surfaceSubtle");
+                return h("Box", {
+                  key: "c-" + ci + "-" + ri,
+                  width: cellSize,
+                  height: cellSize,
+                  radius: cellRadius,
+                  background: bg,
+                  borderWidth: cell.isFuture ? 1 : (cell.count > 1 ? 1 : 0),
+                  borderColor: cell.isFuture ? "border" : "text"
+                });
+              })
+            );
+          })
+        )
+      );
+    }
+
+    function renderOverview(env) {
+      const en = env && env.lang === "en";
+      const dark = env && env.theme === "dark";
+      const nowMs = Date.now();
+      const rawWeeks = Number((env && env.inputs && env.inputs.weeks) || 26);
+      const weeks = (rawWeeks === 12 || rawWeeks === 16 || rawWeeks === 26) ? rawWeeks : 26;
+
+      if (!dashboard) {
+        return h("Column", { fillWidth: true, gap: 12 },
+          $ui.topBar({
+            icon: "rotate-ccw",
+            title: "AgyResets",
+            subtitle: en ? "Gemini Quota Resets" : "配额重置追踪",
+            externalURL: WEBSITE_URL,
+            loading: loading,
+            onRefresh: refreshData
+          }),
+          $ui.divider(),
+          lastError
+            ? $ui.empty({
+                icon: "alert-circle",
+                title: en ? "Failed to load resets" : "数据获取失败",
+                subtitle: lastError,
+                actionLabel: en ? "Retry" : "重试",
+                onAction: refreshData
+              })
+            : $ui.skeleton("hero")
+        );
+      }
+
+      const latest = dashboard.latest;
+      const recent = dashboard.history.slice(0, 3);
+      const updatedText = formatUpdatedAt(dashboard.generatedAt, nowMs, en);
+
+      return h("Column", { fillWidth: true, gap: 12 },
+        $ui.topBar({
+          icon: "rotate-ccw",
+          title: "AgyResets",
+          subtitle: updatedText,
+          externalURL: WEBSITE_URL,
+          loading: loading,
+          onRefresh: refreshData
+        }),
+        lastError ? $ui.staleError(lastError) : null,
+        $ui.hero({
+          value: formatRelative(latest.announced_at, nowMs, en),
+          fontSize: 36,
+          fontWeight: 300,
+          letterSpacing: -1.4,
+          label: (en ? "Latest · " : "最近重置 · ") + formatLocalDateTime(latest.announced_at, en),
+          secondary: kindLabel(latest.kind, en) + (latest.source && latest.source.author ? (" · @" + latest.source.author) : ""),
+          icon: "rotate-ccw",
+          iconColor: kindTone(latest.kind),
+          iconSize: 34,
+          metrics: [
+            { icon: "layers", value: (en ? "Total " : "累计 ") + dashboard.total + (en ? "" : " 次") },
+            { icon: "activity", value: (en ? "Avg " : "平均 ") + formatDays(dashboard.averageDays, en) },
+            { icon: "clock", value: (en ? "Max " : "最长 ") + formatDays(dashboard.longestDays, en) }
+          ]
+        }),
+        $ui.divider(),
+        renderHeatmapSection(dashboard.history, weeks, nowMs, dark, en),
+        $ui.divider(),
+        h("Column", { fillWidth: true, gap: 4 },
+          h("Row", { fillWidth: true, alignItems: "center" },
+            h("Text", { fontSize: 11, fontWeight: "semibold", color: "textMuted" },
+              en ? "RECENT ANNOUNCEMENTS" : "近期重置公告"
+            ),
+            $ui.spacer(),
+            h("Text", { fontSize: 11, color: "textFaint", fontFeatures: "tnum" },
+              dashboard.history.length + (en ? " total" : " 条")
+            )
+          ),
+          ...recent.map(function(rec) {
+            const snippet = rec.note || (rec.text ? rec.text.replace(/\s+/g, " ").slice(0, 44) : "");
+            const authorPrefix = rec.source && rec.source.author ? ("@" + rec.source.author + " · ") : "";
+            return $ui.navRow({
+              key: rec.id,
+              icon: "rotate-ccw",
+              iconPlain: true,
+              iconColor: kindTone(rec.kind),
+              title: kindLabel(rec.kind, en),
+              subtitle: authorPrefix + snippet,
+              value: formatLocalDateTime(rec.announced_at, true),
+              onClick: function() { nav.push("detail", { id: rec.id }); }
+            });
+          }),
+          dashboard.history.length > 3
+            ? $ui.navRow({
+                key: "all-history",
+                icon: "layers",
+                iconPlain: true,
+                iconColor: "textMuted",
+                title: en ? "All announcements" : "查看完整公告时间线",
+                value: String(dashboard.history.length),
+                onClick: function() { nav.push("timeline"); }
+              })
+            : null
+        )
+      );
+    }
+
+    function renderTimeline(env) {
+      const en = env && env.lang === "en";
+      const list = (dashboard && dashboard.history) || [];
+      return {
+        title: en ? "Timeline" : "公告时间线",
+        subtitle: list.length + (en ? " resets" : " 条记录"),
+        backLabel: en ? "Back" : "返回",
+        actions: [
+          $ui.iconButton({
+            icon: "external-link",
+            tooltip: "agyresets.com",
+            onClick: function() { $metrix.openURL(WEBSITE_URL); }
+          })
+        ],
+        body: [
+          h("Scroll", { fillWidth: true, maxHeight: 340 },
+            h("Column", { fillWidth: true, gap: 4 },
+              ...list.map(function(rec) {
+                return $ui.navRow({
+                  key: rec.id,
+                  icon: "rotate-ccw",
+                  iconPlain: true,
+                  iconColor: kindTone(rec.kind),
+                  title: kindLabel(rec.kind, en),
+                  subtitle: rec.note || (rec.text ? rec.text.replace(/\s+/g, " ").slice(0, 48) : ""),
+                  value: formatLocalDateTime(rec.announced_at, en),
+                  onClick: function() { nav.push("detail", { id: rec.id }); }
+                });
+              })
+            )
+          )
+        ]
+      };
+    }
+
+    function renderDetail(params, env) {
+      const en = env && env.lang === "en";
+      const list = (dashboard && dashboard.history) || [];
+      let rec = null;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === params.id) { rec = list[i]; break; }
+      }
+      if (!rec && dashboard) rec = dashboard.latest;
+      if (!rec) {
+        return {
+          title: en ? "Detail" : "详情",
+          backLabel: en ? "Back" : "返回",
+          body: [$ui.empty({ icon: "info", title: en ? "Record not found" : "未找到记录" })]
+        };
+      }
+      const sourceURL = (rec.source && rec.source.url) || WEBSITE_URL;
+      const models = Array.isArray(rec.models) && rec.models.length ? rec.models.join(", ") : "--";
+      const plans = Array.isArray(rec.plans) && rec.plans.length ? rec.plans.join(", ") : "--";
+      return {
+        title: kindLabel(rec.kind, en),
+        subtitle: formatLocalDateTime(rec.announced_at, en),
+        backLabel: en ? "Back" : "返回",
+        actions: [
+          $ui.iconButton({
+            icon: "external-link",
+            tooltip: en ? "Open source post" : "打开原帖",
+            onClick: function() { $metrix.openURL(sourceURL); }
+          })
+        ],
+        body: [
+          h("Row", { fillWidth: true, gap: 6, alignItems: "center" },
+            $ui.badge(kindLabel(rec.kind, en), kindTone(rec.kind)),
+            rec.source && rec.source.author
+              ? h("Text", { fontSize: 12, color: "textMuted" }, "@" + rec.source.author)
+              : null,
+            $ui.spacer(),
+            h("Text", { fontSize: 11, color: "textFaint", fontFeatures: "tnum" }, formatFullDateTime(rec.announced_at))
+          ),
+          rec.note
+            ? h("Text", { fontSize: 12, color: "textMuted", lineHeight: 1.45 }, rec.note)
+            : null,
+          $ui.divider(),
+          h("Text", { fontSize: 12.5, color: "text", lineHeight: 1.5 }, rec.text || "--"),
+          $ui.divider(),
+          $ui.kv(en ? "Models" : "适用模型", models),
+          $ui.kv(en ? "Plans" : "适用方案", plans),
+          $ui.kv(en ? "Trigger" : "触发原因", rec.trigger || "none"),
+          rec.limit_change ? $ui.kv(en ? "Limit change" : "限额变更", rec.limit_change) : null
+        ]
+      };
+    }
+
+    export default {
+      async scheduled() {
+        await refreshData();
+      },
+      render(env) {
+        const en = env && env.lang === "en";
+        const nowMs = Date.now();
+        const trayTitle = dashboard && dashboard.latest
+          ? formatTrayShort(dashboard.latest.announced_at, nowMs)
+          : "AGY";
+        const trayTip = dashboard && dashboard.latest
+          ? ("AgyResets · " + (en ? "Latest " : "最近重置 ") + formatRelative(dashboard.latest.announced_at, nowMs, en) +
+             " · " + (en ? "Total " : "累计 ") + dashboard.total)
+          : "AgyResets";
+
+        return {
+          tray: {
+            title: trayTitle,
+            icon: "lucide:rotate-ccw",
+            tooltip: trayTip
+          },
+          panel: $ui.navStack(nav, {
+            overview: function() { return renderOverview(env); },
+            timeline: function() { return renderTimeline(env); },
+            detail: function(params) { return renderDetail(params, env); }
+          }, {
+            preferredWidth: 324,
+            padding: [10, 16, 16, 16],
+            gap: 12,
+            safeArea: true
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>

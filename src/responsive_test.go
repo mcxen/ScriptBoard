@@ -35,8 +35,9 @@ func TestHomeCardsFollowWidth(t *testing.T) {
 	}
 }
 
-// A row's last card takes the columns the row has left, so no row has a gap at
-// its right end.
+// Non-last rows expand their last card to fill any trailing columns left by a
+// wrapped card, while the bottom row keeps each card's configured span so
+// users can freely resize trailing widgets.
 func TestRowsHaveNoGap(t *testing.T) {
 	items := []placed{
 		{box: store.CardBox{Span: gridSpans[1]}},
@@ -45,14 +46,18 @@ func TestRowsHaveNoGap(t *testing.T) {
 		{box: store.CardBox{Span: gridSpans[1]}},
 	}
 	rows := packRows(items, gridCols)
-	for i, r := range rows {
-		sum := 0
-		for _, it := range r {
-			sum += it.span
-		}
-		if sum != gridCols {
-			t.Errorf("row %d spans %d of %d columns", i, sum, gridCols)
-		}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 rows, got %d", len(rows))
+	}
+	sum0 := 0
+	for _, it := range rows[0] {
+		sum0 += it.span
+	}
+	if sum0 != gridCols {
+		t.Errorf("row 0 spans %d of %d columns, want %d", sum0, gridCols, gridCols)
+	}
+	if got := rows[1][0].span; got != gridSpans[1] {
+		t.Errorf("bottom row trailing card span = %d, want preserved %d", got, gridSpans[1])
 	}
 }
 

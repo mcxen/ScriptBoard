@@ -360,7 +360,7 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 					ui.Spacer(c)
 				})
 				disc.Panel(func() {
-					ui.Column(c).FillWidth().Gap(8).Padding(8, 0, 0, 0).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(8, 0, 0, 0).Children(func() {
 						for i := 0; i < len(g.scripts); i += cols {
 							i := i
 							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Stretch).Children(func() {
@@ -368,7 +368,7 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 									if i+j < len(g.scripts) {
 										a.componentGridCard(c, p, g.scripts[i+j])
 									} else {
-										ui.Box(c).Grow(1).MinWidth(0)
+										ui.Box(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
 									}
 								}
 							})
@@ -406,6 +406,8 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 	}
 	b := ui.ButtonBase(c.Key("ecard:"+sc.ID)).
 		Grow(1).
+		Shrink(1).
+		Basis(0).
 		MinWidth(0).
 		Padding(12, 14).
 		Radius(cardRad).
@@ -434,7 +436,7 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 				}
 				ui.Icon(c, icon("chevron-right")).FontSize(14).TextColor(p.faint).Shrink(0)
 			})
-			ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…").MinWidth(0)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
 				ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 				if sc.Home {

@@ -13,8 +13,9 @@ import (
 // The home page lays its cards on a grid: 12 columns on a wide window, 6 on a
 // middling one, and one on a phone, where every card is a row of its own. A
 // card's box is kept on the 12-column grid, so that a layout keeps its shape
-// as the window is resized. A row takes the cards that fit it in order, and
-// its last card takes whatever columns are left, so no row ends in a gap.
+// as the window is resized. A row takes the cards that fit it in order; non-last
+// rows expand their last card across any trailing gap, while the bottom row
+// preserves each card's own span so trailing cards remain freely resizable.
 
 const gridCols = 12
 
@@ -228,8 +229,10 @@ type placed struct {
 	span int
 }
 
-// packRows lays the cards in rows of cols columns, in order, and gives the last
-// card of each row the columns the row has left.
+// packRows lays the cards in rows of cols columns, in order. Non-last rows give
+// their last card any columns left by a wrapped card so full rows align cleanly,
+// while the bottom row keeps each card's own span so trailing cards can be
+// resized to any width.
 func packRows(items []placed, cols int) [][]placed {
 	var rows [][]placed
 	var cur []placed
@@ -246,7 +249,8 @@ func packRows(items []placed, cols int) [][]placed {
 	if len(cur) > 0 {
 		rows = append(rows, cur)
 	}
-	for _, r := range rows {
+	for i := 0; i < len(rows)-1; i++ {
+		r := rows[i]
 		sum := 0
 		for _, it := range r {
 			sum += it.span

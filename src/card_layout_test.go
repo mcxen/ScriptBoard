@@ -226,6 +226,9 @@ func TestProgressRingsAlignAcrossTheCard(t *testing.T) {
 	ringCard(a, "ra-left", "标题甲", `align: "left"`)
 	ringCard(a, "ra-center", "标题乙", `align: "center"`)
 	ringCard(a, "ra-right", "标题丙", `align: "right"`)
+	for _, id := range []string{"ra-left", "ra-center", "ra-right"} {
+		a.setSize(id, 3) // wide (12 cols) so all three rows share equal width
+	}
 	for _, sc := range a.store.Scripts() {
 		sc.Home = len(sc.ID) > 3 && sc.ID[:3] == "ra-"
 		a.store.SaveScript(sc)

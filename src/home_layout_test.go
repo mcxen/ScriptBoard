@@ -114,6 +114,60 @@ func TestEditModeDragResizesACard(t *testing.T) {
 	}
 }
 
+// A trailing card on the bottom row keeps its own width and can be resized
+// horizontally via its corner handle instead of being forced to full row width.
+func TestEditModeDragResizesBottomRowCard(t *testing.T) {
+	a := newTestApp(t)
+	keep := map[string]bool{"weight": true, "fx": true, "weather": true}
+	for _, sc := range a.store.Scripts() {
+		sc.Home = keep[sc.ID]
+		a.store.SaveScript(sc)
+	}
+	a.set.CardOrder = []string{"weight", "fx", "weather"}
+	a.setSize("weight", 1)  // 4 cols (row 0)
+	a.setSize("fx", 2)      // 8 cols (row 0)
+	a.setSize("weather", 1) // 4 cols (row 1, bottom row)
+	a.editing = true
+
+	tt := ui.NewTester(a.view, 1280, 900)
+	settle(tt)
+	settle(tt)
+
+	cardBefore, ok := tt.Access("card:weather")
+	if !ok {
+		t.Fatal("missing bottom-row card:weather")
+	}
+	if cardBefore.Bounds.W > a.contentW()*0.5 {
+		t.Fatalf("bottom-row 4-col card stretched too wide: %v of %v", cardBefore.Bounds.W, a.contentW())
+	}
+
+	h, ok := tt.Access("resize:weather")
+	if !ok {
+		t.Fatal("no corner handle on bottom-row card:weather")
+	}
+	x, y := h.Bounds.X+h.Bounds.W/2, h.Bounds.Y+h.Bounds.H/2
+	tt.Press(x, y)
+	settle(tt)
+	for i := 1; i <= 8; i++ {
+		tt.Move(x+float32(i)*35, y)
+		settle(tt)
+	}
+	tt.Release(x+280, y)
+	settle(tt)
+	settle(tt)
+
+	if got := a.boxOf("weather").Span; got <= 4 {
+		t.Fatalf("bottom-row card span %d after dragging right, want > 4", got)
+	}
+	cardAfter, ok := tt.Access("card:weather")
+	if !ok {
+		t.Fatal("missing card:weather after resize")
+	}
+	if cardAfter.Bounds.W <= cardBefore.Bounds.W+100 {
+		t.Fatalf("bottom-row card rendered width did not grow: before=%v after=%v", cardBefore.Bounds.W, cardAfter.Bounds.W)
+	}
+}
+
 // Dragging a card onto another moves it to that card's place.
 func TestEditModeDragMovesACard(t *testing.T) {
 	a := newTestApp(t)
