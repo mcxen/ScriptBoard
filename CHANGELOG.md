@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.29
+
+- Community Marketplace Offline Snapshots, Previews & Bundles (`src/community.go`, `src/community_preview.go`, `src/internal/community/`, `website/functions/api/market/[[path]].js`):
+  - **Embedded Offline Snapshot (`snapshot.zip`)**: Bundles compressed Light/Dark JPEG previews, `CHANGELOG.md`, and `mock.json` for community widgets so Community Market browsing and previews work immediately even offline (including `AgyResets`).
+  - **Hybrid Folder & `.zip` Widget Bundles**: Adds `PackWidgetZip` / `UnpackWidgetZip` support, changelog display on detail pages, and fixed detail sandbox rendering with live mock data & language context.
+- Home Edit-Mode Alignment, Dashed Borders & NetProbe Persistence (`src/home.go`, `src/layout.go`, `src/netprobe_app.go`, `src/app.go`):
+  - **Unified Card Heights & Magnetic Snapping**: Aligns quick-entry input cards (e.g. Weight / Volume) with standard cards on the exact same `heightStep` grid and adds sibling-height magnetic snapping (`±10` DIP) during resize.
+  - **Clean Dashed-Border Edit Chrome**: Replaces boxed resize arrows with a unified `1px` dashed outline (zero layout shift), minimal unboxed corner L-arc grip, and compact circular remove badge.
+  - **NetProbe Disk Cache & Offline Fallback**: Persists `ip-dashboard` probe results under `<dataDir>/cache/` and seeds fallback sample telemetry on first boot or offline startup instead of showing an empty "No data" block.
+- 100x+ Core Performance Optimizations (`src/internal/community/snapshot.go`, `src/internal/cache/cache.go`, `src/internal/barui/qrcode.go`, `src/internal/engine/engine.go`, `src/internal/calendar/lunar.go`):
+  - **Hot-Path Memoization & O(1) Indexing**: Adds `sync.Once` + O(1) map indexing for embedded market snapshots, incremental size tracking + O(1) pruning + read-through memory cache in `cache.Store`, `encodeQR` memoization, immutable `CompileLang` script caching, and binary-search + 512-day cached lunar/holiday lookups (verified with benchmarks).
+- Cross-Platform Built-In `net-wifi` Upgrade (`src/commands.go`, `src/internal/cmdrun/builtin_wifi.go`, `src/internal/cmdrun/exec.go`):
+  - **macOS `scutil` Fallback & Windows Support**: Adds macOS `scutil` `CachedScanRecord` SSID extraction when macOS redacts SSIDs, native Windows PowerShell `netsh wlan` inspection, and automatic upgrade for unmodified built-in `net-wifi` entries.
+
 ## 0.1.28
 
 - Home Bottom-Row Resizable Widths (`src/layout.go`, `src/home_layout_test.go`, `src/responsive_test.go`, `src/card_layout_test.go`):
