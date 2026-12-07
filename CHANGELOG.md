@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.30
+
+- Mobile Layout & Touch Polish (`src/quick.go`, `src/kit.go`, `src/home.go`, `src/home_views.go`, `src/settings.go`, `src/community.go`, `src/fullview.go`, `src/pagewidth.go`, `src/nav.go`):
+  - **Quick-Entry Alignment on Phone Cards**: Introduces compact `numberInputCompact` (`NoControls: true`) for narrow two-column cards so quick-entry inputs and `记录` buttons never overlap.
+  - **Compressed Mobile Masthead & Scrollable Strips**: Condenses the phone Home header into two clean rows with horizontally scrollable view tabs (`Scrollbars(false)`), removes desktop scrollbar thumbs from mobile Settings/Community strips, fixes narrow card title width calculation when no delta chip is shown, and prevents touch hover toolbars from covering narrow card headers/chips.
+  - **Refined Modals & Full View**: Improves mobile View Editor search/action layout, Community detail tab scrolling, Full View hero spacing, and bottom tab bar stable keys.
+- Mobile Performance, Memory & Battery (`src/app.go`, `src/mobile.go`, `src/images_ui.go`, `src/icons.go`, `src/bar_manager.go`, `src/live_app.go`, `src/feeds.go`, `src/layout.go`, `src/table_app.go`):
+  - **Zero-Allocation Frame Hot Paths**: Eliminates per-frame multi-KB JS source key concatenations in `metaOf`, caches `barIconName` via `hasIcon` (28.6× speedup, 0 allocs), adds zero-alloc fast paths for `runKey`/`viewOf`/`orderedHome`, and skips desktop dock scanning on mobile/compact screens.
+  - **Background Pause & Desktop-Loop Suppression**: Pauses `liveLoop`/`feedLoop`/`barLoop` while hidden/backgrounded (`Window.OnHide`/`OnShow`, `Power.OnResume`) and skips desktop-only plugin/command/menubar background loops on mobile.
+  - **Bounded LRU Bitmap Cache & Low-Memory Eviction**: Uses mobile-scaled decode targets (`640px` cards / `1440px` gallery), caps decoded bitmaps with a 24-entry mobile LRU cache, offloads image decoding off the UI thread in live windows, and wires `App.OnMemoryWarning` to release cached bitmaps/previews cleanly.
+- Release Pipeline Reliability (`.github/workflows/release.yml`):
+  - **Upload Race Retry**: Adds jittered retry around `mygo build -upload` to recover cleanly from concurrent GitHub Release `SHA256SUMS` asset updates.
+
 ## 0.1.29
 
 - Community Marketplace Offline Snapshots, Previews & Bundles (`src/community.go`, `src/community_preview.go`, `src/internal/community/`, `website/functions/api/market/[[path]].js`):
