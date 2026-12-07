@@ -600,28 +600,30 @@ func (a *app) credProvLabel(prov string) string {
 func (a *app) credentialsPage(c *ui.Context, compact bool) {
 	p := pal(c)
 	page(c, compact, func() {
-		subheader(c, a, tr("凭据管理"), tr("统一管理插件与菜单栏组件的登录态、Token 与 Cookie；敏感凭据使用 AES-256-GCM 加密并通过系统钥匙串保存"), func() {
-			if !a.credForm.open {
-				if primaryBtn(c, tr("+ 新建凭据")).Clicked() {
-					a.credForm.open = true
-					a.credForm.editing = ""
-					a.credForm.id = ""
-					a.credForm.name = ""
-					a.credForm.origin = ""
-					a.credForm.domains = ""
-					a.credForm.pickCookies = ""
-					a.credForm.loginURL = ""
-					a.credForm.readyURL = ""
-					a.credForm.readyCookies = ""
-					a.credForm.refreshOn = "401,403"
-					a.credForm.typeIdx = 0
-					a.credForm.providerIdx = 0
-					a.credForm.headerName = ""
-					a.credForm.headerPrefix = ""
-					a.credForm.cdpURL = ""
+		if compact {
+			subheader(c, a, tr("凭据管理"), tr("统一管理插件与菜单栏组件的登录态、Token 与 Cookie；敏感凭据使用 AES-256-GCM 加密并通过系统钥匙串保存"), func() {
+				if !a.credForm.open {
+					if primaryBtn(c, tr("+ 新建凭据")).Clicked() {
+						a.credForm.open = true
+						a.credForm.editing = ""
+						a.credForm.id = ""
+						a.credForm.name = ""
+						a.credForm.origin = ""
+						a.credForm.domains = ""
+						a.credForm.pickCookies = ""
+						a.credForm.loginURL = ""
+						a.credForm.readyURL = ""
+						a.credForm.readyCookies = ""
+						a.credForm.refreshOn = "401,403"
+						a.credForm.typeIdx = 0
+						a.credForm.providerIdx = 0
+						a.credForm.headerName = ""
+						a.credForm.headerPrefix = ""
+						a.credForm.cdpURL = ""
+					}
 				}
-			}
-		})
+			})
+		}
 
 		hint(c, tr("内置登录窗为每个凭据提供独立隔离会话，支持多步骤单点登录与弹窗跳转；保存后凭据通过系统钥匙串 AES-256-GCM 加密持久化。"))
 
@@ -640,7 +642,7 @@ func (a *app) credentialsPage(c *ui.Context, compact bool) {
 
 		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			chip(c, backendLabel, p.accent, p.accentSoft)
-			if len(recs) > 0 {
+			if compact && len(recs) > 0 {
 				ready := 0
 				for _, r := range recs {
 					if r.Status == cred.StatusReady && r.HasSecret {

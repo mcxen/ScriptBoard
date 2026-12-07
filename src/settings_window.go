@@ -75,13 +75,16 @@ func (a *app) settingsView(c *ui.Context) {
 		quitApp()
 	}
 	root.Children(func() {
-		titleBarIn(c, a, w, func() {
-			if isMac() {
-				ui.Row(c).Background(macChrome).Padding(2, 8).Children(func() {
-					ui.Text(c, tr("设置")).FontSize(fsCaption).Bold().TextColor(macBlack).NoWrap()
-				})
-			} else {
-				ui.Text(c, tr("设置")).FontSize(fsSmall).FontWeight(550).TextColor(pal(c).muted).Padding(0, 8)
+		bar := skinTitleBar(c, ui.Row(c).FillWidth().Height(titleRow).AlignItems(ui.Center).DragWindow())
+		bar.Children(func() {
+			if !ownControls {
+				ui.Box(c).Width(trafficInset).Shrink(0)
+			}
+			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Padding(0, 14, 0, 10).Gap(8).Children(func() {
+				a.topBarSettingsScene(c, pal(c), "/settings")
+			})
+			if ownControls {
+				a.windowButtons(c, w)
 			}
 		})
 		a.settingsBody(c, false, false)

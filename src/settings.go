@@ -42,9 +42,10 @@ func settingsTabByKey(key string) settingsTabItem {
 }
 
 // settings is the settings page: a left list of tabs beside the active tab's
-// groups of rows (or a horizontal tab strip on phones). Every change is saved
-// at once.
-func (a *app) settings(c *ui.Context, compact bool) { a.settingsBody(c, compact, true) }
+// groups of rows (or a horizontal tab strip on phones). On desktop the fused
+// traffic-light top bar already renders "设置", so only compact shows an
+// in-page heading.
+func (a *app) settings(c *ui.Context, compact bool) { a.settingsBody(c, compact, compact) }
 
 // settingsBody builds the settings UI; titled says whether it renders its own
 // page heading (the standalone settings window puts "设置" in its title row).

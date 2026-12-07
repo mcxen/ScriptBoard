@@ -275,43 +275,17 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 	filtered := a.filteredComponents()
 	groups := a.categorizeScripts(filtered)
 
-	openNewScript := func() {
-		a.newScript()
-		a.router.Push("/edit/" + a.editorID)
-	}
-	openNewTable := func() {
-		a.newTable()
-		a.router.Push("/edit/" + a.editorID)
-	}
-
 	pageFull(c, false, func() {
-		header(c, tr("组件管理"), fmt.Sprintf(tr("共 %d 个组件"), len(filtered))+" · "+tr("点击任意组件打开详情设置"), func() {
-			if btn(c, tr("+ 脚本")).Clicked() {
-				openNewScript()
-			}
-			if btn(c, tr("+ 数据表")).Clicked() {
-				openNewTable()
-			}
-			if btn(c, "+ .bar").Clicked() {
-				if a.win != nil {
-					a.openBarFileDialog()
-				} else {
-					a.panel, a.transferText, a.transferErr = "import", "", ""
-				}
-			}
-			if btn(c, tr("导入脚本")).Clicked() {
-				if a.panel == "import" {
-					a.panel = ""
-				} else {
-					a.panel, a.transferText, a.transferErr = "import", "", ""
-				}
-			}
-		})
-
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
+		// On desktop, the fused traffic-light top control bar owns the page title,
+		// component count, + Script / + Table / + .bar / Import actions, and (on
+		// wide windows) kind filter tabs.
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
 			textInput(c, &a.editorSearch, tr("搜索组件…")).Width(280)
+			ui.Text(c, tr("点击任意组件打开详情设置")).FontSize(fsSmall).TextColor(p.muted).NoWrap()
 			ui.Spacer(c)
-			choose(c, &a.editorKind, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+			if a.width < 1120 {
+				choose(c, &a.editorKind, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+			}
 		})
 
 		a.transferPanel(c)
@@ -595,7 +569,7 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		}
 		if useTopBar {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				sectionTitle(c, tr("组件设置"))
+				sectionTitle(c, tr("编辑组件"))
 				ui.Spacer(c)
 				choose(c, &a.barDetailTab, tabs...)
 			})

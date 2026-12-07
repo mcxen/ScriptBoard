@@ -412,9 +412,11 @@ func slugOf(name string) string {
 func (a *app) feedsPage(c *ui.Context, compact bool) {
 	p := pal(c)
 	page(c, compact, func() {
-		subheader(c, a, tr("数据源"), tr("从 curl、tcp、文件等取数，按小时或按天画曲线"), nil)
+		if compact {
+			subheader(c, a, tr("数据源"), tr("从 curl、tcp、文件等取数，按小时或按天画曲线"), nil)
+		}
 		hint(c, tr("每隔一段时间请求一次，把响应里的数字存下来。请求在本机发出，脚本拿不到 cookie 和网络。"))
-		if a.set.Offline {
+		if compact && a.set.Offline {
 			chip(c, tr("现在是离线模式，不会自动获取"), p.warn, p.warn.Alpha(0.14))
 		}
 
@@ -433,7 +435,7 @@ func (a *app) feedsPage(c *ui.Context, compact bool) {
 		}
 		if a.feedForm.open {
 			a.feedAddForm(c, compact)
-		} else {
+		} else if compact {
 			ui.Row(c).Children(func() {
 				if primaryBtn(c, tr("+ 添加数据源")).Clicked() {
 					a.feedForm = feedForm{open: true, note: a.feedForm.note}

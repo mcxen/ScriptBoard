@@ -829,9 +829,6 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 				textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…")).Width(260)
 				segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
-				if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
-					a.pickImportWidgetZip()
-				}
 				ui.Spacer(c)
 				repoLabel := a.comm.repo
 				if repoLabel == "" {
@@ -1114,40 +1111,49 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 
 		infoSidebar := func() {
 			card(c).FillWidth().Padding(detailCardPad).Gap(12).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-					iconName := safeCommunityIcon(m.Icon, m.Kind)
-					if isMac() {
-						ui.Box(c).Size(34, 34).Background(macFace).BorderWidth(1).BorderColor(macBlack).Center().Children(func() {
-							ui.Icon(c, icon(iconName)).FontSize(17).TextColor(macBlack)
-						})
-					} else {
-						ui.Box(c).Size(36, 36).Radius(9).Background(p.chip).Center().Children(func() {
-							ui.Icon(c, icon(iconName)).FontSize(18).TextColor(p.accent)
-						})
-					}
-					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, m.Name).FontSize(fsHeading).Bold()
-						sub := m.Author
-						if sub == "" {
-							sub = tr("匿名开发者")
+				sub := m.Author
+				if sub == "" {
+					sub = tr("匿名开发者")
+				}
+				if m.Version != "" {
+					sub = "v" + m.Version + " · " + sub
+				}
+				if compact {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+						iconName := safeCommunityIcon(m.Icon, m.Kind)
+						if isMac() {
+							ui.Box(c).Size(34, 34).Background(macFace).BorderWidth(1).BorderColor(macBlack).Center().Children(func() {
+								ui.Icon(c, icon(iconName)).FontSize(17).TextColor(macBlack)
+							})
+						} else {
+							ui.Box(c).Size(36, 36).Radius(9).Background(p.chip).Center().Children(func() {
+								ui.Icon(c, icon(iconName)).FontSize(18).TextColor(p.accent)
+							})
 						}
-						if m.Version != "" {
-							sub = "v" + m.Version + " · " + sub
-						}
-						ui.Text(c, sub).FontSize(fsSmall).TextColor(p.muted)
+						ui.Column(c).Gap(2).Grow(1).Children(func() {
+							ui.Text(c, m.Name).FontSize(fsHeading).Bold()
+							ui.Text(c, sub).FontSize(fsSmall).TextColor(p.muted)
+						})
 					})
-				})
+				} else {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Icon(c, icon(safeCommunityIcon(m.Icon, m.Kind))).FontSize(15).TextColor(p.accent).Shrink(0)
+						ui.Text(c, sub).FontSize(fsSmall).FontWeight(550).TextColor(p.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					})
+				}
 
 				if m.Description != "" {
 					ui.Text(c, m.Description).FontSize(fsCaption).TextColor(p.muted)
 				}
 
 				ui.Row(c).Wrap().Gap(6).Children(func() {
-					kindTag := ".js"
-					if m.Kind == "bar" {
-						kindTag = ".bar"
+					if compact {
+						kindTag := ".js"
+						if m.Kind == "bar" {
+							kindTag = ".bar"
+						}
+						chip(c, kindTag, p.accent, p.accentSoft)
 					}
-					chip(c, kindTag, p.accent, p.accentSoft)
 					chip(c, categoryLabel(m.Category), p.muted, p.chip)
 					chip(c, tr("本机已缓存"), p.down, p.down.Alpha(0.14))
 				})
@@ -1188,37 +1194,45 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 					})
 				}
 
-				ui.Box(c).FillWidth().Height(1).Background(p.hairline)
-
-				// Primary install/update/open actions.
-				localSc, installed := a.installedCommunityScript(m.ID)
-				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					btnLabel := tr("安装到本地")
-					if installed {
-						btnLabel = tr("更新到最新")
-					}
-					if primaryBtn(c.Key("comm-det-ins"), btnLabel).FillWidth().Clicked() && !a.comm.busy {
-						a.installCommunityWidget(m)
-					}
-					if installed {
-						if btn(c.Key("comm-det-open"), tr("在组件中打开")).FillWidth().Clicked() {
-							if localSc.IsBar() {
-								a.router.Push("/bar/" + localSc.ID)
-							} else {
-								a.router.Push("/edit/" + localSc.ID)
+				// On desktop, the traffic-light top bar already holds Install/Update,
+				// Open, and Export .zip; keep secondary link here and full stack on mobile.
+				if compact {
+					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+					localSc, installed := a.installedCommunityScript(m.ID)
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						btnLabel := tr("安装到本地")
+						if installed {
+							btnLabel = tr("更新到最新")
+						}
+						if primaryBtn(c.Key("comm-det-ins"), btnLabel).FillWidth().Clicked() && !a.comm.busy {
+							a.installCommunityWidget(m)
+						}
+						if installed {
+							if btn(c.Key("comm-det-open"), tr("在组件中打开")).FillWidth().Clicked() {
+								if localSc.IsBar() {
+									a.router.Push("/bar/" + localSc.ID)
+								} else {
+									a.router.Push("/edit/" + localSc.ID)
+								}
 							}
 						}
-					}
-					if detail.GitHubURL != "" {
-						if btn(c.Key("comm-det-gh"), tr("复制 GitHub 地址")).FillWidth().Clicked() {
-							copyText(detail.GitHubURL)
-							c.Toast(tr("已复制 GitHub 源码地址"))
+						if detail.GitHubURL != "" {
+							if btn(c.Key("comm-det-gh"), tr("复制 GitHub 地址")).FillWidth().Clicked() {
+								copyText(detail.GitHubURL)
+								c.Toast(tr("已复制 GitHub 源码地址"))
+							}
 						}
+						if !isMobile() && btn(c.Key("comm-det-zip"), tr("导出组件包 (.zip)")).FillWidth().Clicked() {
+							a.exportCommunityWidgetZip(detail)
+						}
+					})
+				} else if detail.GitHubURL != "" {
+					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+					if btn(c.Key("comm-det-gh"), tr("复制 GitHub 地址")).FillWidth().Clicked() {
+						copyText(detail.GitHubURL)
+						c.Toast(tr("已复制 GitHub 源码地址"))
 					}
-					if !isMobile() && btn(c.Key("comm-det-zip"), tr("导出组件包 (.zip)")).FillWidth().Clicked() {
-						a.exportCommunityWidgetZip(detail)
-					}
-				})
+				}
 			})
 		}
 
@@ -1570,18 +1584,20 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 						Autocorrect(false)
 				})
 
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					pubLabel := tr("直接发布")
-					if a.comm.busy {
-						pubLabel = tr("发布中…")
-					}
-					if primaryBtn(c, pubLabel).Clicked() && !a.comm.busy {
-						a.submitPublish()
-					}
-					if btn(c, tr("返回")).Clicked() {
-						a.router.Back()
-					}
-				})
+				if compact {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						pubLabel := tr("直接发布")
+						if a.comm.busy {
+							pubLabel = tr("发布中…")
+						}
+						if primaryBtn(c, pubLabel).Clicked() && !a.comm.busy {
+							a.submitPublish()
+						}
+						if btn(c, tr("返回")).Clicked() {
+							a.router.Back()
+						}
+					})
+				}
 			})
 		}
 
@@ -1617,12 +1633,14 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 				})
 
 				ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-					capLabel := tr("自主截取预览图")
-					if a.comm.pubCapBusy {
-						capLabel = tr("正在截图…")
-					}
-					if btn(c.Key("comm-pub-cap"), capLabel).Clicked() && !a.comm.pubCapBusy {
-						a.capturePublishPreviews()
+					if compact {
+						capLabel := tr("自主截取预览图")
+						if a.comm.pubCapBusy {
+							capLabel = tr("正在截图…")
+						}
+						if btn(c.Key("comm-pub-cap"), capLabel).Clicked() && !a.comm.pubCapBusy {
+							a.capturePublishPreviews()
+						}
 					}
 					if !isMobile() && btn(c.Key("comm-pub-pick"), tr("选择本地 PNG")).Clicked() {
 						a.pickPublishPreviewFile()

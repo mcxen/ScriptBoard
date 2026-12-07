@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
 	"runtime"
-	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -168,170 +166,6 @@ func desktopTopBar(c *ui.Context, a *app, p palette, path string) {
 	})
 }
 
-func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
-	if path == "/" {
-		scripts := a.activeHomeScripts()
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
-			a.homeViewTabs(c, p, true)
-			if a.width >= 1160 {
-				cnt := ui.Row(c).AlignItems(ui.Center).Shrink(0)
-				if isMac() {
-					cnt = cnt.Background(macChrome).Padding(2, 6)
-				}
-				cnt.Children(func() {
-					ui.Text(c, fmt.Sprintf(tr("%d 个组件"), len(scripts))).
-						FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
-				})
-			}
-			ui.Spacer(c)
-		})
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-			if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
-				a.switchSizePreset(a.cardSize)
-			}
-			ui.Box(c).Width(1).Height(14).Background(p.hairline)
-			a.homeScaleControl(c, false)
-			if isMac() {
-				if toolbarIconBtn(c, "home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).Clicked() {
-					a.refreshAllHome(scripts)
-				}
-			} else {
-				a.refreshIconButton(c, "home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-					a.refreshAllHome(scripts)
-				})
-			}
-			ui.Box(c).Width(1).Height(14).Background(p.hairline)
-			if a.editing {
-				if paperToolbarBtn(c, tr("重置本尺寸"), false).Clicked() {
-					a.resetActivePresetSizes()
-					c.Toast(tr("已重置布局"))
-				}
-				if paperToolbarBtn(c, tr("完成"), true).Clicked() {
-					a.editing = false
-					a.rz = nil
-				}
-			} else if paperToolbarBtn(c, tr("编辑布局"), false).Clicked() {
-				a.editing = true
-			}
-		})
-		return
-	}
-
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		switch {
-		case strings.HasPrefix(path, "/full/"):
-			id := strings.TrimPrefix(path, "/full/")
-			ui.BackButton(c, a.router)
-			title := id
-			if sc, ok := a.store.Script(id); ok {
-				title = a.scriptDisplayName(sc)
-			}
-			ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
-		case path == "/edit":
-			ui.Text(c, tr("组件管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		case strings.HasPrefix(path, "/edit/"):
-			if id := strings.TrimPrefix(path, "/edit/"); id != "" && id != a.editorRouteID {
-				a.editorRouteID = id
-				a.openEditor(id)
-			}
-			ui.BackButton(c, a.router)
-			ui.Text(c, tr("组件设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-			if a.draft.Name != "" {
-				ui.Text(c, "· "+a.scriptDisplayName(a.draft)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
-			}
-			if a.draftDirty() {
-				chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
-			}
-			if a.status != "" {
-				ui.Text(c, a.status).FontSize(11.5).TextColor(p.muted).SingleLine().Ellipsis("…")
-			}
-		case path == "/bar" || strings.HasPrefix(path, "/bar/"):
-			ui.Text(c, tr("菜单管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-			if a.barSelectedID != "" {
-				if sc, ok := a.store.Script(a.barSelectedID); ok {
-					ui.Text(c, "· "+a.scriptDisplayName(sc)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
-				}
-			}
-		case path == "/community/publish":
-			ui.BackButton(c, a.router)
-			ui.Text(c, tr("直接发布组件")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		case strings.HasPrefix(path, "/community/"):
-			ui.BackButton(c, a.router)
-			id := strings.TrimPrefix(path, "/community/")
-			title := id
-			if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
-				title = w.Name
-			} else if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
-				title = a.comm.detail.Manifest.Name
-			}
-			ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
-			if w, ok := a.findCommunityWidget(id); ok {
-				tag := ".js"
-				if w.Kind == "bar" {
-					tag = ".bar"
-				}
-				chip(c, tag, p.accent, p.accentSoft)
-			}
-		case path == "/community":
-			ui.Text(c, tr("社区市场")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-			if len(a.comm.items) > 0 {
-				chip(c, fmt.Sprintf(tr("%d 个组件"), len(a.comm.items)), p.muted, p.chip)
-			}
-		case path == "/feeds":
-			ui.BackButton(c, a.router)
-			ui.Text(c, tr("数据源")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		case path == "/commands":
-			ui.BackButton(c, a.router)
-			ui.Text(c, tr("命令任务")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		case path == "/credentials":
-			ui.BackButton(c, a.router)
-			ui.Text(c, tr("凭据管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		case path == "/settings":
-			ui.Text(c, tr("设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		default:
-			ui.Text(c, appName()).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		}
-		ui.Spacer(c)
-	})
-	if strings.HasPrefix(path, "/edit/") && a.draft.ID != "" {
-		a.editorTopBarActions(c, p)
-	}
-	if path == "/community" {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			if primaryBtn(c.Key("comm-top-pub"), tr("发布组件")).Clicked() {
-				a.openPublishPage()
-			}
-			if toolbarIconBtn(c, "comm-top-refresh", "refresh-cw", tr("刷新市场"), false, false).Clicked() {
-				a.refreshCommunity()
-			}
-		})
-	}
-	if strings.HasPrefix(path, "/community/") && path != "/community/publish" {
-		id := strings.TrimPrefix(path, "/community/")
-		if w, ok := a.findCommunityWidget(id); ok {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				localSc, installed := a.installedCommunityScript(w.ID)
-				if installed {
-					if btn(c.Key("comm-top-open"), tr("打开")).Clicked() {
-						if localSc.IsBar() {
-							a.router.Push("/bar/" + localSc.ID)
-						} else {
-							a.router.Push("/edit/" + localSc.ID)
-						}
-					}
-					if primaryBtn(c.Key("comm-top-upd"), tr("更新")).Clicked() && !a.comm.busy {
-						a.installCommunityWidget(w)
-					}
-				} else {
-					if primaryBtn(c.Key("comm-top-ins"), tr("安装到本地")).Clicked() && !a.comm.busy {
-						a.installCommunityWidget(w)
-					}
-				}
-			})
-		}
-	}
-}
-
 func toolbarIconBtn(c *ui.Context, key, iconName, tip string, danger, active bool) ui.Element {
 	p := pal(c)
 	if isMac() {
@@ -428,6 +262,11 @@ func (a *app) editorTopBarActions(c *ui.Context, p palette) {
 			if toolbarIconBtn(c, "tb-run:"+a.draft.ID, "play", tr("运行"), false, false).Clicked() {
 				a.invalidate(draftKey)
 			}
+			if _, saved := a.store.Script(a.draft.ID); saved {
+				if toolbarIconBtn(c, "tb-full:"+a.draft.ID, "maximize-2", tr("全屏查看"), false, false).Clicked() {
+					a.router.Push("/full/" + a.draft.ID)
+				}
+			}
 			if toolbarIconBtn(c, "tb-dup:"+a.draft.ID, "copy", tr("复制"), false, false).Clicked() {
 				a.duplicateDraft()
 				c.Toast(tr("已复制"))
@@ -447,21 +286,7 @@ func (a *app) editorTopBarActions(c *ui.Context, p palette) {
 					}
 				}
 			}
-			if a.confirmReset == a.draft.ID {
-				b := ui.ButtonBase(c.Key("tb-reset:"+a.draft.ID)).
-					Height(28).Padding(0, 9).Radius(radControl).
-					Background(p.warn.Alpha(0.14)).BorderWidth(1).BorderColor(p.warn.Alpha(0.45)).
-					AlignItems(ui.Center).Gap(5).Cursor(ui.CursorPointer).
-					Tooltip(tr("确认重置")).Label(tr("确认重置"))
-				if b.Children(func() {
-					ui.Icon(c, icon("eraser")).FontSize(13).TextColor(p.warn)
-					ui.Text(c, tr("确认重置")).FontSize(11.5).FontWeight(600).TextColor(p.warn).NoWrap()
-				}).Clicked() {
-					a.clickReset(a.draft)
-				}
-			} else if toolbarIconBtn(c, "tb-reset:"+a.draft.ID, "eraser", tr("重置数据"), false, false).Clicked() {
-				a.clickReset(a.draft)
-			}
+			a.topBarResetBtn(c, p, a.draft)
 			a.editorTopBarDeleteBtn(c, p)
 			ui.Box(c).Width(1).Height(16).Background(p.hairline)
 			if paperToolbarBtn(c, tr("保存"), true).Clicked() {

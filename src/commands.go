@@ -309,28 +309,33 @@ func (a *app) runCommandInBackground(sp cmdrun.Spec, params map[string]string, t
 func (a *app) commandsPage(c *ui.Context, compact bool) {
 	p := pal(c)
 	page(c, compact, func() {
-		subheader(c, a, tr("命令任务"), tr("执行 macOS / Linux Shell 或 PSH 命令，提取字段、定时追踪并保存历史记录"), nil)
+		if compact {
+			subheader(c, a, tr("命令任务"), tr("执行 macOS / Linux Shell 或 PSH 命令，提取字段、定时追踪并保存历史记录"), nil)
+		}
 		hint(c, tr("配置有参或无参命令行任务，支持在页面、菜单栏组件和脚本卡片中按需触发或定时运行，并保留历史记录。"))
 
 		if caps.Platform() == caps.Mobile {
 			chip(c, tr("本机命令执行仅支持桌面端"), p.warn, p.warn.Alpha(0.14))
 		}
-		if a.set.Offline {
+		if compact && a.set.Offline {
 			chip(c, tr("现在是离线模式，定时命令不会自动执行"), p.warn, p.warn.Alpha(0.14))
 		}
 
-		// Quick desktop AllowExec safety toggle bar.
-		card(c).Padding(14).Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, tr("允许执行自定义本机命令")).FontWeight(600)
-					ui.Text(c, tr("内置网络 Ping 始终可用；自定义 Shell / PSH 命令需开启此开关")).FontSize(fsTiny).TextColor(p.muted)
+		// On desktop, the traffic-light top bar already holds the AllowExec toggle
+		// and + New Command action; keep the inline card and button on compact only.
+		if compact {
+			card(c).Padding(14).Gap(6).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, tr("允许执行自定义本机命令")).FontWeight(600)
+						ui.Text(c, tr("内置网络 Ping 始终可用；自定义 Shell / PSH 命令需开启此开关")).FontSize(fsTiny).TextColor(p.muted)
+					})
+					if toggle(c, &a.set.AllowExec) {
+						a.saveSettings()
+					}
 				})
-				if toggle(c, &a.set.AllowExec) {
-					a.saveSettings()
-				}
 			})
-		})
+		}
 
 		cmds := a.store.Commands()
 		if len(cmds) == 0 {
@@ -351,7 +356,7 @@ func (a *app) commandsPage(c *ui.Context, compact bool) {
 
 		if a.cmdForm.open {
 			a.cmdAddForm(c, compact)
-		} else {
+		} else if compact {
 			ui.Row(c).Children(func() {
 				if primaryBtn(c, tr("+ 新建命令")).Clicked() {
 					a.cmdForm.open = true

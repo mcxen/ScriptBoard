@@ -89,6 +89,8 @@ func (a *app) view(c *ui.Context) {
 			a.homeImportErr = ""
 		case a.homeAddMenuOpen:
 			a.homeAddMenuOpen = false
+		case a.fullSwitcherOpen:
+			a.fullSwitcherOpen = false
 		default:
 			a.router.Back()
 		}
@@ -122,6 +124,9 @@ func (a *app) view(c *ui.Context) {
 		}
 		if !strings.HasPrefix(path, "/bar/") {
 			a.barRouteID = ""
+		}
+		if !strings.HasPrefix(path, "/full/") {
+			a.fullSwitcherOpen = false
 		}
 		if !strings.HasPrefix(path, "/edit/") {
 			if a.editorRouteID != "" {

@@ -4,6 +4,21 @@ package main
 // Fragments that are joined to a value ("已登录：" + name) are listed as they
 // appear in the source.
 var enText = map[string]string{
+	"切换为深色":   "Switch to dark mode",
+	"切换为浅色":   "Switch to light mode",
+	"切换为离线模式": "Switch to offline mode",
+	"关闭离线模式":  "Turn off offline mode",
+	"切换组件":  "Switch widget",
+	"全屏查看":  "Full view",
+	"允许自定义命令": "Allow custom commands",
+	"已启用":   "Enabled",
+	"已停用":     "Disabled",
+	"未固定":     "Unpinned",
+	"离线快照":  "Offline snapshot",
+	"截取预览图": "Capture preview",
+	"发布":    "Publish",
+	"刷新全部":  "Refresh all",
+	"已触发刷新": "Refresh started",
 	"仅 ": "Only ",
 	"这个组件只能在这些系统上使用：":               "This widget works only on these systems: ",
 	"这个组件不能在任何设备上使用，它的 meta() 有矛盾。": "This widget cannot be used on any device: its meta() contradicts itself.",

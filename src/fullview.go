@@ -40,37 +40,28 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 
 	// The whole window, as the home page: the tiles and the chart are sized to it.
 	pageEl := pageFull(c, compact, func() {
-		comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
-		compSpec := engine.WidgetSpec{}
-		if comp != nil {
-			compSpec = comp.Spec()
-		}
-		cal := isCalendar(st.res.Chart)
-		_, hasPB := progressBarOf(viewRes)
-		shown := shownImages(st.res.Images)
-		gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
-		plot := !hasPB && compSpec.Capabilities.Plot
-		viewMode := a.fullModeOf(sc.ID)
-		sub := st.res.Title
-		if cal || sub == tr(sc.Name) {
-			sub = ""
-		} else if gallery {
-			sub = fmt.Sprintf(tr("共 %d 张"), len(shown))
-		}
-		subheader(c, a, tr(sc.Name), sub, func() {
-			if cal {
-				if compact {
+		// On desktop, the fused traffic-light top control bar owns Back, title,
+		// view-mode tabs, Big mode, Refresh, Menu Bar pin, Reset, and Edit.
+		// Compact/mobile renders its own in-page subheader and mode bar.
+		if compact {
+			_, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
+			cal := isCalendar(st.res.Chart)
+			_, hasPB := progressBarOf(viewRes)
+			shown := shownImages(st.res.Images)
+			gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
+			sub := st.res.Title
+			if cal || sub == tr(sc.Name) {
+				sub = ""
+			} else if gallery {
+				sub = fmt.Sprintf(tr("共 %d 张"), len(shown))
+			}
+			subheader(c, a, tr(sc.Name), sub, func() {
+				if cal {
 					if action.ActionIcon(c, icon("pencil-line"), action.ActionIconProps{Size: theme.Small, Title: tr("编辑")}).Clicked() {
 						a.router.Push("/edit/" + sc.ID)
 					}
 					return
 				}
-				if btn(c, tr("编辑")).Clicked() {
-					a.router.Push("/edit/" + sc.ID)
-				}
-				return
-			}
-			if compact {
 				// A phone has room for icons, not for a row of buttons; 大图 gives
 				// the chart the window's height, which a phone has none to spare.
 				a.refreshButton(c, sc, true)
@@ -83,24 +74,10 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 				if action.ActionIcon(c, icon("pencil-line"), action.ActionIconProps{Size: theme.Small, Title: tr("编辑")}).Clicked() {
 					a.router.Push("/edit/" + sc.ID)
 				}
-				return
-			}
-			if plot && viewMode == 0 {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					if ui.Text(c, tr("大图")).FontSize(fsCaption).Cursor(ui.CursorPointer).Clicked() {
-						a.big = !a.big
-					}
-					sw(c, &a.big)
-				})
-			}
-			a.refreshTextButton(c, sc.ID, func() { a.refreshScript(sc) })
-			a.resetButton(c, sc)
-			if btn(c, tr("编辑")).Clicked() {
-				a.router.Push("/edit/" + sc.ID)
-			}
-		})
+			})
+		}
 
-		a.fullViewBody(c, sc, meta, st, a.contentW()-2*compactPad(compact), 0, compact)
+		a.fullViewBodyIn(c, sc, meta, st, a.contentW()-2*compactPad(compact), 0, compact, compact)
 	})
 	if a.fullRefresh.Refreshing && !a.isRefreshing(sc.ID) {
 		a.fullRefresh.Refreshing = false
@@ -115,6 +92,10 @@ func (a *app) fullView(c *ui.Context, id string, compact bool) {
 }
 
 func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact bool) {
+	a.fullViewBodyIn(c, sc, meta, st, chartW, chartHOverride, compact, true)
+}
+
+func (a *app) fullViewBodyIn(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact, showModeBar bool) {
 	p := pal(c)
 	idx, _ := a.viewOf(sc.ID, meta.Dims)
 	sel := a.selOf("full:" + sc.ID)
@@ -166,7 +147,8 @@ func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st 
 	}
 
 	// Data view mode switcher: Visual | Data Table | Raw Data Inspector.
-	if !gallery || viewMode > 0 {
+	// On desktop /full/{id}, the fused top bar renders this control instead.
+	if showModeBar && (!gallery || viewMode > 0) {
 		a.fullViewModeBar(c, sc.ID, canTableMode, compact)
 	}
 	viewMode = a.fullModeOf(sc.ID)

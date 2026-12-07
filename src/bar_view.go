@@ -143,12 +143,14 @@ func (a *app) barView(c *ui.Context, compact bool) {
 func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total int, compact bool) {
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 		textInput(c, &a.barSearch, tr("搜索")).Grow(1).MinWidth(0)
-		if action.ActionIcon(c, icon("plus"), action.ActionIconProps{
-			Size:  theme.Small,
-			Title: tr("导入 .bar 组件"),
-		}).Clicked() {
-			a.barImportOpen = !a.barImportOpen
-			a.barImportErr = ""
+		if compact {
+			if action.ActionIcon(c, icon("plus"), action.ActionIconProps{
+				Size:  theme.Small,
+				Title: tr("导入 .bar 组件"),
+			}).Clicked() {
+				a.barImportOpen = !a.barImportOpen
+				a.barImportErr = ""
+			}
 		}
 	})
 
@@ -364,68 +366,72 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 	}
 	subtitle := strings.Join(subParts, " · ")
 
-	// Top header bar
-	ui.Column(c).
-		FillWidth().
-		BorderWidth(0, 0, 1, 0).
-		BorderColor(p.hairline).
-		Padding(14, 20).
-		Gap(8).
-		Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Icon(c, icon(barIconName(sp.Icon))).FontSize(18).TextColor(p.accent)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
-					ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
-				})
+	// On desktop, the fused traffic-light top bar owns the component title,
+	// enabled toggle, theme switcher, refresh, home pin, edit, and more menu
+	// so the component name and controls never appear twice.
+	if compact {
+		ui.Column(c).
+			FillWidth().
+			BorderWidth(0, 0, 1, 0).
+			BorderColor(p.hairline).
+			Padding(14, 20).
+			Gap(8).
+			Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Icon(c, icon(barIconName(sp.Icon))).FontSize(18).TextColor(p.accent)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
+						ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
+					})
 
-				enabled := pl.Enabled
-				if sw(c, &enabled).Changed() {
-					pl.Enabled = enabled
-					a.setBarPlacement(sc.ID, pl)
-				}
-				a.refreshGhostButton(c, "bar-ws-ref:"+sc.ID, sc.ID, func() {
-					a.refreshBar(sc.ID)
-				})
-				moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
-				if moreBtn.Clicked() {
-					a.barMoreOpen = !a.barMoreOpen
-				}
-				ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
-					paperPopoverPanel(p, panel, 188).Children(func() {
-						if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
-							a.barMoreOpen = false
-							a.router.Push("/edit/" + sc.ID)
-						}
-						homeLbl := tr("显示在首页")
-						if sc.Home {
-							homeLbl = tr("从首页移除")
-						}
-						if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
-							a.toggleScriptHome(sc)
-							a.barMoreOpen = false
-						}
-						if paperMenuRow(c, "download", nil, tr("导出 .bar 源码"), false, false).Clicked() {
-							a.barImportOpen = true
-							a.barImportText = sc.Source
-							a.barImportErr = ""
-							a.barMoreOpen = false
-						}
-						if a.originOf(sc) != store.OriginBuiltin {
-							paperMenuDivider(c, p)
-							if paperMenuRow(c, "trash-2", nil, tr("删除组件"), false, true).Clicked() {
-								_ = a.deleteBarComponent(sc.ID)
+					enabled := pl.Enabled
+					if sw(c, &enabled).Changed() {
+						pl.Enabled = enabled
+						a.setBarPlacement(sc.ID, pl)
+					}
+					a.refreshGhostButton(c, "bar-ws-ref:"+sc.ID, sc.ID, func() {
+						a.refreshBar(sc.ID)
+					})
+					moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
+					if moreBtn.Clicked() {
+						a.barMoreOpen = !a.barMoreOpen
+					}
+					ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+						paperPopoverPanel(p, panel, 188).Children(func() {
+							if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+								a.barMoreOpen = false
+								a.router.Push("/edit/" + sc.ID)
+							}
+							homeLbl := tr("显示在首页")
+							if sc.Home {
+								homeLbl = tr("从首页移除")
+							}
+							if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+								a.toggleScriptHome(sc)
 								a.barMoreOpen = false
 							}
-						}
+							if paperMenuRow(c, "download", nil, tr("导出 .bar 源码"), false, false).Clicked() {
+								a.barImportOpen = true
+								a.barImportText = sc.Source
+								a.barImportErr = ""
+								a.barMoreOpen = false
+							}
+							if a.originOf(sc) != store.OriginBuiltin {
+								paperMenuDivider(c, p)
+								if paperMenuRow(c, "trash-2", nil, tr("删除组件"), false, true).Clicked() {
+									_ = a.deleteBarComponent(sc.ID)
+									a.barMoreOpen = false
+								}
+							}
+						})
 					})
 				})
 			})
-		})
+	}
 
 	// Workspace body: Preview stage + Right inspector
 	previewStage := func() {
-		a.barPreviewStage(c, p, sc, sp, snap, pl, compact)
+		a.barPreviewStageWithMeta(c, p, sc, sp, snap, pl, subtitle, compact)
 	}
 
 	inspector := func() {
@@ -456,11 +462,20 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 
 // barPreviewStage renders the themed interactive preview stage for a .bar component.
 func (a *app) barPreviewStage(c *ui.Context, p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, compact bool) {
+	a.barPreviewStageWithMeta(c, p, sc, sp, snap, pl, "", compact)
+}
+
+func (a *app) barPreviewStageWithMeta(c *ui.Context, p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool) {
 	th := barThemeFor(c, a.barPreviewTheme)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+		if !compact && metaLine != "" {
+			ui.Text(c, "· "+metaLine).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint).SingleLine().Ellipsis("…")
+		}
 		ui.Spacer(c)
-		a.barThemeSwitcher(c, p)
+		if compact {
+			a.barThemeSwitcher(c, p)
+		}
 	})
 
 	stageBG := ui.Hex("#0E1117")
@@ -1163,59 +1178,66 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	}
 	subtitle := strings.Join([]string{tr("脚本"), "v" + ver, originLabel(a.originOf(sc))}, " · ")
 
-	ui.Column(c).
-		FillWidth().
-		BorderWidth(0, 0, 1, 0).
-		BorderColor(p.hairline).
-		Padding(14, 20).
-		Gap(8).
-		Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Icon(c, icon(meta.Icon)).FontSize(18).TextColor(p.accent)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
-					ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
-				})
-				enabled := inBar
-				if sw(c, &enabled).Changed() {
-					a.toggleMenuBar(sc.ID)
-				}
-				a.refreshGhostButton(c, "sc-ws-ref:"+sc.ID, sc.ID, func() {
-					a.refreshScript(sc)
-					a.syncMenuBar()
-				})
-				moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
-				if moreBtn.Clicked() {
-					a.barMoreOpen = !a.barMoreOpen
-				}
-				ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
-					paperPopoverPanel(p, panel, 188).Children(func() {
-						if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
-							a.barMoreOpen = false
-							a.router.Push("/edit/" + sc.ID)
-						}
-						if paperMenuRow(c, "", lucide.ExternalLink(), tr("查看全屏详情"), false, false).Clicked() {
-							a.barMoreOpen = false
-							a.router.Push("/full/" + sc.ID)
-						}
-						homeLbl := tr("显示在首页")
-						if sc.Home {
-							homeLbl = tr("从首页移除")
-						}
-						if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
-							a.toggleScriptHome(sc)
-							a.barMoreOpen = false
-						}
+	if compact {
+		ui.Column(c).
+			FillWidth().
+			BorderWidth(0, 0, 1, 0).
+			BorderColor(p.hairline).
+			Padding(14, 20).
+			Gap(8).
+			Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Icon(c, icon(meta.Icon)).FontSize(18).TextColor(p.accent)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
+						ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
+					})
+					enabled := inBar
+					if sw(c, &enabled).Changed() {
+						a.toggleMenuBar(sc.ID)
+					}
+					a.refreshGhostButton(c, "sc-ws-ref:"+sc.ID, sc.ID, func() {
+						a.refreshScript(sc)
+						a.syncMenuBar()
+					})
+					moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
+					if moreBtn.Clicked() {
+						a.barMoreOpen = !a.barMoreOpen
+					}
+					ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+						paperPopoverPanel(p, panel, 188).Children(func() {
+							if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+								a.barMoreOpen = false
+								a.router.Push("/edit/" + sc.ID)
+							}
+							if paperMenuRow(c, "", lucide.ExternalLink(), tr("查看全屏详情"), false, false).Clicked() {
+								a.barMoreOpen = false
+								a.router.Push("/full/" + sc.ID)
+							}
+							homeLbl := tr("显示在首页")
+							if sc.Home {
+								homeLbl = tr("从首页移除")
+							}
+							if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+								a.toggleScriptHome(sc)
+								a.barMoreOpen = false
+							}
+						})
 					})
 				})
 			})
-		})
+	}
 
 	previewStage := func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+			if !compact && subtitle != "" {
+				ui.Text(c, "· "+subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint).SingleLine().Ellipsis("…")
+			}
 			ui.Spacer(c)
-			a.barThemeSwitcher(c, p)
+			if compact {
+				a.barThemeSwitcher(c, p)
+			}
 		})
 
 		stageBG := ui.Hex("#0E1117")

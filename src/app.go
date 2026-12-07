@@ -142,6 +142,7 @@ type app struct {
 	homeAddCtxOpen   bool
 	homeCanvasMenu   bool
 	homePreviewID    string
+	fullSwitcherOpen bool
 	homeImportOpen   bool
 	homeImportText   string
 	homeImportErr    string
