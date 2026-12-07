@@ -128,10 +128,11 @@ func (a *app) settingsNav(c *ui.Context, p palette, activeKey string) {
 // settingsTabStrip is the horizontal tab bar used on phones and narrow windows.
 func (a *app) settingsTabStrip(c *ui.Context, p palette, activeKey string) {
 	ui.ScrollHorizontal(c).
+		Scrollbars(false).
 		Shrink(0).
 		BorderWidth(0, 0, 1, 0).
 		BorderColor(p.hairline).
-		Padding(8, padPhone).
+		Padding(6, padPhone, 8, padPhone).
 		Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				for _, t := range settingsTabs {
@@ -162,6 +163,9 @@ func (a *app) settingsTabStrip(c *ui.Context, p palette, activeKey string) {
 							txt.FontWeight(600)
 						}
 					}).Clicked() {
+						if a.settingsTab != t.key {
+							a.hapticSelection()
+						}
 						a.settingsTab = t.key
 					}
 				}

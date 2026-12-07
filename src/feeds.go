@@ -144,7 +144,7 @@ func (a *app) refreshFeed(id string) {
 // work.
 func (a *app) feedLoop() {
 	for range time.Tick(5 * time.Second) {
-		if a.set.Offline {
+		if a.set.Offline || a.isPaused() {
 			continue
 		}
 		// Several at a time: a slow endpoint must not hold up the rest.

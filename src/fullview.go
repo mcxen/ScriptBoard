@@ -220,13 +220,19 @@ func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st 
 		selfHero := isSelfHeroResult(comp, viewRes, -1)
 		showHeroHead := !selfHero && (res.Big != "" || res.Sub != "" || plot)
 		if showHeroHead {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+			heroFS := float32(46)
+			heroIconFS := float32(42)
+			if compact {
+				heroFS = 38
+				heroIconFS = 34
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					if res.Big != "" || plot {
 						ui.Text(c, tickText(c, "hero:"+sc.ID, heroText(viewRes, sel))).
-							FontSize(46).
+							FontSize(heroFS).
 							FontWeight(300).
-							LetterSpacing(-2).
+							LetterSpacing(-1.8).
 							FontFeatures("tnum").
 							ContentTransition(ui.ContentTransition{Numeric: true}).
 							NoWrap()
@@ -250,7 +256,7 @@ func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st 
 						}
 					})
 				})
-				ui.Icon(c, icon(firstNonEmpty(res.Icon, meta.Icon))).FontSize(42).TextColor(accent)
+				ui.Icon(c, icon(firstNonEmpty(res.Icon, meta.Icon))).FontSize(heroIconFS).TextColor(accent)
 			})
 		}
 		if a.status != "" {
@@ -270,7 +276,11 @@ func (a *app) fullViewBody(c *ui.Context, sc store.Script, meta engine.Meta, st 
 			if showHeroHead {
 				ui.Box(c).FillWidth().Height(1).Background(p.hairline)
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(18).Wrap().Children(func() {
+			ctrlGap := float32(18)
+			if compact {
+				ctrlGap = 10
+			}
+			ui.Row(c).AlignItems(ui.Center).Gap(ctrlGap).Wrap().Children(func() {
 				if len(swaps) > 1 {
 					a.componentSwapPicker(c, sc.ID, swaps, compSpec.Type, compact)
 				}

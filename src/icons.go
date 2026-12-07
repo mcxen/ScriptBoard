@@ -53,6 +53,20 @@ func icon(name string) *ui.SVG {
 	return icon(defaultIcon)
 }
 
+func hasIcon(name string) bool {
+	if _, ok := iconCache[name]; ok {
+		return true
+	}
+	if !validIconName.MatchString(name) {
+		return false
+	}
+	if s := loadIcon(name); s != nil {
+		iconCache[name] = s
+		return true
+	}
+	return false
+}
+
 func loadIcon(name string) *ui.SVG {
 	if data, err := iconFS.ReadFile("icons/" + name + ".svg"); err == nil {
 		return ui.MustParseSVG(data)

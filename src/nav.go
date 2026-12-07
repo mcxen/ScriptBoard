@@ -93,12 +93,15 @@ func (a *app) view(c *ui.Context) {
 			a.router.Back()
 		}
 	}
-	docks := a.collectDockGroups()
-	if len(docks.shortcut) > 0 && root.OverlayShortcut(ui.Alt, ui.KeyW) {
-		if a.barOverlayID != "" {
-			a.barOverlayID = ""
-		} else {
-			a.barOverlayID = docks.shortcut[0].ID
+	var docks dockGroups
+	if !compact && !isMobile() {
+		docks = a.collectDockGroups()
+		if len(docks.shortcut) > 0 && root.OverlayShortcut(ui.Alt, ui.KeyW) {
+			if a.barOverlayID != "" {
+				a.barOverlayID = ""
+			} else {
+				a.barOverlayID = docks.shortcut[0].ID
+			}
 		}
 	}
 	// Cmd+, (macOS) or Ctrl+, (Windows/Linux) opens the settings window.
@@ -470,7 +473,7 @@ func (a *app) tabBar(c *ui.Context, p palette, path string) {
 			if active {
 				fg = p.text
 			}
-			el := ui.Column(c).Grow(1).AlignItems(ui.Center).Gap(3).Padding(4, 0).Radius(radControl)
+			el := ui.Column(c.Key("tab:"+n.path)).Grow(1).AlignItems(ui.Center).Gap(3).Padding(4, 0).Radius(radControl)
 			if active {
 				el = el.Background(p.chip)
 			}

@@ -81,13 +81,19 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	settle(tt)
 	settle(tt)
 
-	// 1. Weight card's quick-entry record button must stay strictly inside left column.
+	// 1. Weight card's quick-entry input and record button must stay strictly inside
+	// the left column without overlapping each other.
 	rec, ok := tt.Access("记录")
 	if !ok {
 		t.Fatal("missing quick entry button 记录 on phone home")
 	}
 	if right := rec.Bounds.X + rec.Bounds.W; right > 195 {
 		t.Errorf("weight record button overflows left column: right=%.1f > 195", right)
+	}
+	if inp, ok := tt.Access("65.27"); ok {
+		if inpRight := inp.Bounds.X + inp.Bounds.W; inpRight > rec.Bounds.X+1 {
+			t.Errorf("weight quick-entry input overlaps record button: inputRight=%.1f > recLeft=%.1f", inpRight, rec.Bounds.X)
+		}
 	}
 
 	// 2. Countdown unit boxes (天, 时, 分) stay within right column and viewport (<= 376 / 390).

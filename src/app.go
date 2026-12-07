@@ -12,7 +12,10 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -160,7 +163,9 @@ type app struct {
 	apkErr     string
 	// The decoded pictures, by their copy's path, and the carousel's place per
 	// script (images_ui.go).
-	bitmaps     map[string]*ui.Bitmap
+	bitmaps       map[string]*ui.Bitmap
+	bitmapOrder   []string
+	bitmapLoading map[string]bool
 	carouselIdx     map[string]int
 	pagerDragX      map[string]float32
 	pagerDragSwiped map[string]bool
@@ -249,6 +254,7 @@ type app struct {
 	galleryZoomKey string
 	lastBarStyle   mygo.BarStyle
 	shareFn        func(mygo.ShareOptions) error
+	paused         atomic.Bool
 }
 
 type runState struct {
@@ -263,8 +269,10 @@ type runState struct {
 }
 
 type metaEntry struct {
-	meta engine.Meta
-	err  error
+	lang   string
+	source string
+	meta   engine.Meta
+	err    error
 }
 
 const draftKey = "draft"
@@ -424,7 +432,7 @@ func (a *app) seed() error {
 }
 
 // attach connects the app to its window, so that runs can post results, and
-// starts watching the plugin folder, so that a change shows within a second.
+// starts background maintenance loops appropriate for the platform.
 func (a *app) attach(w *mygo.Window) {
 	a.win = w
 	a.syncAppearance()
@@ -434,16 +442,24 @@ func (a *app) attach(w *mygo.Window) {
 			a.syncAppearanceState(false)
 		})
 	})
-	go a.watchPlugins()
+	w.OnHide(func() { a.setPaused(true) })
+	w.OnShow(func() { a.setPaused(false) })
+	mygo.Power.OnResume(func() { a.setPaused(false) })
+	mygo.App.OnMemoryWarning(func() { a.post(a.onMemoryWarning) })
 	go a.feedLoop()
-	go a.commandLoop()
-	go a.menuBarLoop()
 	go a.barLoop()
 	go a.liveLoop()
-	a.applyMCP()
-	a.syncMenuBar()
-	a.syncBarMenuBar()
-	a.setupThumbBar(w)
+	if !isMobile() {
+		go a.watchPlugins()
+		go a.commandLoop()
+		go a.menuBarLoop()
+		a.applyMCP()
+		a.syncMenuBar()
+		a.syncBarMenuBar()
+		if runtime.GOOS == "windows" {
+			a.setupThumbBar(w)
+		}
+	}
 }
 
 // setupThumbBar registers Windows taskbar thumbnail preview buttons (ignored
@@ -545,31 +561,37 @@ func (a *app) post(fn func()) {
 	a.win.Update(fn)
 }
 
-// metaOf returns the meta of sc, compiled once for each source.
+// metaOf returns the meta of sc, compiled once per (id, lang, source) without
+// concatenating the multi-KB source string on every frame.
 func (a *app) metaOf(sc store.Script) (engine.Meta, error) {
 	if sc.IsTable() {
 		return tableMeta(sc), nil
 	}
-	if sc.IsBar() {
-		return a.barMeta(sc), nil
-	}
-	k := curLang() + "\x00" + sc.ID + "\x00" + sc.Source
-	if e, ok := a.metas[k]; ok {
+	lang := curLang()
+	if e, ok := a.metas[sc.ID]; ok && e.lang == lang && e.source == sc.Source {
 		return e.meta, e.err
 	}
-	var e metaEntry
-	if s, err := engine.CompileLang(sc.Name, sc.Source, curLang()); err != nil {
+	if sc.IsBar() {
+		m := a.barMeta(sc)
+		a.metas[sc.ID] = metaEntry{lang: lang, source: sc.Source, meta: m}
+		return m, nil
+	}
+	e := metaEntry{lang: lang, source: sc.Source}
+	if s, err := engine.CompileLang(sc.Name, sc.Source, lang); err != nil {
 		e.err = err
 	} else {
 		e.meta = s.Meta
 	}
-	a.metas[k] = e
+	a.metas[sc.ID] = e
 	return e.meta, e.err
 }
 
 // viewOf returns the selected option index of each dimension under key, and
 // the value of each selected option.
 func (a *app) viewOf(key string, dims []engine.Dim) ([]int, map[string]float64) {
+	if len(dims) == 0 {
+		return nil, nil
+	}
 	idx := a.dims[key]
 	if len(idx) != len(dims) {
 		idx = make([]int, len(dims))
@@ -590,11 +612,20 @@ func (a *app) viewOf(key string, dims []engine.Dim) ([]int, map[string]float64) 
 
 // runKey names the run of script id with the values of its dimensions.
 func runKey(id string, dims []engine.Dim, vals map[string]float64) string {
-	parts := []string{id}
-	for _, d := range dims {
-		parts = append(parts, fmt.Sprintf("%s=%g", d.Key, vals[d.Key]))
+	if len(dims) == 0 {
+		return id
 	}
-	return strings.Join(parts, "|")
+	var b strings.Builder
+	b.Grow(len(id) + len(dims)*16)
+	b.WriteString(id)
+	var numBuf [32]byte
+	for _, d := range dims {
+		b.WriteByte('|')
+		b.WriteString(d.Key)
+		b.WriteByte('=')
+		b.Write(strconv.AppendFloat(numBuf[:0], vals[d.Key], 'g', -1, 64))
+	}
+	return b.String()
 }
 
 // selOf returns the selected point of the chart under key, -1 for none.

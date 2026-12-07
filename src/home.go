@@ -165,30 +165,23 @@ func (a *app) home(c *ui.Context, compact bool) {
 			macHeader(c, viewTitle, subtitle, actions)
 			return
 		}
-		ui.Row(c).AlignItems(ui.End).Gap(gapItem).Wrap().Children(func() {
-			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, subtitle).FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted)
+		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(8).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, subtitle).FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
 				titleSize := float32(26)
 				if compact {
-					titleSize = 24
+					titleSize = 22
 				}
-				ui.Text(c, viewTitle).FontSize(titleSize).FontWeight(600).LetterSpacing(-0.65).TextColor(p.text)
+				ui.Text(c, viewTitle).FontSize(titleSize).FontWeight(600).LetterSpacing(-0.65).TextColor(p.text).SingleLine().Ellipsis("…")
 			})
-			ui.Spacer(c)
 			if actions != nil {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(actions)
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(actions)
 			}
 		})
 	}
 	scrollEl := pageFull(c, compact, func() {
 		if compact {
-			homeHeader(nil)
-			a.homeViewTabs(c, p, false)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
-					a.switchSizePreset(a.cardSize)
-				}
-				ui.Spacer(c)
+			homeHeader(func() {
 				a.refreshIconButton(c, "mob-home-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 					a.refreshAllHome(scripts)
 				})
@@ -200,6 +193,15 @@ func (a *app) home(c *ui.Context, compact bool) {
 				} else if paperToolbarBtn(c, tr("编辑布局"), false).Clicked() {
 					a.editing = true
 				}
+			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				a.homeViewTabs(c, p, false)
+				ui.Spacer(c)
+				ui.Row(c).Shrink(0).Children(func() {
+					if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
+						a.switchSizePreset(a.cardSize)
+					}
+				})
 			})
 		}
 		if len(scripts) == 0 {
@@ -329,22 +331,31 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	if narrow {
 		bigSize = clampF(28*s, 22, 34)
 	}
+	// Compute chip state once so title width only reserves badge space when a
+	// delta/gauge tag actually renders, and avoid calling summarize() twice per frame.
+	var chartSum stats
+	chipOK := false
+	if g := st.res.Chart; ready && g != nil && g.Type == "gauge" && g.Gauge != nil {
+		chipOK = true
+	} else if ready && size > 0 && len(st.res.Stats) == 0 {
+		chartSum = summarize(st.res.Chart)
+		chipOK = chartSum.ok
+	}
 	// What is left of the header for the title: the card less its padding, the
 	// icon, optional buttons, a tag when there is one, and the gaps. On narrow
 	// cards action buttons sit in a floating corner bar instead of the header row.
-	hasTag := ready && (size > 0 || (st.res.Chart != nil && st.res.Chart.Type == "gauge"))
 	padSide := 18 * s
 	if narrow {
-		padSide = 13 * s
+		padSide = 12 * s
 	}
-	titleW := w - 2*padSide - 13 - 10
+	titleW := w - 2*padSide - 13 - 8
 	if !narrow && !a.editing {
 		titleW -= 3*24 + 8
 	}
-	if hasTag {
+	if chipOK {
 		titleW -= 52
 	}
-	title = fitText(title, max(titleW, 40), fsCaption)
+	title = fitText(title, max(titleW, 44), fsCaption)
 
 	lay := layoutOf(st.res)
 	showTitle := lay.Title == "show"
@@ -411,7 +422,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	if isMac() {
 		padding = 13 * s
 	} else if narrow {
-		padding = 13 * s
+		padding = 12 * s
 	}
 	if cv != nil {
 		padding = 0
@@ -419,10 +430,12 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	innerW := max(w-2*padding, 80)
 	box := base.Padding(padding).Gap(6 * s).Cursor(ui.CursorPointer)
 	// The buttons show while the pointer is on the card (or while the card's
-	// "..." popover menu is open). A touch screen has no pointer; a refresh
-	// under way and scripts with layout actions: "always" show them too.
+	// "..." popover menu is open). On narrow touch cards, long-press opens the
+	// native ActionSheet instead of permanently stamping a floating toolbar over
+	// the title and delta chip.
 	moreOpen := a.cardMenuOpen("more:" + sc.ID)
-	showActions := !a.editing && (box.Hovered() || *moreOpen || lay.Actions == "always" || a.touchUI() || a.refreshActive(sc.ID))
+	touchInline := a.touchUI() && (!narrow || cv != nil)
+	showActions := !a.editing && (box.Hovered() || *moreOpen || lay.Actions == "always" || touchInline || a.refreshActive(sc.ID))
 	cardMenuItems := func(closeMenu func()) {
 		a.renderCardMenuItems(c, sc, meta, st, viewRes, compSpec, closeMenu)
 	}
@@ -436,14 +449,6 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	// chip is the change of a curve, or what is left of a gauge: beside the
 	// title, or on the summary line when there is no title (the hover panel is
 	// at the top right, over the headline's line).
-	chipOK := false
-	if g := st.res.Chart; ready && g != nil && g.Type == "gauge" && g.Gauge != nil {
-		chipOK = true
-	} else if ready && size > 0 && len(st.res.Stats) == 0 {
-		// A live result has no change to show as a percentage: its curve
-		// is a day of readings, not a series to compare.
-		chipOK = summarize(st.res.Chart).ok
-	}
 	chip := func() {
 		if !chipOK {
 			return
@@ -452,7 +457,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			_, frac := remaining(g.Gauge)
 			display.Tag(c, fmt.Sprintf(tr("剩余 %.0f%%"), frac*100), display.TagProps{Color: tagFor(frac), Size: theme.Small}).Shrink(0)
 		} else {
-			deltaChip(c, summarize(st.res.Chart).pct).Shrink(0)
+			deltaChip(c, chartSum.pct).Shrink(0)
 		}
 	}
 	el := box.Children(func() {
@@ -484,7 +489,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 					// The title gives way, with an ellipsis, so the tag and any buttons
 					// stay whole on a small card.
 					ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, title).FontSize(12).FontWeight(550).TextColor(p.muted).NoWrap()
+						ui.Text(c, title).FontSize(12).FontWeight(550).TextColor(p.muted).SingleLine().Ellipsis("…")
 					})
 					chip()
 					if !narrow && !a.editing {
@@ -1000,7 +1005,8 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 	h := max(b.Height*s, 128*s)
 	el := card(c).Width(w).Height(h).Clip().Cursor(ui.CursorPointer)
 	moreOpen := a.cardMenuOpen("more:" + sc.ID)
-	showActions := !a.editing && (el.Hovered() || *moreOpen || a.touchUI() || a.refreshActive(sc.ID))
+	touchInline := a.touchUI() && w >= 220
+	showActions := !a.editing && (el.Hovered() || *moreOpen || touchInline || a.refreshActive(sc.ID))
 	barMenuItems := func(closeMenu func()) {
 		a.renderBarCardMenuItems(c, sc, closeMenu)
 	}

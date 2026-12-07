@@ -52,6 +52,11 @@ func boundIcon(metric string) string {
 
 // tableMeta is the meta of a data table: it needs nothing and runs on any
 // device.
+var (
+	tableMetaPlatforms = []string{caps.Desktop, caps.Mobile}
+	tableMetaNeeds     = []string{}
+)
+
 func tableMeta(sc store.Script) engine.Meta {
 	icon := "file-spreadsheet"
 	if sc.Table != nil && sc.Table.Metric != "" {
@@ -61,8 +66,8 @@ func tableMeta(sc store.Script) engine.Meta {
 		Name:        sc.Name,
 		Description: tr("数据表：可以编辑、导入 Excel 或 CSV"),
 		Version:     "1.0.0",
-		Platforms:   []string{caps.Desktop, caps.Mobile},
-		Needs:       []string{},
+		Platforms:   tableMetaPlatforms,
+		Needs:       tableMetaNeeds,
 		Icon:        icon,
 	}
 }

@@ -817,18 +817,21 @@ func (a *app) community(c *ui.Context, compact bool) {
 func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 	p := pal(c)
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-			searchBox := textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…"))
-			if compact {
-				searchBox.FillWidth()
-			} else {
-				searchBox.Width(260)
-			}
-			segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
-			if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
-				a.pickImportWidgetZip()
-			}
-			if !compact {
+		if compact {
+			textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…")).FillWidth()
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+				segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
+					a.pickImportWidgetZip()
+				}
+			})
+		} else {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+				textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…")).Width(260)
+				segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
+					a.pickImportWidgetZip()
+				}
 				ui.Spacer(c)
 				repoLabel := a.comm.repo
 				if repoLabel == "" {
@@ -839,9 +842,9 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 				} else {
 					ui.Text(c, repoLabel).FontSize(fsTiny).TextColor(p.muted)
 				}
-			}
-		})
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+			})
+		}
+		renderCats := func() {
 			for _, cat := range communityCategories {
 				active := a.comm.category == cat.key
 				fg, bg := p.muted, p.chip
@@ -858,6 +861,7 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 					}
 				}
 				b := ui.ButtonBase(c.Key("comm-cat-"+cat.key)).
+					Shrink(0).
 					Padding(4, 10).
 					Radius(r).
 					Background(bg).
@@ -869,10 +873,20 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 				if b.Children(func() {
 					ui.Text(c, tr(cat.label)).FontSize(fsSmall).TextColor(fg).NoWrap()
 				}).Clicked() {
+					if a.comm.category != cat.key {
+						a.hapticSelection()
+					}
 					a.comm.category = cat.key
 				}
 			}
-		})
+		}
+		if compact {
+			ui.ScrollHorizontal(c).Scrollbars(false).FillWidth().Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(renderCats)
+			})
+		} else {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(renderCats)
+		}
 	})
 }
 
@@ -1040,11 +1054,21 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 		m := detail.Manifest
 		a.ensureDetailSandbox(detail)
 
+		detailCardPad := float32(18)
+		if compact {
+			detailCardPad = 14
+		}
 		showcase := func() {
-			card(c).FillWidth().Padding(18).Gap(12).Children(func() {
+			card(c).FillWidth().Padding(detailCardPad).Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-					segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
-					ui.Spacer(c)
+					if compact {
+						ui.ScrollHorizontal(c).Scrollbars(false).FillWidth().Children(func() {
+							segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+						})
+					} else {
+						segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+						ui.Spacer(c)
+					}
 					if a.comm.detailTab == 0 {
 						if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
 							a.barThemeSwitcher(c, p)
@@ -1089,7 +1113,7 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 		}
 
 		infoSidebar := func() {
-			card(c).FillWidth().Padding(18).Gap(12).Children(func() {
+			card(c).FillWidth().Padding(detailCardPad).Gap(12).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 					iconName := safeCommunityIcon(m.Icon, m.Kind)
 					if isMac() {

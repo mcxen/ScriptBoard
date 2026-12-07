@@ -132,7 +132,7 @@ func barIconName(raw string) string {
 	case "cloud-lightning":
 		return "zap"
 	default:
-		if validIconName.MatchString(s) && loadIcon(s) != nil {
+		if hasIcon(s) {
 			return s
 		}
 		return "layout-grid"
@@ -551,21 +551,30 @@ func (a *app) openBarFileDialog() {
 func (a *app) barLoop() {
 	last := map[string]time.Time{}
 	for now := range time.Tick(15 * time.Second) {
+		if a.isPaused() {
+			continue
+		}
 		now := now
 		a.post(func() { a.refreshBarsDue(now, last) })
 	}
 }
 
 func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
-	if a.set.Offline {
+	if a.set.Offline || a.isPaused() {
 		return
 	}
+	mobilePlatform := isMobile()
 	for _, sc := range a.barScripts() {
 		pl := a.barPlacement(sc.ID)
 		if !pl.Enabled {
 			continue
 		}
-		active := pl.MenuBar || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut || sc.Home
+		var active bool
+		if mobilePlatform {
+			active = sc.Home || sc.ID == a.barSelectedID
+		} else {
+			active = pl.MenuBar || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut || sc.Home
+		}
 		if !active {
 			continue
 		}

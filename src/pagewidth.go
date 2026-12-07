@@ -72,13 +72,21 @@ func pageCap(mode string, data bool) float32 {
 // when it is narrower. data says the page is data rather than text.
 func pageIn(c *ui.Context, compact, data bool, body func()) ui.Element {
 	limit := pageCap(widthMode.Load().(string), data)
-	return ui.Scroll(c).Grow(1).Padding(pad(compact)).Children(func() {
+	gap := float32(gapSection)
+	if compact {
+		gap = 12
+	}
+	sc := ui.Scroll(c).Grow(1).Padding(pad(compact))
+	if isMobile() {
+		sc = sc.Scrollbars(false)
+	}
+	return sc.Children(func() {
 		if limit == 0 {
-			ui.Column(c).Gap(gapSection).Children(body)
+			ui.Column(c).Gap(gap).Children(body)
 			return
 		}
 		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MaxWidth(limit).Gap(gapSection).Children(body)
+			ui.Column(c).Grow(1).MaxWidth(limit).Gap(gap).Children(body)
 		})
 	})
 }

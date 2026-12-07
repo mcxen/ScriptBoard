@@ -277,3 +277,82 @@ func TestPullToRefreshStateLifecycle(t *testing.T) {
 		t.Errorf("expected offline synchronous refreshAllHome to settle immediately")
 	}
 }
+
+func TestMobilePerformanceLifecycleAndCache(t *testing.T) {
+	t.Cleanup(func() {
+		caps.SetPlatform("")
+		setLang(langZH)
+	})
+	caps.SetPlatform(caps.Mobile)
+
+	a := newTestApp(t)
+	a.now = func() time.Time { return time.Date(2026, 12, 7, 10, 0, 0, 0, time.Local) }
+
+	// 1. Mobile Home (caps.Mobile) renders cleanly without stamping floating hover
+	// toolbars over narrow 2-column cards.
+	tt := ui.NewTester(a.view, 390, 844)
+	settle(tt)
+	settle(tt)
+	savePNG(t, tt, "38-mobile-home")
+
+	// 2. Mobile decode limits & bounded LRU bitmap eviction.
+	if got := cardImageMaxSide(); got != mobileImageMaxSide {
+		t.Fatalf("cardImageMaxSide() on mobile = %d, want %d", got, mobileImageMaxSide)
+	}
+	if got := fullImageMaxSide(); got != mobileImageFullMaxSide {
+		t.Fatalf("fullImageMaxSide() on mobile = %d, want %d", got, mobileImageFullMaxSide)
+	}
+	if got := bitmapCacheLimit(); got != mobileBitmapCacheLimit {
+		t.Fatalf("bitmapCacheLimit() on mobile = %d, want %d", got, mobileBitmapCacheLimit)
+	}
+	for i := 0; i < mobileBitmapCacheLimit+6; i++ {
+		a.storeBitmap("img-"+string(rune('a'+i%26))+string(rune('0'+i/26)), nil)
+	}
+	if got := len(a.bitmaps); got != mobileBitmapCacheLimit {
+		t.Fatalf("LRU bitmap cache size = %d, want capped at %d", got, mobileBitmapCacheLimit)
+	}
+
+	// 3. Memory warning releases decoded bitmaps and preview caches cleanly.
+	a.comm.previews = map[string]*commPreviewEntry{
+		"demo": {loading: false},
+	}
+	a.onMemoryWarning()
+	if len(a.bitmaps) != 0 || len(a.bitmapOrder) != 0 {
+		t.Fatalf("expected onMemoryWarning to clear bitmaps, got len=%d order=%d", len(a.bitmaps), len(a.bitmapOrder))
+	}
+	if len(a.comm.previews) != 0 {
+		t.Fatalf("expected onMemoryWarning to clear community previews, got %d", len(a.comm.previews))
+	}
+
+	// 4. Pause state suppresses background live/bar work until resumed.
+	a.setPaused(true)
+	if !a.isPaused() {
+		t.Fatal("expected isPaused() to be true")
+	}
+	a.live.on.Store(true)
+	a.liveCheck()
+	if a.live.on.Load() {
+		t.Fatal("expected liveCheck to clear active flag when paused")
+	}
+	a.setPaused(false)
+	if a.isPaused() {
+		t.Fatal("expected isPaused() to be false after resume")
+	}
+
+	// 5. metaOf caches per (id, lang, source) and invalidates when source or lang changes.
+	sc, ok := a.store.Script("weight")
+	if !ok {
+		t.Fatal("missing weight script")
+	}
+	m1, err := a.metaOf(sc)
+	if err != nil || m1.Name == "" {
+		t.Fatalf("metaOf(weight) failed: %v", err)
+	}
+	scEdited := sc
+	scEdited.Source = `export function meta() { return { name: "新体重", icon: "scale", sources: {} }; }
+export function render() { return { title: "新体重", big: "60", sub: "", lines: [], chart: null }; }`
+	m2, err := a.metaOf(scEdited)
+	if err != nil || m2.Name != "新体重" {
+		t.Fatalf("metaOf after source change = %q (err=%v), want 新体重", m2.Name, err)
+	}
+}

@@ -183,7 +183,19 @@ func (a *app) orderedHome(scripts []store.Script) []store.Script {
 	if v := a.activeHomeView(); v != nil && v.All && len(order) == 0 && len(v.Order) > 0 {
 		order = v.Order
 	}
-	pos := map[string]int{}
+	if len(order) == 0 {
+		hasPos := false
+		for _, sc := range scripts {
+			if sc.Position > 0 {
+				hasPos = true
+				break
+			}
+		}
+		if !hasPos {
+			return scripts
+		}
+	}
+	pos := make(map[string]int, len(order))
 	for i, id := range order {
 		pos[id] = i
 	}

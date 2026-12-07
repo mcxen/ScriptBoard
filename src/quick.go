@@ -51,10 +51,9 @@ func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualIn
 		}
 	}
 	if narrow {
-		inputW := clampF(width-58, 60, 108)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				numberInput(c, v, 0, 1e6, step).Width(inputW)
+			ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
+				numberInputCompact(c, v, 0, 1e6, step).FillWidth()
 			})
 			recordBtn()
 		})

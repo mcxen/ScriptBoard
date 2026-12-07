@@ -82,7 +82,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload
+        run: |
+          for attempt in 1 2 3; do
+            if go tool mygo build -platform "${{ matrix.platform }}" -sign - -upload; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 5 + RANDOM % 7))
+          done
 
   android:
     name: Build Android

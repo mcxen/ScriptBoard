@@ -535,13 +535,9 @@ func (a *app) homeViewTabs(c *ui.Context, p palette, inTitleBar bool) {
 	}
 
 	ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Shrink(1).Children(func() {
-		if inTitleBar {
-			ui.ScrollHorizontal(c).Scrollbars(false).MinWidth(0).Shrink(1).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Children(renderTabsRow)
-			})
-		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(renderTabsRow)
-		}
+		ui.ScrollHorizontal(c).Scrollbars(false).MinWidth(0).Shrink(1).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(renderTabsRow)
+		})
 
 		addOpen := a.homeAddMenuOpen || a.homeAddCtxOpen
 		addBtn := ui.ButtonBase(c.Key("hview-add")).
@@ -670,10 +666,16 @@ func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
 		}
 	}
 
+	modalPadX := float32(20)
+	modalPadY := float32(16)
+	if compact {
+		modalPadX = 14
+		modalPadY = 12
+	}
 	paperModal(c, &e.open, 680, 720, title, compact, func(_ ui.Element) {
 		ui.Column(c).FillWidth().Shrink(1).MinHeight(0).Children(func() {
 			// Fixed modal header
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(16, 20).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Padding(modalPadY, modalPadX).Children(func() {
 				ui.Icon(c, icon(headIcon)).FontSize(16).TextColor(p.accent).Shrink(0)
 				ui.Text(c, title).FontSize(fsHeading).FontWeight(650).TextColor(p.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				if toolbarIconBtn(c, "hv-modal-close", "x", tr("取消"), false, false).Clicked() {
@@ -684,8 +686,12 @@ func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
 			ui.Box(c).Height(1).FillWidth().Shrink(0).Background(p.hairline)
 
 			// Scrollable body
-			ui.Scroll(c.Key("hv-modal-scroll")).Grow(1).Shrink(1).MinHeight(0).FillWidth().Children(func() {
-				ui.Column(c).FillWidth().Padding(16, 20).Gap(14).Children(func() {
+			scroll := ui.Scroll(c.Key("hv-modal-scroll")).Grow(1).Shrink(1).MinHeight(0).FillWidth()
+			if isMobile() {
+				scroll = scroll.Scrollbars(false)
+			}
+			scroll.Children(func() {
+				ui.Column(c).FillWidth().Padding(modalPadY, modalPadX).Gap(12).Children(func() {
 					if isAll {
 						hint(c, tr("内置默认视图「总览」显示所有开启「显示在首页」的组件，可直接勾选调整。"))
 					}
@@ -742,24 +748,39 @@ func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
 						}
 					}
 
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-						ui.Text(c, fmt.Sprintf(tr("包含组件（已选 %d 个）"), selectedCount)).
-							FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.muted)
-						ui.Spacer(c)
-						searchW := float32(190)
-						if compact {
-							searchW = 140
-						}
-						textInput(c.Key("hv-search-in"), &e.search, tr("筛选组件名称或 ID")).Width(searchW)
-						if btn(c, tr("全选")).Clicked() {
-							for _, sc := range supported {
-								e.selected[sc.ID] = true
+					if compact {
+						ui.Column(c).FillWidth().Gap(8).Children(func() {
+							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+								ui.Text(c, fmt.Sprintf(tr("包含组件（已选 %d 个）"), selectedCount)).
+									FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.muted)
+								ui.Spacer(c)
+								if btn(c, tr("全选")).Clicked() {
+									for _, sc := range supported {
+										e.selected[sc.ID] = true
+									}
+								}
+								if btn(c, tr("清空")).Clicked() {
+									e.selected = map[string]bool{}
+								}
+							})
+							textInput(c.Key("hv-search-in"), &e.search, tr("筛选组件名称或 ID")).FillWidth()
+						})
+					} else {
+						ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+							ui.Text(c, fmt.Sprintf(tr("包含组件（已选 %d 个）"), selectedCount)).
+								FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.muted)
+							ui.Spacer(c)
+							textInput(c.Key("hv-search-in"), &e.search, tr("筛选组件名称或 ID")).Width(190)
+							if btn(c, tr("全选")).Clicked() {
+								for _, sc := range supported {
+									e.selected[sc.ID] = true
+								}
 							}
-						}
-						if btn(c, tr("清空")).Clicked() {
-							e.selected = map[string]bool{}
-						}
-					})
+							if btn(c, tr("清空")).Clicked() {
+								e.selected = map[string]bool{}
+							}
+						})
+					}
 
 					q := strings.ToLower(strings.TrimSpace(e.search))
 					var filtered []store.Script
@@ -854,7 +875,7 @@ func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
 
 			// Fixed modal footer
 			ui.Box(c).Height(1).FillWidth().Shrink(0).Background(p.hairline)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(12, 20).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(12, modalPadX).Children(func() {
 				if !e.creating && !isAll {
 					delLbl := tr("删除视图")
 					if e.confirmDel == e.viewID {

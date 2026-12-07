@@ -41,9 +41,12 @@ func (a *app) watchLive(id string, m engine.Meta) {
 	a.live.on.Store(true)
 }
 
-// liveLoop posts a tick each second, while a live card is drawn.
+// liveLoop posts a tick each second, while a live card is drawn and the app is active.
 func (a *app) liveLoop() {
 	for range time.Tick(liveTick) {
+		if a.isPaused() {
+			continue
+		}
 		if a.live.on.Load() {
 			a.post(a.liveCheck)
 		}
@@ -54,7 +57,7 @@ func (a *app) liveLoop() {
 // asks for its data again. A card in the menu bar counts as on screen.
 func (a *app) liveCheck() {
 	a.live.on.Store(false)
-	if a.set.Offline {
+	if a.set.Offline || a.isPaused() {
 		return
 	}
 	now := a.now()

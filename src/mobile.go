@@ -15,6 +15,30 @@ import (
 // Keep isAndroid() solely for Android-specific APK self-updates.
 func isMobile() bool { return caps.Platform() == caps.Mobile }
 
+func (a *app) setPaused(paused bool) {
+	a.paused.Store(paused)
+}
+
+func (a *app) isPaused() bool {
+	return a.paused.Load()
+}
+
+// onMemoryWarning releases non-essential decoded image and preview caches when
+// iOS or Android signals memory pressure. Cached artifacts remain on disk or in
+// the embedded snapshot and reload lazily on demand.
+func (a *app) onMemoryWarning() {
+	a.clearBitmapCache()
+	if len(a.comm.previews) > 0 {
+		clear(a.comm.previews)
+	}
+	if a.router == nil || !strings.HasPrefix(a.router.Path(), "/community/") {
+		a.closeCommunitySandbox()
+	}
+	if len(a.shown) > 16 {
+		clear(a.shown)
+	}
+}
+
 func (a *app) hapticSelection() {
 	if a.win != nil && isMobile() {
 		mygo.Haptics.Selection()

@@ -16,21 +16,92 @@ import (
 )
 
 // imageMaxSide is the longest side a picture is decoded at for cards and
-// thumbnails; full-screen gallery views decode up to imageFullMaxSide.
+// thumbnails; full-screen gallery views decode up to imageFullMaxSide. Mobile
+// uses tighter decode targets and a bounded LRU cache to keep RAM low and scroll
+// frames smooth.
 const (
-	imageMaxSide     = 960
-	imageFullMaxSide = 1920
+	imageMaxSide            = 960
+	imageFullMaxSide        = 1920
+	mobileImageMaxSide      = 640
+	mobileImageFullMaxSide  = 1440
+	desktopBitmapCacheLimit = 64
+	mobileBitmapCacheLimit  = 24
 )
+
+func cardImageMaxSide() int {
+	if isMobile() {
+		return mobileImageMaxSide
+	}
+	return imageMaxSide
+}
+
+func fullImageMaxSide() int {
+	if isMobile() {
+		return mobileImageFullMaxSide
+	}
+	return imageFullMaxSide
+}
+
+func bitmapCacheLimit() int {
+	if isMobile() {
+		return mobileBitmapCacheLimit
+	}
+	return desktopBitmapCacheLimit
+}
+
+func (a *app) clearBitmapCache() {
+	if a.bitmaps != nil {
+		clear(a.bitmaps)
+	}
+	a.bitmapOrder = a.bitmapOrder[:0]
+	if a.bitmapLoading != nil {
+		clear(a.bitmapLoading)
+	}
+}
+
+func (a *app) touchBitmapKey(key string) {
+	n := len(a.bitmapOrder)
+	if n > 0 && a.bitmapOrder[n-1] == key {
+		return
+	}
+	for i := n - 2; i >= 0; i-- {
+		if a.bitmapOrder[i] == key {
+			copy(a.bitmapOrder[i:], a.bitmapOrder[i+1:])
+			a.bitmapOrder[n-1] = key
+			return
+		}
+	}
+	a.bitmapOrder = append(a.bitmapOrder, key)
+}
+
+func (a *app) storeBitmap(key string, bm *ui.Bitmap) {
+	if a.bitmaps == nil {
+		a.bitmaps = map[string]*ui.Bitmap{}
+	}
+	a.bitmaps[key] = bm
+	a.touchBitmapKey(key)
+	limit := bitmapCacheLimit()
+	for len(a.bitmapOrder) > limit {
+		evict := a.bitmapOrder[0]
+		copy(a.bitmapOrder, a.bitmapOrder[1:])
+		a.bitmapOrder = a.bitmapOrder[:len(a.bitmapOrder)-1]
+		delete(a.bitmaps, evict)
+	}
+}
 
 // bitmapOf is the decoded picture at path for cards, decoded once.
 func (a *app) bitmapOf(path string) *ui.Bitmap {
-	return a.bitmapOfMax(path, imageMaxSide)
+	return a.bitmapOfMax(path, cardImageMaxSide())
 }
 
 // bitmapOfMax decodes path at up to maxSide pixels on its longest edge,
-// caching the result per (maxSide, path). A file that does not decode is
-// remembered as nil so it is not retried every frame.
+// caching the result in a bounded LRU map per (maxSide, path). In live app
+// windows (a.win != nil), decoding runs off the UI thread so mobile scrolling
+// never stalls on disk I/O or JPEG/PNG decompression.
 func (a *app) bitmapOfMax(path string, maxSide int) *ui.Bitmap {
+	if path == "" {
+		return nil
+	}
 	if a.bitmaps == nil {
 		a.bitmaps = map[string]*ui.Bitmap{}
 	}
@@ -39,7 +110,30 @@ func (a *app) bitmapOfMax(path string, maxSide int) *ui.Bitmap {
 		key = fmt.Sprintf("%d:%s", maxSide, path)
 	}
 	if bm, ok := a.bitmaps[key]; ok {
+		a.touchBitmapKey(key)
 		return bm
+	}
+	if a.win != nil {
+		if a.bitmapLoading == nil {
+			a.bitmapLoading = map[string]bool{}
+		}
+		if a.bitmapLoading[key] {
+			return nil
+		}
+		a.bitmapLoading[key] = true
+		go func() {
+			var bm *ui.Bitmap
+			if data, err := os.ReadFile(path); err == nil {
+				if decoded, err := ui.DecodeBitmapScaled(data, maxSide); err == nil {
+					bm = decoded
+				}
+			}
+			a.post(func() {
+				delete(a.bitmapLoading, key)
+				a.storeBitmap(key, bm)
+			})
+		}()
+		return nil
 	}
 	var bm *ui.Bitmap
 	if data, err := os.ReadFile(path); err == nil {
@@ -47,7 +141,7 @@ func (a *app) bitmapOfMax(path string, maxSide int) *ui.Bitmap {
 			bm = decoded
 		}
 	}
-	a.bitmaps[key] = bm
+	a.storeBitmap(key, bm)
 	return bm
 }
 
@@ -164,7 +258,7 @@ func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result
 		// portrait wallpapers are never cropped).
 		stage := ui.Box(c).Height(stageH).Background(ui.Hex("#0B0F19")).Radius(radCard, radCard, 0, 0).Clip()
 		stage.Children(func() {
-			if bm := a.bitmapOfMax(cur.Local, imageFullMaxSide); bm != nil {
+			if bm := a.bitmapOfMax(cur.Local, fullImageMaxSide()); bm != nil {
 				mobile.Zoomable(c.Key("gallery-zoom:"+sc.ID), &a.galleryZoom, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
 					ui.Image(c, bm).Fit(ui.Contain).Absolute().Fill()
 				}).Absolute().Fill()

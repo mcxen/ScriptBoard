@@ -94,8 +94,12 @@ func (a *app) barView(c *ui.Context, compact bool) {
 	}
 
 	if compact {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).FillWidth().Padding(pad(true)).Gap(14).Children(func() {
+		sc := ui.Scroll(c).Fill()
+		if isMobile() {
+			sc = sc.Scrollbars(false)
+		}
+		sc.Children(func() {
+			ui.Column(c).FillWidth().Padding(pad(true)).Gap(12).Children(func() {
 				a.barRail(c, p, filtered, len(all), true)
 				a.barImportBox(c, p)
 				renderSelected(true)
