@@ -38,6 +38,15 @@ var msgEN = map[string]string{
 	"exec 地址应写成 exec:程序 参数…":  "An exec address looks like exec:program args…",
 	"这个数据源正在获取":               "This source is being fetched already",
 	"exec 会运行本机程序，请先在「设置」里允许": "exec runs a program on this computer; allow it in Settings first",
+	"JSON 里没有表格数据":            "No table data in JSON",
+	"JSON 数组为空":               "The JSON array is empty",
+	"无法解析 JSON 表格":            "Cannot parse JSON table",
+	"不支持旧的 .xls 格式，请在 Excel 里另存为 .xlsx 或 .csv": "Legacy .xls format is not supported; save as .xlsx or .csv in Excel",
+	"无法识别文件编码，请另存为 UTF-8 的 CSV":                "Unrecognized file encoding; save as UTF-8 CSV",
+	"不是有效的 .xlsx 文件":          "Not a valid .xlsx file",
+	"文件里没有工作表":                "No worksheet in file",
+	"工作表读取失败":                 "Failed to read worksheet",
+	"工作表是空的":                  "The worksheet is empty",
 }
 
 var msgRules = []struct {
@@ -57,6 +66,8 @@ var msgRules = []struct {
 	{regexp.MustCompile(`^路径 (.*) 里没有数字$`), `No number at the path $1`},
 	{regexp.MustCompile(`^需要 curl 命令，或以 (.*) 开头的地址$`), `Needs a curl command, or an address starting with $1`},
 	{regexp.MustCompile(`^数据源 id 不对：(.*)$`), `Bad source id: $1`},
+	{regexp.MustCompile(`^目标主机格式无效：(.*)$`), `Invalid target host: $1`},
+	{regexp.MustCompile(`^发包数必须在 1 到 10 之间（当前 (.*)）$`), `Ping count must be between 1 and 10 (got $1)`},
 }
 
 var fallbackRule = regexp.MustCompile(`^备用请求 (\d+)：(.*)$`)

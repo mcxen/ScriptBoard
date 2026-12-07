@@ -50,38 +50,43 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       external: mkSvg(p("M7 7h10v10M7 17L17 7")),
     };
 
-    function conditionFor(code, isDay) {
+    function conditionFor(code, isDay, zh) {
       if (code === 0) {
         return isDay
-          ? { label: "Clear", icon: GLYPHS.sun, tint: "warning", tray: "lucide:sun" }
-          : { label: "Clear", icon: GLYPHS.moon, tint: null, tray: "lucide:moon" };
+          ? { label: zh ? "晴朗" : "Clear", icon: GLYPHS.sun, tint: "warning", tray: "lucide:sun" }
+          : { label: zh ? "晴夜" : "Clear", icon: GLYPHS.moon, tint: null, tray: "lucide:moon" };
       }
       if (code <= 2) {
         return {
-          label: code === 1 ? "Mostly clear" : "Partly cloudy",
+          label: code === 1 ? (zh ? "大部晴朗" : "Mostly clear") : (zh ? "多云" : "Partly cloudy"),
           icon: isDay ? GLYPHS.cloudSun : GLYPHS.cloudMoon,
           tint: isDay ? "warning" : null,
           tray: isDay ? "lucide:cloud-sun" : "lucide:cloud-moon",
         };
       }
-      if (code === 3) return { label: "Overcast", icon: GLYPHS.cloud, tint: null, tray: "lucide:cloud" };
-      if (code <= 48) return { label: "Fog", icon: GLYPHS.fog, tint: null, tray: "lucide:cloud-fog" };
-      if (code <= 57) return { label: "Drizzle", icon: GLYPHS.drizzle, tint: "accent", tray: "lucide:cloud-drizzle" };
+      if (code === 3) return { label: zh ? "阴" : "Overcast", icon: GLYPHS.cloud, tint: null, tray: "lucide:cloud" };
+      if (code <= 48) return { label: zh ? "雾" : "Fog", icon: GLYPHS.fog, tint: null, tray: "lucide:cloud-fog" };
+      if (code <= 57) return { label: zh ? "毛毛雨" : "Drizzle", icon: GLYPHS.drizzle, tint: "accent", tray: "lucide:cloud-drizzle" };
       if (code <= 67 || (code >= 80 && code <= 82)) {
-        return { label: code >= 80 ? "Showers" : "Rain", icon: GLYPHS.rain, tint: "accent", tray: "lucide:cloud-rain" };
+        return { label: code >= 80 ? (zh ? "阵雨" : "Showers") : (zh ? "小雨" : "Rain"), icon: GLYPHS.rain, tint: "accent", tray: "lucide:cloud-rain" };
       }
       if (code <= 77 || code === 85 || code === 86) {
-        return { label: "Snow", icon: GLYPHS.snow, tint: null, tray: "lucide:cloud-snow" };
+        return { label: zh ? "降雪" : "Snow", icon: GLYPHS.snow, tint: null, tray: "lucide:cloud-snow" };
       }
-      return { label: "Thunderstorm", icon: GLYPHS.storm, tint: "warning", tray: "lucide:cloud-lightning" };
+      return { label: zh ? "雷暴" : "Thunderstorm", icon: GLYPHS.storm, tint: "warning", tray: "lucide:cloud-lightning" };
     }
 
     const PANEL_W = 300;
     const PAD = 16;
-    const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const fmtDeg = v => Math.round(v) + "°";
     const hourText = iso => String(iso || "").slice(11, 13);
-    const dayText = (iso, idx) => idx === 0 ? "Today" : WEEKDAYS[new Date(iso + "T12:00:00Z").getUTCDay()];
+    const dayText = (iso, idx, zh) => {
+      if (idx === 0) return zh ? "今天" : "Today";
+      const wd = new Date(iso + "T12:00:00Z").getUTCDay();
+      return (zh ? WEEKDAYS_ZH : WEEKDAYS_EN)[wd];
+    };
 
     let state = null;
     let lastError = null;
@@ -268,39 +273,39 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       );
     }
 
-    function refreshActionBtn(onRefresh) {
+    function refreshActionBtn(onRefresh, zh) {
       if (pending) {
-        return actionBtn(GLYPHS.refresh, "Refreshing...", null, true, "accent", "accentSurface");
+        return actionBtn(GLYPHS.refresh, zh ? "正在刷新…" : "Refreshing...", null, true, "accent", "accentSurface");
       }
       if (refreshStatus === "ok") {
-        return actionBtn(GLYPHS.check, "Updated", onRefresh, false, "success", "successSurface");
+        return actionBtn(GLYPHS.check, zh ? "已更新" : "Updated", onRefresh, false, "success", "successSurface");
       }
       if (refreshStatus === "error") {
-        return actionBtn(GLYPHS.alert, lastError ? "Refresh failed: " + lastError : "Refresh failed", onRefresh, false, "danger", "dangerSurface");
+        return actionBtn(GLYPHS.alert, lastError ? (zh ? "刷新失败：" : "Refresh failed: ") + lastError : (zh ? "刷新失败" : "Refresh failed"), onRefresh, false, "danger", "dangerSurface");
       }
-      return actionBtn(GLYPHS.refresh, "Refresh", onRefresh, false);
+      return actionBtn(GLYPHS.refresh, zh ? "刷新" : "Refresh", onRefresh, false);
     }
 
-    function headerRow(place, fallbackName, onRefresh) {
+    function headerRow(place, fallbackName, onRefresh, zh) {
       return h(
         "Row",
         { alignItems: "center", gap: 6, height: 26 },
         iconNode(GLYPHS.pin, 13, "textMuted"),
-        h("Text", { fontSize: 13, fontWeight: 600, singleLine: true }, place ? place.name : fallbackName || "Weather"),
-        place && place.region ? mutedText(place.region, { singleLine: true, shrink: 1 }) : null,
+        h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, minWidth: 0, shrink: 1 }, place ? place.name : fallbackName || (zh ? "天气" : "Weather")),
+        place && place.region ? mutedText(place.region, { singleLine: true, shrink: 1, minWidth: 0 }) : null,
         h("Spacer"),
-        actionBtn(GLYPHS.external, "Weather data by Open-Meteo.com", () => $metrix.openURL("https://open-meteo.com/")),
-        refreshActionBtn(onRefresh)
+        actionBtn(GLYPHS.external, zh ? "天气数据由 Open-Meteo.com 提供" : "Weather data by Open-Meteo.com", () => $metrix.openURL("https://open-meteo.com/")),
+        refreshActionBtn(onRefresh, zh)
       );
     }
 
-    function heroBlock(d) {
-      const cond = conditionFor(d.code, d.day);
+    function heroBlock(d, zh) {
+      const cond = conditionFor(d.code, d.day, zh);
       const today = d.days[0];
       const metric = (svgStr, val, tip) =>
         h("Row", { gap: 4, alignItems: "center", tooltip: tip },
           iconNode(svgStr, 12, "textMuted"),
-          h("Text", { fontSize: 12, fontWeight: 500, fontFeatures: "tnum" }, val)
+          h("Text", { fontSize: 12, fontWeight: 500, fontFeatures: "tnum", singleLine: true }, val)
         );
       return h(
         "Column",
@@ -310,11 +315,11 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
           { alignItems: "center", gap: 12 },
           h(
             "Column",
-            { grow: 1, gap: 2 },
+            { grow: 1, minWidth: 0, gap: 2 },
             h("Text", { fontSize: 52, fontWeight: 300, letterSpacing: -2, fontFeatures: "tnum", contentTransition: { numeric: true } }, fmtDeg(d.temp)),
             h(
               "Row",
-              { gap: 8 },
+              { gap: 8, wrap: true },
               h("Text", { fontSize: 13, fontWeight: 500 }, cond.label),
               mutedText(fmtDeg(today.hi) + " / " + fmtDeg(today.lo), { fontFeatures: "tnum" })
             )
@@ -323,27 +328,27 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
         ),
         h(
           "Row",
-          { gap: 14 },
-          metric(GLYPHS.feels, fmtDeg(d.feels), "Feels like"),
-          metric(GLYPHS.wind, Math.round(d.wind) + " " + (d.imperial ? "mph" : "km/h"), "Wind"),
-          metric(GLYPHS.humidity, Math.round(d.humidity) + "%", "Humidity"),
-          metric(GLYPHS.rainChance, Number.isFinite(today.rain) ? Math.round(today.rain) + "%" : "—", "Chance of rain today")
+          { gap: 12, wrap: true },
+          metric(GLYPHS.feels, fmtDeg(d.feels), zh ? "体感温度" : "Feels like"),
+          metric(GLYPHS.wind, Math.round(d.wind) + " " + (d.imperial ? "mph" : "km/h"), zh ? "风速" : "Wind"),
+          metric(GLYPHS.humidity, Math.round(d.humidity) + "%", zh ? "相对湿度" : "Humidity"),
+          metric(GLYPHS.rainChance, Number.isFinite(today.rain) ? Math.round(today.rain) + "%" : "—", zh ? "今日降水概率" : "Chance of rain today")
         )
       );
     }
 
-    function hourlyBlock(d) {
+    function hourlyBlock(d, zh) {
       const cols = d.hours.filter((_, i) => i % 2 === 0).slice(0, 7);
       const showWet = cols.some(x => x.rain >= 30);
       const colNode = (x, i) => {
-        const cond = conditionFor(x.code, x.day);
+        const cond = conditionFor(x.code, x.day, zh);
         return h(
           "Column",
-          { grow: 1, basis: 0, alignItems: "center", gap: 5 },
-          mutedText(i === 0 ? "Now" : hourText(x.t), { fontSize: 11, fontFeatures: "tnum" }),
+          { grow: 1, basis: 0, minWidth: 0, alignItems: "center", gap: 5 },
+          mutedText(i === 0 ? (zh ? "现在" : "Now") : hourText(x.t), { fontSize: 11, fontFeatures: "tnum", singleLine: true }),
           iconNode(cond.icon, 18, cond.tint),
-          h("Text", { fontSize: 13, fontWeight: 600, fontFeatures: "tnum" }, fmtDeg(x.temp)),
-          showWet ? h("Text", { fontSize: 10, fontWeight: 500, textColor: "accent", fontFeatures: "tnum" }, x.rain >= 30 ? Math.round(x.rain) + "%" : " ") : null
+          h("Text", { fontSize: 13, fontWeight: 600, fontFeatures: "tnum", singleLine: true }, fmtDeg(x.temp)),
+          showWet ? h("Text", { fontSize: 10, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : " ") : null
         );
       };
       return h(
@@ -361,7 +366,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
           strokeWidth: 2,
           xDomain: [-0.5, cols.length - 0.5],
           series: [{
-            name: "Temperature",
+            name: zh ? "气温" : "Temperature",
             color: "accent",
             fill: { from: 0.16, to: 0 },
             points: d.hours.slice(0, 13).map((x, i) => ({ x: i / 2, y: x.temp })),
@@ -370,7 +375,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       );
     }
 
-    function dailyBlock(d) {
+    function dailyBlock(d, zh) {
       const minT = Math.min(...d.days.map(x => x.lo));
       const maxT = Math.max(...d.days.map(x => x.hi));
       const span = Math.max(maxT - minT, 1);
@@ -378,14 +383,14 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
         "Column",
         { gap: 2 },
         d.days.map((x, i) => {
-          const cond = conditionFor(x.code, true);
+          const cond = conditionFor(x.code, true, zh);
           return h(
             "Row",
             { key: x.t, height: 26, alignItems: "center", gap: 8 },
-            h("Text", { width: 44, fontSize: 13, fontWeight: i === 0 ? 600 : 500 }, dayText(x.t, i)),
+            h("Text", { width: zh ? 42 : 46, fontSize: 13, fontWeight: i === 0 ? 600 : 500, singleLine: true }, dayText(x.t, i, zh)),
             h("Row", { width: 22, justify: "center" }, iconNode(cond.icon, 16, cond.tint)),
-            h("Text", { width: 30, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum" }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
-            h("Text", { width: 28, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum" }, fmtDeg(x.lo)),
+            h("Text", { width: 30, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
+            h("Text", { width: 28, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.lo)),
             h(
               "Box",
               { grow: 1, height: 4, radius: 2, background: "surfaceHover" },
@@ -399,7 +404,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
                 widthPercent: Math.max(((x.hi - x.lo) / span) * 100, 4),
               })
             ),
-            h("Text", { width: 28, fontSize: 13, fontWeight: 600, textAlign: "end", fontFeatures: "tnum" }, fmtDeg(x.hi))
+            h("Text", { width: 28, fontSize: 13, fontWeight: 600, textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.hi))
           );
         })
       );
@@ -417,13 +422,13 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       ];
     }
 
-    function errorView(message, retry) {
+    function errorView(message, retry, zh) {
       return h(
         "Column",
         { grow: 1, alignItems: "center", justify: "center", gap: 8, padding: [0, 12] },
         iconNode(GLYPHS.alert, 22, "danger"),
         h("Text", { fontSize: 13, fontWeight: 600, textAlign: "center", wrap: true }, message),
-        h("Button", { onClick: retry }, "Try again")
+        h("Button", { onClick: retry }, zh ? "重试" : "Try again")
       );
     }
 
@@ -434,14 +439,15 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
         await triggerLoad(env);
       },
       render(env) {
+        const zh = !!(env && env.lang === "zh");
         const refresh = () => { void triggerLoad(env, true); };
-        const cond = state ? conditionFor(state.code, state.day) : null;
+        const cond = state ? conditionFor(state.code, state.day, zh) : null;
         const tray = {
           title: state ? fmtDeg(state.temp) : "",
           ...(cond ? { icon: cond.tray, iconTemplate: true } : {}),
-          tooltip: state ? state.place.name + " · " + cond.label : "Weather",
+          tooltip: state ? state.place.name + " · " + cond.label : (zh ? "天气" : "Weather"),
           error: lastError || "",
-          menu: [{ label: "Refresh", onClick: refresh }],
+          menu: [{ label: zh ? "刷新" : "Refresh", onClick: refresh }],
         };
         let sections;
         if (state) {
@@ -451,14 +457,14 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
                   iconNode(GLYPHS.alert, 12, "danger"),
                   h("Text", { fontSize: 12, textColor: "danger", wrap: true, shrink: 1 }, lastError))
               : null,
-            heroBlock(state),
+            heroBlock(state, zh),
             divider(),
-            hourlyBlock(state),
+            hourlyBlock(state, zh),
             divider(),
-            dailyBlock(state),
+            dailyBlock(state, zh),
           ];
         } else if (lastError) {
-          sections = [errorView(lastError, refresh)];
+          sections = [errorView(lastError, refresh, zh)];
         } else {
           sections = skeletonView();
         }
@@ -476,7 +482,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
               gap: 14,
               shortcuts: { "CmdOrCtrl+R": refresh },
             },
-            headerRow(state && state.place, String(((env && env.inputs) || {}).location ?? "").trim(), refresh),
+            headerRow(state && state.place, String(((env && env.inputs) || {}).location ?? "").trim(), refresh, zh),
             h("Scroll", { grow: 1, minHeight: 0, fillWidth: true }, h("Column", { fillWidth: true, gap: 14 }, ...sections))
           ),
         };

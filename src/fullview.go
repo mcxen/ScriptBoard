@@ -217,9 +217,10 @@ func (a *app) fullViewBodyIn(c *ui.Context, sc store.Script, meta engine.Meta, s
 							LetterSpacing(-1.8).
 							FontFeatures("tnum").
 							ContentTransition(ui.ContentTransition{Numeric: true}).
-							NoWrap()
+							SingleLine().
+							Ellipsis("…")
 					} else if res.Title != "" {
-						ui.Text(c, res.Title).FontSize(fsHeading).FontWeight(650).NoWrap()
+						ui.Text(c, res.Title).FontSize(fsHeading).FontWeight(650).SingleLine().Ellipsis("…")
 					}
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						if plot {

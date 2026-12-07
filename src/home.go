@@ -353,7 +353,11 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		titleW -= 3*24 + 8
 	}
 	if chipOK {
-		titleW -= 52
+		if curLang() == langEN {
+			titleW -= 64
+		} else {
+			titleW -= 52
+		}
 	}
 	title = fitText(title, max(titleW, 44), fsCaption)
 
@@ -918,23 +922,59 @@ func tagFor(frac float64) display.TagColor {
 }
 
 // fitText shortens s with an ellipsis so that it is about width DIPs wide at
-// font size fs: a wide (Chinese) character counts as fs, any other as 0.5 fs.
+// font size fs, distinguishing CJK/fullwidth runes from narrow/wide Latin runes.
 func fitText(s string, width, fs float32) string {
 	var used float32
+	ellipsisW := fs * 0.85
 	for i, r := range s {
-		w := fs * 0.48
-		if r >= 0x2E80 {
-			w = fs
-		}
+		w := runeWidthFactor(r) * fs
 		if used+w > width {
-			if width-used < fs { // no room for the ellipsis either
-				return strings.TrimRight(s[:i], " ·") + "…"
+			if i == 0 {
+				return "…"
 			}
-			return s[:i] + "…"
+			// Back off if needed so the ellipsis itself fits inside width.
+			cut := i
+			cur := used
+			for cut > 0 && cur+ellipsisW > width {
+				prevIdx := cut - 1
+				for prevIdx > 0 && (s[prevIdx]&0xC0) == 0x80 {
+					prevIdx--
+				}
+				pr := rune(0)
+				for _, r2 := range s[prevIdx:cut] {
+					pr = r2
+					break
+				}
+				cur -= runeWidthFactor(pr) * fs
+				cut = prevIdx
+			}
+			trimmed := strings.TrimRight(s[:cut], " ·")
+			if trimmed == "" {
+				return s[:i] + "…"
+			}
+			return trimmed + "…"
 		}
 		used += w
 	}
 	return s
+}
+
+func runeWidthFactor(r rune) float32 {
+	if r >= 0x2E80 {
+		return 1.0
+	}
+	switch r {
+	case 'i', 'l', 'j', 'I', '!', '|', '.', ',', ':', ';', '\'', ' ':
+		return 0.32
+	case 'f', 'r', 't', '-', '/', '(', ')', '[', ']':
+		return 0.40
+	case 'm', 'w', 'M', 'W':
+		return 0.85
+	}
+	if r >= 'A' && r <= 'Z' {
+		return 0.68
+	}
+	return 0.54
 }
 
 // removeRow is the × of a card in edit mode: it takes the card off the active
@@ -997,9 +1037,9 @@ func (a *app) removeFromHome(sc store.Script) {
 func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal(c)
 	sp, th, snap, _ := a.barSnapshotForTheme(c, sc, barThemeAuto)
-	title := sp.Title
-	if title == "" {
-		title = a.scriptDisplayName(sc)
+	title := a.scriptDisplayName(sc)
+	if sc.Name == "" && sp.Title != "" {
+		title = trMeta(sp.Title)
 	}
 	size := classOf(b)
 	h := max(b.Height*s, 128*s)

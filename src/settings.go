@@ -222,6 +222,10 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 				if choose(c, &a.langIdx, tr("自动"), "中文", "English") {
 					a.set.Lang = []string{"", langZH, langEN}[a.langIdx]
 					setLang(a.set.Lang)
+					for _, inst := range a.barInsts {
+						inst.SetLang(curLang())
+					}
+					a.syncBarMenuBar()
 					a.saveSettings()
 					if a.win != nil {
 						a.win.SetTitle(appName())

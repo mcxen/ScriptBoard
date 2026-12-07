@@ -247,6 +247,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	if inst, ok := a.barInsts[sc.ID]; ok {
 		if a.barSourceSig != nil && a.barSourceSig[sc.ID] == sc.Source {
 			if sp, ok2 := a.barSpecs[sc.ID]; ok2 {
+				inst.SetLang(curLang())
 				return inst, sp, nil
 			}
 		}

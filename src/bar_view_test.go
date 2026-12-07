@@ -91,7 +91,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	requireText(t, tt, "菜单栏")
 	requireText(t, tt, "浮动面板")
 	requireText(t, tt, "11°")
-	requireText(t, tt, "Partly cloudy")
+	requireText(t, tt, "多云")
 	savePNG(t, tt, "32-bar-studio-light")
 
 	// Dark mode visual check
@@ -103,6 +103,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	setThemeMode(themeLight)
 	setLang(langEN)
 	settle(tt)
+	requireText(t, tt, "Partly cloudy")
 	requireText(t, tt, "Display locations")
 	requireText(t, tt, "Inputs")
 	onlyEnglish(t, tt, "bar:studio")

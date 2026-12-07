@@ -63,21 +63,25 @@ func heatView(c *ui.Context, ch *engine.Chart, sel *int) ui.Element {
 			}
 		})
 	}
+	labelW := float32(150)
+	if w, _ := c.Size(); w > 0 && w < 480 {
+		labelW = 104
+	}
 	return ui.Column(c).Gap(4).Children(func() {
 		// The column names.
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "").Width(150)
+			ui.Text(c, "").Width(labelW).Shrink(0)
 			for _, name := range g.Columns {
-				ui.Text(c, name).FontSize(fsTiny).TextColor(p.muted).Grow(1).MinWidth(0).NoWrap()
+				ui.Text(c, name).FontSize(fsTiny).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			}
 		})
 		for r, row := range g.Rows {
 			r, row := r, row
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Width(150).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, row.Label).FontSize(fsSmall).NoWrap()
+				ui.Row(c).Width(labelW).Shrink(0).MinWidth(0).Gap(6).AlignItems(ui.Center).ClipX().Children(func() {
+					ui.Text(c, row.Label).FontSize(fsSmall).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if row.Note != "" {
-						ui.Text(c, row.Note).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+						ui.Text(c, row.Note).FontSize(fsTiny).TextColor(p.muted).Shrink(0).NoWrap()
 					}
 				})
 				for col := 0; col < cols; col++ {
@@ -91,7 +95,7 @@ func heatView(c *ui.Context, ch *engine.Chart, sel *int) ui.Element {
 		}
 		if len(g.Average) > 0 {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("平均")).FontSize(fsSmall).Bold().Width(150)
+				ui.Text(c, tr("平均")).FontSize(fsSmall).Bold().Width(labelW).Shrink(0).SingleLine().Ellipsis("…")
 				for col := 0; col < cols; col++ {
 					v := -1.0
 					if col < len(g.Average) {

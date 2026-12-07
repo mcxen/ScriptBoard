@@ -287,10 +287,14 @@ func (a *app) phoneTable(c *ui.Context) {
 			if i >= len(t.Rows) {
 				return
 			}
+			labelW := float32(86)
+			if curLang() == langEN {
+				labelW = 98
+			}
 			for j := 0; j < n; j++ {
 				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Row(c).Width(86).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, cols[j]).FontSize(fsSmall).TextColor(p.muted).NoWrap()
+					ui.Row(c).Width(labelW).Shrink(0).MinWidth(0).ClipX().Children(func() {
+						ui.Text(c, cols[j]).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					})
 					ui.Row(c).Grow(1).MinWidth(0).Children(func() {
 						if textInput(c, &t.Rows[i][j], "").Changed() {

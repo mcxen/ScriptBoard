@@ -904,14 +904,14 @@ func (a *app) homeViewEditorModal(c *ui.Context, compact bool) {
 
 func (a *app) scriptDisplayName(sc store.Script) string {
 	if sc.Name != "" {
-		return tr(sc.Name)
+		return trMeta(sc.Name)
 	}
 	if sc.IsBar() {
 		if sp, err := a.barSpecOf(sc); err == nil && sp.Title != "" {
-			return tr(sp.Title)
+			return trMeta(sp.Title)
 		}
 	} else if meta, err := a.metaOf(sc); err == nil && meta.Name != "" {
-		return tr(meta.Name)
+		return trMeta(meta.Name)
 	}
 	return sc.ID
 }

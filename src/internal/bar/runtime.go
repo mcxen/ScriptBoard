@@ -1229,6 +1229,34 @@ func (inst *Instance) SetAppearance(theme string, vibrancy bool) {
 	})
 }
 
+// SetLang updates the component's host language ("zh"|"en") and synchronously
+// re-renders the current snapshot when the language changed.
+func (inst *Instance) SetLang(lang string) {
+	if inst == nil || inst.loop == nil {
+		return
+	}
+	lang = strings.TrimSpace(lang)
+	inst.mu.Lock()
+	if inst.closed || lang == "" || inst.lang == lang {
+		inst.mu.Unlock()
+		return
+	}
+	inst.lang = lang
+	inst.mu.Unlock()
+
+	done := make(chan struct{})
+	if inst.loop.RunOnLoop(func(r *moejs.Runtime) {
+		defer close(done)
+		inst.renderNow(r)
+		inst.notifyUpdate()
+	}) {
+		select {
+		case <-done:
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
 // InvokeAction executes a callback captured from the latest render(env)
 // (such as button onClick, shortcut, or tray menu item).
 func (inst *Instance) InvokeAction(actionID string) {

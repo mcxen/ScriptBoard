@@ -593,7 +593,7 @@ func paperMenuRow(c *ui.Context, iconName string, svg *ui.SVG, label string, che
 				mark = "✓"
 			}
 			ui.Text(c, mark).FontSize(fsSmall).TextColor(fg).NoWrap()
-			ui.Text(c, label).FontSize(fsCaption).TextColor(fg).SingleLine()
+			ui.Text(c, label).FontSize(fsCaption).TextColor(fg).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		})
 	}
 	b := ui.ButtonBase(c).
@@ -632,7 +632,7 @@ func paperMenuRow(c *ui.Context, iconName string, svg *ui.SVG, label string, che
 		} else {
 			ui.Box(c).Size(13.5, 13.5).Shrink(0)
 		}
-		ui.Text(c, label).FontSize(12.5).FontWeight(weight).TextColor(fg).Grow(1).MinWidth(0).SingleLine()
+		ui.Text(c, label).FontSize(12.5).FontWeight(weight).TextColor(fg).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		if leadSVG != nil && checked && checkSVG != nil {
 			ui.Icon(c, checkSVG).FontSize(12.5).TextColor(p.accent).Shrink(0)
 		}

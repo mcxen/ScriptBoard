@@ -91,6 +91,30 @@ func TestEnglishScripts(t *testing.T) {
 				t.Errorf("%s: Chinese in the English result: %q", sc.ID, s)
 			}
 		}
+		for _, st := range res.Stats {
+			if cjk.MatchString(st.Label) || cjk.MatchString(st.Value) || cjk.MatchString(st.Sub) {
+				t.Errorf("%s: Chinese stat in English result: %+v", sc.ID, st)
+			}
+		}
+		if res.Chart != nil {
+			for _, sr := range res.Chart.Series {
+				if cjk.MatchString(sr.Name) {
+					t.Errorf("%s: Chinese series name %q", sc.ID, sr.Name)
+				}
+			}
+			for _, kv := range res.Chart.KV {
+				if cjk.MatchString(kv.Label) || cjk.MatchString(kv.Value) || cjk.MatchString(kv.Sub) || cjk.MatchString(kv.Badge) {
+					t.Errorf("%s: Chinese KV item %+v", sc.ID, kv)
+				}
+			}
+			if res.Chart.Bento != nil && res.Chart.Bento.Probes != nil {
+				for _, pr := range res.Chart.Bento.Probes.Items {
+					if cjk.MatchString(pr.Name) || cjk.MatchString(pr.Text) {
+						t.Errorf("%s: Chinese bento probe %+v", sc.ID, pr)
+					}
+				}
+			}
+		}
 		m, err := a.metaOf(sc)
 		if err != nil {
 			t.Errorf("%s: %v", sc.ID, err)
@@ -189,4 +213,46 @@ func TestDarkModeVisualAudit(t *testing.T) {
 	savePNG(t, tt, "31-fullview-table-dark")
 	click(t, tt, "原始数据")
 	savePNG(t, tt, "31-fullview-raw-dark")
+}
+
+func TestBilingualMetaErrorsAndFitText(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+
+	setLang(langZH)
+	if got := trMeta("Target Host"); got != "目标主机" {
+		t.Errorf("trMeta(Target Host) in zh = %q, want 目标主机", got)
+	}
+	if got := trMeta("Location"); got != "城市 / 坐标" {
+		t.Errorf("trMeta(Location) in zh = %q, want 城市 / 坐标", got)
+	}
+
+	setLang(langEN)
+	if got := trMeta("Target Host"); got != "Target Host" {
+		t.Errorf("trMeta(Target Host) in en = %q, want Target Host", got)
+	}
+	if got := tr("作者"); got != "Author" {
+		t.Errorf("tr(作者) = %q, want Author", got)
+	}
+	if got := tr("网络名称"); got != "Network Name" {
+		t.Errorf("tr(网络名称) = %q, want Network Name", got)
+	}
+	if got := trMsg("工作表是空的"); got != "The worksheet is empty" {
+		t.Errorf("trMsg(工作表是空的) = %q", got)
+	}
+	if got := trMsg(`目标主机格式无效："bad host"`); got != `Invalid target host: "bad host"` {
+		t.Errorf("trMsg(invalid host) = %q", got)
+	}
+
+	// fitText distinguishes wide uppercase/M/W from narrow i/l and CJK runes.
+	wide := fitText("WWWWWWWWWW", 60, 12)
+	narrow := fitText("iiiiiiiiii", 60, 12)
+	if wide == "WWWWWWWWWW" {
+		t.Errorf("expected wide uppercase string to truncate within 60 DIPs, got %q", wide)
+	}
+	if narrow != "iiiiiiiiii" {
+		t.Errorf("expected narrow lowercase string to fit within 60 DIPs, got %q", narrow)
+	}
+	if got := fitText("Network Monitor", 72, 12); !strings.HasSuffix(got, "…") {
+		t.Errorf("expected Network Monitor to truncate at 72 DIPs, got %q", got)
+	}
 }

@@ -177,6 +177,9 @@ func bentoWideHeight(b *engine.BentoSpec, contentW, scale float32) float32 {
 	innerH := float32(0)
 	if b.Probes != nil && len(b.Probes.Items) > 0 {
 		probeW := contentW*0.68 - 24
+		if contentW < 640 {
+			probeW = contentW
+		}
 		cols := 3
 		if probeW < 420 {
 			cols = 2
@@ -184,6 +187,9 @@ func bentoWideHeight(b *engine.BentoSpec, contentW, scale float32) float32 {
 		rows := (len(b.Probes.Items) + cols - 1) / cols
 		probeH := float32(22) + float32(rows)*50 + float32(max(rows-1, 0))*8
 		innerH = max(probeH, 128)
+		if contentW < 640 && b.Hero != nil {
+			innerH += 104 + 14
+		}
 	} else if b.Hero != nil {
 		innerH = 104
 	}
@@ -341,9 +347,9 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 								Children(func() {
 									probeBrandIcon(c, it.Icon, it.Name, pal(c).accent, bp.dark, 13)
 									ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-										ui.Text(c, it.Name).FontSize(11).TextColor(bp.text).NoWrap()
+										ui.Text(c, it.Name).FontSize(11).TextColor(bp.text).SingleLine().Ellipsis("…")
 									})
-									ui.Text(c, latText).FontSize(11).FontWeight(650).TextColor(latCol).NoWrap()
+									ui.Text(c, latText).FontSize(11).FontWeight(650).TextColor(latCol).NoWrap().Shrink(0)
 								})
 						}
 					})
@@ -446,7 +452,7 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 							flagIcon(c, h.Flag, 22, 15)
 						}
 						ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-							ui.Text(c, ipVal).FontSize(22).Bold().TextColor(bp.text).NoWrap()
+							ui.Text(c, ipVal).FontSize(22).Bold().TextColor(bp.text).SingleLine().Ellipsis("…")
 						})
 					})
 					if full && len(h.Details) > 0 && builtIP.Clicked() {
@@ -458,13 +464,13 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 					}
 					if h.Location != "" {
 						ui.Row(c).MinWidth(0).ClipX().Children(func() {
-							ui.Text(c, h.Location).FontSize(14.5).FontWeight(550).TextColor(bp.text).NoWrap()
+							ui.Text(c, h.Location).FontSize(14.5).FontWeight(550).TextColor(bp.text).SingleLine().Ellipsis("…")
 						})
 					}
 					if h.Meta != "" || h.Badge != "" {
 						ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 							if h.Meta != "" {
-								ui.Text(c, h.Meta).FontSize(12).TextColor(bp.muted).NoWrap()
+								ui.Text(c, h.Meta).FontSize(12).TextColor(bp.muted).SingleLine().Ellipsis("…")
 							}
 							if h.Badge != "" {
 								bc := adaptTextColor(parseColor(h.BadgeColor, bp.good), bp.dark)
@@ -540,7 +546,7 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 									probeBrandIcon(c, it.Icon, it.Name, p.accent, bp.dark, 18)
 									ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
 										ui.Row(c).AlignItems(ui.Center).Gap(5).MinWidth(0).ClipX().Children(func() {
-											ui.Text(c, it.Name).FontSize(12.5).FontWeight(550).TextColor(bp.text).NoWrap()
+											ui.Text(c, it.Name).FontSize(12.5).FontWeight(550).TextColor(bp.text).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 											if it.Flag != "" {
 												flagIcon(c, it.Flag, 14, 10)
 											}
@@ -634,7 +640,7 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 									flagIcon(c, pl.Flag, 20, 14)
 								}
 								ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-									ipTxt := ui.Text(c, val).FontSize(13.5).FontWeight(550).TextColor(bp.text).NoWrap()
+									ipTxt := ui.Text(c, val).FontSize(13.5).FontWeight(550).TextColor(bp.text).SingleLine().Ellipsis("…")
 									if pl.Mono && !isMac() {
 										ipTxt.Font("monospace")
 									}
@@ -807,13 +813,13 @@ func (a *app) bentoIPInspector(c *ui.Context, key string, b *engine.BentoSpec, s
 						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Padding(6, 9).Radius(6).
 							Background(p.card.Alpha(0.5)).BorderWidth(1).BorderColor(bp.subBorder.Alpha(0.7)).
 							Children(func() {
-								ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+								ui.Row(c).AlignItems(ui.Center).Gap(5).MinWidth(0).Children(func() {
 									if hasDot {
 										ui.Box(c).Size(6, 6).Radius(3).Background(dotCol).Shrink(0)
 									}
-									ui.Text(c, kv.Label).FontSize(fsTiny).TextColor(bp.muted).NoWrap()
+									ui.Text(c, kv.Label).FontSize(fsTiny).TextColor(bp.muted).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 									if kv.Badge != "" {
-										chip(c, kv.Badge, p.accent, p.accentSoft)
+										chip(c, kv.Badge, p.accent, p.accentSoft).Shrink(0)
 									}
 								})
 								ui.Text(c, val).FontSize(fsSmall).FontWeight(550).TextColor(bp.text)
@@ -841,23 +847,23 @@ func bentoCellsGrid(c *ui.Context, cells []engine.BentoCell, width float32, bp b
 				cl := cells[idx]
 				accentCol := adaptTextColor(parseColor(cl.Color, p.accent), bp.dark)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Padding(10, 12).Radius(8).
-					Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).Children(func() {
+					Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).Clip().Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 						if cl.Flag != "" {
 							flagIcon(c, cl.Flag, 16, 11)
 						}
 						if cl.Title != "" {
-							ui.Text(c, cl.Title).FontSize(fsTiny).TextColor(bp.muted).Grow(1).MinWidth(0).NoWrap()
+							ui.Text(c, cl.Title).FontSize(fsTiny).TextColor(bp.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 						}
 						if cl.Badge != "" {
-							chip(c, cl.Badge, accentCol, accentCol.Alpha(0.14))
+							chip(c, cl.Badge, accentCol, accentCol.Alpha(0.14)).Shrink(0)
 						}
 					})
 					if cl.Value != "" {
-						ui.Text(c, cl.Value).FontSize(fsHeading).Bold().TextColor(bp.text).NoWrap()
+						ui.Text(c, cl.Value).FontSize(fsHeading).Bold().TextColor(bp.text).SingleLine().Ellipsis("…")
 					}
 					if cl.Sub != "" {
-						ui.Text(c, cl.Sub).FontSize(fsTiny).TextColor(bp.soft).NoWrap()
+						ui.Text(c, cl.Sub).FontSize(fsTiny).TextColor(bp.soft).SingleLine().Ellipsis("…")
 					}
 					if len(cl.Dots) > 0 {
 						latencyDotsView(c, cl.Dots, bp, -1)

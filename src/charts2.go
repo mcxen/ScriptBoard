@@ -100,7 +100,11 @@ func gaugeViewWith(c *ui.Context, ch *engine.Chart, style string, h float32) ui.
 	if isMatrix {
 		size = clampF(h*0.72, 88, 210)
 	}
-	return ui.Row(c).AlignItems(ui.Center).Gap(18).Children(func() {
+	gap := float32(18)
+	if size < 100 {
+		gap = 12
+	}
+	return ui.Row(c).AlignItems(ui.Center).Gap(gap).Children(func() {
 		if isMatrix {
 			ui.Column(c).Size(size, size).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
 				Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -113,12 +117,12 @@ func gaugeViewWith(c *ui.Context, ch *engine.Chart, style string, h float32) ui.
 				donut(pt, r, frac, color, p.chip)
 			})
 		}
-		ui.Column(c).Gap(3).MinWidth(0).Children(func() {
-			ui.Text(c, fmt.Sprintf(tr("剩余 %.0f%%"), frac*100)).FontSize(fsCount).FontWeight(650).TextColor(color).NoWrap()
-			ui.Text(c, fmt.Sprintf("%s %s", formatAmount(left), g.Unit)).FontSize(fsBody).NoWrap()
-			ui.Text(c, fmt.Sprintf(tr("已用 %s / %s"), formatAmount(g.Used), formatAmount(g.Limit))).FontSize(fsSmall).TextColor(p.muted).NoWrap()
+		ui.Column(c).Gap(3).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
+			ui.Text(c, fmt.Sprintf(tr("剩余 %.0f%%"), frac*100)).FontSize(fsCount).FontWeight(650).TextColor(color).SingleLine().Ellipsis("…")
+			ui.Text(c, fmt.Sprintf("%s %s", formatAmount(left), g.Unit)).FontSize(fsBody).SingleLine().Ellipsis("…")
+			ui.Text(c, fmt.Sprintf(tr("已用 %s / %s"), formatAmount(g.Used), formatAmount(g.Limit))).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
 			if g.Reset != "" {
-				ui.Text(c, g.Reset).FontSize(fsTiny).TextColor(p.faint).NoWrap()
+				ui.Text(c, g.Reset).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
 			}
 		})
 	})
@@ -144,6 +148,10 @@ func barhView(c *ui.Context, ch *engine.Chart, h float32) ui.Element {
 	if hi <= 0 {
 		hi = 1
 	}
+	labelW := float32(96)
+	if curLang() == langEN {
+		labelW = 112
+	}
 	return ui.Column(c).Gap(6).Children(func() {
 		for i := 0; i < n; i++ {
 			i := i
@@ -154,13 +162,13 @@ func barhView(c *ui.Context, ch *engine.Chart, h float32) ui.Element {
 			color := adaptAccentColor(parseColor(s.Color, seriesPalette[i%len(seriesPalette)]), p.dark)
 			frac := float32(s.Points[i] / hi)
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Row(c).Width(96).MinWidth(0).ClipX().Children(func() {
-					ui.Text(c, name).FontSize(fsSmall).TextColor(p.muted).NoWrap()
+				ui.Row(c).Width(labelW).Shrink(0).MinWidth(0).ClipX().Children(func() {
+					ui.Text(c, name).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				})
 				ui.Box(c).Grow(1).Height(10).Radius(5).Background(p.chip).Draw(func(pt *ui.Painter, r ui.Rect) {
 					pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.W*frac, 4), H: r.H}, color, 5)
 				})
-				ui.Text(c, formatAmount(s.Points[i])).FontSize(fsSmall).FontWeight(600).Width(64).TextAlign(ui.End).NoWrap()
+				ui.Text(c, formatAmount(s.Points[i])).FontSize(fsSmall).FontWeight(600).Width(68).Shrink(0).TextAlign(ui.End).SingleLine().Ellipsis("…")
 			})
 		}
 	})

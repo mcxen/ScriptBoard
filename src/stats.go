@@ -138,10 +138,10 @@ func (a *app) tileRow(c *ui.Context, cols int, tiles []tileData) {
 	w := (a.contentW() - gap*float32(cols-1)) / float32(cols)
 	ui.Row(c).Wrap().Gap(gap).Children(func() {
 		for _, t := range tiles {
-			card(c).Width(w).Padding(14).Gap(3).Children(func() {
-				ui.Text(c, t.name).FontSize(fsTiny).TextColor(p.muted)
-				ui.Text(c, t.value).FontSize(fsCount).FontWeight(500).LetterSpacing(-0.5).FontFeatures("tnum").TextColor(t.color).NoWrap()
-				ui.Text(c, t.sub).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+			card(c).Width(w).Clip().Padding(14).Gap(3).Children(func() {
+				ui.Text(c, t.name).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Text(c, t.value).FontSize(fsCount).FontWeight(500).LetterSpacing(-0.5).FontFeatures("tnum").TextColor(t.color).SingleLine().Ellipsis("…")
+				ui.Text(c, t.sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
 			})
 		}
 	})
@@ -157,11 +157,11 @@ func statStrip(c *ui.Context, stats []engine.Stat) {
 	p := pal(c)
 	ui.Row(c).Wrap().Gap(18).AlignItems(ui.Start).Children(func() {
 		for _, st := range stats {
-			ui.Column(c).Gap(1).Children(func() {
-				ui.Text(c, st.Label).FontSize(fsTiny).TextColor(p.muted).NoWrap()
-				ui.Text(c, st.Value).FontSize(fsBody).FontWeight(600).FontFeatures("tnum").NoWrap()
+			ui.Column(c).Gap(1).MinWidth(0).Children(func() {
+				ui.Text(c, st.Label).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Text(c, st.Value).FontSize(fsBody).FontWeight(600).FontFeatures("tnum").SingleLine().Ellipsis("…")
 				if st.Sub != "" {
-					ui.Text(c, st.Sub).FontSize(fsTiny).TextColor(p.faint).NoWrap()
+					ui.Text(c, st.Sub).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
 				}
 			})
 		}

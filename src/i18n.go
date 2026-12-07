@@ -75,6 +75,40 @@ func trAll(ss []string) []string {
 	return out
 }
 
+// trMeta translates component metadata that may originate in either Chinese
+// (builtin JS scripts) or English (builtin .bar bundles).
+func trMeta(s string) string {
+	if s == "" {
+		return s
+	}
+	if curLang() == langEN {
+		if e, ok := enText[s]; ok {
+			return e
+		}
+		return s
+	}
+	if z, ok := zhMetaText[s]; ok {
+		return z
+	}
+	return s
+}
+
+var zhMetaText = map[string]string{
+	"Quickly ping hosts from this machine to inspect RTT latency, jitter, packet loss, and history.": "快速 Ping 检测本机到目标主机的延迟、抖动、丢包率与历史趋势。",
+	"Target Host": "目标主机",
+	"Hostname or IP address (for example 223.5.5.5, 1.1.1.1, github.com).": "主机名或 IP 地址（例如 223.5.5.5、1.1.1.1、github.com）。",
+	"Ping Count": "发包数",
+	"1 packet":   "1 个包",
+	"3 packets":  "3 个包",
+	"5 packets":  "5 个包",
+	"Current conditions, 12-hour and 6-day forecasts for any city, via Open-Meteo.": "通过 Open-Meteo 获取任意城市的实时天气、12 小时曲线与 6 日预报。",
+	"Location": "城市 / 坐标",
+	"City name, or coordinates such as 52.52,13.41.": "城市名或经纬度坐标（如 52.52,13.41）。",
+	"Units":            "单位",
+	"Metric (°C, km/h)": "公制 (°C, km/h)",
+	"Imperial (°F, mph)": "英制 (°F, mph)",
+}
+
 // appName is the name of the app in the language in use.
 func appName() string {
 	if curLang() == langEN {

@@ -205,6 +205,9 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 	if narrow {
 		rowGap = 8
 		legendMinW = 0
+	} else if width > 0 && width < 340 {
+		rowGap = 12
+		legendMinW = 96
 	}
 	return ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Wrap().Children(func() {
 		ui.Column(c).Size(d, d).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).

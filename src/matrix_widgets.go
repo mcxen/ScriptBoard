@@ -475,7 +475,7 @@ func matrixContribView(c *ui.Context, spec *engine.ContribSpec, sel *int, full b
 				if ce.Value > 0 {
 					valText = trimNum(ce.Value) + spec.Unit
 				}
-				ui.Text(c, fmt.Sprintf("%s · %s", lbl, valText)).FontSize(fsSmall).FontWeight(600).Grow(1).MinWidth(0).NoWrap()
+				ui.Text(c, fmt.Sprintf("%s · %s", lbl, valText)).FontSize(fsSmall).FontWeight(600).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 			} else {
 				active := 0
 				for _, ce := range cells {
@@ -483,7 +483,7 @@ func matrixContribView(c *ui.Context, spec *engine.ContribSpec, sel *int, full b
 						active++
 					}
 				}
-				ui.Text(c, fmt.Sprintf(tr("活跃 %d / %d 天"), active, len(cells))).FontSize(fsTiny).TextColor(p.muted).Grow(1).MinWidth(0).NoWrap()
+				ui.Text(c, fmt.Sprintf(tr("活跃 %d / %d 天"), active, len(cells))).FontSize(fsTiny).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
 			}
 			ui.Text(c, tr("少")).FontSize(fsTiny).TextColor(p.faint)
 			for _, a := range []float32{0.18, 0.42, 0.72, 1.0} {

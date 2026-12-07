@@ -427,10 +427,10 @@ func (a *app) pickFile() {
 	}, func(path string, err error) {
 		switch {
 		case err != nil:
-			a.status = err.Error()
+			a.status = trErr(err)
 		case path != "":
 			if err := a.importFile(path); err != nil {
-				a.status = err.Error()
+				a.status = trErr(err)
 			}
 		}
 	})
@@ -465,7 +465,7 @@ func (a *app) saveFile() {
 	}, func(path string, err error) {
 		switch {
 		case err != nil:
-			a.status = err.Error()
+			a.status = trErr(err)
 		case path != "":
 			a.status = tr("已导出到 ") + path
 		}

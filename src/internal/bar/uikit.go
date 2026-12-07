@@ -501,8 +501,8 @@ const barUIKitJS = `(function () {
       }));
     }
     var titleCol = h("Column", { grow: 1, shrink: 1, minWidth: 0, gap: 1 },
-      h("Text", { fontSize: 14, fontWeight: 650, singleLine: true }, String(opts.title || "")),
-      opts.subtitle ? h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true }, String(opts.subtitle)) : null
+      h("Text", { fontSize: 14, fontWeight: 650, singleLine: true, minWidth: 0 }, String(opts.title || "")),
+      opts.subtitle ? h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true, minWidth: 0 }, String(opts.subtitle)) : null
     );
     var rightItems = [];
     if (opts.badge) {
@@ -889,7 +889,7 @@ const barUIKitJS = `(function () {
     var rowChildren = [];
     if (backBtn) rowChildren.push(backBtn);
     if (title) {
-      rowChildren.push(h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, title));
+      rowChildren.push(h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true, shrink: 1, minWidth: 0 }, title));
     }
     if (subtitle) {
       rowChildren.push(h("Text", { fontSize: 12, textColor: "textMuted", singleLine: true, shrink: 1 }, subtitle));

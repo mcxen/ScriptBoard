@@ -173,16 +173,16 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 			meta, _ := a.metaOf(sc)
 			active := sc.ID == a.barSelectedID
 			iconName := meta.Icon
-			title := tr(sc.Name)
+			title := a.scriptDisplayName(sc)
 			if sc.IsBar() {
 				if sp, err := a.barSpecOf(sc); err == nil {
-					if sp.Title != "" {
-						title = sp.Title
+					if sc.Name == "" && sp.Title != "" {
+						title = trMeta(sp.Title)
 					}
 					iconName = barIconName(sp.Icon)
 				}
-			} else if meta.Name != "" {
-				title = meta.Name
+			} else if sc.Name == "" && meta.Name != "" {
+				title = trMeta(meta.Name)
 			}
 
 			row := ui.Row(c.Key("bar-item:"+sc.ID)).
@@ -341,9 +341,9 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 	sp, _, snap, _ := a.barSnapshotForTheme(c, sc, a.barPreviewTheme)
 	pl := a.barPlacement(sc.ID)
 
-	title := sp.Title
+	title := a.scriptDisplayName(sc)
 	if title == "" {
-		title = sc.Name
+		title = trMeta(sp.Title)
 	}
 	ver := sp.Version
 	if ver == "" {
@@ -785,9 +785,9 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 				curVal := saved[in.Name]
 				ui.Column(c.Key("bar-in:" + id + ":" + in.Name)).FillWidth().Gap(5).Children(func() {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, in.Label).FontSize(fsSmall).FontWeight(500)
+						ui.Text(c, trMeta(in.Label)).FontSize(fsSmall).FontWeight(500).Shrink(1).MinWidth(0)
 						if in.Required {
-							ui.Text(c, tr("必填")).FontSize(fsTiny).TextColor(p.faint)
+							ui.Text(c, tr("必填")).FontSize(fsTiny).TextColor(p.faint).Shrink(0)
 						}
 					})
 
@@ -797,7 +797,7 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 							selIdx := 0
 							labels := make([]string, len(in.Options))
 							for i, opt := range in.Options {
-								labels[i] = opt.Label
+								labels[i] = trMeta(opt.Label)
 								if opt.Value == curVal {
 									selIdx = i
 								}
@@ -843,7 +843,7 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 					}
 
 					if in.Help != "" {
-						ui.Text(c, in.Help).FontSize(fsTiny).TextColor(p.faint)
+						ui.Text(c, trMeta(in.Help)).FontSize(fsTiny).TextColor(p.faint)
 					}
 				})
 			}
@@ -966,14 +966,14 @@ func (a *app) componentCookiesSection(c *ui.Context, p palette, id, defaultURL s
 						if err := a.clearBarCookies(id); err != nil {
 							a.barCookieNote = err.Error()
 						} else {
-							a.barCookieNote = "已清空 Cookie"
-							c.Toast(tr("已清空 Cookie"))
+							a.barCookieNote = tr("已清空 Cookie")
+							c.Toast(a.barCookieNote)
 						}
 					}
 				}
 			})
 			if a.barCookieNote != "" {
-				ui.Text(c, tr(a.barCookieNote)).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(c, trMsg(a.barCookieNote)).FontSize(fsTiny).TextColor(p.muted)
 			}
 		}
 	})
@@ -1006,7 +1006,7 @@ func (a *app) barSourceSection(c *ui.Context, p palette, sc store.Script, sp bar
 				return
 			}
 			if sp.Description != "" {
-				ui.Text(c, sp.Description).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(c, trMeta(sp.Description)).FontSize(fsTiny).TextColor(p.muted)
 			}
 			if len(sp.Permissions) > 0 {
 				var hosts []string
@@ -1168,9 +1168,9 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	pl := a.scriptDockPlacement(sc.ID)
 	inBar := a.menuBarOn(sc.ID)
 
-	title := tr(sc.Name)
-	if meta.Name != "" {
-		title = meta.Name
+	title := a.scriptDisplayName(sc)
+	if sc.Name == "" && meta.Name != "" {
+		title = trMeta(meta.Name)
 	}
 	ver := meta.Version
 	if ver == "" {
@@ -1488,7 +1488,7 @@ func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState,
 }
 
 func (a *app) renderDockedBarPanel(c *ui.Context, sc store.Script, p palette, onClose func()) {
-	title := tr(sc.Name)
+	title := a.scriptDisplayName(sc)
 	iconName := "gauge"
 	th := barThemeFor(c, barThemeAuto)
 	themeName := "dark"
@@ -1502,25 +1502,24 @@ func (a *app) renderDockedBarPanel(c *ui.Context, sc store.Script, p palette, on
 			inst.SetAppearance(themeName, false)
 			snap = inst.Snapshot()
 		} else if err != nil {
-			snap.Error = err.Error()
+			snap.Error = trErr(err)
 		}
-		if sp.Title != "" {
-			title = sp.Title
+		if sc.Name == "" && sp.Title != "" {
+			title = trMeta(sp.Title)
 		}
 		iconName = barIconName(sp.Icon)
 	} else {
 		meta, _ := a.metaOf(sc)
 		iconName = meta.Icon
-		if meta.Name != "" {
-			title = meta.Name
+		if sc.Name == "" && meta.Name != "" {
+			title = trMeta(meta.Name)
 		}
 	}
 
 	ui.Column(c.Key("dock:" + sc.ID)).Gap(6).Children(func() {
 		ui.Row(c).Width(300).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(p.muted)
-			ui.Text(c, title).FontSize(fsTiny).FontWeight(600).TextColor(p.muted).SingleLine().Ellipsis("…")
-			ui.Spacer(c)
+			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(p.muted).Shrink(0)
+			ui.Text(c, title).FontSize(fsTiny).FontWeight(600).TextColor(p.muted).SingleLine().Ellipsis("…").Grow(1).Shrink(1).MinWidth(0)
 			if ghostIconBtn(c, icon("maximize-2"), tr("打开组件详情"), false).Clicked() {
 				a.router.Push("/bar/" + sc.ID)
 			}

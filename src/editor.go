@@ -365,7 +365,7 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 		if sp, err := a.barSpecOf(sc); err == nil {
 			iconName = barIconName(sp.Icon)
 			if desc == "" {
-				desc = strings.TrimSpace(sp.Description)
+				desc = strings.TrimSpace(trMeta(sp.Description))
 			}
 		}
 	}
@@ -404,7 +404,7 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Icon(c, icon(iconName)).FontSize(16).TextColor(p.accent).Shrink(0)
-				title := ui.Text(c, tr(sc.Name)).FontSize(fsBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				title := ui.Text(c, a.scriptDisplayName(sc)).FontSize(fsBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 				if !a.supported(sc) {
 					title.TextColor(p.warn)
 				}
