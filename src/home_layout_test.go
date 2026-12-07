@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
 
@@ -261,4 +262,80 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 	if a.rz != nil {
 		t.Error("resize state still active after release")
 	}
+}
+
+// Cards with quick-entry inputs (e.g. weight) must share the exact same row
+// height and snap grid as cards without inputs (e.g. fx), and resize drags
+// snap to nearby sibling card heights.
+func TestCardsWithInputsAlignAndSnapToSiblings(t *testing.T) {
+	a := newTestApp(t)
+	keep := map[string]bool{"weight": true, "fx": true}
+	for _, sc := range a.store.Scripts() {
+		sc.Home = keep[sc.ID]
+		a.store.SaveScript(sc)
+	}
+	a.set.CardOrder = []string{"weight", "fx"}
+	a.editing = true
+	tt := ui.NewTester(a.view, 1280, 900)
+	settle(tt)
+	settle(tt)
+
+	weightCard, ok1 := tt.Access("card:weight")
+	fxCard, ok2 := tt.Access("card:fx")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing cards: weight=%v fx=%v", ok1, ok2)
+	}
+	if math.Abs(float64(weightCard.Bounds.H-fxCard.Bounds.H)) > 0.5 {
+		t.Fatalf("weight card height %.1f != fx card height %.1f", weightCard.Bounds.H, fxCard.Bounds.H)
+	}
+	if entry, ok := tt.Access("体重（kg）"); ok {
+		if entry.Bounds.Y+entry.Bounds.H > weightCard.Bounds.Y+weightCard.Bounds.H+0.5 {
+			t.Fatalf("weight quick entry overflows card: entryBottom=%.1f > cardBottom=%.1f",
+				entry.Bounds.Y+entry.Bounds.H, weightCard.Bounds.Y+weightCard.Bounds.H)
+		}
+	}
+
+	// If a sibling has a non-16-multiple height (e.g. 250), dragging near it snaps to 250.
+	a.recordCardRenderedH("fx", 250)
+	a.cols = gridCols
+	a.unit = 60
+	a.rz = &resize{id: "weight", span: 4, height: 208, dx: 0, dy: 38} // 208 + 38 = 246 -> within 10 of 250
+	a.applyResize()
+	if got := a.boxOf("weight").Height; got != 250 {
+		t.Fatalf("expected weight height to snap to sibling height 250, got %v", got)
+	}
+}
+
+func TestHomeNetProbeDiskCacheAndOfflineSampleFallback(t *testing.T) {
+	dir := t.TempDir()
+	a, err := newApp(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.closeBarInstances)
+
+	tt := ui.NewTester(a.view, 1280, 960)
+	settle(tt)
+	settle(tt)
+
+	// Cold offline Home must show rich sample Bento data rather than empty "-- / 离线模式".
+	requireText(t, tt, "39.180.138.19")
+	absent(t, tt, "未能获取网络探测结果")
+
+	// Writing a live netprobe report to disk cache survives app restart even when offline.
+	cfg := engine.NetProbeConfig{Rounds: 12}
+	key := netProbeKey(cfg)
+	custom := sampleNetProbeData(a.now())
+	custom["hero"].(map[string]any)["ip"] = "203.0.113.88"
+	a.writeDiskNetProbe(key, custom, a.now())
+
+	a2, err := newApp(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a2.closeBarInstances)
+	tt2 := ui.NewTester(a2.view, 1280, 960)
+	settle(tt2)
+	settle(tt2)
+	requireText(t, tt2, "203.0.113.88")
 }

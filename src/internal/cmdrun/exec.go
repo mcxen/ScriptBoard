@@ -214,6 +214,9 @@ func Execute(ctx context.Context, spec Spec, params map[string]string, trigger s
 }
 
 func buildCmd(ctx context.Context, spec Spec, ordered []string) (*exec.Cmd, error) {
+	if runtime.GOOS == "windows" && IsTrustedBuiltin(spec) && spec.ID == BuiltinWiFiID {
+		return exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", BuiltinWiFiWindowsCommand), nil
+	}
 	sh := strings.TrimSpace(spec.Shell)
 	switch strings.ToLower(sh) {
 	case "", "sh", "bash", "zsh":

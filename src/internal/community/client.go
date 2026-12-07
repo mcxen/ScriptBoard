@@ -55,24 +55,28 @@ type IndexResponse struct {
 
 // WidgetDetail is returned by GET /api/market/widgets/{id}.
 type WidgetDetail struct {
-	Manifest  Widget `json:"manifest"`
-	Source    string `json:"source"`
-	GitHubURL string `json:"github_url,omitempty"`
+	Manifest  Widget          `json:"manifest"`
+	Source    string          `json:"source"`
+	Changelog string          `json:"changelog,omitempty"`
+	Mock      json.RawMessage `json:"mock,omitempty"`
+	GitHubURL string          `json:"github_url,omitempty"`
 }
 
 // PublishRequest is the zero-login payload sent to POST /api/market/publish.
 type PublishRequest struct {
-	ID             string `json:"id,omitempty"`
-	Kind           string `json:"kind"` // "js" or "bar"
-	Name           string `json:"name"`
-	Version        string `json:"version,omitempty"`
-	Author         string `json:"author,omitempty"`
-	Category       string `json:"category,omitempty"`
-	Icon           string `json:"icon,omitempty"`
-	Description    string `json:"description,omitempty"`
-	Source         string `json:"source"`
-	PreviewPNG     string `json:"preview_png,omitempty"`
-	PreviewDarkPNG string `json:"preview_dark_png,omitempty"`
+	ID             string          `json:"id,omitempty"`
+	Kind           string          `json:"kind"` // "js" or "bar"
+	Name           string          `json:"name"`
+	Version        string          `json:"version,omitempty"`
+	Author         string          `json:"author,omitempty"`
+	Category       string          `json:"category,omitempty"`
+	Icon           string          `json:"icon,omitempty"`
+	Description    string          `json:"description,omitempty"`
+	Source         string          `json:"source"`
+	Changelog      string          `json:"changelog,omitempty"`
+	Mock           json.RawMessage `json:"mock,omitempty"`
+	PreviewPNG     string          `json:"preview_png,omitempty"`
+	PreviewDarkPNG string          `json:"preview_dark_png,omitempty"`
 }
 
 // PublishResult is returned by POST /api/market/publish.
@@ -197,6 +201,12 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 			return out, err
 		}
 		out.Source = string(sData)
+		if clData, err := c.fetchURL(ctx, http.MethodGet, base+"/CHANGELOG.md", nil, "text/plain, */*"); err == nil {
+			out.Changelog = string(clData)
+		}
+		if mkData, err := c.fetchURL(ctx, http.MethodGet, base+"/mock.json", nil, "application/json, */*"); err == nil && json.Valid(mkData) {
+			out.Mock = json.RawMessage(mkData)
+		}
 		decorateGitHubWidget(&out.Manifest, repo)
 		out.GitHubURL = out.Manifest.GitHubURL
 		return out, nil
@@ -205,6 +215,18 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 		return out, err
 	}
 	return out, nil
+}
+
+// SnapshotZip downloads a pre-packaged offline market snapshot archive if provided by the server/repo.
+func (c *Client) SnapshotZip(ctx context.Context) ([]byte, error) {
+	if !c.Configured() {
+		return nil, errors.New("还没有设置社区地址")
+	}
+	if repo, ok := c.githubRepo(); ok {
+		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/market-snapshot.zip"
+		return c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/zip, application/octet-stream, */*")
+	}
+	return c.fetchURL(ctx, http.MethodGet, c.BaseURL+"/api/market/snapshot.zip", nil, "application/zip, application/octet-stream, */*")
 }
 
 // FetchBytes downloads a raw asset (such as a preview PNG) up to 2 MB.

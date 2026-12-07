@@ -3,6 +3,7 @@ package barui
 import (
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"scriptboard/src/internal/bar"
@@ -137,7 +138,39 @@ func (b *qrBitBuf) appendBits(val uint32, length int) {
 	}
 }
 
+type qrCacheKey struct {
+	text  string
+	level qrECLevel
+}
+
+var (
+	qrCacheMu sync.RWMutex
+	qrCache   = map[qrCacheKey]qrMatrix{}
+)
+
 func encodeQR(text string, level qrECLevel) (qrMatrix, bool) {
+	key := qrCacheKey{text: text, level: level}
+	qrCacheMu.RLock()
+	if m, ok := qrCache[key]; ok {
+		qrCacheMu.RUnlock()
+		return m, true
+	}
+	qrCacheMu.RUnlock()
+
+	m, ok := encodeQRUncached(text, level)
+	if !ok {
+		return qrMatrix{}, false
+	}
+	qrCacheMu.Lock()
+	if len(qrCache) >= 64 {
+		qrCache = make(map[qrCacheKey]qrMatrix, 16)
+	}
+	qrCache[key] = m
+	qrCacheMu.Unlock()
+	return m, true
+}
+
+func encodeQRUncached(text string, level qrECLevel) (qrMatrix, bool) {
 	data := []byte(text)
 	specs := qrSpecsL
 	if level == qrECM {

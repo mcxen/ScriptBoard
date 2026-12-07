@@ -53,9 +53,47 @@ if [ "$OS" = "Darwin" ]; then
   fi
 
   if [ -z "$SSID" ] || [ "$SSID" = "<redacted>" ]; then
-    PREF="$(networksetup -listpreferredwirelessnetworks "$IFACE" 2>/dev/null | sed -n '2p' | sed 's/^[[:space:]]*//')"
-    if [ -n "$PREF" ]; then
-      SSID="$PREF"
+    SCAN_HEX="$(printf 'show State:/Network/Interface/%s/AirPort\n' "$IFACE" | scutil 2>/dev/null | awk '/CachedScanRecord : <data> 0x/{sub(/.*0x/,""); print; exit}')"
+    if [ -n "$SCAN_HEX" ]; then
+      SCUTIL_SSID="$(printf '%s' "$SCAN_HEX" | xxd -r -p 2>/dev/null | plutil -convert xml1 -o - - 2>/dev/null | awk '
+        /<key>\$objects<\/key>/{inobj=1; next}
+        !inobj{next}
+        depth==0 && /<array>/{depth=1; next}
+        depth>0 {
+          if (depth==2 && idx==2) {
+            if (/<key>NS\.keys<\/key>/) { mode="k"; next }
+            if (/<key>NS\.objects<\/key>/) { mode="v"; next }
+          }
+          if (/<dict>|<array>/) {
+            if (depth==1) idx++
+            depth++
+            next
+          }
+          if (/<\/dict>|<\/array>/) {
+            depth--
+            if (depth==2) mode=""
+            if (depth==0) inobj=0
+            next
+          }
+          if (mode=="k" && /<integer>/) { gsub(/[^0-9]/,""); k[++nk]=$0; next }
+          if (mode=="v" && /<integer>/) { gsub(/[^0-9]/,""); v[++nv]=$0; next }
+          if (depth==1) {
+            if (/<string>/) {
+              s=$0; sub(/.*<string>/,"",s); sub(/<\/string>.*/,"",s)
+              obj[idx]=s
+            }
+            if (/<string>|<integer>|<real>|<data>|<true\/>|<false\/>/) idx++
+          }
+        }
+        END {
+          for (i=1; i<=nk && i<=nv; i++) {
+            if (obj[k[i]]=="SSID_STR") { print obj[v[i]]; exit }
+          }
+        }
+      ')"
+      if [ -n "$SCUTIL_SSID" ]; then
+        SSID="$SCUTIL_SSID"
+      fi
     fi
   fi
 
@@ -110,6 +148,100 @@ printf 'TXRATE=%s\n' "$TXRATE"
 printf 'COUNTRY=%s\n' "$COUNTRY"
 printf 'LEASE_START=%s\n' "$LEASE_START"
 printf 'LEASE_END=%s\n' "$LEASE_END"
+`
+
+	// BuiltinWiFiWindowsCommand runs under built-in Windows powershell.exe (no Git Bash needed)
+	// and parses both English and Chinese localized `netsh wlan show interfaces` output.
+	BuiltinWiFiWindowsCommand = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$status = "OFFLINE"
+$hostName = $env:COMPUTERNAME
+$iface = ""
+$ssid = ""
+$ip = ""
+$gw = ""
+$subnet = ""
+$dns = ""
+$mac = ""
+$sec = ""
+$phy = ""
+$chan = ""
+$rssi = ""
+$txRate = ""
+
+try {
+  $lines = & netsh wlan show interfaces 2>$null
+  foreach ($line in $lines) {
+    if ($line -match '^\s*(?:Name|名称)\s*:\s*(.+)$') { $iface = $Matches[1].Trim(); continue }
+    if ($line -match '^\s*(?:Physical address|物理地址)\s*:\s*(.+)$') { $mac = $Matches[1].Trim().ToUpper(); continue }
+    if ($line -match '^\s*(?:State|状态)\s*:\s*(.+)$') {
+      $st = $Matches[1].Trim()
+      if ($st -match 'connected|已连接' -and $st -notmatch 'disconnected|已断开') { $status = "CONNECTED" }
+      continue
+    }
+    if ($line -match '^\s*SSID\s*:\s*(.+)$') { $ssid = $Matches[1].Trim(); continue }
+    if ($line -match '^\s*(?:Radio type|无线电类型)\s*:\s*(.+)$') { $phy = $Matches[1].Trim(); continue }
+    if ($line -match '^\s*(?:Authentication|身份验证)\s*:\s*(.+)$') { $sec = $Matches[1].Trim(); continue }
+    if ($line -match '^\s*(?:Channel|信道)\s*:\s*([0-9]+)') {
+      $chNum = [int]$Matches[1]
+      $band = if ($chNum -ge 36) { "5GHz" } else { "2.4GHz" }
+      $chan = "$chNum ($band)"
+      continue
+    }
+    if ($line -match '^\s*(?:Transmit rate|传输速率)[^:]*:\s*([0-9.]+)') { $txRate = $Matches[1].Trim(); continue }
+    if ($line -match '^\s*(?:Signal|信号)\s*:\s*([0-9]+)%') {
+      $sig = [int]$Matches[1]
+      $rssi = [string]([math]::Floor($sig / 2) - 100)
+      continue
+    }
+  }
+} catch {}
+
+try {
+  $cfg = $null
+  if ($iface) {
+    $cfg = Get-NetIPConfiguration -InterfaceAlias $iface -ErrorAction SilentlyContinue | Select-Object -First 1
+  }
+  if (-not $cfg) {
+    $cfg = Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -ne $null } | Select-Object -First 1
+  }
+  if ($cfg) {
+    if (-not $iface -and $cfg.InterfaceAlias) { $iface = $cfg.InterfaceAlias }
+    if ($cfg.IPv4Address) {
+      $v4 = $cfg.IPv4Address | Select-Object -First 1
+      $ip = $v4.IPAddress
+      if ($v4.PrefixLength -eq 24) { $subnet = "255.255.255.0" }
+      elseif ($v4.PrefixLength -eq 16) { $subnet = "255.255.0.0" }
+      elseif ($v4.PrefixLength) { $subnet = "/$($v4.PrefixLength)" }
+    }
+    if ($cfg.IPv4DefaultGateway) {
+      $gw = ($cfg.IPv4DefaultGateway | Select-Object -First 1).NextHop
+    }
+    if ($cfg.DNSServer) {
+      $dnsList = @($cfg.DNSServer | ForEach-Object { $_.ServerAddresses } | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -Unique)
+      if ($dnsList.Count -gt 0) { $dns = ($dnsList -join ", ") }
+    }
+    if ($ip -and $status -eq "OFFLINE") { $status = "CONNECTED" }
+  }
+} catch {}
+
+Write-Output "STATUS=$status"
+Write-Output "HOST=$hostName"
+Write-Output "IFACE=$iface"
+Write-Output "SSID=$ssid"
+Write-Output "IP=$ip"
+Write-Output "GW=$gw"
+Write-Output "SUBNET=$subnet"
+Write-Output "DNS=$dns"
+Write-Output "MAC=$mac"
+Write-Output "SECURITY=$sec"
+Write-Output "PHY=$phy"
+Write-Output "CHANNEL=$chan"
+Write-Output "RSSI=$rssi"
+Write-Output "NOISE="
+Write-Output "TXRATE=$txRate"
+Write-Output "COUNTRY="
+Write-Output "LEASE_START="
+Write-Output "LEASE_END="
 `
 )
 

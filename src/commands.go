@@ -53,12 +53,22 @@ var (
 )
 
 // ensureBuiltinCommands seeds shipped command tasks (such as net-ping and net-wifi) once,
-// backfilling default display styles on unmodified legacy entries.
+// backfilling default display styles and upgrading shipped builtin scripts on unmodified entries.
 func (a *app) ensureBuiltinCommands() error {
 	for _, builtin := range []cmdrun.Spec{cmdrun.BuiltinPingSpec(), cmdrun.BuiltinWiFiSpec()} {
 		if sp, ok := a.store.Command(builtin.ID); ok {
+			changed := false
+			if sp.Builtin && sp.ID == cmdrun.BuiltinWiFiID && sp.Command != builtin.Command && sp.WorkDir == "" && len(sp.Env) == 0 {
+				sp.Shell = builtin.Shell
+				sp.Command = builtin.Command
+				sp.Extract = builtin.Extract
+				changed = true
+			}
 			if sp.Builtin && sp.Display == nil && cmdrun.IsTrustedBuiltin(sp) {
 				sp.Display = builtin.Display.Clone()
+				changed = true
+			}
+			if changed {
 				if err := a.store.SaveCommand(sp); err != nil {
 					return err
 				}

@@ -37,6 +37,8 @@ const (
 	MaxBodyBytes = 2 << 20
 	// MaxTotalBytes is what the cache may grow to before the oldest files go.
 	MaxTotalBytes = 64 << 20
+
+	maxMemEntries = 256
 )
 
 // Entry is one cached response: when it was fetched and what it said.
@@ -45,10 +47,24 @@ type Entry struct {
 	Body json.RawMessage `json:"body"`
 }
 
+type resCacheKey struct {
+	owner string
+	key   string
+}
+
+type resCacheEntry struct {
+	at   time.Time
+	data []byte
+}
+
 // Store is the cache in one folder. It is safe for concurrent use.
 type Store struct {
-	dir string
-	mu  sync.Mutex
+	dir       string
+	mu        sync.Mutex
+	sizeBytes int64
+	sizeValid bool
+	srcCache  map[string]Entry
+	resCache  map[resCacheKey]resCacheEntry
 }
 
 // Open returns the cache in dir, which is created when it is first written.
@@ -84,10 +100,67 @@ func write(path string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
+func (s *Store) writeTrackedLocked(path string, data []byte) error {
+	var oldSize int64
+	if s.sizeValid {
+		if info, err := os.Stat(path); err == nil {
+			oldSize = info.Size()
+		}
+	}
+	if err := write(path, data); err != nil {
+		return err
+	}
+	if s.sizeValid {
+		s.sizeBytes += int64(len(data)) - oldSize
+		if s.sizeBytes < 0 {
+			s.sizeBytes = 0
+		}
+	}
+	return nil
+}
+
+func (s *Store) removeTrackedLocked(path string) error {
+	var oldSize int64
+	if s.sizeValid {
+		if info, err := os.Stat(path); err == nil {
+			oldSize = info.Size()
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	if s.sizeValid && oldSize > 0 {
+		s.sizeBytes -= oldSize
+		if s.sizeBytes < 0 {
+			s.sizeBytes = 0
+		}
+	}
+	return nil
+}
+
+func (s *Store) cacheSrcLocked(url string, e Entry) {
+	if s.srcCache == nil || len(s.srcCache) >= maxMemEntries {
+		s.srcCache = make(map[string]Entry, 32)
+	}
+	s.srcCache[url] = Entry{At: e.At, Body: bytes.Clone(e.Body)}
+}
+
+func (s *Store) cacheResLocked(owner, key string, data []byte, at time.Time) {
+	if s.resCache == nil || len(s.resCache) >= maxMemEntries {
+		s.resCache = make(map[resCacheKey]resCacheEntry, 32)
+	}
+	s.resCache[resCacheKey{owner: owner, key: key}] = resCacheEntry{at: at, data: bytes.Clone(data)}
+}
+
 // Get is the latest response cached for url.
 func (s *Store) Get(url string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.srcCache != nil {
+		if e, ok := s.srcCache[url]; ok {
+			return Entry{At: e.At, Body: bytes.Clone(e.Body)}, true
+		}
+	}
 	b, err := os.ReadFile(s.path("src", url, ".json"))
 	if err != nil {
 		return Entry{}, false
@@ -99,6 +172,7 @@ func (s *Store) Get(url string) (Entry, bool) {
 	if json.Unmarshal(b, &rec) != nil || rec.URL != url {
 		return Entry{}, false
 	}
+	s.cacheSrcLocked(url, rec.Entry)
 	return rec.Entry, true
 }
 
@@ -118,9 +192,10 @@ func (s *Store) Put(url string, body []byte, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := write(s.path("src", url, ".json"), rec); err != nil {
+	if err := s.writeTrackedLocked(s.path("src", url, ".json"), rec); err != nil {
 		return err
 	}
+	s.cacheSrcLocked(url, Entry{At: at, Body: body})
 	return s.appendHistory(url, Entry{At: at, Body: body})
 }
 
@@ -155,7 +230,7 @@ func (s *Store) appendHistory(url string, e Entry) error {
 		buf.Write(line)
 		buf.WriteByte('\n')
 	}
-	return write(path, buf.Bytes())
+	return s.writeTrackedLocked(path, buf.Bytes())
 }
 
 func readHistory(path string) []Entry {
@@ -207,6 +282,11 @@ func (s *Store) resultPath(owner, key string) string {
 func (s *Store) GetResultOf(owner, key string) ([]byte, time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.resCache != nil {
+		if e, ok := s.resCache[resCacheKey{owner: owner, key: key}]; ok {
+			return bytes.Clone(e.data), e.at, true
+		}
+	}
 	b, err := os.ReadFile(s.resultPath(owner, key))
 	if err != nil {
 		return nil, time.Time{}, false
@@ -219,6 +299,7 @@ func (s *Store) GetResultOf(owner, key string) ([]byte, time.Time, bool) {
 	if json.Unmarshal(b, &rec) != nil || rec.Key != key {
 		return nil, time.Time{}, false
 	}
+	s.cacheResLocked(owner, key, rec.Data, rec.At)
 	return rec.Data, rec.At, true
 }
 
@@ -238,9 +319,10 @@ func (s *Store) PutResultOf(owner, key string, data []byte, at time.Time) error 
 	if err != nil {
 		return err
 	}
-	if err := write(s.resultPath(owner, key), rec); err != nil {
+	if err := s.writeTrackedLocked(s.resultPath(owner, key), rec); err != nil {
 		return err
 	}
+	s.cacheResLocked(owner, key, data, at)
 	return s.pruneLocked(MaxTotalBytes)
 }
 
@@ -248,8 +330,9 @@ func (s *Store) PutResultOf(owner, key string, data []byte, at time.Time) error 
 func (s *Store) Forget(url string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.srcCache, url)
 	for _, p := range []string{s.path("src", url, ".json"), s.path("hist", url, ".jsonl")} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := s.removeTrackedLocked(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
@@ -263,6 +346,12 @@ func (s *Store) ForgetOwner(owner string) error {
 	if owner == "" {
 		return nil
 	}
+	for k := range s.resCache {
+		if k.owner == owner {
+			delete(s.resCache, k)
+		}
+	}
+	s.sizeValid = false
 	if err := os.RemoveAll(filepath.Join(s.dir, "res", name(owner))); err != nil {
 		return err
 	}
@@ -286,7 +375,7 @@ func (s *Store) PutBlob(owner, key string, data []byte) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := s.blobPath(owner, key)
-	if err := write(path, data); err != nil {
+	if err := s.writeTrackedLocked(path, data); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -307,7 +396,7 @@ func (s *Store) BlobPath(owner, key string) (string, bool) {
 func (s *Store) ForgetBlob(owner, key string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := os.Remove(s.blobPath(owner, key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := s.removeTrackedLocked(s.blobPath(owner, key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -316,10 +405,7 @@ func (s *Store) ForgetBlob(owner, key string) error {
 // MaxBlobBytes bounds one kept picture.
 const MaxBlobBytes = 8 << 20
 
-// Size is the bytes the cache takes.
-func (s *Store) Size() int64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) scanSizeLocked() int64 {
 	var n int64
 	filepath.WalkDir(s.dir, func(_ string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
@@ -329,7 +415,19 @@ func (s *Store) Size() int64 {
 		}
 		return nil
 	})
+	s.sizeBytes = n
+	s.sizeValid = true
 	return n
+}
+
+// Size is the bytes the cache takes.
+func (s *Store) Size() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sizeValid {
+		return s.sizeBytes
+	}
+	return s.scanSizeLocked()
 }
 
 // Clear deletes the cache.
@@ -339,11 +437,18 @@ func (s *Store) Clear() error {
 	if err := os.RemoveAll(s.dir); err != nil {
 		return err
 	}
+	s.sizeBytes = 0
+	s.sizeValid = true
+	s.srcCache = nil
+	s.resCache = nil
 	return nil
 }
 
 // pruneLocked deletes the oldest files until the cache is at most max bytes.
 func (s *Store) pruneLocked(max int64) error {
+	if s.sizeValid && s.sizeBytes <= max {
+		return nil
+	}
 	type file struct {
 		path string
 		size int64
@@ -362,16 +467,26 @@ func (s *Store) pruneLocked(max int64) error {
 		return nil
 	})
 	if total <= max {
+		s.sizeBytes = total
+		s.sizeValid = true
 		return nil
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
+	evicted := false
 	for _, f := range files {
 		if total <= max {
 			break
 		}
 		if os.Remove(f.path) == nil {
 			total -= f.size
+			evicted = true
 		}
+	}
+	s.sizeBytes = total
+	s.sizeValid = true
+	if evicted {
+		s.srcCache = nil
+		s.resCache = nil
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -191,7 +193,7 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	// Switch to cached screenshot tab on detail page.
 	click(t, tt, "本地渲染截图")
 	settle(tt)
-	requireText(t, tt, "由本机缓存自主渲染（无需原作者上传图片）")
+	requireText(t, tt, "由本机缓存或市场预渲染提供（离线也可查看）")
 
 	// Switch to Markdown docs tab -> renders Front Matter and Markdown table.
 	click(t, tt, "说明文档")
@@ -318,4 +320,285 @@ func TestCommunityMarketEnglishAndMac9(t *testing.T) {
 	settle(tt2)
 	requireText(t, tt2, "社区金价")
 	savePNG(t, tt2, "26-community-market-mac9")
+}
+
+func TestAgyResetsPreviewMockChangelogAndZipBundle(t *testing.T) {
+	barSrc, err := os.ReadFile(filepath.Join("..", "docs", "examples", "agy-resets.bar"))
+	if err != nil {
+		t.Fatalf("read agy-resets.bar: %v", err)
+	}
+	jsSrc, err := os.ReadFile(filepath.Join("..", "docs", "examples", "agy-resets.js"))
+	if err != nil {
+		t.Fatalf("read agy-resets.js: %v", err)
+	}
+
+	barMock := json.RawMessage(`{
+  "http": [
+    {"match": "/api/v1/status", "body": {"data":{"latest_reset":{"id":"2129","announced_at":"2026-12-05T22:05:13Z","kind":"weekly","note":"Weekly Gemini reset","text":"Resetting Gemini quota!","source":{"author":"_mohansolo"}},"stats":{"total":19,"avg_interval_days":11,"longest_gap_days":44}},"meta":{"generated_at":"2026-12-06T15:50:00Z"}}},
+    {"match": "/api/v1/resets", "body": {"data":[{"id":"2129","announced_at":"2026-12-05T22:05:13Z","kind":"weekly","note":"Weekly Gemini reset","text":"Resetting Gemini quota!","source":{"author":"_mohansolo"}}],"pagination":{"has_more":false}}}
+  ]
+}`)
+	jsMock := json.RawMessage(`{
+  "sources": {
+    "status": {"data":{"latest_reset":{"id":"2129","announced_at":"2026-12-05T22:05:13Z","kind":"weekly","note":"Weekly Gemini reset"},"stats":{"total":19,"avg_interval_days":11,"longest_gap_days":44}}},
+    "resets": {"data":[{"id":"2129","announced_at":"2026-12-05T22:05:13Z","kind":"weekly","note":"Weekly Gemini reset","source":{"author":"_mohansolo"}}]}
+  }
+}`)
+
+	a := newTestApp(t)
+	a.set.Offline = false
+	a.now = func() time.Time { return time.Date(2026, 12, 6, 16, 0, 0, 0, time.UTC) }
+
+	// 1. Both .bar and .js AgyResets render real data offline via mock.json & compress to compact JPEGs.
+	lb, db, err := a.renderSandboxWidgetWithMock("bar", "AgyResets", string(barSrc), barMock, false)
+	if err != nil {
+		t.Fatalf("render agy-resets.bar with mock: %v", err)
+	}
+	if len(lb) == 0 || len(db) == 0 || len(lb) > 120*1024 {
+		t.Fatalf("expected compact compressed preview bytes, got light=%d dark=%d", len(lb), len(db))
+	}
+	lj, dj, err := a.renderSandboxWidgetWithMock("js", "AgyResets · 卡片版", string(jsSrc), jsMock, false)
+	if err != nil {
+		t.Fatalf("render agy-resets.js with mock: %v", err)
+	}
+	if len(lj) == 0 || len(dj) == 0 {
+		t.Fatalf("expected non-empty js previews")
+	}
+
+	// 2. Pack and unpack .zip widget bundle (with CHANGELOG.md, mock.json, and compressed previews).
+	bundle := community.WidgetBundle{
+		Detail: community.WidgetDetail{
+			Manifest: community.Widget{
+				ID:          "agy-resets",
+				Kind:        "bar",
+				Name:        "AgyResets",
+				Version:     "1.0.0",
+				Author:      "ScriptBoard 社区",
+				Category:    "other",
+				Icon:        "rotate-ccw",
+				Permissions: []string{"network"},
+				SHA256:      "testsha11223344",
+			},
+			Source:    string(barSrc),
+			Changelog: "## v1.0.0\n- 新增 26 周配额重置热力图与时间线详情钻取",
+			Mock:      barMock,
+		},
+		PreviewLight: lb,
+		PreviewDark:  db,
+	}
+	zipBytes, err := community.PackWidgetZip(bundle)
+	if err != nil {
+		t.Fatalf("PackWidgetZip: %v", err)
+	}
+	unpacked, err := community.UnpackWidgetZip(zipBytes)
+	if err != nil {
+		t.Fatalf("UnpackWidgetZip: %v", err)
+	}
+	if unpacked.Detail.Manifest.ID != "agy-resets" || !strings.Contains(unpacked.Detail.Changelog, "热力图") || len(unpacked.PreviewLight) == 0 {
+		t.Fatalf("unexpected unpacked bundle: %+v", unpacked.Detail.Manifest)
+	}
+
+	// 3. Mock market server where PreviewURL returns our compressed preview AND widget detail has mock + changelog.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/market/index":
+			w.Header().Set("content-type", "application/json")
+			idx := community.IndexResponse{
+				Version: 1,
+				Repo:    "mcxen/ScriptBoard-Market",
+				Widgets: []community.Widget{
+					{
+						ID:             "agy-resets",
+						Kind:           "bar",
+						Name:           "AgyResets",
+						Version:        "1.0.0",
+						Author:         "ScriptBoard 社区",
+						Category:       "other",
+						Icon:           "rotate-ccw",
+						Permissions:    []string{"network"},
+						SHA256:         "testsha11223344",
+						Preview:        "preview.jpg",
+						PreviewDark:    "preview-dark.jpg",
+						PreviewURL:     "http://" + r.Host + "/api/market/widgets/agy-resets/preview.jpg",
+						PreviewDarkURL: "http://" + r.Host + "/api/market/widgets/agy-resets/preview-dark.jpg",
+					},
+				},
+			}
+			_ = json.NewEncoder(w).Encode(idx)
+		case "/api/market/widgets/agy-resets":
+			w.Header().Set("content-type", "application/json")
+			_ = json.NewEncoder(w).Encode(bundle.Detail)
+		case "/api/market/widgets/agy-resets/preview.jpg":
+			w.Header().Set("content-type", "image/jpeg")
+			_, _ = w.Write(lb)
+		case "/api/market/widgets/agy-resets/preview-dark.jpg":
+			w.Header().Set("content-type", "image/jpeg")
+			_, _ = w.Write(db)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	a.set.CommunityURL = srv.URL
+	tt := ui.NewTester(a.view, 1180, 780)
+	click(t, tt, "社区")
+	settle(tt)
+	settle(tt)
+
+	// Cached preview must match uploaded compressed JPEG (never overwritten by offline error screen!).
+	cachedL, cachedD, ok := a.readCommCachePreviewPNGs("agy-resets", "testsha11223")
+	if !ok || len(cachedL) != len(lb) || len(cachedD) != len(db) {
+		t.Fatalf("expected PreviewURL bytes preserved in cache (got %d/%d, want %d/%d)", len(cachedL), len(cachedD), len(lb), len(db))
+	}
+
+	// Open detail page -> interactive sandbox runs offline with mock.json (real data, not "数据获取失败").
+	click(t, tt, "详情")
+	settle(tt)
+	settle(tt)
+	requireText(t, tt, "离线演示数据")
+	requireText(t, tt, "累计 19 次")
+	absent(t, tt, "数据获取失败")
+
+	// Docs tab includes Changelog!
+	click(t, tt, "说明文档")
+	settle(tt)
+	requireText(t, tt, "更新日志")
+	requireText(t, tt, "新增 26 周配额重置热力图与时间线详情钻取")
+
+	// Import via .zip bundle directly.
+	if err := a.importWidgetZipBytes(zipBytes); err != nil {
+		t.Fatalf("importWidgetZipBytes: %v", err)
+	}
+	if _, ok := a.installedCommunityScript("agy-resets"); !ok {
+		t.Fatalf("expected agy-resets installed from zip bundle")
+	}
+}
+
+func TestCommunityOfflineSnapshotFallback(t *testing.T) {
+	a := newTestApp(t)
+	a.set.Offline = false
+	// Point to an unreachable loopback port so live market fails completely.
+	a.set.CommunityURL = "http://127.0.0.1:1"
+	tt := ui.NewTester(a.view, 1180, 780)
+	click(t, tt, "社区")
+	settle(tt)
+	settle(tt)
+
+	// Embedded snapshot should populate AgyResets even with zero network!
+	if len(a.comm.items) == 0 {
+		t.Fatalf("expected embedded snapshot to populate community items offline")
+	}
+	requireText(t, tt, "AgyResets")
+}
+
+func TestGenerateOfflineMarketSnapshot(t *testing.T) {
+	if os.Getenv("SB_GEN_SNAPSHOT") != "1" {
+		t.Skip("set SB_GEN_SNAPSHOT=1 to rebuild src/internal/community/snapshot.zip from market")
+	}
+	cl := community.New(community.DefaultBaseURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	idx, err := cl.List(ctx)
+	if err != nil {
+		t.Fatalf("list live market: %v", err)
+	}
+
+	a := newTestApp(t)
+	a.set.Offline = false
+	a.now = func() time.Time { return time.Date(2026, 12, 6, 16, 0, 0, 0, time.UTC) }
+
+	agyBarMock := json.RawMessage(`{
+  "http": [
+    {"match": "/api/v1/status", "body": {"data":{"latest_reset":{"id":"2129336314948681895","announced_at":"2026-12-05T22:05:13Z","kind":"unspecified","models":["gemini"],"plans":["all"],"trigger":"none","note":"Reset announced to celebrate reaching 5 million weekly active users.","text":"Antigravity is growing quickly, just hit 5 million weekly active users! Resetting Gemini quota for everyone!","source":{"type":"x_post","author":"_mohansolo","url":"https://x.com/_mohansolo/status/2129336314948681895"}},"stats":{"total":19,"avg_interval_days":11,"longest_gap_days":44}},"meta":{"api_version":"v1","generated_at":"2026-12-06T15:50:00Z"}}},
+    {"match": "/api/v1/resets", "body": {"data":[{"id":"2129336314948681895","announced_at":"2026-12-05T22:05:13Z","kind":"unspecified","models":["gemini"],"plans":["all"],"trigger":"none","note":"Reset announced to celebrate reaching 5 million weekly active users.","text":"Antigravity is growing quickly, just hit 5 million weekly active users! Resetting Gemini quota for everyone!","source":{"type":"x_post","author":"_mohansolo","url":"https://x.com/_mohansolo/status/2129336314948681895"}},{"id":"2127648858826223888","announced_at":"2026-12-01T06:19:52Z","kind":"weekly","models":["gemini"],"plans":["all"],"trigger":"product_release","note":"Weekly quota reset alongside model selector cleanup.","text":"Resetting Gemini quota on AGY for all users.","source":{"type":"x_post","author":"_mohansolo","url":"https://x.com/_mohansolo/status/2127648858826223888"}},{"id":"2124000000000000001","announced_at":"2026-11-22T18:10:00Z","kind":"rate_limit","models":["gemini"],"plans":["pro"],"trigger":"rate_limit_spike","limit_change":"+20%","note":"Emergency reset after elevated rate limit throttling.","text":"We saw elevated rate limits earlier today and have reset quotas for Pro users.","source":{"type":"x_post","author":"_anshulr","url":"https://x.com/_anshulr/status/2124000000000000001"}}],"pagination":{"has_more":false}}}
+  ]
+}`)
+	agyJSMock := json.RawMessage(`{
+  "sources": {
+    "status": {"data":{"latest_reset":{"id":"2129336314948681895","announced_at":"2026-12-05T22:05:13Z","kind":"unspecified","note":"Reset announced to celebrate reaching 5 million weekly active users.","source":{"author":"_mohansolo"}},"stats":{"total":19,"avg_interval_days":11,"longest_gap_days":44}}},
+    "resets": {"data":[{"id":"2129336314948681895","announced_at":"2026-12-05T22:05:13Z","kind":"unspecified","note":"Reset announced to celebrate reaching 5 million weekly active users.","source":{"author":"_mohansolo"}},{"id":"2127648858826223888","announced_at":"2026-12-01T06:19:52Z","kind":"weekly","note":"Weekly quota reset alongside model selector cleanup.","source":{"author":"_mohansolo"}},{"id":"2124000000000000001","announced_at":"2026-11-22T18:10:00Z","kind":"rate_limit","note":"Emergency reset after elevated rate limit throttling.","source":{"author":"_anshulr"}}]}
+  }
+}`)
+
+	ipMock := json.RawMessage(`{"netprobe":{"fetchedAt":1795353300000,"hero":{"ip":"39.180.138.19","countryCode":"cn","country":"China","region":"Zhejiang","city":"Hangzhou","isp":"China Mobile","geoZh":"中国 浙江 杭州 移动","geoEn":"China Zhejiang Hangzhou China Mobile","source":"IP.cn","propertyZh":"家庭宽带 (ISP)","propertyEn":"Residential (ISP)","risk":{"ip":"39.180.138.19","cidr":"39.180.138.0/24","asn":56041,"asOrganization":"China Mobile","isResidential":true,"abuser_score":"0.0008 (Low)"}},"probes":[{"name":"字节跳动","enName":"ByteDance","icon":"bytedance","tag":"domestic","medianMs":19,"minMs":17,"maxMs":22,"success":12,"total":12,"dots":[19,18,20,19,21,18,19,17,20,19,18,22]},{"name":"GitHub","enName":"GitHub","icon":"github","tag":"international","medianMs":53,"minMs":49,"maxMs":62,"success":12,"total":12,"dots":[53,55,51,54,58,52,49,53,56,51,54,62]}]}}`)
+
+	var bundles []community.WidgetBundle
+	for i := range idx.Widgets {
+		w := &idx.Widgets[i]
+		det, err := cl.Get(ctx, w.ID)
+		if err != nil {
+			t.Logf("skip %s: %v", w.ID, err)
+			continue
+		}
+		if det.Changelog == "" {
+			det.Changelog = "## v" + w.Version + "\n- " + w.Description
+		}
+		switch w.ID {
+		case "agy-resets":
+			if len(det.Mock) == 0 {
+				det.Mock = agyBarMock
+			}
+		case "agy-resets-card":
+			if len(det.Mock) == 0 {
+				det.Mock = agyJSMock
+			}
+		case "ip-dashboard":
+			if len(det.Mock) == 0 {
+				det.Mock = ipMock
+			}
+		}
+
+		var lb, db []byte
+		if w.PreviewURL != "" {
+			if rawL, errL := cl.FetchBytes(ctx, w.PreviewURL); errL == nil && len(rawL) > 32 {
+				if compL, cErr := compressPreviewBytes(rawL, 480, 84); cErr == nil {
+					lb = compL
+				} else {
+					lb = rawL
+				}
+			}
+			if w.PreviewDarkURL != "" {
+				if rawD, errD := cl.FetchBytes(ctx, w.PreviewDarkURL); errD == nil && len(rawD) > 32 {
+					if compD, cErr := compressPreviewBytes(rawD, 480, 84); cErr == nil {
+						db = compD
+					} else {
+						db = rawD
+					}
+				}
+			}
+		}
+		if len(lb) == 0 {
+			live := len(det.Mock) == 0 && widgetNeedsExternalAccess(*w, det.Source)
+			l2, d2, rErr := a.renderSandboxWidgetWithMock(w.Kind, w.Name, det.Source, det.Mock, live)
+			if rErr == nil {
+				lb, db = l2, d2
+			} else {
+				t.Logf("render %s err=%v", w.ID, rErr)
+			}
+		}
+		if len(lb) > 0 && len(db) == 0 {
+			db = lb
+		}
+		if len(lb) > 0 {
+			w.Preview = "preview.jpg"
+			w.PreviewDark = "preview-dark.jpg"
+			det.Manifest.Preview = "preview.jpg"
+			det.Manifest.PreviewDark = "preview-dark.jpg"
+		}
+		bundles = append(bundles, community.WidgetBundle{
+			Detail:       det,
+			PreviewLight: lb,
+			PreviewDark:  db,
+		})
+	}
+	zipBytes, err := community.PackSnapshotZip(idx, bundles)
+	if err != nil {
+		t.Fatalf("PackSnapshotZip: %v", err)
+	}
+	outPath := filepath.Join("internal", "community", "snapshot.zip")
+	if err := os.WriteFile(outPath, zipBytes, 0o644); err != nil {
+		t.Fatalf("write snapshot.zip: %v", err)
+	}
+	t.Logf("wrote %s (%d bytes, %d widgets)", outPath, len(zipBytes), len(bundles))
 }

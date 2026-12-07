@@ -69,9 +69,13 @@ export async function handleRequest(request, env) {
     return listWidgets(env, repo, branch, url);
   }
 
-  const previewMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})\/(preview(?:-dark)?\.png)$/);
-  if (request.method === "GET" && previewMatch) {
-    return getWidgetPreview(env, repo, branch, previewMatch[1], previewMatch[2]);
+  if ((request.method === "GET" || request.method === "HEAD") && subPath === "/snapshot.zip") {
+    return getMarketSnapshotZip(env, repo, branch, request.method === "HEAD");
+  }
+
+  const previewMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})\/(preview(?:-dark)?\.(?:png|jpe?g|webp))$/);
+  if ((request.method === "GET" || request.method === "HEAD") && previewMatch) {
+    return getWidgetPreview(env, repo, branch, previewMatch[1], previewMatch[2], request.method === "HEAD");
   }
 
   const widgetMatch = subPath.match(/^\/widgets\/([a-z0-9][a-z0-9-]{1,47})$/);
@@ -148,24 +152,42 @@ async function getWidget(env, repo, branch, id, origin) {
   }
   const manifest = await manifestRes.json();
   const file = manifest.file || (manifest.kind === "bar" ? "widget.bar" : "widget.js");
-  const srcRes = await ghRaw(env, repo, `widgets/${id}/${file}`, branch);
+  const [srcRes, clRes, mockRes] = await Promise.all([
+    ghRaw(env, repo, `widgets/${id}/${file}`, branch),
+    ghRaw(env, repo, `widgets/${id}/CHANGELOG.md`, branch),
+    ghRaw(env, repo, `widgets/${id}/mock.json`, branch),
+  ]);
   if (!srcRes.ok) {
     return fail(502, `读取组件源码失败 (${srcRes.status})`);
   }
   const source = await srcRes.text();
   const decorated = decorateWidget(manifest, repo, branch, origin);
-  return json(
-    {
-      manifest: decorated,
-      source,
-      github_url: decorated.github_url,
-    },
-    200,
-    { "cache-control": "public, max-age=30" },
-  );
+  const payload = {
+    manifest: decorated,
+    source,
+    github_url: decorated.github_url,
+  };
+  if (clRes.ok) {
+    const clText = (await clRes.text()).trim();
+    if (clText) payload.changelog = clText;
+  }
+  if (mockRes.ok) {
+    try {
+      payload.mock = await mockRes.json();
+    } catch {
+      // ignore invalid optional mock.json
+    }
+  }
+  return json(payload, 200, { "cache-control": "public, max-age=30" });
 }
 
-async function getWidgetPreview(env, repo, branch, id, fileName) {
+function previewContentType(fileName) {
+  if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) return "image/jpeg";
+  if (fileName.endsWith(".webp")) return "image/webp";
+  return "image/png";
+}
+
+async function getWidgetPreview(env, repo, branch, id, fileName, headOnly = false) {
   const res = await ghRaw(env, repo, `widgets/${id}/${fileName}`, branch);
   if (res.status === 404) {
     return fail(404, "该组件暂未提供预览图");
@@ -173,18 +195,39 @@ async function getWidgetPreview(env, repo, branch, id, fileName) {
   if (!res.ok) {
     return fail(502, `读取预览图失败 (${res.status})`);
   }
+  const headers = {
+    "content-type": previewContentType(fileName),
+    "cache-control": "public, max-age=3600",
+    ...CORS_HEADERS,
+  };
+  if (headOnly) {
+    return new Response(null, { status: 200, headers });
+  }
   const bytes = await res.arrayBuffer();
-  return new Response(bytes, {
-    status: 200,
-    headers: {
-      "content-type": "image/png",
-      "cache-control": "public, max-age=3600",
-      ...CORS_HEADERS,
-    },
-  });
+  return new Response(bytes, { status: 200, headers });
 }
 
-function parseBase64PNG(raw, label) {
+async function getMarketSnapshotZip(env, repo, branch, headOnly = false) {
+  const res = await ghRaw(env, repo, "market-snapshot.zip", branch);
+  if (res.status === 404) {
+    return fail(404, "市场尚未生成离线快照包");
+  }
+  if (!res.ok) {
+    return fail(502, `读取离线快照失败 (${res.status})`);
+  }
+  const headers = {
+    "content-type": "application/zip",
+    "cache-control": "public, max-age=300",
+    ...CORS_HEADERS,
+  };
+  if (headOnly) {
+    return new Response(null, { status: 200, headers });
+  }
+  const bytes = await res.arrayBuffer();
+  return new Response(bytes, { status: 200, headers });
+}
+
+function parseBase64Preview(raw, label) {
   if (!raw) return null;
   let b64 = String(raw).trim();
   const idx = b64.indexOf("base64,");
@@ -197,22 +240,30 @@ function parseBase64PNG(raw, label) {
   try {
     bin = atob(b64);
   } catch {
-    throw new Error(`${label} 不是合法的 Base64 PNG 数据`);
+    throw new Error(`${label} 不是合法的 Base64 图片数据`);
   }
   if (bin.length > MAX_PREVIEW_BYTES) {
     throw new Error(`${label} 超过 512 KB 限制`);
   }
-  // Verify PNG magic signature: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    bin.length < 16 ||
-    bin.charCodeAt(0) !== 0x89 ||
-    bin.charCodeAt(1) !== 0x50 ||
-    bin.charCodeAt(2) !== 0x4e ||
-    bin.charCodeAt(3) !== 0x47
-  ) {
-    throw new Error(`${label} 必须是 PNG 格式图片`);
-  }
-  return b64;
+  const isPNG =
+    bin.length >= 16 &&
+    bin.charCodeAt(0) === 0x89 &&
+    bin.charCodeAt(1) === 0x50 &&
+    bin.charCodeAt(2) === 0x4e &&
+    bin.charCodeAt(3) === 0x47;
+  const isJPEG =
+    bin.length >= 16 &&
+    bin.charCodeAt(0) === 0xff &&
+    bin.charCodeAt(1) === 0xd8 &&
+    bin.charCodeAt(2) === 0xff;
+  const isWEBP =
+    bin.length >= 16 &&
+    bin.slice(0, 4) === "RIFF" &&
+    bin.slice(8, 12) === "WEBP";
+  if (isPNG) return { b64, ext: "png" };
+  if (isJPEG) return { b64, ext: "jpg" };
+  if (isWEBP) return { b64, ext: "webp" };
+  throw new Error(`${label} 必须是 PNG / JPEG / WebP 格式图片`);
 }
 
 async function publishWidget(request, env, repo, branch, mode, origin) {
@@ -270,13 +321,26 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
     return fail(400, "组件名称长度需为 1 到 60 个字符");
   }
 
-  let previewB64 = null;
-  let previewDarkB64 = null;
+  let previewImg = null;
+  let previewDarkImg = null;
   try {
-    previewB64 = parseBase64PNG(body.preview_png, "浅色预览图");
-    previewDarkB64 = parseBase64PNG(body.preview_dark_png, "深色预览图");
+    previewImg = parseBase64Preview(body.preview_png, "浅色预览图");
+    previewDarkImg = parseBase64Preview(body.preview_dark_png, "深色预览图");
   } catch (err) {
     return fail(400, err.message);
+  }
+  const changelog = String(body.changelog ?? "").trim().slice(0, 32 * 1024);
+  let mockText = "";
+  if (body.mock !== undefined && body.mock !== null && body.mock !== "") {
+    mockText = typeof body.mock === "string" ? body.mock.trim() : JSON.stringify(body.mock, null, 2);
+    if (mockText.length > 64 * 1024) {
+      return fail(413, "演示 mock 数据过大，上限为 64 KB");
+    }
+    try {
+      JSON.parse(mockText);
+    } catch {
+      return fail(400, "演示 mock 数据必须是合法 JSON");
+    }
   }
 
   const description = String(body.description ?? "").trim().slice(0, 300);
@@ -338,11 +402,11 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
       created_at: now,
       updated_at: now,
     };
-    if (previewB64) {
-      manifest.preview = "preview.png";
+    if (previewImg) {
+      manifest.preview = `preview.${previewImg.ext}`;
     }
-    if (previewDarkB64) {
-      manifest.preview_dark = "preview-dark.png";
+    if (previewDarkImg) {
+      manifest.preview_dark = `preview-dark.${previewDarkImg.ext}`;
     }
 
     const nextWidgets = [manifest, ...existing.filter((w) => w.id !== id)];
@@ -374,32 +438,48 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
         content: JSON.stringify(nextIndex, null, 2) + "\n",
       },
     ];
+    if (changelog) {
+      treeItems.push({
+        path: `widgets/${id}/CHANGELOG.md`,
+        mode: "100644",
+        type: "blob",
+        content: changelog + "\n",
+      });
+    }
+    if (mockText) {
+      treeItems.push({
+        path: `widgets/${id}/mock.json`,
+        mode: "100644",
+        type: "blob",
+        content: mockText + "\n",
+      });
+    }
 
-    if (previewB64) {
+    if (previewImg) {
       const blobRes = await ghJSON(env, `/repos/${repo}/git/blobs`, {
         method: "POST",
-        body: { content: previewB64, encoding: "base64" },
+        body: { content: previewImg.b64, encoding: "base64" },
       });
       if (!blobRes.ok || !blobRes.data?.sha) {
         return fail(502, `上传浅色预览图失败 (${blobRes.status})`);
       }
       treeItems.push({
-        path: `widgets/${id}/preview.png`,
+        path: `widgets/${id}/preview.${previewImg.ext}`,
         mode: "100644",
         type: "blob",
         sha: blobRes.data.sha,
       });
     }
-    if (previewDarkB64) {
+    if (previewDarkImg) {
       const blobRes = await ghJSON(env, `/repos/${repo}/git/blobs`, {
         method: "POST",
-        body: { content: previewDarkB64, encoding: "base64" },
+        body: { content: previewDarkImg.b64, encoding: "base64" },
       });
       if (!blobRes.ok || !blobRes.data?.sha) {
         return fail(502, `上传深色预览图失败 (${blobRes.status})`);
       }
       treeItems.push({
-        path: `widgets/${id}/preview-dark.png`,
+        path: `widgets/${id}/preview-dark.${previewDarkImg.ext}`,
         mode: "100644",
         type: "blob",
         sha: blobRes.data.sha,

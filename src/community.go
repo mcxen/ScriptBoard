@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -92,6 +94,8 @@ type commState struct {
 	pubAuthor           string
 	pubIcon             string
 	pubDesc             string
+	pubChangelog        string
+	pubMock             string
 	pubSource           string
 	pubSourceExpand     bool
 	pubAttachPreview    bool
@@ -147,14 +151,18 @@ func (a *app) communityOfflineBlocked() bool {
 	return a.set.Offline && !isLoopbackURL(a.effectiveCommunityURL())
 }
 
-// loadCommunity hydrates cached catalog entries immediately, then syncs the
-// latest open marketplace index once per refresh cycle.
+// loadCommunity hydrates cached catalog entries immediately (falling back to
+// the embedded offline snapshot when uncached), then syncs the latest open
+// marketplace index once per refresh cycle.
 func (a *app) loadCommunity() {
 	if len(a.comm.items) == 0 {
 		if idx, ok := a.readCommCacheIndex(); ok {
 			a.comm.repo = idx.Repo
 			a.comm.items = idx.Widgets
 		}
+	}
+	if len(a.comm.items) == 0 && !a.communityOfflineBlocked() {
+		a.hydrateCommunitySnapshot(false)
 	}
 	cl := a.communityClient()
 	if !cl.Configured() || a.comm.loading || a.comm.loaded {
@@ -178,7 +186,12 @@ func (a *app) loadCommunity() {
 		a.post(func() {
 			a.comm.loading = false
 			if err != nil {
-				a.comm.err = err.Error()
+				if len(a.comm.items) == 0 {
+					a.hydrateCommunitySnapshot(false)
+				}
+				if len(a.comm.items) == 0 {
+					a.comm.err = err.Error()
+				}
 				return
 			}
 			a.comm.err = ""
@@ -258,14 +271,27 @@ func (a *app) loadCommunityDetail(id string) {
 	a.comm.detailLiveNet = false
 	a.comm.detailTab = 0
 
-	// Check local disk cache first for instant load & preview.
+	applyDetail := func(detail community.WidgetDetail) {
+		a.comm.detailLoading = false
+		a.comm.detail = &detail
+		if len(detail.Mock) == 0 && widgetNeedsExternalAccess(detail.Manifest, detail.Source) && detail.Manifest.PreviewURL != "" && !a.comm.detailLiveNet {
+			a.comm.detailTab = 1
+		}
+		a.ensureDetailSandbox(detail)
+	}
+
+	// Check local disk cache (and embedded offline snapshot) first for instant load & preview.
 	if w, ok := a.findCommunityWidget(id); ok {
 		digest := commSourceDigest(w)
 		if cached, ok := a.readCommCacheDetail(id, digest); ok {
-			a.comm.detailLoading = false
-			a.comm.detail = &cached
-			a.ensureDetailSandbox(cached)
+			applyDetail(cached)
 			return
+		}
+		if _, _, ok := a.hydrateWidgetFromSnapshot(id, digest); ok {
+			if cached, ok := a.readCommCacheDetail(id, digest); ok {
+				applyDetail(cached)
+				return
+			}
 		}
 	}
 
@@ -294,8 +320,7 @@ func (a *app) loadCommunityDetail(id string) {
 				a.comm.detailErr = err.Error()
 				return
 			}
-			a.comm.detail = &detail
-			a.ensureDetailSandbox(detail)
+			applyDetail(detail)
 		})
 	}
 	if a.win == nil {
@@ -595,6 +620,14 @@ func (a *app) submitPublish() {
 		Icon:        strings.TrimSpace(a.comm.pubIcon),
 		Description: strings.TrimSpace(a.comm.pubDesc),
 		Source:      src,
+		Changelog:   strings.TrimSpace(a.comm.pubChangelog),
+	}
+	if rawMock := strings.TrimSpace(a.comm.pubMock); rawMock != "" {
+		if !json.Valid([]byte(rawMock)) {
+			a.pushToast(tr("演示 mock 数据必须是合法 JSON"), "", "error", "", nil)
+			return
+		}
+		req.Mock = json.RawMessage(rawMock)
 	}
 	if a.comm.pubAttachPreview {
 		if len(a.comm.pubPreviewLightPNG) > 0 {
@@ -730,6 +763,13 @@ func (a *app) community(c *ui.Context, compact bool) {
 		case a.communityOfflineBlocked() && len(a.comm.items) == 0:
 			card(c).Children(func() {
 				empty(c, "globe", tr("离线模式"), tr("离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。"))
+				ui.Row(c).FillWidth().Center().Padding(0, 0, 14, 0).Children(func() {
+					if btn(c.Key("comm-offline-snap"), tr("浏览离线快照")).Clicked() {
+						if !a.hydrateCommunitySnapshot(true) {
+							a.pushToast(tr("当前没有可用的离线快照"), "", "error", "", nil)
+						}
+					}
+				})
 			})
 		case !cl.Configured():
 			card(c).Children(func() {
@@ -785,6 +825,9 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 				searchBox.Width(260)
 			}
 			segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+			if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
+				a.pickImportWidgetZip()
+			}
 			if !compact {
 				ui.Spacer(c)
 				repoLabel := a.comm.repo
@@ -1006,8 +1049,7 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 						if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
 							a.barThemeSwitcher(c, p)
 						} else {
-							compScript, err := engine.CompileLang(m.Name, detail.Source, curLang())
-							if err == nil && compScript.Meta.Menubar {
+							if a.comm.sandboxJSScript != nil && a.comm.sandboxJSScript.Meta.Menubar {
 								choose(c, &a.comm.detailPreviewSize, tr("中卡"), tr("大卡"), tr("菜单面板"))
 							} else {
 								choose(c, &a.comm.detailPreviewSize, tr("中卡"), tr("大卡"))
@@ -1149,6 +1191,9 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 							c.Toast(tr("已复制 GitHub 源码地址"))
 						}
 					}
+					if !isMobile() && btn(c.Key("comm-det-zip"), tr("导出组件包 (.zip)")).FillWidth().Clicked() {
+						a.exportCommunityWidgetZip(detail)
+					}
 				})
 			})
 		}
@@ -1180,11 +1225,19 @@ func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDet
 	if hasNet && !a.set.Offline {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, tr("联网试跑（实时数据）")).FontSize(fsSmall).TextColor(p.muted).Grow(1)
+			if !a.comm.detailLiveNet && len(detail.Mock) > 0 {
+				chip(c, tr("离线演示数据"), p.accent, p.accentSoft)
+			}
 			live := a.comm.detailLiveNet
 			if sw(c, &live).Changed() {
 				a.comm.detailLiveNet = live
 				a.ensureDetailSandbox(detail)
 			}
+		})
+	} else if len(detail.Mock) > 0 {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, tr("离线演示数据")).FontSize(fsTiny).TextColor(p.muted).Grow(1)
+			chip(c, tr("可离线交互"), p.down, p.down.Alpha(0.14))
 		})
 	}
 
@@ -1319,18 +1372,13 @@ func (a *app) communityCachedScreenshotView(c *ui.Context, detail community.Widg
 	})
 
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("由本机缓存自主渲染（无需原作者上传图片）")).FontSize(fsTiny).TextColor(p.muted).Grow(1)
+		ui.Text(c, tr("由本机缓存或市场预渲染提供（离线也可查看）")).FontSize(fsTiny).TextColor(p.muted).Grow(1)
 		if btn(c.Key("comm-re-render"), tr("重新自主渲染")).Clicked() {
 			digest := commSourceDigest(m)
 			if a.comm.previews != nil {
 				delete(a.comm.previews, m.ID+"@"+digest)
 			}
-			if lp := a.commPreviewPNGPath(m.ID, digest, false); lp != "" {
-				_ = os.Remove(lp)
-			}
-			if dp := a.commPreviewPNGPath(m.ID, digest, true); dp != "" {
-				_ = os.Remove(dp)
-			}
+			a.clearCommCachePreviewImages(m.ID, digest)
 			a.ensureCommunityPreview(m)
 		}
 	})
@@ -1485,6 +1533,18 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 						Capitalize(ui.CapitalizeNone).
 						Autocorrect(false)
 				}
+
+				field(c, tr("更新日志（可选，Markdown）"), "", func() {
+					textArea(c, &a.comm.pubChangelog, tr("例如：## v1.0.0\n- 首次发布"), 3).
+						FontSize(fsSmall)
+				})
+				field(c, tr("演示 mock 数据（可选，JSON）"), "", func() {
+					textArea(c, &a.comm.pubMock, tr("供无网环境预览联网/命令组件"), 3).
+						Font("monospace").
+						FontSize(fsTiny).
+						Capitalize(ui.CapitalizeNone).
+						Autocorrect(false)
+				})
 
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					pubLabel := tr("直接发布")
@@ -1645,6 +1705,9 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 	if detail.GitHubURL != "" {
 		fmt.Fprintf(&b, "| GitHub | [%s](%s) |\n", escapeMDCell(detail.GitHubURL), detail.GitHubURL)
 	}
+	if cl := strings.TrimSpace(detail.Changelog); cl != "" {
+		fmt.Fprintf(&b, "\n### %s\n\n%s\n", tr("更新日志"), cl)
+	}
 	return b.String()
 }
 
@@ -1652,4 +1715,106 @@ func (a *app) communityMarkdownDocView(c *ui.Context, detail community.WidgetDet
 	ui.Column(c).FillWidth().Padding(4, 2).Children(func() {
 		markdownDocView(c, buildCommunityDetailMarkdown(detail)).FillWidth()
 	})
+}
+
+func (a *app) importWidgetZipBytes(raw []byte) error {
+	bundle, err := community.UnpackWidgetZip(raw)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(bundle.Detail.Source) == "" {
+		return fmt.Errorf("%s", tr("组件包内缺少源码文件"))
+	}
+	m := bundle.Detail.Manifest
+	if m.ID == "" {
+		m.ID = "local-pkg-" + fmt.Sprintf("%d", a.now().Unix()%100000)
+		bundle.Detail.Manifest.ID = m.ID
+	}
+	digest := commSourceDigest(m)
+	a.writeCommCacheDetail(bundle.Detail, digest)
+	if len(bundle.PreviewLight) > 0 {
+		dark := bundle.PreviewDark
+		if len(dark) == 0 {
+			dark = bundle.PreviewLight
+		}
+		a.writeCommCachePreviewPNGs(m.ID, digest, bundle.PreviewLight, dark)
+	}
+	found := false
+	for i := range a.comm.items {
+		if a.comm.items[i].ID == m.ID {
+			a.comm.items[i] = m
+			found = true
+			break
+		}
+	}
+	if !found {
+		a.comm.items = append([]community.Widget{m}, a.comm.items...)
+	}
+	if _, _, err := a.saveCommunityWidget(bundle.Detail); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (a *app) pickImportWidgetZip() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title: tr("导入社区组件包 (.zip)"),
+			Filters: []mygo.FileFilter{
+				{Name: "Widget Bundle", Extensions: []string{"zip", "sbwidget"}},
+			},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		raw, err := os.ReadFile(paths[0])
+		if err != nil {
+			a.post(func() { a.pushToast(tr("读取组件包失败：")+err.Error(), "", "error", "", nil) })
+			return
+		}
+		a.post(func() {
+			if err := a.importWidgetZipBytes(raw); err != nil {
+				a.pushToast(tr("导入组件包失败：")+err.Error(), "", "error", "", nil)
+				return
+			}
+			a.pushToast(tr("已从组件包导入并安装"), "", "success", "", nil)
+		})
+	}()
+}
+
+func (a *app) exportCommunityWidgetZip(detail community.WidgetDetail) {
+	m := detail.Manifest
+	digest := commSourceDigest(m)
+	lb, db, _ := a.readCommCachePreviewPNGs(m.ID, digest)
+	if len(lb) == 0 && (a.comm.previews != nil) {
+		if e := a.comm.previews[m.ID+"@"+digest]; e != nil {
+			lb, db = e.lightPNG, e.darkPNG
+		}
+	}
+	zipBytes, err := community.PackWidgetZip(community.WidgetBundle{
+		Detail:       detail,
+		PreviewLight: lb,
+		PreviewDark:  db,
+	})
+	if err != nil {
+		a.pushToast(tr("打包失败：")+err.Error(), "", "error", "", nil)
+		return
+	}
+	go func() {
+		outPath, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Title:       tr("导出组件包 (.zip)"),
+			DefaultPath: m.ID + ".zip",
+		})
+		if err != nil || strings.TrimSpace(outPath) == "" {
+			return
+		}
+		if filepath.Ext(outPath) == "" {
+			outPath += ".zip"
+		}
+		if err := os.WriteFile(outPath, zipBytes, 0o644); err != nil {
+			a.post(func() { a.pushToast(tr("保存组件包失败：")+err.Error(), "", "error", "", nil) })
+			return
+		}
+		a.post(func() { a.pushToast(tr("已导出组件包"), filepath.Base(outPath), "success", "", nil) })
+	}()
 }

@@ -146,6 +146,7 @@ type app struct {
 	cols             int
 	unit             float32
 	homeIDs          []string
+	cardRenderedH    map[string]float32
 	viewEdit         homeViewEditor
 	viewTabMenus     map[string]*bool
 	// confirmReset is the script whose reset button was clicked once.
@@ -617,6 +618,26 @@ func (a *app) startState(sc store.Script, key string, meta engine.Meta) *runStat
 	}
 	if res, ok := a.savedResult(sc, key, meta); ok {
 		return &runState{old: true, updating: true, res: res}
+	}
+	if meta.NetProbe != nil && a.netProbeFn == nil {
+		if s, err := engine.CompileLang(sc.Name, sc.Source, curLang()); err == nil {
+			now := a.now()
+			_, tz := now.Zone()
+			if res, err := s.Run(context.Background(), engine.Input{
+				Now:      now,
+				Lang:     curLang(),
+				Theme:    a.effectiveThemeName(),
+				TZOffset: tz,
+				OS:       caps.OS(),
+				Kind:     caps.Platform(),
+				Granted:  a.grantedList(sc),
+				NetProbe: sampleNetProbeData(now),
+			}); err == nil && hasResult(res) {
+				res.Stale = true
+				res.DataAt = now.UnixMilli()
+				return &runState{old: true, updating: true, res: res}
+			}
+		}
 	}
 	return &runState{loading: true}
 }

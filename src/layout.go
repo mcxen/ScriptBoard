@@ -26,6 +26,10 @@ var gridSpans = [5]int{3, 4, 8, 12, 2}
 // heightStep is the step a card's height snaps to when it is resized.
 const heightStep = 16
 
+// heightSnapThreshold is how close a dragged card's height must be to a sibling
+// card's rendered height before snapping directly to match it.
+const heightSnapThreshold = 10
+
 // minCardHeight is the least a card can be resized to, in DIPs at scale 1.
 const minCardHeight = 96
 
@@ -299,34 +303,60 @@ type resize struct {
 	dx, dy float32
 }
 
-// resizeHandle is the corner a card is resized by in edit mode. It is pinned
-// to the bottom-right corner with a stable key so dragging across size classes
-// (mini ↔ small ↔ medium ↔ large ↔ wide) never breaks the active pointer drag.
-func (a *app) resizeHandle(c *ui.Context, id string, span int, b store.CardBox) {
+func (a *app) recordCardRenderedH(id string, h float32) {
+	if id == "" || h <= 0 {
+		return
+	}
+	if a.cardRenderedH == nil {
+		a.cardRenderedH = map[string]float32{}
+	}
+	a.cardRenderedH[id] = h
+}
+
+// resizeGripSVG is a minimal open-source dashboard corner grip (L-arc, no arrow box).
+var resizeGripSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5V11a2 2 0 0 1-2 2H7.5"/><path d="M13 4.5L4.5 13" stroke-opacity="0.45" stroke-width="1.4"/></svg>`))
+
+func applyEditCardBorder(el ui.Element, p palette, resizing bool) {
+	if resizing {
+		el.Border(2, p.accent).BorderStyle(ui.BorderDashed)
+		return
+	}
+	if el.Hovered() {
+		el.Border(1, p.accent.Alpha(0.85)).BorderStyle(ui.BorderDashed)
+		return
+	}
+	el.Border(1, p.muted.Alpha(0.6)).BorderStyle(ui.BorderDashed)
+}
+
+// resizeHandle is the corner a card is resized by in edit mode. It renders as
+// a subtle corner grip tucked inside the bottom-right corner without an ugly
+// boxed arrow button, while keeping a stable key across size classes.
+func (a *app) resizeHandle(c *ui.Context, id string, span int, b store.CardBox, actualH float32) {
 	p := pal(c)
 	active := a.rz != nil && a.rz.id == id
-	bg := p.card.Alpha(0.94)
-	fg := p.accent
-	if active {
-		bg = p.accent
-		fg = ui.Hex("#FFFFFF")
-	}
 	h := ui.Row(c.Key("resize:"+id)).
-		Absolute().Right(6).Bottom(6).
-		Size(26, 26).Radius(7).
-		Background(bg).
-		BorderWidth(1).BorderColor(p.accent.Alpha(0.6)).
-		AlignItems(ui.Center).Justify(ui.Center).
+		Absolute().Right(3).Bottom(3).
+		Size(18, 18).
+		AlignItems(ui.End).Justify(ui.End).
+		Padding(0, 2, 2, 0).
 		Cursor(ui.CursorResizeNWSE).
 		Label("resize:" + id)
+	fg := p.muted.Alpha(0.75)
+	if active || h.Hovered() {
+		fg = p.accent
+	}
 	h.Children(func() {
-		ui.Icon(c, icon("maximize-2")).FontSize(14).TextColor(fg).PassThrough()
+		ui.Icon(c, resizeGripSVG).FontSize(12).TextColor(fg).PassThrough()
 	})
 	dx, dy, ok := h.Dragged()
 	switch {
 	case ok:
 		if a.rz == nil || a.rz.id != id {
-			a.rz = &resize{id: id, span: span, height: b.Height}
+			startH := actualH
+			if startH <= 0 {
+				startH = b.Height
+			}
+			a.rz = &resize{id: id, span: span, height: startH}
 		}
 		a.rz.dx += dx
 		a.rz.dy += dy
@@ -337,9 +367,28 @@ func (a *app) resizeHandle(c *ui.Context, id string, span int, b store.CardBox) 
 	}
 }
 
+func snapCardHeight(rawH float32, selfID string, rendered map[string]float32) float32 {
+	bestDist := float32(heightSnapThreshold) + 0.01
+	var bestSibling float32
+	for id, sh := range rendered {
+		if id == selfID || sh < minCardHeight {
+			continue
+		}
+		d := float32(math.Abs(float64(rawH - sh)))
+		if d <= heightSnapThreshold && d < bestDist {
+			bestDist = d
+			bestSibling = sh
+		}
+	}
+	if bestSibling > 0 {
+		return max(minCardHeight, float32(math.Round(float64(bestSibling))))
+	}
+	return max(minCardHeight, float32(math.Round(float64(rawH)/heightStep))*heightStep)
+}
+
 // applyResize puts the card at the width and height its corner has been
-// dragged to. The width snaps to the nearest span of columns, the height to
-// heightStep. The change is kept when the drag ends.
+// dragged to. The width snaps to the nearest span of columns, the height snaps
+// to nearby sibling card heights or heightStep. The change is kept when the drag ends.
 func (a *app) applyResize() {
 	r := a.rz
 	gap := a.gridGap()
@@ -347,8 +396,11 @@ func (a *app) applyResize() {
 	target := startPx + r.dx
 	span := int(math.Round(float64((target + gap) / (a.unit + gap))))
 	span = min(max(span, 1), a.cols)
-	h := r.height + r.dy/a.scale()
-	h = max(minCardHeight, float32(math.Round(float64(h)/heightStep))*heightStep)
+	h := a.boxOf(r.id).Height
+	if math.Abs(float64(r.dy)) >= 1 || h <= 0 {
+		rawH := max(minCardHeight, r.height+r.dy/a.scale())
+		h = snapCardHeight(rawH, r.id, a.cardRenderedH)
+	}
 	a.setCardBoxForActivePreset(r.id, store.CardBox{Span: fromCols(span, a.cols), Height: h})
 }
 

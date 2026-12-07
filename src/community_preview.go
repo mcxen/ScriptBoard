@@ -7,7 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +19,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
@@ -33,6 +39,21 @@ type commPreviewEntry struct {
 	lightPNG  []byte
 	darkPNG   []byte
 	fromCache bool
+}
+
+type mockRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f mockRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type barMockHTTPRule struct {
+	Match  string          `json:"match"`
+	Status int             `json:"status,omitempty"`
+	Body   json.RawMessage `json:"body"`
+}
+
+type barMockConfig struct {
+	HTTP    []barMockHTTPRule  `json:"http,omitempty"`
+	Storage map[string]string  `json:"storage,omitempty"`
 }
 
 func commSourceDigest(w community.Widget) string {
@@ -136,7 +157,17 @@ func (a *app) writeCommCacheDetail(detail community.WidgetDetail, digest string)
 	_ = os.WriteFile(p, b, 0o644)
 }
 
-func (a *app) commPreviewPNGPath(id, digest string, dark bool) string {
+func detectPreviewImageExt(raw []byte) string {
+	if len(raw) >= 3 && raw[0] == 0xFF && raw[1] == 0xD8 && raw[2] == 0xFF {
+		return ".jpg"
+	}
+	if len(raw) >= 12 && string(raw[:4]) == "RIFF" && string(raw[8:12]) == "WEBP" {
+		return ".webp"
+	}
+	return ".png"
+}
+
+func (a *app) commPreviewPath(id, digest string, dark bool, ext string) string {
 	dir := a.commCacheDir()
 	if dir == "" {
 		return ""
@@ -145,29 +176,52 @@ func (a *app) commPreviewPNGPath(id, digest string, dark bool) string {
 	if dark {
 		mode = "dark"
 	}
-	return filepath.Join(dir, fmt.Sprintf("%s-%s-%s.png", sanitizeCacheKey(id), sanitizeCacheKey(digest), mode))
+	return filepath.Join(dir, fmt.Sprintf("%s-%s-%s%s", sanitizeCacheKey(id), sanitizeCacheKey(digest), mode, ext))
+}
+
+func (a *app) commPreviewPNGPath(id, digest string, dark bool) string {
+	return a.commPreviewPath(id, digest, dark, ".png")
 }
 
 func (a *app) readCommCachePreviewPNGs(id, digest string) (light, dark []byte, ok bool) {
-	lp := a.commPreviewPNGPath(id, digest, false)
-	dp := a.commPreviewPNGPath(id, digest, true)
-	if lp == "" || dp == "" {
-		return nil, nil, false
+	readMode := func(darkMode bool) []byte {
+		for _, ext := range []string{".jpg", ".webp", ".png"} {
+			if p := a.commPreviewPath(id, digest, darkMode, ext); p != "" {
+				if b, err := os.ReadFile(p); err == nil && len(b) >= 32 {
+					return b
+				}
+			}
+		}
+		return nil
 	}
-	lb, errL := os.ReadFile(lp)
-	db, errD := os.ReadFile(dp)
-	if errL != nil || errD != nil || len(lb) < 32 || len(db) < 32 {
+	lb := readMode(false)
+	db := readMode(true)
+	if len(lb) < 32 || len(db) < 32 {
 		return nil, nil, false
 	}
 	return lb, db, true
 }
 
 func (a *app) writeCommCachePreviewPNGs(id, digest string, light, dark []byte) {
-	if lp := a.commPreviewPNGPath(id, digest, false); lp != "" && len(light) > 0 {
-		_ = os.WriteFile(lp, light, 0o644)
+	if len(light) > 0 {
+		if lp := a.commPreviewPath(id, digest, false, detectPreviewImageExt(light)); lp != "" {
+			_ = os.WriteFile(lp, light, 0o644)
+		}
 	}
-	if dp := a.commPreviewPNGPath(id, digest, true); dp != "" && len(dark) > 0 {
-		_ = os.WriteFile(dp, dark, 0o644)
+	if len(dark) > 0 {
+		if dp := a.commPreviewPath(id, digest, true, detectPreviewImageExt(dark)); dp != "" {
+			_ = os.WriteFile(dp, dark, 0o644)
+		}
+	}
+}
+
+func (a *app) clearCommCachePreviewImages(id, digest string) {
+	for _, darkMode := range []bool{false, true} {
+		for _, ext := range []string{".jpg", ".webp", ".png"} {
+			if p := a.commPreviewPath(id, digest, darkMode, ext); p != "" {
+				_ = os.Remove(p)
+			}
+		}
 	}
 }
 
@@ -182,16 +236,254 @@ func decodePNGImage(raw []byte) ui.ImageSource {
 	return img
 }
 
-// renderSandboxWidgetPNGs autonomously renders both Light and Dark 2x Retina
-// previews directly from widget source (.js or .bar) with zero external images.
-func (a *app) renderSandboxWidgetPNGs(kind, name, src string, live bool) (lightPNG, darkPNG []byte, err error) {
-	if kind == "bar" || bar.IsBarSource(src) {
-		return a.renderBarSandboxPNGs(src, live)
+// compressPreviewBytes normalizes any decoded preview image to a compact JPEG
+// (max width 480px, quality 84) so market bundles and offline snapshots stay small.
+func compressPreviewBytes(raw []byte, maxWidth int, quality int) ([]byte, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("empty image")
 	}
-	return a.renderJSSandboxPNGs(name, src, live)
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	return encodeCompressedJPEG(img, maxWidth, quality)
 }
 
-func (a *app) renderBarSandboxPNGs(src string, live bool) ([]byte, []byte, error) {
+func encodeCompressedJPEG(img image.Image, maxWidth int, quality int) ([]byte, error) {
+	if img == nil {
+		return nil, fmt.Errorf("nil image")
+	}
+	if maxWidth <= 0 {
+		maxWidth = 480
+	}
+	if quality <= 0 || quality > 95 {
+		quality = 84
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	target := img
+	if w > maxWidth && w > 0 && h > 0 {
+		newW := maxWidth
+		newH := max(1, h*newW/w)
+		dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
+		target = dst
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, target, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func parseJSMockSources(mockJSON []byte) (map[string]json.RawMessage, bool) {
+	if len(bytes.TrimSpace(mockJSON)) == 0 {
+		return nil, false
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(mockJSON, &top); err != nil || len(top) == 0 {
+		return nil, false
+	}
+	if rawSources, ok := top["sources"]; ok {
+		var nested map[string]json.RawMessage
+		if err := json.Unmarshal(rawSources, &nested); err == nil && len(nested) > 0 {
+			return nested, true
+		}
+	}
+	out := make(map[string]json.RawMessage, len(top))
+	for k, v := range top {
+		if k == "http" || k == "storage" || k == "netprobe" {
+			continue
+		}
+		out[k] = v
+	}
+	return out, len(out) > 0
+}
+
+func parseJSMockNetProbe(mockJSON []byte) any {
+	if len(bytes.TrimSpace(mockJSON)) == 0 {
+		return nil
+	}
+	var top map[string]any
+	if err := json.Unmarshal(mockJSON, &top); err != nil {
+		return nil
+	}
+	return top["netprobe"]
+}
+
+func parseBarMockConfig(mockJSON []byte) (barMockConfig, bool) {
+	if len(bytes.TrimSpace(mockJSON)) == 0 {
+		return barMockConfig{}, false
+	}
+	var cfg barMockConfig
+	if err := json.Unmarshal(mockJSON, &cfg); err != nil {
+		return barMockConfig{}, false
+	}
+	return cfg, len(cfg.HTTP) > 0 || len(cfg.Storage) > 0
+}
+
+func buildBarMockHTTPClient(cfg barMockConfig) *http.Client {
+	return &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: mockRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			u := req.URL.String()
+			for _, rule := range cfg.HTTP {
+				if rule.Match == "" || strings.Contains(u, rule.Match) {
+					status := rule.Status
+					if status <= 0 {
+						status = http.StatusOK
+					}
+					bodyBytes := []byte("{}")
+					if len(rule.Body) > 0 {
+						var asStr string
+						if json.Unmarshal(rule.Body, &asStr) == nil {
+							bodyBytes = []byte(asStr)
+						} else {
+							bodyBytes = rule.Body
+						}
+					}
+					return &http.Response{
+						StatusCode: status,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(bytes.NewReader(bodyBytes)),
+						Request:    req,
+					}, nil
+				}
+			}
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"error":"mock endpoint not configured"}`)),
+				Request:    req,
+			}, nil
+		}),
+	}
+}
+
+func seedBarMockStorage(tmpDir string, storage map[string]string) {
+	if len(storage) == 0 || tmpDir == "" {
+		return
+	}
+	kv, err := bar.NewKVStore(filepath.Join(tmpDir, "storage.json"))
+	if err != nil {
+		return
+	}
+	for k, v := range storage {
+		_ = kv.Set(k, v)
+	}
+}
+
+func widgetNeedsExternalAccess(w community.Widget, src string) bool {
+	if w.Kind == "bar" || bar.IsBarSource(src) {
+		if sp, err := bar.Parse(src); err == nil && len(sp.Permissions) > 0 {
+			return true
+		}
+		return strings.Contains(src, "fetch(") || strings.Contains(src, "<network") || strings.Contains(src, "<command") || strings.Contains(src, "$metrix.exec")
+	}
+	if s, err := engine.CompileLang(w.Name, src, curLang()); err == nil {
+		if len(s.Meta.Sources) > 0 {
+			return true
+		}
+		for _, n := range s.Meta.Needs {
+			switch strings.ToLower(strings.TrimSpace(n)) {
+			case "network", "exec", "shell", "files", "cookies":
+				return true
+			}
+		}
+		return false
+	}
+	return strings.Contains(src, "sources:")
+}
+
+// hydrateCommunitySnapshot extracts the built-in offline market-snapshot.zip into
+// <dataDir>/community-cache so catalog cards, previews, changelogs, and mock
+// sandboxes work even with zero network connectivity.
+func (a *app) hydrateCommunitySnapshot(force bool) bool {
+	idx, bundles, _, ok := community.EmbeddedSnapshot()
+	if !ok || len(idx.Widgets) == 0 {
+		return false
+	}
+
+	if existingIdx, ok := a.readCommCacheIndex(); !ok || force {
+		a.writeCommCacheIndex(idx)
+	} else if len(existingIdx.Widgets) == 0 {
+		a.writeCommCacheIndex(idx)
+	}
+
+	for _, b := range bundles {
+		w := b.Detail.Manifest
+		if w.ID == "" {
+			continue
+		}
+		digest := commSourceDigest(w)
+		if _, ok := a.readCommCacheDetail(w.ID, digest); !ok || force {
+			a.writeCommCacheDetail(b.Detail, digest)
+		}
+		if len(b.PreviewLight) > 0 {
+			dark := b.PreviewDark
+			if len(dark) == 0 {
+				dark = b.PreviewLight
+			}
+			if _, _, ok := a.readCommCachePreviewPNGs(w.ID, digest); !ok || force {
+				a.writeCommCachePreviewPNGs(w.ID, digest, b.PreviewLight, dark)
+			}
+		}
+	}
+	if len(a.comm.items) == 0 || force {
+		a.comm.repo = idx.Repo
+		a.comm.items = idx.Widgets
+	}
+	return true
+}
+
+func (a *app) hydrateWidgetFromSnapshot(id, digest string) (light, dark []byte, ok bool) {
+	b, found := community.EmbeddedWidget(id)
+	if !found || commSourceDigest(b.Detail.Manifest) != digest {
+		return nil, nil, false
+	}
+	if strings.TrimSpace(b.Detail.Source) != "" {
+		if _, hasDetail := a.readCommCacheDetail(id, digest); !hasDetail {
+			a.writeCommCacheDetail(b.Detail, digest)
+		}
+	}
+	if len(b.PreviewLight) > 0 {
+		d := b.PreviewDark
+		if len(d) == 0 {
+			d = b.PreviewLight
+		}
+		a.writeCommCachePreviewPNGs(id, digest, b.PreviewLight, d)
+		return b.PreviewLight, d, true
+	}
+	return nil, nil, false
+}
+
+// renderSandboxWidgetPNGs autonomously renders both Light and Dark compressed
+// previews directly from widget source (.js or .bar) with optional offline mock data.
+func (a *app) renderSandboxWidgetPNGs(kind, name, src string, live bool) (lightImg, darkImg []byte, err error) {
+	return a.renderSandboxWidgetWithMock(kind, name, src, nil, live)
+}
+
+func (a *app) renderSandboxWidgetWithMock(kind, name, src string, mockJSON []byte, live bool) (lightImg, darkImg []byte, err error) {
+	var rawL, rawD []byte
+	if kind == "bar" || bar.IsBarSource(src) {
+		rawL, rawD, err = a.renderBarSandboxPNGs(src, mockJSON, live)
+	} else {
+		rawL, rawD, err = a.renderJSSandboxPNGs(name, src, mockJSON, live)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	// Compress into compact JPEG thumbnails for fast storage, sync, and snapshots.
+	if compL, cErr := compressPreviewBytes(rawL, 480, 84); cErr == nil && len(compL) > 0 {
+		rawL = compL
+	}
+	if compD, cErr := compressPreviewBytes(rawD, 480, 84); cErr == nil && len(compD) > 0 {
+		rawD = compD
+	}
+	return rawL, rawD, nil
+}
+
+func (a *app) renderBarSandboxPNGs(src string, mockJSON []byte, live bool) ([]byte, []byte, error) {
 	sp, err := bar.Parse(src)
 	if err != nil {
 		return nil, nil, err
@@ -202,9 +494,22 @@ func (a *app) renderBarSandboxPNGs(src string, live bool) ([]byte, []byte, error
 	}
 	defer os.RemoveAll(tmpDir)
 
+	var mockClient *http.Client
+	offline := !live || a.set.Offline
+	if cfg, ok := parseBarMockConfig(mockJSON); ok && !live {
+		seedBarMockStorage(tmpDir, cfg.Storage)
+		if len(cfg.HTTP) > 0 {
+			mockClient = buildBarMockHTTPClient(cfg)
+			// Safe offline mock client handles all HTTP without touching network.
+			offline = false
+		}
+	}
+
 	inst, err := bar.NewInstance(sp, bar.Options{
+		Client:  mockClient,
 		DataDir: tmpDir,
-		Offline: !live || a.set.Offline,
+		Offline: offline,
+		Lang:    curLang(),
 		Theme:   "light",
 	})
 	if err != nil {
@@ -213,16 +518,19 @@ func (a *app) renderBarSandboxPNGs(src string, live bool) ([]byte, []byte, error
 	defer inst.Close()
 
 	wait := 1200 * time.Millisecond
-	if live && !a.set.Offline {
+	if mockClient != nil {
+		wait = 2500 * time.Millisecond
+	} else if live && !a.set.Offline {
 		wait = 3500 * time.Millisecond
 	}
 	inst.WaitIdle(wait)
 
-	inst.SetAppearance("light", false)
+	vibrant := sp.Material == "glass" || sp.Material == "vibrancy"
+	inst.SetAppearance("light", vibrant)
 	lightSnap := inst.Snapshot()
 	lightRes, err := barui.RenderPreview(lightSnap, barui.PreviewOptions{
 		Dark:        false,
-		Width:       300,
+		Vibrancy:    vibrant,
 		Scale:       2,
 		Material:    sp.Material,
 		LoadingText: tr("加载中…"),
@@ -232,11 +540,11 @@ func (a *app) renderBarSandboxPNGs(src string, live bool) ([]byte, []byte, error
 		return nil, nil, err
 	}
 
-	inst.SetAppearance("dark", false)
+	inst.SetAppearance("dark", vibrant)
 	darkSnap := inst.Snapshot()
 	darkRes, err := barui.RenderPreview(darkSnap, barui.PreviewOptions{
 		Dark:        true,
-		Width:       300,
+		Vibrancy:    vibrant,
 		Scale:       2,
 		Material:    sp.Material,
 		LoadingText: tr("加载中…"),
@@ -297,7 +605,7 @@ func newSandboxApp(nowFn func() time.Time, offline bool) *app {
 	}
 }
 
-func (a *app) renderJSSandboxPNGs(name, src string, live bool) ([]byte, []byte, error) {
+func (a *app) renderJSSandboxPNGs(name, src string, mockJSON []byte, live bool) ([]byte, []byte, error) {
 	lang := curLang()
 	s, err := engine.CompileLang(name, src, lang)
 	if err != nil {
@@ -314,11 +622,16 @@ func (a *app) renderJSSandboxPNGs(name, src string, live bool) ([]byte, []byte, 
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
-	// Use engine.Offline cleanly by default so untrusted catalog cards never make
-	// unauthorized requests when auto-rendering local thumbnails.
+	// Use mock data when provided offline, else engine.Offline unless live opt-in.
 	off := engine.Offline(meta.Sources)
+	var netProbeData any
 	if live && !a.set.Offline {
 		off = a.fetchSandboxSources(ctx, meta)
+	} else {
+		if mocked, ok := parseJSMockSources(mockJSON); ok {
+			off = mocked
+		}
+		netProbeData = parseJSMockNetProbe(mockJSON)
 	}
 
 	sc := store.Script{
@@ -338,6 +651,7 @@ func (a *app) renderJSSandboxPNGs(name, src string, live bool) ([]byte, []byte, 
 		_, tzOff := time.Now().Zone()
 		res, runErr := s.Run(ctx, engine.Input{
 			Sources:  off,
+			NetProbe: netProbeData,
 			Now:      time.Now(),
 			TZOffset: tzOff,
 			Lang:     lang,
@@ -410,9 +724,11 @@ func (a *app) renderJSSandboxPNGs(name, src string, live bool) ([]byte, []byte, 
 	return lightPNG, darkPNG, nil
 }
 
-// ensureCommunityPreview fetches (or loads from local disk cache) the widget's
-// source code, renders Light & Dark PNG previews locally if not cached yet, and
-// stores them in memory + disk cache under <dataDir>/community-cache/.
+// ensureCommunityPreview resolves Light & Dark preview images from:
+// 1. Local disk cache (<dataDir>/community-cache/),
+// 2. Built-in offline snapshot,
+// 3. Author-uploaded PreviewURL / PreviewDarkURL (compressed & cached),
+// 4. Local sandbox rendering (using mock.json when present, or pure-offline widgets).
 func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 	if w.ID == "" {
 		return nil
@@ -429,8 +745,21 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 	e := &commPreviewEntry{loading: true}
 	a.comm.previews[key] = e
 
-	// Fast path: already rendered and cached on disk.
+	// Fast path: already cached on disk.
 	if lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest); ok {
+		e.lightPNG = lb
+		e.darkPNG = db
+		e.light = decodePNGImage(lb)
+		e.dark = decodePNGImage(db)
+		if e.light != nil || e.dark != nil {
+			e.loading = false
+			e.fromCache = true
+			return e
+		}
+	}
+
+	// Second fast path: embedded offline market snapshot.
+	if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok {
 		e.lightPNG = lb
 		e.darkPNG = db
 		e.light = decodePNGImage(lb)
@@ -449,6 +778,52 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 
 	cl := a.communityClient()
 	run := func() {
+		fetchRemotePreviews := func() (rawL, rawD []byte, ok bool) {
+			if w.PreviewURL == "" {
+				return nil, nil, false
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			lBytes, errL := cl.FetchBytes(ctx, w.PreviewURL)
+			if errL != nil || len(lBytes) < 32 {
+				return nil, nil, false
+			}
+			var dBytes []byte
+			if w.PreviewDarkURL != "" {
+				if d2, errD := cl.FetchBytes(ctx, w.PreviewDarkURL); errD == nil && len(d2) >= 32 {
+					dBytes = d2
+				}
+			}
+			if len(dBytes) == 0 {
+				dBytes = lBytes
+			}
+			if detectPreviewImageExt(lBytes) != ".jpg" || len(lBytes) > 128*1024 {
+				if compL, cErr := compressPreviewBytes(lBytes, 480, 84); cErr == nil && len(compL) > 0 && len(compL) < len(lBytes) {
+					lBytes = compL
+				}
+			}
+			if detectPreviewImageExt(dBytes) != ".jpg" || len(dBytes) > 128*1024 {
+				if compD, cErr := compressPreviewBytes(dBytes, 480, 84); cErr == nil && len(compD) > 0 && len(compD) < len(dBytes) {
+					dBytes = compD
+				}
+			}
+			return lBytes, dBytes, true
+		}
+
+		// Priority 1: Use pre-rendered screenshots from the market first so widgets
+		// needing network/shell (like AgyResets) never overwrite real screenshots with offline errors.
+		if lb, db, ok := fetchRemotePreviews(); ok {
+			a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
+			a.post(func() {
+				e.loading = false
+				e.lightPNG = lb
+				e.darkPNG = db
+				e.light = decodePNGImage(lb)
+				e.dark = decodePNGImage(db)
+			})
+			return
+		}
+
 		var detail community.WidgetDetail
 		cached, ok := a.readCommCacheDetail(w.ID, digest)
 		if ok {
@@ -458,27 +833,6 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 			defer cancel()
 			fetched, err := cl.Get(ctx, w.ID)
 			if err != nil {
-				// Optional fallback: if widget provides pre-rendered remote preview URL.
-				if w.PreviewURL != "" {
-					if rawL, errL := cl.FetchBytes(ctx, w.PreviewURL); errL == nil && len(rawL) > 32 {
-						var rawD []byte
-						if w.PreviewDarkURL != "" {
-							rawD, _ = cl.FetchBytes(ctx, w.PreviewDarkURL)
-						}
-						if len(rawD) == 0 {
-							rawD = rawL
-						}
-						a.writeCommCachePreviewPNGs(w.ID, digest, rawL, rawD)
-						a.post(func() {
-							e.loading = false
-							e.lightPNG = rawL
-							e.darkPNG = rawD
-							e.light = decodePNGImage(rawL)
-							e.dark = decodePNGImage(rawD)
-						})
-						return
-					}
-				}
 				a.post(func() {
 					e.loading = false
 					e.err = err.Error()
@@ -489,24 +843,16 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 			a.writeCommCacheDetail(detail, digest)
 		}
 
-		// Autonomously render Light + Dark thumbnails locally and save to disk cache.
-		lb, db, err := a.renderSandboxWidgetPNGs(w.Kind, w.Name, detail.Source, false)
-		if err != nil {
-			// Fallback to uploaded preview PNG if local render fails.
-			if w.PreviewURL != "" {
-				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-				defer cancel()
-				if rawL, errL := cl.FetchBytes(ctx, w.PreviewURL); errL == nil && len(rawL) > 32 {
-					rawD := rawL
-					if w.PreviewDarkURL != "" {
-						if d2, errD := cl.FetchBytes(ctx, w.PreviewDarkURL); errD == nil && len(d2) > 32 {
-							rawD = d2
-						}
-					}
-					lb, db, err = rawL, rawD, nil
-				}
-			}
+		// If widget requires network/shell/files and has no mock data or uploaded preview,
+		// do not cache a "Fetch failed" screen as its thumbnail.
+		if len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
+			a.post(func() {
+				e.loading = false
+			})
+			return
 		}
+
+		lb, db, err := a.renderSandboxWidgetWithMock(w.Kind, w.Name, detail.Source, detail.Mock, false)
 		if err != nil {
 			a.post(func() {
 				e.loading = false
@@ -559,13 +905,16 @@ func (a *app) closeCommunitySandbox() {
 }
 
 // ensureDetailSandbox boots an isolated local preview instance for /community/{id}
-// so users can interact with .bar / .js components live BEFORE installing.
+// so users can interact with .bar / .js components live BEFORE installing (using
+// live network when opted in, else mock.json demo data when available).
 func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 	liveStr := "offline"
-	if a.comm.detailLiveNet {
+	if a.comm.detailLiveNet && !a.set.Offline {
 		liveStr = "live"
+	} else if len(detail.Mock) > 0 {
+		liveStr = "mock"
 	}
-	key := detail.Manifest.ID + "|" + commBytesDigest([]byte(detail.Source)) + "|" + liveStr
+	key := detail.Manifest.ID + "|" + commBytesDigest([]byte(detail.Source)) + "|" + commBytesDigest(detail.Mock) + "|" + liveStr
 	if a.comm.sandboxKey == key && (a.comm.sandboxBarInst != nil || a.comm.sandboxJSScript != nil || a.comm.sandboxJSLoading || a.comm.sandboxJSErr != "") {
 		return
 	}
@@ -583,9 +932,23 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 			a.comm.sandboxJSErr = err.Error()
 			return
 		}
+		live := a.comm.detailLiveNet && !a.set.Offline
+		offline := !live
+		client := a.client
+		if !live {
+			if cfg, ok := parseBarMockConfig(detail.Mock); ok {
+				seedBarMockStorage(tmpDir, cfg.Storage)
+				if len(cfg.HTTP) > 0 {
+					client = buildBarMockHTTPClient(cfg)
+					offline = false
+				}
+			}
+		}
 		inst, err := bar.NewInstance(sp, bar.Options{
+			Client:  client,
 			DataDir: tmpDir,
-			Offline: !a.comm.detailLiveNet || a.set.Offline,
+			Offline: offline,
+			Lang:    curLang(),
 			Theme:   "light",
 			OnUpdate: func(bar.Snapshot) {
 				a.post(func() {})
@@ -626,6 +989,10 @@ func (a *app) runCommunityJSSandbox() {
 		return
 	}
 	live := a.comm.detailLiveNet && !a.set.Offline
+	var mockBytes []byte
+	if a.comm.detail != nil {
+		mockBytes = a.comm.detail.Mock
+	}
 	a.comm.sandboxJSLoading = true
 	a.comm.sandboxJSErr = ""
 	key := a.comm.sandboxKey
@@ -633,10 +1000,16 @@ func (a *app) runCommunityJSSandbox() {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		var sources map[string]json.RawMessage
+		var netProbeData any
 		if live && len(s.Meta.Sources) > 0 {
 			sources = a.fetchSandboxSources(ctx, s.Meta)
 		} else {
-			sources = engine.Offline(s.Meta.Sources)
+			if mocked, ok := parseJSMockSources(mockBytes); ok {
+				sources = mocked
+			} else {
+				sources = engine.Offline(s.Meta.Sources)
+			}
+			netProbeData = parseJSMockNetProbe(mockBytes)
 		}
 		themeName := "light"
 		if curThemeMode() == themeDark {
@@ -645,6 +1018,7 @@ func (a *app) runCommunityJSSandbox() {
 		_, tzOff := a.now().Zone()
 		res, err := s.Run(ctx, engine.Input{
 			Sources:  sources,
+			NetProbe: netProbeData,
 			Now:      a.now(),
 			TZOffset: tzOff,
 			Lang:     curLang(),
@@ -669,8 +1043,8 @@ func (a *app) runCommunityJSSandbox() {
 	go run()
 }
 
-// capturePublishPreviews renders Light + Dark PNGs directly from the source
-// currently in the publish form, without touching any files or installed state.
+// capturePublishPreviews renders compressed Light + Dark previews directly from
+// the source currently in the publish form, without touching any files or installed state.
 func (a *app) capturePublishPreviews() {
 	src := strings.TrimSpace(a.comm.pubSource)
 	if src == "" {
@@ -685,9 +1059,13 @@ func (a *app) capturePublishPreviews() {
 	if name == "" {
 		name = "Preview"
 	}
+	var mockBytes []byte
+	if rawMock := strings.TrimSpace(a.comm.pubMock); rawMock != "" && json.Valid([]byte(rawMock)) {
+		mockBytes = []byte(rawMock)
+	}
 	a.comm.pubCapBusy = true
 	run := func() {
-		lb, db, err := a.renderSandboxWidgetPNGs(kind, name, src, false)
+		lb, db, err := a.renderSandboxWidgetWithMock(kind, name, src, mockBytes, !a.set.Offline && len(mockBytes) == 0)
 		a.post(func() {
 			a.comm.pubCapBusy = false
 			if err != nil {

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MoeForge/moejs"
@@ -855,13 +856,42 @@ type Script struct {
 	mod  *moejs.Module
 }
 
+type compileKey struct {
+	name   string
+	lang   string
+	source string
+}
+
+var (
+	compileCacheMu sync.RWMutex
+	compileCache   = map[compileKey]*Script{}
+)
+
+const (
+	maxCompileCacheEntries = 128
+	maxCacheableSourceLen  = 256 << 10
+)
+
 // Compile compiles source and reads its meta(). Errors carry the syntax or
 // runtime error from moejs.
 func Compile(name, source string) (*Script, error) { return CompileLang(name, source, "") }
 
 // CompileLang is Compile for a user who reads lang ("zh", "en"): meta() is
 // called with {lang}, so a script can name its dimensions in that language.
+// Compiled immutable Scripts are memoized by (name, lang, source) so repeated
+// executions and UI checks avoid re-lexing, re-parsing, and re-invoking meta().
 func CompileLang(name, source, lang string) (*Script, error) {
+	cacheable := len(source) <= maxCacheableSourceLen
+	var key compileKey
+	if cacheable {
+		key = compileKey{name: name, lang: lang, source: source}
+		compileCacheMu.RLock()
+		if cached, ok := compileCache[key]; ok {
+			compileCacheMu.RUnlock()
+			return cached, nil
+		}
+		compileCacheMu.RUnlock()
+	}
 	mod, err := moejs.Compile(name, source)
 	if err != nil {
 		return nil, err
@@ -873,6 +903,14 @@ func CompileLang(name, source, lang string) (*Script, error) {
 		return nil, fmt.Errorf("meta(): %w", err)
 	}
 	s.Meta = meta
+	if cacheable {
+		compileCacheMu.Lock()
+		if len(compileCache) >= maxCompileCacheEntries {
+			compileCache = make(map[compileKey]*Script, 32)
+		}
+		compileCache[key] = s
+		compileCacheMu.Unlock()
+	}
 	return s, nil
 }
 

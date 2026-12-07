@@ -311,11 +311,10 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	if comp != nil {
 		compSpec = comp.Spec()
 	}
-	h := b.Height*s + float32(len(inputs))*44*s
-	accent := p.accent
-	if ready {
-		accent = accentFor(st.res, p.accent, p.dark)
-	}
+	// Card box height is the card's actual target height (including any quick-entry inputs)
+	// so cards with and without inputs share the exact same row baseline and snap grid.
+	h := b.Height * s
+	inputReserve := float32(len(inputs)) * 40
 	title, iconName := tr(sc.Name), meta.Icon
 	if ready {
 		if st.res.Title != "" {
@@ -576,7 +575,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 						}
 						break
 					}
-					if comp == nil || !hasChart {
+					if comp == nil || !hasChart || (len(inputs) > 0 && b.Height-inputReserve < 152) {
 						for _, in := range inputs {
 							a.quickEntryWidth(c, sc.ID, in, innerW)
 						}
@@ -585,10 +584,10 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 					if !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
 						ui.Spacer(c)
 					}
-					sparkH := max(54, b.Height-154)*s + lift
+					sparkH := max(32, b.Height-154-inputReserve)*s + lift
 					if !compSpec.Capabilities.TopAligned && len(st.res.Stats) > 0 && !isCalendar(viewRes.Chart) {
 						// The stat strip takes the room a curve would have had.
-						sparkH = max(28, b.Height-210)*s + lift
+						sparkH = max(24, b.Height-210-inputReserve)*s + lift
 					}
 					comp.RenderCard(c, ComponentRenderReq{
 						App: a, Script: sc, Result: viewRes, Style: subStyle,
@@ -620,7 +619,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 					}
 					a.varRow(c, sc, meta)
 					// A wide card is a strip: its chart is shorter than a large card's.
-					chartH := max(120, b.Height-210)*s + lift
+					chartH := max(96, b.Height-210-inputReserve)*s + lift
 					if size == 3 {
 						chartH = wideChart
 					}
@@ -679,9 +678,10 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		}
 		if a.editing {
 			a.removeRow(c, sc)
-			a.resizeHandle(c, sc.ID, span, b)
+			a.resizeHandle(c, sc.ID, span, b, h/s)
 		}
 	})
+	a.recordCardRenderedH(sc.ID, h/s)
 	// Right click on this card: a menu in the window with its sizes, legend,
 	// menu bar toggle, and compatible visual view swaps. On touch screens, a
 	// long press opens a native bottom action sheet instead.
@@ -695,11 +695,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	}
 	if a.editing {
 		el = el.Drag(cardRef{sc.ID}).Cursor(ui.CursorGrab).Label("card:" + sc.ID)
-		if a.rz != nil && a.rz.id == sc.ID {
-			el.Border(2, p.accent)
-		} else {
-			el.Border(1, accent.Alpha(0.55))
-		}
+		applyEditCardBorder(el, p, a.rz != nil && a.rz.id == sc.ID)
 		if ref, ok := ui.Drop[cardRef](el); ok && ref.id != sc.ID {
 			a.moveCard(ref.id, sc.ID)
 		}
@@ -943,7 +939,7 @@ func (a *app) removeRow(c *ui.Context, sc store.Script) {
 	tip := a.removeFromHomeLabel()
 	b := ui.ButtonBase(c.Key("remove:" + sc.ID)).
 		Absolute().Top(6).Right(6).
-		Size(24, 24).Radius(6).Center().
+		Size(22, 22).Radius(11).Center().
 		Cursor(ui.CursorPointer).
 		Tooltip(tip).Label(tip)
 	fg := p.muted
@@ -951,10 +947,10 @@ func (a *app) removeRow(c *ui.Context, sc store.Script) {
 		b = macBevel(b.Size(22, 22).Radius(0).Background(macFace), false)
 		fg = macBlack
 	} else if b.Hovered() {
-		b = b.Background(p.up.Alpha(0.12)).BorderWidth(1).BorderColor(p.up.Alpha(0.4))
+		b = b.Background(p.up.Alpha(0.14)).BorderWidth(1).BorderColor(p.up.Alpha(0.45))
 		fg = p.up
 	} else {
-		b = b.Background(elevatedBG(p).Alpha(0.94)).BorderWidth(1).BorderColor(p.hairline)
+		b = b.Background(p.chip.Alpha(0.92)).BorderWidth(1).BorderColor(p.hairline)
 	}
 	if b.Children(func() {
 		ui.Icon(c, icon("x")).FontSize(13).TextColor(fg)
@@ -1027,9 +1023,10 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 		}
 		if a.editing {
 			a.removeRow(c, sc)
-			a.resizeHandle(c, sc.ID, span, b)
+			a.resizeHandle(c, sc.ID, span, b, h/s)
 		}
 	})
+	a.recordCardRenderedH(sc.ID, h/s)
 	a.barCardContextMenu(c, sc, el)
 	if !a.editing && el.LongPressed() {
 		a.hapticMedium()
@@ -1038,11 +1035,7 @@ func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span 
 	}
 	if a.editing {
 		el = el.Drag(cardRef{sc.ID}).Cursor(ui.CursorGrab).Label("card:" + sc.ID)
-		if a.rz != nil && a.rz.id == sc.ID {
-			el.Border(2, p.accent)
-		} else {
-			el.Border(1, p.accent.Alpha(0.55))
-		}
+		applyEditCardBorder(el, p, a.rz != nil && a.rz.id == sc.ID)
 		if ref, ok := ui.Drop[cardRef](el); ok && ref.id != sc.ID {
 			a.moveCard(ref.id, sc.ID)
 		}

@@ -2,7 +2,11 @@
 // the traditional and international holidays that fall on it.
 package calendar
 
-import "time"
+import (
+	"sort"
+	"sync"
+	"time"
+)
 
 // lunarInfo is the leap month and month lengths of each lunar year from 1900
 // to 2100, from jjonline/calendar.js (the 2033 and 2057 corrections included).
@@ -39,6 +43,24 @@ const (
 	maxYear = 2100
 )
 
+var (
+	epoch1900       = time.Date(1900, time.January, 31, 0, 0, 0, 0, time.UTC)
+	lunarYearOffset []int
+
+	dayCacheMu sync.RWMutex
+	dayCache   = map[int]Day{}
+)
+
+func init() {
+	lunarYearOffset = make([]int, len(lunarInfo)+1)
+	sum := 0
+	for i := range lunarInfo {
+		lunarYearOffset[i] = sum
+		sum += yearDays(minYear + i)
+	}
+	lunarYearOffset[len(lunarInfo)] = sum
+}
+
 // Day is one civil date with its lunar counterpart and the holidays on it.
 type Day struct {
 	Time time.Time
@@ -59,18 +81,33 @@ func Lookup(t time.Time) Day {
 		loc = time.UTC
 	}
 	civil := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	ymd := y*10000 + int(m)*100 + d
+
+	dayCacheMu.RLock()
+	if cached, ok := dayCache[ymd]; ok {
+		dayCacheMu.RUnlock()
+		cached.Time = civil
+		return cached
+	}
+	dayCacheMu.RUnlock()
+
 	out := Day{Time: civil}
-	out.Holidays = holidaysOn(civil, Day{})
 	if y < minYear || y > maxYear || (y == minYear && (m < time.January || (m == time.January && d < 31))) {
-		return out
+		out.Holidays = holidaysOn(civil, Day{})
+	} else if lunar, ok := solarToLunar(y, int(m), d); ok {
+		out.LunarYear, out.LunarMonth, out.LunarDay = lunar.year, lunar.month, lunar.day
+		out.Leap, out.Valid = lunar.leap, true
+		out.Holidays = holidaysOn(civil, out)
+	} else {
+		out.Holidays = holidaysOn(civil, Day{})
 	}
-	lunar, ok := solarToLunar(y, int(m), d)
-	if !ok {
-		return out
+
+	dayCacheMu.Lock()
+	if len(dayCache) >= 512 {
+		dayCache = make(map[int]Day, 64)
 	}
-	out.LunarYear, out.LunarMonth, out.LunarDay = lunar.year, lunar.month, lunar.day
-	out.Leap, out.Valid = lunar.leap, true
-	out.Holidays = holidaysOn(civil, out)
+	dayCache[ymd] = out
+	dayCacheMu.Unlock()
 	return out
 }
 
@@ -80,28 +117,23 @@ type lunarDate struct {
 }
 
 func solarToLunar(y, m, d int) (lunarDate, bool) {
-	offset := int(utcDate(y, m, d).Sub(utcDate(1900, 1, 31)) / (24 * time.Hour))
+	offset := int(utcDate(y, m, d).Sub(epoch1900) / (24 * time.Hour))
 	if offset < 0 {
 		return lunarDate{}, false
 	}
-	var temp int
-	i := 1900
-	for i < 2101 && offset > 0 {
-		temp = yearDays(i)
-		offset -= temp
-		i++
-	}
-	if offset < 0 {
-		offset += temp
-		i--
-	}
-	year := i
-	if year < minYear || year > maxYear {
+	// Binary search cumulative year offsets: lunarYearOffset[idx] <= offset < lunarYearOffset[idx+1].
+	idx := sort.Search(len(lunarInfo), func(i int) bool {
+		return lunarYearOffset[i+1] > offset
+	})
+	if idx >= len(lunarInfo) {
 		return lunarDate{}, false
 	}
+	year := minYear + idx
+	offset -= lunarYearOffset[idx]
 	leap := leapMonth(year)
 	isLeap := false
-	i = 1
+	var temp int
+	i := 1
 	for i < 13 && offset > 0 {
 		if leap > 0 && i == leap+1 && !isLeap {
 			i--
