@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 
@@ -59,19 +60,19 @@ func hasChartDetail(ch *engine.Chart) bool {
 
 // readableTextColor adapts text and chip ink colors for dark or light surfaces
 // while keeping vibrant neon accents vivid when contrast permits.
-func readableTextColor(col ui.Color, dark bool) ui.Color {
+func readableTextColor(col style.Color, dark bool) style.Color {
 	return adaptTextColor(col, dark)
 }
 
 // widgetView draws any of the six widget components in this file.
-func widgetView(c *ui.Context, ch *engine.Chart, h float32, sel *int, full bool, now time.Time, limit int) ui.Element {
-	return widgetViewWith(c, nil, "", ch, "", 0, h, sel, full, now, limit)
+func widgetView(ch *engine.Chart, h float32, sel *int, full bool, now time.Time, limit int) ui.Element {
+	return widgetViewWith(nil, "", ch, "", 0, h, sel, full, now, limit)
 }
 
 // widgetViewWith draws a widget component with optional app context, script ID,
 // and runtime sub-style override (for interactive checklist toggles, KV copy
 // feedback, donut slice selection, and clock style switching).
-func widgetViewWith(c *ui.Context, a *app, scriptID string, ch *engine.Chart, subStyle string, width, h float32, sel *int, full bool, now time.Time, limit int) ui.Element {
+func widgetViewWith(a *app, scriptID string, ch *engine.Chart, subStyle string, width, h float32, sel *int, full bool, now time.Time, limit int) ui.Element {
 	if now.IsZero() {
 		now = time.Now()
 	}
@@ -91,13 +92,13 @@ func widgetViewWith(c *ui.Context, a *app, scriptID string, ch *engine.Chart, su
 			cp.Donut = &d
 			ch = &cp
 		}
-		return donutWidgetView(c, ch, width, h, sel, full)
+		return donutWidgetView(a, ch, width, h, sel, full)
 	case "checklist":
-		return checklistViewWith(c, a, scriptID, ch.Checklist, limit, full)
+		return checklistViewWith(a, scriptID, ch.Checklist, limit, full)
 	case "kv":
-		return kvViewWith(c, a, ch.KV, width, limit, full)
+		return kvViewWith(a, ch.KV, width, limit, full)
 	case "countdown":
-		return countdownView(c, ch.Countdown, now, width, limit, full)
+		return countdownView(ch.Countdown, now, width, limit, full)
 	case "clock":
 		spec := ch.Clock
 		if subStyle == "analog" || subStyle == "digital" || subStyle == "matrix" || subStyle == "world" {
@@ -108,7 +109,7 @@ func widgetViewWith(c *ui.Context, a *app, scriptID string, ch *engine.Chart, su
 			cp.Style = subStyle
 			spec = &cp
 		}
-		return clockView(c, spec, now, width, h, full)
+		return clockView(spec, now, width, h, full)
 	case "contrib":
 		spec := ch.Contrib
 		if spec != nil && (subStyle == "classic" || subStyle == "matrix") {
@@ -120,22 +121,22 @@ func widgetViewWith(c *ui.Context, a *app, scriptID string, ch *engine.Chart, su
 			}
 			spec = &cp
 		}
-		return contribView(c, spec, width, sel, full)
+		return contribView(a, spec, width, sel, full)
 	}
-	return ui.Text(c, "")
+	return ui.Text("")
 }
 
 // ---------------------------------------------------------------------------
 // 1. donut: multi-slice share breakdown
 // ---------------------------------------------------------------------------
 
-var donutPalette = []ui.Color{
-	ui.Hex("#23537A"), ui.Hex("#2A7B62"), ui.Hex("#C26D2D"),
-	ui.Hex("#B84A4A"), ui.Hex("#5B5F97"), ui.Hex("#3D7A80"), ui.Hex("#8C6A5D"),
+var donutPalette = []style.Color{
+	style.Hex("#23537A"), style.Hex("#2A7B62"), style.Hex("#C26D2D"),
+	style.Hex("#B84A4A"), style.Hex("#5B5F97"), style.Hex("#3D7A80"), style.Hex("#8C6A5D"),
 }
 
-func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int, full bool) ui.Element {
-	p := pal(c)
+func donutWidgetView(a *app, ch *engine.Chart, width, h float32, sel *int, full bool) ui.Element {
+	p := pal()
 	var items []engine.Slice
 	total := 0.0
 	for _, sl := range ch.Slices {
@@ -145,7 +146,7 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 		}
 	}
 	if len(items) == 0 {
-		return ui.Text(c, tr("暂无分布数据")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无分布数据")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	var st engine.DonutStyle
 	if ch.Donut != nil {
@@ -185,7 +186,7 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 	}
 	isMatrix := st.Style == "matrix"
 	vals := make([]float64, len(items))
-	cols := make([]ui.Color, len(items))
+	cols := make([]style.Color, len(items))
 	for i, it := range items {
 		vals[i] = it.Value
 		defCol := donutPalette[i%len(donutPalette)]
@@ -209,8 +210,8 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 		rowGap = 12
 		legendMinW = 96
 	}
-	return ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Wrap().Children(func() {
-		ui.Column(c).Size(d, d).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
+	return ui.Row().Style(style.Align(style.Center), style.Gap(rowGap), style.Wrap(true)).Children(func() {
+		ui.Column().Style(style.Width(d), style.Height(d), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
 			Draw(func(pt *ui.Painter, r ui.Rect) {
 				if isMatrix {
 					paintMatrixDonut(pt, r, vals, cols, thick, activeIdx)
@@ -236,47 +237,54 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 					pt.FillPath(chart.Sector(cx, cy, inner, outR, sl), col)
 				}
 			}).Children(func() {
-			t := ui.Text(c, center).FontSize(centerFS).FontWeight(700).SingleLine().Ellipsis("…")
+			tAttrs := []style.Attr{style.FontSize(centerFS), style.FontWeight(700), style.SingleLine(true), style.Ellipsis("…")}
 			if isMatrix {
-				t.TextColor(ui.Hex("#F8FAFC"))
+				tAttrs = append(tAttrs, style.TextColor(style.Hex("#F8FAFC")))
 			}
+			ui.Text(center).Style(tAttrs...)
 			if centerSub != "" {
-				sub := ui.Text(c, centerSub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+				subColor := p.muted
 				if isMatrix {
-					sub.TextColor(ui.Hex("#94A3B8"))
+					subColor = style.Hex("#94A3B8")
 				}
+				ui.Text(centerSub).Style(style.FontSize(fsTiny), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
 			}
 		})
-		ui.Column(c).Gap(4).Grow(1).MinWidth(legendMinW).Children(func() {
+		ui.Column().Style(style.Gap(4), style.Grow(1), style.MinWidth(legendMinW)).Children(func() {
 			for i := 0; i < maxLegend; i++ {
 				i := i
 				it := items[i]
 				pct := it.Value / total * 100
-				rowEl := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(3, 4).Radius(6)
+				rowAttrs := []style.Attr{style.Align(style.Center), style.Gap(6), style.Padding(3, 4), style.Radius(6)}
 				if full && sel != nil {
 					if i == activeIdx {
-						rowEl = rowEl.Background(p.rowSel)
-					} else if rowEl.Hovered() {
-						rowEl = rowEl.Background(p.hover)
-					}
-					rowEl = rowEl.Cursor(ui.CursorPointer)
-				}
-				built := rowEl.Children(func() {
-					ui.Box(c).Size(8, 8).Radius(4).Background(cols[i]).Shrink(0)
-					ui.Text(c, it.Name).FontSize(fsSmall).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
-					valStr := trimNum(it.Value) + it.Unit
-					ui.Text(c, fmt.Sprintf("%s · %.0f%%", valStr, math.Round(pct))).FontSize(fsSmall).FontWeight(600).NoWrap().Shrink(0)
-				})
-				if full && sel != nil && built.Clicked() {
-					if *sel == i {
-						*sel = -1
+						rowAttrs = append(rowAttrs, style.Background(p.rowSel))
 					} else {
-						*sel = i
+						rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)))
 					}
+					rowAttrs = append(rowAttrs, style.Cursor(style.CursorPointer))
+				}
+				built := ui.Row().Style(rowAttrs...).Children(func() {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(cols[i]), style.NoShrink(true))
+					ui.Text(it.Name).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					valStr := trimNum(it.Value) + it.Unit
+					ui.Textf("%s · %.0f%%", valStr, math.Round(pct)).Style(style.FontSize(fsSmall), style.FontWeight(600), style.NoWrap(true), style.NoShrink(true))
+				})
+				if full && sel != nil {
+					built.OnClick(func() {
+						if *sel == i {
+							*sel = -1
+						} else {
+							*sel = i
+						}
+						if a != nil {
+							a.bump()
+						}
+					})
 				}
 			}
 			if len(items) > maxLegend {
-				ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), len(items)-maxLegend)).FontSize(fsTiny).TextColor(p.muted)
+				ui.Textf(tr("另外 %d 项"), len(items)-maxLegend).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 			}
 		})
 	})
@@ -286,14 +294,14 @@ func donutWidgetView(c *ui.Context, ch *engine.Chart, width, h float32, sel *int
 // 2. checklist: task / habit check list
 // ---------------------------------------------------------------------------
 
-func checklistView(c *ui.Context, items []engine.CheckItem, limit int) ui.Element {
-	return checklistViewWith(c, nil, "", items, limit, false)
+func checklistView(items []engine.CheckItem, limit int) ui.Element {
+	return checklistViewWith(nil, "", items, limit, false)
 }
 
-func checklistViewWith(c *ui.Context, a *app, scriptID string, items []engine.CheckItem, limit int, interactive bool) ui.Element {
-	p := pal(c)
+func checklistViewWith(a *app, scriptID string, items []engine.CheckItem, limit int, interactive bool) ui.Element {
+	p := pal()
 	if len(items) == 0 {
-		return ui.Text(c, tr("暂无待办项")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无待办项")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	isDone := func(idx int, orig bool) bool {
 		if a != nil && scriptID != "" && a.checkOverrides != nil {
@@ -315,58 +323,59 @@ func checklistViewWith(c *ui.Context, a *app, scriptID string, items []engine.Ch
 	if limit > 0 && len(items) > limit {
 		shown, more = items[:limit], len(items)-limit
 	}
-	return ui.Column(c).Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	return ui.Column().Style(style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 			pct := float64(done) / float64(len(items)) * 100
-			chip(c, fmt.Sprintf(tr("已完成 %d / %d · %.0f%%"), done, len(items), math.Round(pct)), p.text, p.chip)
+			chip(fmt.Sprintf(tr("已完成 %d / %d · %.0f%%"), done, len(items), math.Round(pct)), p.text, p.chip)
 		})
 		for i, it := range shown {
 			i, it := i, it
 			checked := isDone(i, it.Done)
 			col := adaptAccentColor(parseColor(it.Color, p.down), p.dark)
-			rowEl := ui.Row(c).AlignItems(ui.Center).Gap(9).Padding(3, 4).Radius(6)
+			rowAttrs := []style.Attr{style.Align(style.Center), style.Gap(9), style.Padding(3, 4), style.Radius(6)}
 			if interactive && a != nil && scriptID != "" {
-				if rowEl.Hovered() {
-					rowEl = rowEl.Background(p.hover)
-				}
-				rowEl = rowEl.Cursor(ui.CursorPointer)
+				rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)), style.Cursor(style.CursorPointer))
 			}
-			built := rowEl.Children(func() {
+			built := ui.Row().Style(rowAttrs...).Children(func() {
 				if checked {
-					ui.Row(c).Size(18, 18).Radius(9).Background(col).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, "✓").FontSize(11).Bold().TextColor(onColor(col)).NoWrap()
+					ui.Row().Style(style.Width(18), style.Height(18), style.Radius(9), style.Background(col), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Text("✓").Style(style.FontSize(11), style.FontWeight(style.Bold), style.TextColor(onColor(col)), style.NoWrap(true))
 					})
 				} else {
-					ui.Box(c).Size(18, 18).Radius(9).BorderWidth(1.5).BorderColor(p.border).Shrink(0)
+					ui.Box().Style(style.Width(18), style.Height(18), style.Radius(9), style.BorderWidth(1.5), style.BorderColor(p.border), style.NoShrink(true))
 				}
-				ui.Column(c).Gap(1).Grow(1).MinWidth(0).ClipX().Children(func() {
-					t := ui.Text(c, it.Label).FontSize(fsSmall).SingleLine().Ellipsis("…")
+				ui.Column().Style(style.Gap(1), style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+					tAttrs := []style.Attr{style.FontSize(fsSmall), style.SingleLine(true), style.Ellipsis("…")}
 					if checked {
-						t.TextColor(p.muted)
+						tAttrs = append(tAttrs, style.TextColor(p.muted))
 					} else {
-						t.FontWeight(500)
+						tAttrs = append(tAttrs, style.FontWeight(500))
 					}
+					ui.Text(it.Label).Style(tAttrs...)
 					if it.Note != "" {
-						ui.Text(c, it.Note).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
+						ui.Text(it.Note).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.SingleLine(true), style.Ellipsis("…"))
 					}
 				})
 				if it.Badge != "" {
 					bc := adaptTextColor(parseColor(it.Color, p.muted), p.dark)
-					chip(c, it.Badge, bc, bc.Alpha(0.10)).Shrink(0)
+					chip(it.Badge, bc, bc.Alpha(0.10)).Style(style.NoShrink(true))
 				}
 			})
-			if interactive && a != nil && scriptID != "" && built.Clicked() {
-				if a.checkOverrides == nil {
-					a.checkOverrides = map[string]map[int]bool{}
-				}
-				if a.checkOverrides[scriptID] == nil {
-					a.checkOverrides[scriptID] = map[int]bool{}
-				}
-				a.checkOverrides[scriptID][i] = !checked
+			if interactive && a != nil && scriptID != "" {
+				built.OnClick(func() {
+					if a.checkOverrides == nil {
+						a.checkOverrides = map[string]map[int]bool{}
+					}
+					if a.checkOverrides[scriptID] == nil {
+						a.checkOverrides[scriptID] = map[int]bool{}
+					}
+					a.checkOverrides[scriptID][i] = !checked
+					a.bump()
+				})
 			}
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("另外 %d 项"), more).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 		}
 	})
 }
@@ -375,7 +384,7 @@ func checklistViewWith(c *ui.Context, a *app, scriptID string, items []engine.Ch
 // 3. kv: key-value status panel
 // ---------------------------------------------------------------------------
 
-func kvStatusColor(p palette, status, custom string) (ui.Color, bool) {
+func kvStatusColor(p palette, status, custom string) (style.Color, bool) {
 	if col, ok := parseCustomColor(custom); ok {
 		return adaptAccentColor(col, p.dark), true
 	}
@@ -389,17 +398,17 @@ func kvStatusColor(p palette, status, custom string) (ui.Color, bool) {
 	case "info":
 		return p.accent, true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
-func kvView(c *ui.Context, items []engine.KVItem, limit int, full bool) ui.Element {
-	return kvViewWith(c, nil, items, 0, limit, full)
+func kvView(items []engine.KVItem, limit int, full bool) ui.Element {
+	return kvViewWith(nil, items, 0, limit, full)
 }
 
-func kvViewWith(c *ui.Context, a *app, items []engine.KVItem, width float32, limit int, full bool) ui.Element {
-	p := pal(c)
+func kvViewWith(a *app, items []engine.KVItem, width float32, limit int, full bool) ui.Element {
+	p := pal()
 	if len(items) == 0 {
-		return ui.Text(c, tr("暂无指标")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无指标")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	shown, more := items, 0
 	if limit > 0 && len(items) > limit {
@@ -416,28 +425,25 @@ func kvViewWith(c *ui.Context, a *app, items []engine.KVItem, width float32, lim
 		rowGap = 6
 		valFS = 12
 	}
-	return ui.Column(c).Gap(0).Children(func() {
+	return ui.Column().Style(style.Gap(0)).Children(func() {
 		for i, it := range shown {
 			it := it
-			row := ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Padding(rowPadY, rowPadX).Radius(6)
+			rowAttrs := []style.Attr{style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadY, rowPadX), style.Radius(6)}
 			if i > 0 {
-				row = row.BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+				rowAttrs = append(rowAttrs, style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.hairline))
 			}
 			if full {
-				if row.Hovered() {
-					row = row.Background(p.hover)
-				}
-				row = row.Cursor(ui.CursorPointer)
+				rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)), style.Cursor(style.CursorPointer))
 			}
 			col, hasDot := kvStatusColor(p, it.Status, it.Color)
-			built := row.Children(func() {
+			built := ui.Row().Style(rowAttrs...).Children(func() {
 				if hasDot {
-					ui.Box(c).Size(6, 6).Radius(3).Background(col).Shrink(0)
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(col), style.NoShrink(true))
 				}
-				ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-					ui.Text(c, it.Label).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+					ui.Text(it.Label).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					if it.Sub != "" && (full || len(shown) <= 2) {
-						ui.Text(c, it.Sub).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
+						ui.Text(it.Sub).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.SingleLine(true), style.Ellipsis("…"))
 					}
 				})
 				if it.Badge != "" {
@@ -445,22 +451,26 @@ func kvViewWith(c *ui.Context, a *app, items []engine.KVItem, width float32, lim
 					if hasDot {
 						bc = adaptTextColor(col, p.dark)
 					}
-					chip(c, it.Badge, bc, bc.Alpha(0.10)).Shrink(0)
+					chip(it.Badge, bc, bc.Alpha(0.10)).Style(style.NoShrink(true))
 				}
-				vt := ui.Text(c, it.Value).FontSize(valFS).FontWeight(650).FontFeatures("tnum").NoWrap().Shrink(0)
+				vtAttrs := []style.Attr{style.FontSize(valFS), style.FontWeight(650), style.FontFeatures("tnum"), style.NoWrap(true), style.NoShrink(true)}
 				if hasDot && (it.Status == "err" || it.Status == "warn") {
-					vt.TextColor(adaptTextColor(col, p.dark))
+					vtAttrs = append(vtAttrs, style.TextColor(adaptTextColor(col, p.dark)))
 				}
+				ui.Text(it.Value).Style(vtAttrs...)
 			})
-			if full && built.Clicked() {
-				copyText(it.Value)
-				if a != nil {
-					a.status = tr("已复制：") + it.Value
-				}
+			if full {
+				built.OnClick(func() {
+					copyText(it.Value)
+					if a != nil {
+						a.status = tr("已复制：") + it.Value
+						a.bump()
+					}
+				})
 			}
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted).Padding(3, 0, 0, 0)
+			ui.Textf(tr("另外 %d 项"), more).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Padding(3, 0, 0, 0))
 		}
 	})
 }
@@ -535,10 +545,10 @@ func shortDateRange(start, target string) string {
 	return st.Format("06.01") + " → " + tg.Format("06.01")
 }
 
-func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, width float32, limit int, full bool) ui.Element {
-	p := pal(c)
+func countdownView(items []engine.CountdownItem, now time.Time, width float32, limit int, full bool) ui.Element {
+	p := pal()
 	if len(items) == 0 {
-		return ui.Text(c, tr("暂无倒计时")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无倒计时")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	shown, more := items, 0
 	if limit > 0 && len(items) > limit {
@@ -550,7 +560,7 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 		it := shown[0]
 		target, ok := parseTargetTime(it.Target, now.Location())
 		if !ok {
-			return ui.Text(c, tr("目标日期格式不对")).FontSize(fsSmall).TextColor(p.up)
+			return ui.Text(tr("目标日期格式不对")).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		}
 		days, hrs, mins, past := countdownParts(now, target)
 		tag := tr("距离目标")
@@ -577,43 +587,43 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 			topGap = 6
 			colGap = 10
 		}
-		return ui.Column(c).Gap(colGap).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(topGap).Children(func() {
-				ui.Text(c, it.Label).FontSize(titleFS).FontWeight(600).TextColor(p.text).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
-				tagEl := ui.Row(c).Padding(2, 8).Radius(6).Background(p.chip).AlignItems(ui.Center).Shrink(0)
+		return ui.Column().Style(style.Gap(colGap)).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(topGap)).Children(func() {
+				ui.Text(it.Label).Style(style.FontSize(titleFS), style.FontWeight(600), style.TextColor(p.text), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				tagEl := ui.Row().Style(style.Padding(2, 8), style.Radius(6), style.Background(p.chip), style.Align(style.Center), style.NoShrink(true))
 				if isMac() {
-					tagEl = ui.Row(c).Padding(1, 7).Radius(0).Background(macWhite).BorderWidth(1).BorderColor(macShade).AlignItems(ui.Center).Shrink(0)
+					tagEl = ui.Row().Style(style.Padding(1, 7), style.Radius(0), style.Background(macWhite), style.BorderWidth(1), style.BorderColor(macShade), style.Align(style.Center), style.NoShrink(true))
 				}
 				tagEl.Children(func() {
-					ui.Text(c, tag).FontSize(10.5).FontWeight(550).TextColor(p.muted).NoWrap()
+					ui.Text(tag).Style(style.FontSize(10.5), style.FontWeight(550), style.TextColor(p.muted), style.NoWrap(true))
 				})
 			})
 			if narrow {
-				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
 					unitCol := func(val int, unit string) {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, fmt.Sprintf("%d", val)).FontSize(17).FontWeight(350).LetterSpacing(-0.5).FontFeatures("tnum").TextColor(p.text).SingleLine().Ellipsis("…")
-							ui.Text(c, unit).FontSize(10.5).TextColor(p.muted).NoWrap()
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1), style.Align(style.Center)).Children(func() {
+							ui.Textf("%d", val).Style(style.FontSize(17), style.FontWeight(350), style.LetterSpacing(-0.5), style.FontFeatures("tnum"), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+							ui.Text(unit).Style(style.FontSize(10.5), style.TextColor(p.muted), style.NoWrap(true))
 						})
 					}
 					unitCol(days, tr("天"))
-					ui.Box(c).Width(1).Height(22).Background(p.hairline).Shrink(0)
+					ui.Box().Style(style.Width(1), style.Height(22), style.Background(p.hairline), style.NoShrink(true))
 					unitCol(hrs, tr("时"))
-					ui.Box(c).Width(1).Height(22).Background(p.hairline).Shrink(0)
+					ui.Box().Style(style.Width(1), style.Height(22), style.Background(p.hairline), style.NoShrink(true))
 					unitCol(mins, tr("分"))
 				})
 			} else {
-				ui.Row(c).Gap(rowGap).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Gap(rowGap), style.Align(style.Center)).Children(func() {
 					unitCol := func(val int, unit string) {
-						ui.Column(c).MinWidth(colMinW).Gap(2).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, fmt.Sprintf("%d", val)).FontSize(numFS).FontWeight(350).LetterSpacing(-0.8).FontFeatures("tnum").TextColor(p.text).NoWrap()
-							ui.Text(c, unit).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+						ui.Column().Style(style.MinWidth(colMinW), style.Gap(2), style.Align(style.Center)).Children(func() {
+							ui.Textf("%d", val).Style(style.FontSize(numFS), style.FontWeight(350), style.LetterSpacing(-0.8), style.FontFeatures("tnum"), style.TextColor(p.text), style.NoWrap(true))
+							ui.Text(unit).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.NoWrap(true))
 						})
 					}
 					unitCol(days, tr("天"))
-					ui.Box(c).Width(1).Height(divH).Background(p.hairline).Shrink(0)
+					ui.Box().Style(style.Width(1), style.Height(divH), style.Background(p.hairline), style.NoShrink(true))
 					unitCol(hrs, tr("时"))
-					ui.Box(c).Width(1).Height(divH).Background(p.hairline).Shrink(0)
+					ui.Box().Style(style.Width(1), style.Height(divH), style.Background(p.hairline), style.NoShrink(true))
 					unitCol(mins, tr("分"))
 				})
 			}
@@ -632,19 +642,19 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 					BarStyle: engine.BarStyle{Style: st, Height: 5},
 					Items:    []engine.Progress{{Name: rangeName, Value: float64(elapsed), Max: 0, Color: it.Color, To: it.To}},
 				}
-				progressBarView(c, pb, 1)
+				progressBarView(pb, 1)
 			} else if it.Note != "" || full {
 				sub := target.Format("2006-01-02")
 				if it.Note != "" {
 					sub += " · " + it.Note
 				}
-				ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 			}
 		})
 	}
 
 	// Multi-item list layout.
-	return ui.Column(c).Gap(8).Children(func() {
+	return ui.Column().Style(style.Gap(8)).Children(func() {
 		for _, it := range shown {
 			target, ok := parseTargetTime(it.Target, now.Location())
 			col := adaptAccentColor(parseColor(it.Color, p.accent), p.dark)
@@ -662,18 +672,18 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 					badgeText = fmt.Sprintf(tr("已过 %d 天"), days)
 				}
 			}
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Box(c).Size(6, 18).Radius(3).Background(col).Shrink(0)
-					ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, it.Label).FontSize(fsSmall).FontWeight(550).SingleLine().Ellipsis("…")
+			ui.Column().Style(style.Gap(4)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Box().Style(style.Width(6), style.Height(18), style.Radius(3), style.Background(col), style.NoShrink(true))
+					ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+						ui.Text(it.Label).Style(style.FontSize(fsSmall), style.FontWeight(550), style.SingleLine(true), style.Ellipsis("…"))
 						sub := it.Target
 						if it.Note != "" {
 							sub += " · " + it.Note
 						}
-						ui.Text(c, sub).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
+						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.SingleLine(true), style.Ellipsis("…"))
 					})
-					chip(c, badgeText, readableTextColor(col, p.dark), col.Alpha(0.14)).Shrink(0)
+					chip(badgeText, readableTextColor(col, p.dark), col.Alpha(0.14)).Style(style.NoShrink(true))
 				})
 				if start, ok2 := parseTargetTime(it.Start, now.Location()); ok && ok2 && target.After(start) {
 					elapsed := clampF(float32(now.Sub(start).Seconds()/target.Sub(start).Seconds()*100), 0, 100)
@@ -685,12 +695,12 @@ func countdownView(c *ui.Context, items []engine.CountdownItem, now time.Time, w
 						BarStyle: engine.BarStyle{Style: st, Height: 4, HideLabel: true},
 						Items:    []engine.Progress{{Value: float64(elapsed), Max: 100, Color: it.Color, To: it.To}},
 					}
-					progressBarView(c, pb, 1)
+					progressBarView(pb, 1)
 				}
 			})
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("另外 %d 项"), more).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 		}
 	})
 }
@@ -732,8 +742,8 @@ func shortZoneOffsetLabel(offset float64) string {
 	return fmt.Sprintf("%s%d:%02d", sign, mins/60, mins%60)
 }
 
-func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h float32, full bool) ui.Element {
-	p := pal(c)
+func clockView(spec *engine.ClockSpec, now time.Time, width, h float32, full bool) ui.Element {
+	p := pal()
 	var st engine.ClockSpec
 	if spec != nil {
 		st = *spec
@@ -741,7 +751,7 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 	darkFace := p.dark || st.Neon || st.Style == "matrix"
 	col := adaptAccentColor(parseColor(st.Color, p.accent), darkFace)
 	if st.Neon && !hexColor.MatchString(st.Color) {
-		col = ui.Hex("#00F5D4")
+		col = style.Hex("#00F5D4")
 	}
 	txtCol := readableTextColor(col, p.dark)
 	timeFmt := "15:04"
@@ -772,7 +782,7 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 			labelFS = 11.5
 			subFS = 10
 		}
-		return ui.Column(c).Gap(0).Children(func() {
+		return ui.Column().Style(style.Gap(0)).Children(func() {
 			for i, z := range shown {
 				zt := now.UTC().Add(zoneDuration(z.Offset))
 				dayDiff := tr("今天")
@@ -785,34 +795,34 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 				if narrow {
 					offsetLbl = shortZoneOffsetLabel(z.Offset)
 				}
-				row := ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Padding(rowPad, 0)
+				rowAttrs := []style.Attr{style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPad, 0)}
 				if i > 0 {
-					row = row.BorderWidth(1, 0, 0, 0).BorderColor(p.hairline)
+					rowAttrs = append(rowAttrs, style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.hairline))
 				}
-				row.Children(func() {
-					ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, z.Label).FontSize(labelFS).FontWeight(600).SingleLine().Ellipsis("…")
-						ui.Text(c, dayDiff+" · "+offsetLbl).FontSize(subFS).TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Row().Style(rowAttrs...).Children(func() {
+					ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+						ui.Text(z.Label).Style(style.FontSize(labelFS), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Text(dayDiff+" · "+offsetLbl).Style(style.FontSize(subFS), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
-					var t ui.Element
-					if narrow {
-						t = ui.Text(c, zt.Format(rowTimeFmt)).FontSize(14).FontWeight(550).FontFeatures("tnum").TextColor(p.text).NoWrap().Shrink(0)
-					} else {
-						t = ui.Text(c, zt.Format(rowTimeFmt)).Font("monospace").FontSize(fsCount).FontWeight(500).FontFeatures("tnum").TextColor(p.text).NoWrap().Shrink(0)
-					}
+					valColor := p.text
 					if st.Neon {
-						t.TextColor(txtCol)
+						valColor = txtCol
+					}
+					if narrow {
+						ui.Text(zt.Format(rowTimeFmt)).Style(style.FontSize(14), style.FontWeight(550), style.FontFeatures("tnum"), style.TextColor(valColor), style.NoWrap(true), style.NoShrink(true))
+					} else {
+						ui.Text(zt.Format(rowTimeFmt)).Style(style.Font("monospace"), style.FontSize(fsCount), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(valColor), style.NoWrap(true), style.NoShrink(true))
 					}
 				})
 			}
 			if more > 0 {
-				ui.Text(c, fmt.Sprintf(tr("另外 %d 个时区"), more)).FontSize(fsTiny).TextColor(p.muted).Padding(2, 0, 0, 0)
+				ui.Textf(tr("另外 %d 个时区"), more).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Padding(2, 0, 0, 0))
 			}
 		})
 	}
 
 	if st.Style == "matrix" {
-		return matrixClockView(c, st, now, width, h, full)
+		return matrixClockView(st, now, width, h, full)
 	}
 
 	if st.Style == "digital" {
@@ -824,12 +834,13 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 		if narrow {
 			numFS = clampF(min(h*0.30, width*0.18), 18, 32)
 		}
-		return ui.Column(c).Grow(1).Padding(padY, 0).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			t := ui.Text(c, now.Format(timeFmt)).Font("monospace").FontSize(numFS).FontWeight(700).SingleLine().Ellipsis("…")
+		return ui.Column().Style(style.Grow(1), style.Padding(padY, 0), style.Gap(6), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			tAttrs := []style.Attr{style.Font("monospace"), style.FontSize(numFS), style.FontWeight(700), style.SingleLine(true), style.Ellipsis("…")}
 			if st.Neon {
-				t.TextColor(txtCol)
+				tAttrs = append(tAttrs, style.TextColor(txtCol))
 			}
-			ui.Text(c, fmt.Sprintf("%s · %s", now.Format("2006-01-02"), tr(weekdays[now.Weekday()]))).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(now.Format(timeFmt)).Style(tAttrs...)
+			ui.Textf("%s · %s", now.Format("2006-01-02"), tr(weekdays[now.Weekday()])).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	}
 
@@ -839,15 +850,16 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 	}
 	if narrow {
 		d := clampF(min(h*0.52, width*0.56), 58, 86)
-		return ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Box(c).Size(d, d).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+		return ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Box().Style(style.Width(d), style.Height(d), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 				paintAnalogClock(pt, r, now, p, col, st.Seconds, st.Neon)
 			})
-			t := ui.Text(c, now.Format(timeFmt)).FontSize(15).FontWeight(700).FontFeatures("tnum").SingleLine().Ellipsis("…")
+			tAttrs := []style.Attr{style.FontSize(15), style.FontWeight(700), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…")}
 			if st.Neon {
-				t.TextColor(txtCol)
+				tAttrs = append(tAttrs, style.TextColor(txtCol))
 			}
-			ui.Text(c, dateStr).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(now.Format(timeFmt)).Style(tAttrs...)
+			ui.Text(dateStr).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	}
 
@@ -856,26 +868,27 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 	if !full {
 		d = clampF(h*0.86, 76, 136)
 	}
-	return ui.Row(c).AlignItems(ui.Center).Gap(22).Wrap().Children(func() {
-		ui.Box(c).Size(d, d).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	return ui.Row().Style(style.Align(style.Center), style.Gap(22), style.Wrap(true)).Children(func() {
+		ui.Box().Style(style.Width(d), style.Height(d), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 			paintAnalogClock(pt, r, now, p, col, st.Seconds, st.Neon)
 		})
-		ui.Column(c).Gap(6).MinWidth(0).Children(func() {
-			t := ui.Text(c, now.Format(timeFmt)).Font("monospace").FontSize(clampF(d*0.24, 20, 36)).FontWeight(700).NoWrap()
+		ui.Column().Style(style.Gap(6), style.MinWidth(0)).Children(func() {
+			tAttrs := []style.Attr{style.Font("monospace"), style.FontSize(clampF(d*0.24, 20, 36)), style.FontWeight(700), style.NoWrap(true)}
 			if st.Neon {
-				t.TextColor(txtCol)
+				tAttrs = append(tAttrs, style.TextColor(txtCol))
 			}
-			ui.Text(c, dateStr).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(now.Format(timeFmt)).Style(tAttrs...)
+			ui.Text(dateStr).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 			if len(st.Zones) > 0 {
 				limitZones := 1
 				if full {
 					limitZones = min(len(st.Zones), 5)
 				}
-				ui.Row(c).Gap(10).Wrap().Padding(4, 0, 0, 0).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Wrap(true), style.Padding(4, 0, 0, 0)).Children(func() {
 					for i := 0; i < limitZones; i++ {
 						z := st.Zones[i]
 						zt := now.UTC().Add(zoneDuration(z.Offset))
-						chip(c, fmt.Sprintf("%s %s", z.Label, zt.Format("15:04")), p.muted, p.chip)
+						chip(fmt.Sprintf("%s %s", z.Label, zt.Format("15:04")), p.muted, p.chip)
 					}
 				})
 			}
@@ -883,7 +896,7 @@ func clockView(c *ui.Context, spec *engine.ClockSpec, now time.Time, width, h fl
 	})
 }
 
-func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accent ui.Color, seconds, neon bool) {
+func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accent style.Color, seconds, neon bool) {
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	rad := min(r.W, r.H)/2 - 4
 	if rad <= 8 {
@@ -891,7 +904,7 @@ func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accen
 	}
 	face := p.chip
 	if neon {
-		face = ui.Hex("#0F172A").Alpha(0.92)
+		face = style.Hex("#0F172A").Alpha(0.92)
 		pt.StrokePath((&ui.Path{}).Circle(cx, cy, rad+2), 5, accent.Alpha(0.18))
 		pt.StrokePath((&ui.Path{}).Circle(cx, cy, rad), 2, accent)
 	} else {
@@ -903,9 +916,9 @@ func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accen
 	handCol := p.text
 	if neon {
 		tickCol = accent.Alpha(0.55)
-		handCol = ui.Hex("#FFFFFF")
+		handCol = style.Hex("#FFFFFF")
 	}
-	strokeSeg := func(x0, y0, x1, y1, w float32, col ui.Color) {
+	strokeSeg := func(x0, y0, x1, y1, w float32, col style.Color) {
 		seg := &ui.Path{}
 		seg.MoveTo(x0, y0)
 		seg.LineTo(x1, y1)
@@ -927,7 +940,7 @@ func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accen
 	mn := float64(now.Minute()) + float64(now.Second())/60
 	sc := float64(now.Second())
 
-	drawHand := func(angle, length, tail, width float32, col ui.Color) {
+	drawHand := func(angle, length, tail, width float32, col style.Color) {
 		cos, sin := float32(math.Cos(float64(angle))), float32(math.Sin(float64(angle)))
 		x0, y0 := cx-cos*tail, cy-sin*tail
 		x1, y1 := cx+cos*length, cy+sin*length
@@ -942,23 +955,23 @@ func paintAnalogClock(pt *ui.Painter, r ui.Rect, now time.Time, p palette, accen
 		drawHand(float32(sc*math.Pi/30-math.Pi/2), rad*0.80, rad*0.16, 1.5, accent)
 	}
 	pt.Fill(ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}, accent, 4)
-	pt.Fill(ui.Rect{X: cx - 1.8, Y: cy - 1.8, W: 3.6, H: 3.6}, ui.Hex("#FFFFFF"), 1.8)
+	pt.Fill(ui.Rect{X: cx - 1.8, Y: cy - 1.8, W: 3.6, H: 3.6}, style.Hex("#FFFFFF"), 1.8)
 }
 
 // ---------------------------------------------------------------------------
 // 6. contrib: 7-row GitHub-style activity / habit contribution grid
 // ---------------------------------------------------------------------------
 
-func contribView(c *ui.Context, spec *engine.ContribSpec, width float32, sel *int, full bool) ui.Element {
-	p := pal(c)
+func contribView(a *app, spec *engine.ContribSpec, width float32, sel *int, full bool) ui.Element {
+	p := pal()
 	if spec == nil || len(spec.Cells) == 0 {
-		return ui.Text(c, tr("暂无打卡记录")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无打卡记录")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	if spec.Style == "matrix" {
-		return matrixContribView(c, spec, sel, full)
+		return matrixContribView(spec, sel, full)
 	}
 	narrow := !full && width > 0 && width < 210
-	base := adaptAccentColor(parseColor(spec.Color, ui.Hex("#2A7B62")), p.dark)
+	base := adaptAccentColor(parseColor(spec.Color, style.Hex("#2A7B62")), p.dark)
 	cells := spec.Cells
 	maxWeeks := spec.Weeks
 	if maxWeeks <= 0 {
@@ -992,7 +1005,7 @@ func contribView(c *ui.Context, spec *engine.ContribSpec, width float32, sel *in
 	if hi <= 0 {
 		hi = 1
 	}
-	levelColor := func(v float64) ui.Color {
+	levelColor := func(v float64) style.Color {
 		if v <= 0 {
 			return p.chip
 		}
@@ -1035,55 +1048,65 @@ func contribView(c *ui.Context, spec *engine.ContribSpec, width float32, sel *in
 		gap = 2.5
 	}
 	grid := func() {
-		ui.Row(c).Gap(gap).AlignItems(ui.Start).Children(func() {
+		ui.Row().Style(style.Gap(gap), style.Align(style.Start)).Children(func() {
 			for col := 0; col < cols; col++ {
 				col := col
-				ui.Column(c).Gap(gap).Children(func() {
+				ui.Column().Style(style.Gap(gap)).Children(func() {
 					for row := 0; row < 7; row++ {
 						idx := col*7 + row
 						if idx >= len(cells) {
-							ui.Box(c).Size(boxSize, boxSize)
+							ui.Box().Style(style.Width(boxSize), style.Height(boxSize))
 							continue
 						}
 						cell := cells[idx]
 						colBg := levelColor(cell.Value)
 						if full && sel != nil {
-							btnEl := ui.ButtonBase(c.Key(fmt.Sprintf("contrib-%d", idx))).Size(boxSize, boxSize).Radius(rad).Background(colBg).Cursor(ui.CursorPointer)
-							if idx == chosen {
-								btnEl = btnEl.BorderWidth(1.5).BorderColor(p.text)
+							btnAttrs := []style.Attr{
+								style.Width(boxSize), style.Height(boxSize),
+								style.Radius(rad), style.Background(colBg), style.Cursor(style.CursorPointer),
 							}
-							if btnEl.Clicked() {
+							if idx == chosen {
+								btnAttrs = append(btnAttrs, style.BorderWidth(1.5), style.BorderColor(p.text))
+							}
+							ui.ButtonBase().Key(fmt.Sprintf("contrib-%d", idx)).Style(btnAttrs...).OnClick(func() {
 								if *sel == idx {
 									*sel = -1
 								} else {
 									*sel = idx
 								}
-							}
+								if a != nil {
+									a.bump()
+								}
+							})
 						} else {
-							el := ui.Box(c).Size(boxSize, boxSize).Radius(rad).Background(colBg)
-							if spec.Neon && cell.Value >= hi*0.75 {
-								el = el.BorderWidth(1).BorderColor(base.Mix(ui.Hex("#FFFFFF"), 0.35))
+							elAttrs := []style.Attr{
+								style.Width(boxSize), style.Height(boxSize),
+								style.Radius(rad), style.Background(colBg),
 							}
+							if spec.Neon && cell.Value >= hi*0.75 {
+								elAttrs = append(elAttrs, style.BorderWidth(1), style.BorderColor(base.Mix(style.Hex("#FFFFFF"), 0.35)))
+							}
+							ui.Box().Style(elAttrs...)
 						}
 					}
 				})
 			}
 		})
 	}
-	return ui.Column(c).Gap(colGap).Children(func() {
+	return ui.Column().Style(style.Gap(colGap)).Children(func() {
 		if full && cols > 20 {
-			ui.ScrollHorizontal(c).Children(grid)
+			ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX)).Children(grid)
 		} else {
 			grid()
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 			if chosen >= 0 && chosen < len(cells) {
 				cell := cells[chosen]
 				lbl := cell.Date
 				if cell.Label != "" {
 					lbl = cell.Label
 				}
-				ui.Text(c, fmt.Sprintf("%s · %s%s", lbl, trimNum(cell.Value), spec.Unit)).FontSize(fsTiny).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Textf("%s · %s%s", lbl, trimNum(cell.Value), spec.Unit).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			} else {
 				active := 0
 				for _, cell := range cells {
@@ -1095,15 +1118,15 @@ func contribView(c *ui.Context, spec *engine.ContribSpec, width float32, sel *in
 				if full {
 					msg = fmt.Sprintf(tr("活跃 %d / %d 天 · 点选格子查看当天"), active, len(cells))
 				}
-				ui.Text(c, msg).FontSize(fsTiny).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Text(msg).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			}
 			if !narrow {
-				ui.Spacer(c)
-				ui.Text(c, tr("少")).FontSize(fsTiny).TextColor(p.faint)
+				ui.Spacer()
+				ui.Text(tr("少")).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 				for _, f := range []float64{0, 0.25, 0.5, 0.75, 1.0} {
-					ui.Box(c).Size(9, 9).Radius(2).Background(levelColor(f * hi))
+					ui.Box().Style(style.Width(9), style.Height(9), style.Radius(2), style.Background(levelColor(f*hi)))
 				}
-				ui.Text(c, tr("多")).FontSize(fsTiny).TextColor(p.faint)
+				ui.Text(tr("多")).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 			}
 		})
 	})
@@ -1112,14 +1135,14 @@ func contribView(c *ui.Context, spec *engine.ContribSpec, width float32, sel *in
 // widgetTiles shows summary tiles in fullView for widgets that benefit from
 // them (donut, checklist), and returns true for all non-plot widgets so
 // fullView never falls back to plot chart statTiles.
-func (a *app) widgetTiles(c *ui.Context, ch *engine.Chart) bool {
+func (a *app) widgetTiles(ch *engine.Chart) bool {
 	if ch == nil {
 		return false
 	}
 	if isProgress(ch) || isKV(ch) || isCountdown(ch) || isClock(ch) {
 		return true
 	}
-	p := pal(c)
+	p := pal()
 	cols := 3
 	if a.compact {
 		cols = 2
@@ -1141,7 +1164,7 @@ func (a *app) widgetTiles(c *ui.Context, ch *engine.Chart) bool {
 		if countPos == 0 {
 			return true
 		}
-		a.tileRow(c, cols, []tileData{
+		a.tileRow(cols, []tileData{
 			{tr("合计"), formatAmount(total) + unit, fmt.Sprintf(tr("%d 项"), countPos), p.text},
 			{tr("最大项"), formatAmount(topV) + unit, topName, p.accent},
 			{tr("最高占比"), fmt.Sprintf("%.1f%%", topV/total*100), topName, p.text},
@@ -1159,7 +1182,7 @@ func (a *app) widgetTiles(c *ui.Context, ch *engine.Chart) bool {
 		}
 		left := len(ch.Checklist) - done
 		pct := float64(done) / float64(len(ch.Checklist)) * 100
-		a.tileRow(c, cols, []tileData{
+		a.tileRow(cols, []tileData{
 			{tr("已完成"), fmt.Sprintf("%d", done), fmt.Sprintf(tr("共 %d 项"), len(ch.Checklist)), p.down},
 			{tr("待完成"), fmt.Sprintf("%d", left), "", p.text},
 			{tr("完成率"), fmt.Sprintf("%.0f%%", math.Round(pct)), "", p.accent},
@@ -1197,7 +1220,7 @@ func (a *app) widgetTiles(c *ui.Context, ch *engine.Chart) bool {
 				break
 			}
 		}
-		a.tileRow(c, cols, []tileData{
+		a.tileRow(cols, []tileData{
 			{tr("活跃天数"), fmt.Sprintf("%d / %d", active, len(cells)), fmt.Sprintf("%.0f%%", float64(active)/float64(len(cells))*100), p.accent},
 			{tr("当前连续"), fmt.Sprintf(tr("%d 天"), curStreak), fmt.Sprintf(tr("最长 %d 天"), bestStreak), p.down},
 			{tr("最高单日"), trimNum(peakV) + ch.Contrib.Unit, peakDate, p.text},

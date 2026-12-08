@@ -10,9 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
@@ -433,6 +432,7 @@ func (a *app) pickFile() {
 				a.status = trErr(err)
 			}
 		}
+		a.bump()
 	})
 }
 
@@ -469,13 +469,14 @@ func (a *app) saveFile() {
 		case path != "":
 			a.status = tr("已导出到 ") + path
 		}
+		a.bump()
 	})
 }
 
 // tableForm is the editor of a data table: the name, the buttons that import
 // and export, and the rows as a grid of inputs, a page at a time.
-func (a *app) tableForm(c *ui.Context, compact bool, gridW float32) {
-	p := pal(c)
+func (a *app) tableForm(compact bool, gridW float32) {
+	p := pal()
 	t := a.draft.Table
 	if t == nil {
 		return
@@ -483,96 +484,101 @@ func (a *app) tableForm(c *ui.Context, compact bool, gridW float32) {
 	bound := t.Metric != ""
 
 	if compact {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				sectionTitle(c, tr("编辑数据表"))
+		ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				sectionTitle(tr("编辑数据表"))
 				if a.status != "" {
-					ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted)
+					ui.Text(a.status).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 				}
 			})
-			ui.Spacer(c)
+			ui.Spacer()
 			if a.canDelete(a.draft) {
 				label := tr("删除")
 				if a.confirmDelete == a.draft.ID {
 					label = tr("确认删除")
 				}
-				if btn(c, label).Clicked() {
+				btn(label).OnClick(func() {
 					a.deleteDraft()
-				}
+					a.bump()
+				})
 			}
-			if primaryBtn(c, tr("保存")).Clicked() {
+			primaryBtn(tr("保存")).OnClick(func() {
 				a.saveTable()
-			}
+				a.bump()
+			})
 		})
 	} else {
-		sectionTitle(c, tr("编辑数据表"))
+		sectionTitle(tr("编辑数据表"))
 	}
 	if !bound {
-		field(c, tr("名称"), "", func() { textInput(c, &a.draft.Name, tr("数据表名称")) })
-		homeSwitch(c, &a.draft.Home)
+		field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("数据表名称")) })
+		homeSwitch(&a.draft.Home, func() { a.bump() })
 	} else {
-		hint(c, fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
-		homeSwitch(c, &a.draft.Home)
+		hint(fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
+		homeSwitch(&a.draft.Home, func() { a.bump() })
 	}
-	a.specInfo(c, a.draft)
+	a.specInfo(a.draft)
 
-	a.importBar(c, t)
-	a.pastePanel(c)
+	a.importBar(t)
+	a.pastePanel()
 
-	a.tableGrid(c, t, bound, gridW)
+	a.tableGrid(t, bound, gridW)
 }
 
 // importBar is the buttons that import and export a table, and how an import
 // joins the rows.
-func (a *app) importBar(c *ui.Context, t *store.Table) {
-	p := pal(c)
+func (a *app) importBar(t *store.Table) {
+	p := pal()
 	desktop := caps.Platform() == caps.Desktop
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
 		if desktop {
-			if btn(c, tr("导入 Excel / CSV")).Clicked() {
+			btn(tr("导入 Excel / CSV")).OnClick(func() {
 				a.pickFile()
-			}
+			})
 		}
-		if btn(c, tr("粘贴导入")).Clicked() {
+		btn(tr("粘贴导入")).OnClick(func() {
 			if a.panel == "paste" {
 				a.panel = ""
 			} else {
 				a.panel, a.transferText, a.transferErr = "paste", "", ""
 			}
-		}
+			a.bump()
+		})
 		if desktop {
-			if btn(c, tr("导出 CSV")).Clicked() {
+			btn(tr("导出 CSV")).OnClick(func() {
 				a.saveFile()
-			}
+			})
 		}
-		if btn(c, tr("复制 CSV")).Clicked() {
+		btn(tr("复制 CSV")).OnClick(func() {
 			copyText(a.csvOf())
 			a.status = tr("已复制")
-		}
-		if btn(c, tr("复制 JSON")).Clicked() {
+			a.bump()
+		})
+		btn(tr("复制 JSON")).OnClick(func() {
 			copyText(a.jsonOf())
 			a.status = tr("已复制 JSON")
-		}
-		ui.Spacer(c)
+			a.bump()
+		})
+		ui.Spacer()
 		if len(t.Columns) > 0 {
-			ui.Text(c, tr("导入时")).FontSize(fsSmall).TextColor(p.muted)
-			segmented(c, &a.tableAppend, tr("替换"), tr("追加"))
+			ui.Text(tr("导入时")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+			segmented(&a.tableAppend, func() { a.bump() }, tr("替换"), tr("追加"))
 		}
 	})
 }
 
 // pastePanel is the box that imports pasted cells, when it is open.
-func (a *app) pastePanel(c *ui.Context) {
-	p := pal(c)
+func (a *app) pastePanel() {
+	p := pal()
 	if a.panel == "paste" {
-		ui.Column(c).Padding(14).Gap(10).Radius(radControl + 2).Background(p.chip).Children(func() {
-			hint(c, tr("从 Excel 复制一块单元格，或粘贴 CSV；第一行是表头"))
-			textArea(c, &a.transferText, "", 6).Font("monospace").FontSize(fsSmall)
+		ui.Column().Style(style.Padding(14), style.Gap(10), style.Radius(radControl+2), style.Background(p.chip)).Children(func() {
+			hint(tr("从 Excel 复制一块单元格，或粘贴 CSV；第一行是表头"))
+			textArea(&a.transferText, "", 6).Style(style.Font("monospace"), style.FontSize(fsSmall))
 			if a.transferErr != "" {
-				ui.Text(c, a.transferErr).FontSize(fsSmall).TextColor(p.up)
+				ui.Text(a.transferErr).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				if primaryBtn(c, tr("导入")).Clicked() {
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				primaryBtn(tr("导入")).OnClick(func() {
 					var rows [][]string
 					var err error
 					trimmed := strings.TrimSpace(a.transferText)
@@ -589,10 +595,12 @@ func (a *app) pastePanel(c *ui.Context) {
 					} else {
 						a.transferErr, a.transferText, a.panel = "", "", ""
 					}
-				}
-				if btn(c, tr("关闭")).Clicked() {
+					a.bump()
+				})
+				btn(tr("关闭")).OnClick(func() {
 					a.panel, a.transferErr = "", ""
-				}
+					a.bump()
+				})
 			})
 		})
 	}
@@ -607,32 +615,36 @@ func metricName(metric string) string {
 
 // tableGrid draws the rows as inputs, a page at a time, with live search,
 // any-column sorting, row duplication, and numeric column summaries.
-func (a *app) tableGrid(c *ui.Context, t *store.Table, bound bool, gridW float32) {
-	p := pal(c)
+func (a *app) tableGrid(t *store.Table, bound bool, gridW float32) {
+	p := pal()
 	cols := t.Columns
 	if bound {
 		cols = a.boundColumns(t.Metric)
 	}
 	n := max(len(cols), 1)
 	colW := clampF((gridW-176-float32(n)*6)/float32(n), 76, 220)
-	changed := false
+	markChanged := func() {
+		a.invalidate(draftKey)
+		a.bump()
+	}
 
 	// Live filter bar over the table rows.
 	q := strings.ToLower(strings.TrimSpace(a.tableFilter))
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		textInput(c.Key("tbl-filter:"+a.draft.ID), &a.tableFilter, tr("筛选行…")).Width(220)
+	ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
+		textInput(&a.tableFilter, tr("筛选行…"), func() { a.bump() }).Key("tfilter:" + a.draft.ID).Style(style.Width(220))
 		if a.tableFilter != "" {
-			if btn(c, tr("清空筛选")).Clicked() {
+			btn(tr("清空筛选")).OnClick(func() {
 				a.tableFilter = ""
 				a.tablePage = 0
-			}
+				a.bump()
+			})
 		}
 		if a.tableSortCol >= 0 && a.tableSortCol < len(cols) {
 			dir := "↑"
 			if a.tableSortDesc {
 				dir = "↓"
 			}
-			ui.Text(c, fmt.Sprintf(tr("已按「%s」%s 排序"), cols[a.tableSortCol], dir)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("已按「%s」%s 排序"), cols[a.tableSortCol], dir).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 		}
 	})
 
@@ -677,13 +689,13 @@ func (a *app) tableGrid(c *ui.Context, t *store.Table, bound bool, gridW float32
 			}
 			return cmp < 0
 		})
-		changed = true
+		markChanged()
 	}
 
-	ui.Column(c).Gap(4).Children(func() {
+	ui.Column().Style(style.Gap(4)).Children(func() {
 		// Column names + per-column sort toggle.
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, "#").FontSize(fsTiny).TextColor(p.muted).Width(34)
+		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Text("#").Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Width(34))
 			for j := range cols {
 				j := j
 				arrow := "↕"
@@ -694,62 +706,60 @@ func (a *app) tableGrid(c *ui.Context, t *store.Table, bound bool, gridW float32
 						arrow = "↑"
 					}
 				}
-				ui.Row(c).Width(colW).AlignItems(ui.Center).Gap(4).Children(func() {
+				ui.Row().Style(style.Width(colW), style.Align(style.Center), style.Gap(4)).Children(func() {
 					if bound {
-						ui.Text(c, cols[j]).FontSize(fsSmall).Bold().Grow(1).MinWidth(0).NoWrap()
+						ui.Text(cols[j]).Style(style.FontSize(fsSmall), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.NoWrap(true))
 					} else {
-						if textInput(c.Key(fmt.Sprintf("tcol:%s:%d", a.draft.ID, j)), &t.Columns[j], tr("列名")).Grow(1).MinWidth(0).Changed() {
-							changed = true
-						}
+						textInput(&t.Columns[j], tr("列名"), func() {
+							a.invalidate(draftKey)
+						}).Key(fmt.Sprintf("tcol:%s:%d", a.draft.ID, j)).Style(style.Grow(1), style.MinWidth(0))
 					}
-					if ui.ButtonBase(c.Key(fmt.Sprintf("tsort:%s:%d", a.draft.ID, j))).
-						Size(22, 22).Radius(4).AlignItems(ui.Center).Justify(ui.Center).
+					ui.ButtonBase().Key(fmt.Sprintf("tsort:%s:%d", a.draft.ID, j)).
+						Style(style.Width(22), style.Height(22), style.Radius(4), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).
 						Tooltip(tr("按此列排序")).Children(func() {
-						ui.Text(c, arrow).FontSize(fsTiny).TextColor(p.muted)
-					}).Clicked() {
+						ui.Text(arrow).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+					}).OnClick(func() {
 						sortByCol(j)
-					}
+					})
 				})
 			}
-			ui.Spacer(c).Width(56)
+			ui.Spacer().Style(style.Width(56))
 		})
 
 		from := a.tablePage * size
 		to := min(len(matched), from+size)
-		deleteIdx := -1
-		dupIdx := -1
 		for vi := from; vi < to; vi++ {
 			i := matched[vi]
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", i+1)).FontSize(fsTiny).TextColor(p.muted).Width(34)
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Textf("%d", i+1).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Width(34))
 				for len(t.Rows[i]) < n {
 					t.Rows[i] = append(t.Rows[i], "")
 				}
 				for j := 0; j < n; j++ {
-					if textInput(c.Key(fmt.Sprintf("tcell:%s:%d:%d", a.draft.ID, i, j)), &t.Rows[i][j], "").Width(colW).Changed() {
-						changed = true
+					j := j
+					textInput(&t.Rows[i][j], "", func() {
+						a.invalidate(draftKey)
+					}).Key(fmt.Sprintf("tcell:%s:%d:%d", a.draft.ID, i, j)).Style(style.Width(colW))
+				}
+				actionIcon(icon("copy"), tr("复制这一行"), false).Key(fmt.Sprintf("tdup:%s:%d", a.draft.ID, i)).OnClick(func() {
+					if i >= 0 && i < len(t.Rows) {
+						cp := append([]string(nil), t.Rows[i]...)
+						t.Rows = append(t.Rows[:i+1], append([][]string{cp}, t.Rows[i+1:]...)...)
+						markChanged()
 					}
-				}
-				if action.ActionIcon(c.Key(fmt.Sprintf("tdup:%s:%d", a.draft.ID, i)), icon("copy"), action.ActionIconProps{Size: theme.Small, Title: tr("复制这一行")}).Clicked() {
-					dupIdx = i
-				}
-				if action.ActionIcon(c.Key(fmt.Sprintf("tdel:%s:%d", a.draft.ID, i)), icon("x"), action.ActionIconProps{Size: theme.Small, Title: tr("删除这一行")}).Clicked() {
-					deleteIdx = i
-				}
+				})
+				actionIcon(icon("x"), tr("删除这一行"), false).Key(fmt.Sprintf("tdel:%s:%d", a.draft.ID, i)).OnClick(func() {
+					if i >= 0 && i < len(t.Rows) {
+						t.Rows = append(t.Rows[:i], t.Rows[i+1:]...)
+						markChanged()
+					}
+				})
 			})
 		}
-		if dupIdx >= 0 && dupIdx < len(t.Rows) {
-			cp := append([]string(nil), t.Rows[dupIdx]...)
-			t.Rows = append(t.Rows[:dupIdx+1], append([][]string{cp}, t.Rows[dupIdx+1:]...)...)
-			changed = true
-		} else if deleteIdx >= 0 && deleteIdx < len(t.Rows) {
-			t.Rows = append(t.Rows[:deleteIdx], t.Rows[deleteIdx+1:]...)
-			changed = true
-		}
 		if len(t.Rows) == 0 {
-			hint(c, tr("还没有数据：点「添加一行」，或导入 Excel / CSV"))
+			hint(tr("还没有数据：点「添加一行」，或导入 Excel / CSV"))
 		} else if len(matched) == 0 {
-			hint(c, tr("没有匹配的行"))
+			hint(tr("没有匹配的行"))
 		}
 
 		// Live numeric column summary footer over matched rows.
@@ -767,17 +777,17 @@ func (a *app) tableGrid(c *ui.Context, t *store.Table, bound bool, gridW float32
 				}
 			}
 			if len(summaries) > 0 {
-				ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Padding(6, 10).Radius(radControl).Background(p.chip).Children(func() {
-					ui.Text(c, tr("列汇总")).FontSize(fsTiny).FontWeight(650).TextColor(p.muted)
+				ui.Row().Style(style.Align(style.Center), style.Gap(12), style.Wrap(true), style.Padding(6, 10), style.Radius(radControl), style.Background(p.chip)).Children(func() {
+					ui.Text(tr("列汇总")).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted))
 					for _, s := range summaries {
-						ui.Text(c, s).FontSize(fsTiny).TextColor(p.text)
+						ui.Text(s).Style(style.FontSize(fsTiny), style.TextColor(p.text))
 					}
 				})
 			}
 		}
 	})
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		if btn(c, tr("+ 添加一行")).Clicked() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
+		btn(tr("+ 添加一行")).OnClick(func() {
 			row := make([]string, n)
 			if bound {
 				row[0] = a.now().Format(boundTimeFormat)
@@ -785,52 +795,64 @@ func (a *app) tableGrid(c *ui.Context, t *store.Table, bound bool, gridW float32
 			t.Rows = append(t.Rows, row)
 			a.tableFilter = ""
 			a.tablePage = (len(t.Rows) - 1) / size
-			changed = true
-		}
+			markChanged()
+		})
 		if !bound {
-			if btn(c, tr("+ 添加一列")).Clicked() && len(t.Columns) < table.MaxCols {
-				t.Columns = append(t.Columns, fmt.Sprintf(tr("列 %d"), len(t.Columns)+1))
-				changed = true
-			}
-			if len(t.Columns) > 1 && btn(c, tr("删除最后一列")).Clicked() {
-				k := len(t.Columns) - 1
-				t.Columns = t.Columns[:k]
-				for i := range t.Rows {
-					if len(t.Rows[i]) > k {
-						t.Rows[i] = t.Rows[i][:k]
-					}
+			btn(tr("+ 添加一列")).OnClick(func() {
+				if len(t.Columns) < table.MaxCols {
+					t.Columns = append(t.Columns, fmt.Sprintf(tr("列 %d"), len(t.Columns)+1))
+					markChanged()
 				}
-				changed = true
-			}
-		}
-		if len(t.Rows) > 1 && kindOfColumn(t.Rows, 0).dates && btn(c, tr("按时间排序")).Clicked() {
-			sort.SliceStable(t.Rows, func(i, k int) bool {
-				ti, _ := table.Time(cell(t.Rows[i], 0))
-				tk, _ := table.Time(cell(t.Rows[k], 0))
-				return ti.Before(tk)
 			})
-			a.tableSortCol, a.tableSortDesc = 0, false
-			changed = true
+			if len(t.Columns) > 1 {
+				btn(tr("删除最后一列")).OnClick(func() {
+					if len(t.Columns) <= 1 {
+						return
+					}
+					k := len(t.Columns) - 1
+					t.Columns = t.Columns[:k]
+					for i := range t.Rows {
+						if len(t.Rows[i]) > k {
+							t.Rows[i] = t.Rows[i][:k]
+						}
+					}
+					markChanged()
+				})
+			}
 		}
-		ui.Spacer(c)
+		if len(t.Rows) > 1 && kindOfColumn(t.Rows, 0).dates {
+			btn(tr("按时间排序")).OnClick(func() {
+				sort.SliceStable(t.Rows, func(i, k int) bool {
+					ti, _ := table.Time(cell(t.Rows[i], 0))
+					tk, _ := table.Time(cell(t.Rows[k], 0))
+					return ti.Before(tk)
+				})
+				a.tableSortCol, a.tableSortDesc = 0, false
+				markChanged()
+			})
+		}
+		ui.Spacer()
 		if pages > 1 {
-			if btn(c, tr("上一页")).Clicked() && a.tablePage > 0 {
-				a.tablePage--
-			}
-			ui.Text(c, fmt.Sprintf("%d / %d", a.tablePage+1, pages)).FontSize(fsSmall).TextColor(p.muted)
-			if btn(c, tr("下一页")).Clicked() && a.tablePage < pages-1 {
-				a.tablePage++
-			}
+			btn(tr("上一页")).OnClick(func() {
+				if a.tablePage > 0 {
+					a.tablePage--
+					a.bump()
+				}
+			})
+			ui.Textf("%d / %d", a.tablePage+1, pages).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+			btn(tr("下一页")).OnClick(func() {
+				if a.tablePage < pages-1 {
+					a.tablePage++
+					a.bump()
+				}
+			})
 		}
 		if q != "" {
-			ui.Text(c, fmt.Sprintf(tr("匹配 %d / 共 %d 行"), len(matched), len(t.Rows))).FontSize(fsSmall).TextColor(p.muted)
+			ui.Textf(tr("匹配 %d / 共 %d 行"), len(matched), len(t.Rows)).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 		} else {
-			ui.Text(c, fmt.Sprintf(tr("共 %d 行"), len(t.Rows))).FontSize(fsSmall).TextColor(p.muted)
+			ui.Textf(tr("共 %d 行"), len(t.Rows)).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 		}
 	})
-	if changed {
-		a.invalidate(draftKey)
-	}
 }
 
 // builtinTables are the data tables that ship with the app: the records of the

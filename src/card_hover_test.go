@@ -68,7 +68,7 @@ export function render(ctx) { return { title: "图", big: "8", sub: "", lines: [
 	tt := ui.NewTester(a.view, 1200, 900)
 	settle(tt)
 	settle(tt)
-	info, ok := tt.Access("cap-xyz")
+	info, ok := tt.AccessNamed("cap-xyz")
 	if !ok {
 		t.Fatal("the caption is not in the card (it is built, though hidden)")
 	}
@@ -142,7 +142,7 @@ export function render(ctx) { return { title: "普通", big: "5", sub: "", lines
 	tt := ui.NewTester(a.view, 1200, 900)
 	settle(tt)
 	settle(tt)
-	info, ok := tt.Access("刷新数据")
+	info, ok := tt.AccessNamed("刷新数据")
 	if !ok {
 		t.Fatal("the refresh button is not in the card (it is built, though hidden)")
 	}
@@ -171,7 +171,7 @@ export function render(ctx) { return { title: "常显", big: "5", sub: "", lines
 	tt := ui.NewTester(a.view, 1200, 900)
 	settle(tt)
 	settle(tt)
-	info, ok := tt.Access("刷新数据")
+	info, ok := tt.AccessNamed("刷新数据")
 	if !ok {
 		t.Fatal("no refresh button")
 	}
@@ -201,7 +201,7 @@ export function render(ctx) { return { title: "` + title + `", big: "5", sub: ""
 	settle(tt)
 	settle(tt)
 	ink := func(title string) int {
-		info, ok := tt.Access(title)
+		info, ok := tt.AccessNamed(title)
 		if !ok {
 			t.Fatalf("no %q in the card (it is built, though hidden)", title)
 		}
@@ -232,8 +232,8 @@ func TestWideCardWithQuickEntryDoesNotOverflow(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 1100)
 	settle(tt)
 	settle(tt)
-	entry, ok1 := tt.Access("体重（kg）") // the last row of the weight card
-	next, ok2 := tt.Access("643.01")  // the headline of the card under it
+	entry, ok1 := tt.AccessNamed("体重（kg）") // the last row of the weight card
+	next, ok2 := tt.AccessNamed("643.01")  // the headline of the card under it
 	if !ok1 || !ok2 {
 		t.Fatalf("missing the entry row (%v) or the next card's headline (%v)", ok1, ok2)
 	}

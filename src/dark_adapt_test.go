@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/colortheme"
@@ -17,10 +18,10 @@ func TestReadableAndAccentColorAdaptation(t *testing.T) {
 	darkBg := colortheme.DefaultPalette(true).Surface
 	lightBg := colortheme.DefaultPalette(false).Surface
 
-	for _, col := range []ui.Color{
-		ui.Hex("#000000"),
-		ui.Hex("#111827"),
-		ui.Hex("#1E3A8A"),
+	for _, col := range []s.Color{
+		s.Hex("#000000"),
+		s.Hex("#111827"),
+		s.Hex("#1E3A8A"),
 	} {
 		adaptedText := readableTextColor(col, true)
 		if cr := colortheme.ContrastRatio(adaptedText, darkBg); cr < 4.5 {
@@ -32,9 +33,9 @@ func TestReadableAndAccentColorAdaptation(t *testing.T) {
 		}
 	}
 
-	for _, col := range []ui.Color{
-		ui.Hex("#FFFFFF"),
-		ui.Hex("#00F5D4"),
+	for _, col := range []s.Color{
+		s.Hex("#FFFFFF"),
+		s.Hex("#00F5D4"),
 	} {
 		adaptedText := readableTextColor(col, false)
 		if cr := colortheme.ContrastRatio(adaptedText, lightBg); cr < 4.5 {
@@ -51,9 +52,9 @@ func TestMac9SkinStaysLightInDarkThemeMode(t *testing.T) {
 	setThemeMode(themeDark)
 
 	var gotDark bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		applySkin(c)
-		gotDark = pal(c).dark
+	tt := ui.NewTester(func() {
+		applySkin()
+		gotDark = pal().dark
 	}, 240, 120)
 	settle(tt)
 
@@ -110,14 +111,14 @@ func TestScriptWidgetsAdaptDarkModeHeadlessly(t *testing.T) {
 
 	for _, ch := range charts {
 		ch := ch
-		tt := ui.NewTester(func(c *ui.Context) {
-			applySkin(c)
-			p := pal(c)
-			ui.Column(c).Fill().Background(p.card).Padding(12).Children(func() {
+		tt := ui.NewTester(func() {
+			applySkin()
+			p := pal()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.card), s.Padding(12)).Children(func() {
 				if ch.Type == "line" {
-					Chart(c, ChartProps{Data: ch, Height: 140, Full: true})
+					Chart(ChartProps{Data: ch, Height: 140, Full: true})
 				} else {
-					widgetView(c, ch, 140, nil, true, now, 0)
+					widgetView(ch, 140, nil, true, now, 0)
 				}
 			})
 		}, 360, 220)
@@ -132,7 +133,7 @@ func TestScriptWidgetsAdaptDarkModeHeadlessly(t *testing.T) {
 			for y := b.Min.Y; y < b.Max.Y; y++ {
 				for x := b.Min.X; x < b.Max.X; x++ {
 					r, g, bl, _ := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA).RGBA()
-					lum := colortheme.RelativeLuminance(ui.RGB(uint8(r>>8), uint8(g>>8), uint8(bl>>8)))
+					lum := colortheme.RelativeLuminance(s.RGB(uint8(r>>8), uint8(g>>8), uint8(bl>>8)))
 					if lum > maxLum {
 						maxLum = lum
 					}
@@ -155,11 +156,11 @@ func TestScriptWidgetsAdaptDarkModeHeadlessly(t *testing.T) {
 			BadgeColor: "#111827",
 		},
 	}
-	bentoTT := ui.NewTester(func(c *ui.Context) {
-		applySkin(c)
-		p := pal(c)
-		ui.Column(c).Fill().Background(p.card).Padding(16).Children(func() {
-			a.bentoWidgetView(c, "bento-light-in-dark", bentoSpec, 520, 2, true)
+	bentoTT := ui.NewTester(func() {
+		applySkin()
+		p := pal()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.card), s.Padding(16)).Children(func() {
+			a.bentoWidgetView("bento-light-in-dark", bentoSpec, 520, 2, true)
 		})
 	}, 560, 240)
 	settle(bentoTT)
@@ -172,7 +173,7 @@ func TestScriptWidgetsAdaptDarkModeHeadlessly(t *testing.T) {
 	for y := b.Min.Y + 24; y < b.Max.Y-24; y++ {
 		for x := b.Min.X + 24; x < b.Max.X-24; x++ {
 			c := bentoImg.RGBAAt(x, y)
-			if colortheme.RelativeLuminance(ui.RGB(c.R, c.G, c.B)) > 0.80 {
+			if colortheme.RelativeLuminance(s.RGB(c.R, c.G, c.B)) > 0.80 {
 				lightPixels++
 			}
 		}

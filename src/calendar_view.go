@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/calendar"
@@ -75,6 +76,7 @@ func moveSel(sel *int, now time.Time, years, months, days int) {
 // turns days into buttons and shows the lunar line under each date.
 type calView struct {
 	Sel                 *int
+	OnChange            func()
 	Now                 time.Time
 	Height              float32
 	Nav, Headers        bool
@@ -97,7 +99,7 @@ func calendarOpts(full bool, h float32) calView {
 	}
 }
 
-func calendarMonth(c *ui.Context, v calView) ui.Element {
+func calendarMonth(v calView) ui.Element {
 	now := v.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -108,16 +110,20 @@ func calendarMonth(c *ui.Context, v calView) ui.Element {
 	view := chosen
 	month := time.Date(view.Year(), view.Month(), 1, 0, 0, 0, 0, loc)
 	lang := curLang()
-	p := pal(c)
+	p := pal()
 	h := v.Height
+	notify := func() {
+		if v.OnChange != nil {
+			v.OnChange()
+		}
+	}
 
-	c.Key("cal:" + month.Format("2006-01"))
 	if v.Clickable && v.Sel != nil {
-		c.OnWindowShortcut(0, ui.KeyLeft, func() { moveSel(v.Sel, now, 0, 0, -1) })
-		c.OnWindowShortcut(0, ui.KeyRight, func() { moveSel(v.Sel, now, 0, 0, 1) })
-		c.OnWindowShortcut(0, ui.KeyUp, func() { moveSel(v.Sel, now, 0, 0, -7) })
-		c.OnWindowShortcut(0, ui.KeyDown, func() { moveSel(v.Sel, now, 0, 0, 7) })
-		c.OnWindowShortcut(0, ui.KeyHome, func() { *v.Sel = -1 })
+		ui.Shortcut(0, ui.KeyLeft, func() { moveSel(v.Sel, now, 0, 0, -1); notify() })
+		ui.Shortcut(0, ui.KeyRight, func() { moveSel(v.Sel, now, 0, 0, 1); notify() })
+		ui.Shortcut(0, ui.KeyUp, func() { moveSel(v.Sel, now, 0, 0, -7); notify() })
+		ui.Shortcut(0, ui.KeyDown, func() { moveSel(v.Sel, now, 0, 0, 7); notify() })
+		ui.Shortcut(0, ui.KeyHome, func() { *v.Sel = -1; notify() })
 	}
 
 	colGap := float32(8)
@@ -127,27 +133,37 @@ func calendarMonth(c *ui.Context, v calView) ui.Element {
 	} else if tightDesktop {
 		colGap = 4
 	}
-	col := ui.Column(c).Gap(colGap)
+	colAttrs := []style.Attr{style.Gap(colGap)}
 	if h > 0 {
-		col = col.Height(h)
+		colAttrs = append(colAttrs, style.Height(h))
 	} else {
-		col = col.Grow(1)
+		colAttrs = append(colAttrs, style.Grow(1))
 	}
+	col := ui.Column().Key("cal:" + month.Format("2006-01")).Style(colAttrs...)
 	return col.Children(func() {
 		if v.Nav {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				if btn(c, tr("上月")).Clicked() && v.Sel != nil {
-					moveSel(v.Sel, now, 0, -1, 0)
-				}
-				ui.Spacer(c)
-				ui.Text(c, calendar.MonthTitle(month, lang)).FontSize(fsHeading).Bold().NoWrap()
-				ui.Spacer(c)
-				if btn(c, tr("今天")).Clicked() && v.Sel != nil {
-					*v.Sel = -1
-				}
-				if btn(c, tr("下月")).Clicked() && v.Sel != nil {
-					moveSel(v.Sel, now, 0, 1, 0)
-				}
+			ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+				btn(tr("上月")).OnClick(func() {
+					if v.Sel != nil {
+						moveSel(v.Sel, now, 0, -1, 0)
+						notify()
+					}
+				})
+				ui.Spacer()
+				ui.Text(calendar.MonthTitle(month, lang)).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold), style.NoWrap(true))
+				ui.Spacer()
+				btn(tr("今天")).OnClick(func() {
+					if v.Sel != nil {
+						*v.Sel = -1
+						notify()
+					}
+				})
+				btn(tr("下月")).OnClick(func() {
+					if v.Sel != nil {
+						moveSel(v.Sel, now, 0, 1, 0)
+						notify()
+					}
+				})
 			})
 		}
 		weeks := 6
@@ -162,22 +178,22 @@ func calendarMonth(c *ui.Context, v calView) ui.Element {
 		if !v.Nav {
 			weeks = monthWeeks(month)
 		}
-		grid := ui.Grid(c).Columns(7).Gap(gap).Grow(1)
+		gridAttrs := []style.Attr{style.Columns(style.Repeat(7, style.Fr(1))), style.Gap(gap), style.Grow(1)}
 		if v.Headers {
-			tracks := make([]ui.Track, 1+weeks)
-			tracks[0] = ui.FitContent()
+			tracks := make([]style.Track, 1+weeks)
+			tracks[0] = style.FitContent()
 			for i := 1; i < len(tracks); i++ {
-				tracks[i] = ui.Fr(1)
+				tracks[i] = style.Fr(1)
 			}
-			grid.RowTracks(tracks...)
+			gridAttrs = append(gridAttrs, style.Rows(style.Tracks(tracks...)))
 		} else if h >= 80 || h <= 0 {
-			tracks := make([]ui.Track, weeks)
+			tracks := make([]style.Track, weeks)
 			for i := range tracks {
-				tracks[i] = ui.Fr(1)
+				tracks[i] = style.Fr(1)
 			}
-			grid.RowTracks(tracks...)
+			gridAttrs = append(gridAttrs, style.Rows(style.Tracks(tracks...)))
 		}
-		grid.Children(func() {
+		ui.Box().Style(gridAttrs...).Children(func() {
 			if v.Headers {
 				switch {
 				case v.Compact:
@@ -186,15 +202,15 @@ func calendarMonth(c *ui.Context, v calView) ui.Element {
 						names = weekdaysCompactEN
 					}
 					for _, name := range names {
-						ui.Text(c, name).FontSize(9.5).FontWeight(600).TextColor(p.muted).TextAlign(ui.Center).NoWrap().Padding(0, 0, 1, 0)
+						ui.Text(name).Style(style.FontSize(9.5), style.FontWeight(600), style.TextColor(p.muted), style.TextAlign(style.Center), style.NoWrap(true), style.Padding(0, 0, 1, 0))
 					}
 				case tightDesktop:
 					for _, name := range weekdays {
-						ui.Text(c, tr(name)).FontSize(fsTiny).FontWeight(600).TextColor(p.muted).TextAlign(ui.Center).NoWrap().Padding(0, 0, 2, 0)
+						ui.Text(tr(name)).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(p.muted), style.TextAlign(style.Center), style.NoWrap(true), style.Padding(0, 0, 2, 0))
 					}
 				default:
 					for _, name := range weekdays {
-						ui.Text(c, tr(name)).FontSize(fsTiny).FontWeight(600).TextColor(p.muted).TextAlign(ui.Center).NoWrap().Padding(0, 0, 4, 0)
+						ui.Text(tr(name)).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(p.muted), style.TextAlign(style.Center), style.NoWrap(true), style.Padding(0, 0, 4, 0))
 					}
 				}
 			}
@@ -203,15 +219,15 @@ func calendarMonth(c *ui.Context, v calView) ui.Element {
 				for col := 0; col < 7; col++ {
 					dayNum := r*7 + col - start + 1
 					cell := month.AddDate(0, 0, dayNum-1)
-					calendarCell(c, cell, month, today, chosen, v)
+					calendarCell(cell, month, today, chosen, v)
 				}
 			}
 		})
 	})
 }
 
-func calendarCell(c *ui.Context, cell, month, today, chosen time.Time, v calView) {
-	p := pal(c)
+func calendarCell(cell, month, today, chosen time.Time, v calView) {
+	p := pal()
 	inMonth := cell.Month() == month.Month() && cell.Year() == month.Year()
 	iso := cell.Format("2006-01-02")
 	isToday := cell.Equal(today)
@@ -234,32 +250,35 @@ func calendarCell(c *ui.Context, cell, month, today, chosen time.Time, v calView
 	if isMac() {
 		boxRad = 0
 	}
-	box := ui.Column(c).Radius(boxRad)
+	boxAttrs := []style.Attr{style.Radius(boxRad)}
 	if isToday {
 		if isMac() {
-			box = box.Background(macSelection).BorderWidth(1).BorderColor(macBlack)
+			boxAttrs = append(boxAttrs, style.Background(macSelection), style.BorderWidth(1), style.BorderColor(macBlack))
 		} else {
-			box = box.Background(p.accentSoft)
+			boxAttrs = append(boxAttrs, style.Background(p.accentSoft))
 		}
 	} else if isChosen {
-		box = box.Background(p.chip)
+		boxAttrs = append(boxAttrs, style.Background(p.chip))
 	}
 	if isChosen {
-		box = box.BorderWidth(1.5).BorderColor(p.accent)
+		boxAttrs = append(boxAttrs, style.BorderWidth(1.5), style.BorderColor(p.accent))
 	}
-	box.Children(func() {
+	ui.Column().Style(boxAttrs...).Children(func() {
 		face := func() {
-			calendarCellFace(c, cell, day, fg, inMonth, isToday, v)
+			calendarCellFace(cell, day, fg, inMonth, isToday, v)
 		}
 		if v.Clickable && v.Sel != nil {
-			c.Key("cal-day-" + iso)
-			b := ui.ButtonBase(c).Fill().Radius(boxRad).Cursor(ui.CursorPointer).Label(iso)
-			if b.Clicked() {
+			bAttrs := []style.Attr{style.Width(style.Fill), style.Height(style.Fill), style.Radius(boxRad), style.Cursor(style.CursorPointer)}
+			if !isToday && !isChosen {
+				bAttrs = append(bAttrs, style.Hover(style.Background(p.hover)))
+			}
+			b := ui.ButtonBase().Key("cal-day-" + iso).Style(bAttrs...).Label(iso)
+			b.OnClick(func() {
 				*v.Sel = ymdOf(cell)
-			}
-			if b.Hovered() && !isToday && !isChosen {
-				b.Background(p.hover)
-			}
+				if v.OnChange != nil {
+					v.OnChange()
+				}
+			})
 			b.Children(face)
 			return
 		}
@@ -267,8 +286,8 @@ func calendarCell(c *ui.Context, cell, month, today, chosen time.Time, v calView
 	})
 }
 
-func calendarCellFace(c *ui.Context, cell time.Time, day calendar.Day, fg ui.Color, inMonth, isToday bool, v calView) {
-	p := pal(c)
+func calendarCellFace(cell time.Time, day calendar.Day, fg style.Color, inMonth, isToday bool, v calView) {
+	p := pal()
 	showCaption := inMonth && v.Captions
 	numSize := fsTiny
 	if v.Captions || v.Clickable {
@@ -293,11 +312,12 @@ func calendarCellFace(c *ui.Context, cell time.Time, day calendar.Day, fg ui.Col
 	if showCaption {
 		caption = day.CellCaption(curLang())
 	}
-	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(cellGap).Padding(padY, padX).Children(func() {
-		n := ui.Text(c, strconv.Itoa(cell.Day())).FontSize(numSize).TextColor(fg).TextAlign(ui.Center).NoWrap()
+	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(cellGap), style.Padding(padY, padX)).Children(func() {
+		nAttrs := []style.Attr{style.FontSize(numSize), style.TextColor(fg), style.TextAlign(style.Center), style.NoWrap(true)}
 		if isToday {
-			n.Bold()
+			nAttrs = append(nAttrs, style.FontWeight(style.Bold))
 		}
+		ui.Text(strconv.Itoa(cell.Day())).Style(nAttrs...)
 		if caption == "" {
 			return
 		}
@@ -310,51 +330,53 @@ func calendarCellFace(c *ui.Context, cell time.Time, day calendar.Day, fg ui.Col
 		if !inMonth {
 			capColor = p.faint
 		}
-		cap := ui.Text(c, caption).FontSize(capSize).TextColor(capColor).TextAlign(ui.Center).NoWrap()
+		capAttrs := []style.Attr{style.FontSize(capSize), style.TextColor(capColor), style.TextAlign(style.Center), style.NoWrap(true)}
 		if len(day.Holidays) > 0 {
-			cap.FontWeight(600)
+			capAttrs = append(capAttrs, style.FontWeight(600))
 		}
+		ui.Text(caption).Style(capAttrs...)
 	})
 }
 
 // calendarDetail is the panel of the chosen day: its lunar date and holidays.
-func calendarDetail(c *ui.Context, sel *int, now time.Time) ui.Element {
+func calendarDetail(sel *int, now time.Time) ui.Element {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	chosen := chosenDay(sel, now)
 	lang := curLang()
 	day := calendar.Lookup(chosen)
-	p := pal(c)
-	return ui.Column(c).Gap(12).Padding(20).Radius(12).Background(p.chip).Children(func() {
-		ui.Row(c).AlignItems(ui.End).Gap(12).Children(func() {
-			n := ui.Text(c, strconv.Itoa(chosen.Day())).FontSize(44).Bold().NoWrap()
+	p := pal()
+	return ui.Column().Style(style.Gap(12), style.Padding(20), style.Radius(12), style.Background(p.chip)).Children(func() {
+		ui.Row().Style(style.Align(style.End), style.Gap(12)).Children(func() {
+			nAttrs := []style.Attr{style.FontSize(44), style.FontWeight(style.Bold), style.NoWrap(true)}
 			if len(day.Holidays) > 0 {
-				n.TextColor(p.accent)
+				nAttrs = append(nAttrs, style.TextColor(p.accent))
 			}
-			ui.Column(c).Gap(2).Children(func() {
-				ui.Text(c, day.WeekdayName(lang)).FontSize(fsSmall).FontWeight(600).TextColor(p.muted).NoWrap()
-				ui.Text(c, calendar.MonthTitle(chosen, lang)).FontSize(fsSmall).TextColor(p.muted).NoWrap()
+			ui.Text(strconv.Itoa(chosen.Day())).Style(nAttrs...)
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				ui.Text(day.WeekdayName(lang)).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(p.muted), style.NoWrap(true))
+				ui.Text(calendar.MonthTitle(chosen, lang)).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.NoWrap(true))
 			})
 		})
-		ui.Box(c).Height(1).FillWidth().Background(p.hairline)
+		ui.Box().Style(style.Height(1), style.Width(style.Fill), style.Background(p.hairline))
 		if day.Valid {
-			ui.Text(c, day.LunarLine(lang)).FontSize(fsBody)
+			ui.Text(day.LunarLine(lang)).Style(style.FontSize(fsBody))
 			if z := zodiacLine(day, lang); z != "" {
-				ui.Text(c, z).FontSize(fsSmall).TextColor(p.muted)
+				ui.Text(z).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 			}
 		}
 		if len(day.Holidays) == 0 {
-			ui.Text(c, calendar.EmptyHoliday(lang)).FontSize(fsSmall).TextColor(p.faint)
+			ui.Text(calendar.EmptyHoliday(lang)).Style(style.FontSize(fsSmall), style.TextColor(p.faint))
 			return
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 			for _, h := range day.Holidays {
 				fg, bg := p.accent, p.accentSoft
 				if h.Term {
 					fg, bg = p.text, p.hover
 				}
-				ui.Text(c, h.Name(lang)).FontSize(fsSmall).FontWeight(600).TextColor(fg).Padding(5, 10).Radius(8).Background(bg)
+				ui.Text(h.Name(lang)).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(fg), style.Padding(5, 10), style.Radius(8), style.Background(bg))
 			}
 		})
 	})
@@ -391,39 +413,39 @@ func calFullH(a *app, compact bool) float32 {
 
 // calendarPage is the full-screen calendar: the month on the left, the
 // chosen day on the right, with no chart chrome.
-func (a *app) calendarPage(c *ui.Context, sel *int, compact bool) {
+func (a *app) calendarPage(sel *int, compact bool) {
 	now := a.now()
 	side := !compact && a.contentW() >= 760
 	h := calFullH(a, compact)
-	v := calView{Sel: sel, Now: now, Height: h, Nav: true, Headers: true, Captions: true, Clickable: true}
-	card(c).Padding(compactPad(compact)).Gap(gapItem).Children(func() {
+	v := calView{Sel: sel, OnChange: a.bump, Now: now, Height: h, Nav: true, Headers: true, Captions: true, Clickable: true}
+	card().Style(style.Padding(compactPad(compact)), style.Gap(gapItem)).Children(func() {
 		if side {
-			ui.Row(c).AlignItems(ui.Stretch).Gap(20).Children(func() {
-				calendarMonth(c, v).Grow(1).MinWidth(0)
-				calendarDetail(c, sel, now).Width(300).Shrink(0)
+			ui.Row().Style(style.Align(style.Stretch), style.Gap(20)).Children(func() {
+				calendarMonth(v).Style(style.Grow(1), style.MinWidth(0))
+				calendarDetail(sel, now).Style(style.Width(300), style.NoShrink(true))
 			})
 			return
 		}
-		calendarMonth(c, v)
-		calendarDetail(c, sel, now)
+		calendarMonth(v)
+		calendarDetail(sel, now)
 	})
 }
 
 // calendarHomeCard draws the month itself on a home card, not a headline
 // number with a spark under it.
-func (a *app) calendarHomeCard(c *ui.Context, size int, s, cardH, innerW float32) {
+func (a *app) calendarHomeCard(size int, s, cardH, innerW float32) {
 	now := a.now()
 	lang := curLang()
 	day := calendar.Lookup(now)
-	p := pal(c)
+	p := pal()
 	if size == sizeMini {
-		ui.Spacer(c)
-		ui.Text(c, strconv.Itoa(day.Time.Day())).FontSize(clampF(44*s, 28, 60)).Bold().SingleLine().Ellipsis("…")
+		ui.Spacer()
+		ui.Text(strconv.Itoa(day.Time.Day())).Style(style.FontSize(clampF(44*s, 28, 60)), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 		return
 	}
 	if size == 0 {
-		ui.Text(c, strconv.Itoa(day.Time.Day())).FontSize(clampF(30*s, 22, 44)).Bold().NoWrap()
-		ui.Text(c, day.Headline(lang)).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+		ui.Text(strconv.Itoa(day.Time.Day())).Style(style.FontSize(clampF(30*s, 22, 44)), style.FontWeight(style.Bold), style.NoWrap(true))
+		ui.Text(day.Headline(lang)).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		return
 	}
 	narrow := innerW > 0 && innerW < 220
@@ -432,15 +454,15 @@ func (a *app) calendarHomeCard(c *ui.Context, size int, s, cardH, innerW float32
 		if sub == "" {
 			sub = day.WeekdayName(lang)
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-			ui.Text(c, calendar.MonthTitle(now, lang)).FontSize(11.5).FontWeight(600).NoWrap().Shrink(0)
-			ui.Spacer(c)
-			ui.Row(c).Shrink(1).MinWidth(0).ClipX().Children(func() {
-				ui.Text(c, sub).FontSize(10).TextColor(p.muted).SingleLine().Ellipsis("…")
+		ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+			ui.Text(calendar.MonthTitle(now, lang)).Style(style.FontSize(11.5), style.FontWeight(600), style.NoWrap(true), style.NoShrink(true))
+			ui.Spacer()
+			ui.Row().Style(style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+				ui.Text(sub).Style(style.FontSize(10), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 			})
 		})
 		gridH := max(96, cardH*s-46*s)
-		calendarMonth(c, calView{
+		calendarMonth(calView{
 			Now:      now,
 			Height:   gridH,
 			Headers:  true,
@@ -449,15 +471,15 @@ func (a *app) calendarHomeCard(c *ui.Context, size int, s, cardH, innerW float32
 		})
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, calendar.MonthTitle(now, lang)).FontSize(fsSmall).FontWeight(600).NoWrap().Shrink(0)
-		ui.Spacer(c)
-		ui.Row(c).Shrink(1).MinWidth(0).ClipX().Children(func() {
-			ui.Text(c, day.Headline(lang)).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+	ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(calendar.MonthTitle(now, lang)).Style(style.FontSize(fsSmall), style.FontWeight(600), style.NoWrap(true), style.NoShrink(true))
+		ui.Spacer()
+		ui.Row().Style(style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+			ui.Text(day.Headline(lang)).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	})
 	gridH := max(96, cardH*s-64*s)
-	calendarMonth(c, calView{
+	calendarMonth(calView{
 		Now:      now,
 		Height:   gridH,
 		Headers:  true,
@@ -467,11 +489,11 @@ func (a *app) calendarHomeCard(c *ui.Context, size int, s, cardH, innerW float32
 
 // calendarPreview is the editor's live month: days are buttons, and the
 // chosen day has its lunar line and holidays under the grid.
-func (a *app) calendarPreview(c *ui.Context, sel *int, h float32) {
+func (a *app) calendarPreview(sel *int, h float32) {
 	now := a.now()
-	calendarMonth(c, calView{
-		Sel: sel, Now: now, Height: h,
+	calendarMonth(calView{
+		Sel: sel, OnChange: a.bump, Now: now, Height: h,
 		Nav: true, Headers: true, Captions: true, Clickable: true,
 	})
-	calendarDetail(c, sel, now)
+	calendarDetail(sel, now)
 }

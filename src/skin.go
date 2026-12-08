@@ -4,14 +4,14 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 // Skins change the whole look of the app: colors, radius, fonts and the
-// shape of cards and controls. The default skin is the app's own (Lobe's
-// tokens with a blue primary); Mac OS 9 is the gray-white, square, pixel-edged
-// look of the classic Mac. The skin is global: every page follows it at once.
+// shape of cards and controls. The default skin is Paper & Ink (Apple / Swiss
+// Editorial); Mac OS 9 is the gray-white, square, pixel-edged look of the
+// classic Mac. The skin is global: every page follows it at once.
 
 const (
 	skinDefault = ""     // the app's own look
@@ -31,70 +31,234 @@ func curSkin() string { return skin.Load().(string) }
 
 // setSkin picks a skin. An unknown name is the default.
 func setSkin(name string) {
-	for _, s := range skinNames {
-		if s == name {
-			skin.Store(name)
-			return
+	resolved := skinDefault
+	for _, sn := range skinNames {
+		if sn == name {
+			resolved = name
+			break
 		}
 	}
-	skin.Store(skinDefault)
+	skin.Store(resolved)
+	skinSig.Set(resolved)
+}
+
+// skinTokens holds the semantic Paper & Ink / Platinum design tokens for one
+// appearance without any external UI-kit dependency.
+type skinTokens struct {
+	Dark            bool
+	BgLayout        s.Color
+	BgContainer     s.Color
+	BgElevated      s.Color
+	Border          s.Color
+	BorderSecondary s.Color
+	Text            s.Color
+	TextSecondary   s.Color
+	TextTertiary    s.Color
+	TextQuaternary  s.Color
+	TextLightSolid  s.Color
+	Fill            s.Color
+	FillSecondary   s.Color
+	FillTertiary    s.Color
+	FillQuaternary  s.Color
+	Primary         s.Color
+	PrimaryHover    s.Color
+	PrimaryActive   s.Color
+	PrimaryFG       s.Color
+	Success         s.Color
+	Warning         s.Color
+	Error           s.Color
+	Info            s.Color
+	Selection       s.Color
+	BorderRadius    float32
+	FontSize        float32
+}
+
+func (t skinTokens) uiTheme() *ui.Theme {
+	surface := t.BgContainer
+	surfaceHover := t.FillQuaternary
+	surfacePressed := t.FillTertiary
+	if t.Dark {
+		surfaceHover = t.FillSecondary
+		surfacePressed = t.Fill
+	}
+	return &ui.Theme{
+		Dark:            t.Dark,
+		Background:      t.BgLayout,
+		Surface:         surface,
+		SurfaceHover:    surfaceHover,
+		SurfacePressed:  surfacePressed,
+		Border:          t.Border,
+		Text:            t.Text,
+		TextMuted:       t.TextSecondary,
+		Accent:          t.Primary,
+		AccentHover:     t.PrimaryHover,
+		AccentPressed:   t.PrimaryActive,
+		AccentText:      t.PrimaryFG,
+		Danger:          t.Error,
+		Warning:         t.Warning,
+		Success:         t.Success,
+		Selection:       t.Selection,
+		Focus:           t.Primary.Alpha(0.55),
+		FocusRingWidth:  2,
+		FocusRingOffset: 2,
+		Scrollbar:       t.TextQuaternary,
+		ScrollbarWidth:  6,
+		Radius:          t.BorderRadius,
+		Spacing:         4,
+		FontSize:        t.FontSize,
+	}
+}
+
+type skinConfig struct {
+	light, dark           skinTokens
+	lightTheme, darkTheme *ui.Theme
+}
+
+func newSkinConfig(light, dark skinTokens) *skinConfig {
+	return &skinConfig{
+		light:      light,
+		dark:       dark,
+		lightTheme: light.uiTheme(),
+		darkTheme:  dark.uiTheme(),
+	}
+}
+
+func (cfg *skinConfig) tokens(dark bool) skinTokens {
+	if dark {
+		return cfg.dark
+	}
+	return cfg.light
+}
+
+func (cfg *skinConfig) theme(dark bool) *ui.Theme {
+	if dark {
+		return cfg.darkTheme
+	}
+	return cfg.lightTheme
 }
 
 // brandDefault is the app's own look: Paper & Ink (Apple / Swiss Editorial)
 // with warm archival daylight paper, neutral charcoal ink in dark mode, and a
 // calm Prussian ink primary accent.
-var brandDefault = func() *theme.Config {
-	light, dark := *theme.Light(), *theme.Dark()
-	light.Primary, light.PrimaryHover, light.PrimaryActive = ui.Hex("#23537A"), ui.Hex("#1B4363"), ui.Hex("#15354F")
-	dark.Primary, dark.PrimaryHover, dark.PrimaryActive = ui.Hex("#3F76AD"), ui.Hex("#5187BE"), ui.Hex("#326394")
-	light.PrimaryForeground, dark.PrimaryForeground = light.TextLightSolid, dark.TextLightSolid
-
-	light.BgLayout, light.BgContainer, light.BgElevated = ui.Hex("#F5F4F0"), ui.Hex("#FFFFFF"), ui.Hex("#FFFFFF")
-	light.BorderSecondary, light.Border = ui.RGBA(28, 25, 23, 0.085), ui.RGBA(28, 25, 23, 0.14)
-	light.Text, light.TextSecondary, light.TextTertiary = ui.Hex("#181715"), ui.Hex("#625F59"), ui.Hex("#8F8B82")
-	light.FillTertiary, light.FillQuaternary = ui.RGBA(28, 25, 23, 0.055), ui.RGBA(28, 25, 23, 0.042)
-	light.Success, light.Warning, light.Error = ui.Hex("#1F7A5A"), ui.Hex("#B46914"), ui.Hex("#C53D3D")
-
-	dark.BgLayout, dark.BgContainer, dark.BgElevated = ui.Hex("#131314"), ui.Hex("#1C1C1F"), ui.Hex("#242428")
-	dark.BorderSecondary, dark.Border = ui.RGBA(255, 255, 255, 0.075), ui.RGBA(255, 255, 255, 0.13)
-	dark.Text, dark.TextSecondary, dark.TextTertiary = ui.Hex("#F0EFEA"), ui.Hex("#9D9A93"), ui.Hex("#6E6B65")
-	dark.FillTertiary, dark.FillQuaternary = ui.RGBA(255, 255, 255, 0.075), ui.RGBA(255, 255, 255, 0.048)
-	dark.Success, dark.Warning, dark.Error = ui.Hex("#4AA884"), ui.Hex("#D99B43"), ui.Hex("#DC6B6B")
-	return theme.NewConfig(light, dark)
+var brandDefault = func() *skinConfig {
+	light := skinTokens{
+		Dark:            false,
+		BgLayout:        s.Hex("#F5F4F0"),
+		BgContainer:     s.Hex("#FFFFFF"),
+		BgElevated:      s.Hex("#FFFFFF"),
+		BorderSecondary: s.RGBA(28, 25, 23, 0.085),
+		Border:          s.RGBA(28, 25, 23, 0.14),
+		Text:            s.Hex("#181715"),
+		TextSecondary:   s.Hex("#625F59"),
+		TextTertiary:    s.Hex("#8F8B82"),
+		TextQuaternary:  s.RGBA(28, 25, 23, 0.24),
+		TextLightSolid:  s.Hex("#FFFFFF"),
+		Fill:            s.RGBA(28, 25, 23, 0.11),
+		FillSecondary:   s.RGBA(28, 25, 23, 0.08),
+		FillTertiary:    s.RGBA(28, 25, 23, 0.055),
+		FillQuaternary:  s.RGBA(28, 25, 23, 0.042),
+		Primary:         s.Hex("#23537A"),
+		PrimaryHover:    s.Hex("#1B4363"),
+		PrimaryActive:   s.Hex("#15354F"),
+		PrimaryFG:       s.Hex("#FFFFFF"),
+		Success:         s.Hex("#1F7A5A"),
+		Warning:         s.Hex("#B46914"),
+		Error:           s.Hex("#C53D3D"),
+		Info:            s.Hex("#23537A"),
+		Selection:       s.RGBA(35, 83, 122, 0.22),
+		BorderRadius:    radControl,
+		FontSize:        13.5,
+	}
+	dark := skinTokens{
+		Dark:            true,
+		BgLayout:        s.Hex("#131314"),
+		BgContainer:     s.Hex("#1C1C1F"),
+		BgElevated:      s.Hex("#242428"),
+		BorderSecondary: s.RGBA(255, 255, 255, 0.075),
+		Border:          s.RGBA(255, 255, 255, 0.13),
+		Text:            s.Hex("#F0EFEA"),
+		TextSecondary:   s.Hex("#9D9A93"),
+		TextTertiary:    s.Hex("#6E6B65"),
+		TextQuaternary:  s.RGBA(255, 255, 255, 0.22),
+		TextLightSolid:  s.Hex("#FFFFFF"),
+		Fill:            s.RGBA(255, 255, 255, 0.16),
+		FillSecondary:   s.RGBA(255, 255, 255, 0.11),
+		FillTertiary:    s.RGBA(255, 255, 255, 0.075),
+		FillQuaternary:  s.RGBA(255, 255, 255, 0.048),
+		Primary:         s.Hex("#3F76AD"),
+		PrimaryHover:    s.Hex("#5187BE"),
+		PrimaryActive:   s.Hex("#326394"),
+		PrimaryFG:       s.Hex("#FFFFFF"),
+		Success:         s.Hex("#4AA884"),
+		Warning:         s.Hex("#D99B43"),
+		Error:           s.Hex("#DC6B6B"),
+		Info:            s.Hex("#3F76AD"),
+		Selection:       s.RGBA(63, 118, 173, 0.30),
+		BorderRadius:    radControl,
+		FontSize:        13.5,
+	}
+	return newSkinConfig(light, dark)
 }()
 
 // brandMac9 is the Mac OS 9 look. It is a light look: the dark appearance uses
 // the same colors, so a dark system does not turn the classic Mac dark.
-var brandMac9 = func() *theme.Config {
-	// The colors of AvaMedia's Platinum skin (PlatinumTokens.axaml): a gray
-	// desk, light panels, a slate accent, and text that is near black.
-	t := *theme.Light()
-	t.BgLayout = ui.Hex("#CCCCCC")    // the desk behind the windows
-	t.BgContainer = ui.Hex("#EEEEEE") // windows, cards and panels
-	t.BgElevated = ui.Hex("#FFFFFF")  // fields, and the menus
-	t.BorderSecondary = ui.Hex("#888888")
-	t.Border = ui.Hex("#555555")
-	t.Primary = ui.Hex("#3D4E80") // the slate accent
-	t.PrimaryHover = ui.Hex("#34446E")
-	t.PrimaryActive = ui.Hex("#2B3A5F")
-	t.PrimaryForeground = ui.Hex("#FFFFFF")
-	t.Text = ui.Hex("#111111")
-	t.TextSecondary = ui.Hex("#444444")
-	t.TextTertiary = ui.Hex("#777777")
-	t.FillTertiary = ui.Hex("#DDDDDD")
-	t.FillQuaternary = ui.Hex("#EEEEEE")
-	// Square corners everywhere: controls, cards and tags.
-	t.BorderRadius, t.BorderRadiusLG, t.BorderRadiusSM, t.BorderRadiusXS = 0, 0, 0, 0
-	dark := t
-	return theme.NewConfig(t, dark)
+var brandMac9 = func() *skinConfig {
+	t := skinTokens{
+		Dark:            false,
+		BgLayout:        s.Hex("#CCCCCC"),
+		BgContainer:     s.Hex("#EEEEEE"),
+		BgElevated:      s.Hex("#FFFFFF"),
+		BorderSecondary: s.Hex("#888888"),
+		Border:          s.Hex("#555555"),
+		Text:            s.Hex("#111111"),
+		TextSecondary:   s.Hex("#444444"),
+		TextTertiary:    s.Hex("#777777"),
+		TextQuaternary:  s.Hex("#888888"),
+		TextLightSolid:  s.Hex("#FFFFFF"),
+		Fill:            s.Hex("#CCCCCC"),
+		FillSecondary:   s.Hex("#D8D8D8"),
+		FillTertiary:    s.Hex("#DDDDDD"),
+		FillQuaternary:  s.Hex("#EEEEEE"),
+		Primary:         s.Hex("#3D4E80"),
+		PrimaryHover:    s.Hex("#34446E"),
+		PrimaryActive:   s.Hex("#2B3A5F"),
+		PrimaryFG:       s.Hex("#FFFFFF"),
+		Success:         s.Hex("#1F7A5A"),
+		Warning:         s.Hex("#B46914"),
+		Error:           s.Hex("#C53D3D"),
+		Info:            s.Hex("#3D4E80"),
+		Selection:       s.Hex("#CCCCFF"),
+		BorderRadius:    0,
+		FontSize:        12,
+	}
+	return newSkinConfig(t, t)
 }()
 
-// brandFor is the Lobe config of a skin.
-func brandFor(name string) *theme.Config {
+// brandFor is the skin config of a skin name.
+func brandFor(name string) *skinConfig {
 	if name == skinMac9 {
 		return brandMac9
 	}
 	return brandDefault
+}
+
+// activeTokens returns the resolved skinTokens for the active window context.
+func activeTokens() skinTokens {
+	c := ui.Current()
+	if curSkin() == skinMac9 {
+		return brandMac9.tokens(false)
+	}
+	if c != nil && c.Theme() != nil {
+		return brandFor(curSkin()).tokens(c.Theme().Dark)
+	}
+	dark := false
+	switch curThemeMode() {
+	case themeDark:
+		dark = true
+	case themeSystem:
+		dark = mygo.Theme.IsDark()
+	}
+	return brandFor(curSkin()).tokens(dark)
 }
 
 // Appearances: the system's, or one of the two forced.
@@ -116,30 +280,36 @@ func curThemeMode() string { return themeMode.Load().(string) }
 
 // setThemeMode picks an appearance. An unknown name follows the system.
 func setThemeMode(name string) {
+	resolved := themeSystem
 	switch name {
 	case themeLight, themeDark:
-		themeMode.Store(name)
-	default:
-		themeMode.Store(themeSystem)
+		resolved = name
 	}
+	themeMode.Store(resolved)
+	themeModeSig.Set(resolved)
 }
 
-// applySkin makes the frame use the skin's theme in the appearance chosen:
+// applySkin makes the window use the skin's theme in the appearance chosen:
 // the system's unless the user forced light or dark.
-func applySkin(c *ui.Context) {
-	setTypeScale(isMac())
-	cfg := brandFor(curSkin())
-	if curSkin() == skinMac9 {
-		c.SetTheme(cfg.Theme(false))
+func applySkin() {
+	c := ui.Current()
+	if c == nil {
+		return
+	}
+	sk := curSkin()
+	setTypeScale(sk == skinMac9)
+	cfg := brandFor(sk)
+	if sk == skinMac9 {
+		c.SetTheme(cfg.theme(false))
 		return
 	}
 	switch curThemeMode() {
 	case themeLight:
-		c.SetTheme(cfg.Theme(false))
+		c.SetTheme(cfg.theme(false))
 	case themeDark:
-		c.SetTheme(cfg.Theme(true))
+		c.SetTheme(cfg.theme(true))
 	default:
-		cfg.Apply(c)
+		c.SetThemes(cfg.lightTheme, cfg.darkTheme)
 	}
 }
 
@@ -164,7 +334,7 @@ func applyNativeThemeSource() {
 	}
 }
 
-// skinFont is the font family of the skin's text, as Element.Font takes it;
+// skinFont is the font family of the skin's text, as s.Font takes it;
 // "" for the default skin, which keeps the system font.
 func skinFont() string {
 	if curSkin() == skinMac9 {
@@ -177,33 +347,38 @@ func skinFont() string {
 
 // skinBackground paints the page's background: a gray-white gradient for the
 // Mac OS 9 skin, the layout color otherwise.
-func skinBackground(c *ui.Context, el ui.Element) ui.Element {
-	// The font is inherited by the text under it.
+func skinBackground(el ui.Element) ui.Element {
+	c := ui.Current()
 	if f := skinFont(); f != "" {
-		el = el.Font(f)
+		el = el.Style(s.Font(f))
 	}
 	if isMac() {
-		return macDesktop(c, el)
+		return macDesktop(el)
 	}
-	if c.Vibrancy() {
+	if c != nil && c.Vibrancy().Get() {
 		return el
 	}
-	return el.Background(pal(c).sidebar)
+	return el.Style(s.Background(pal().sidebar))
 }
 
 // skinCard is a card of the skin: a crisp Paper & Ink surface with whisper-light
 // paper elevation by default, or a square beveled panel in Mac OS 9.
-func skinCard(c *ui.Context) ui.Element {
+func skinCard() ui.Element {
 	if isMac() {
-		return macBevel(ui.Column(c).Radius(0).Background(macPanel), false)
+		return macBevel(ui.Column().Style(s.Radius(0), s.Background(macPanel)), false)
 	}
-	p := pal(c)
-	sh := ui.RGBA(28, 25, 23, 0.035)
+	p := pal()
+	sh := s.RGBA(28, 25, 23, 0.035)
 	if p.dark {
-		sh = ui.RGBA(0, 0, 0, 0.18)
+		sh = s.RGBA(0, 0, 0, 0.18)
 	}
-	return ui.Column(c).Radius(radCard).Background(p.card).
-		BorderWidth(1).BorderColor(p.border).Shadow(0, 1, 2, 0, sh)
+	return ui.Column().Style(
+		s.Radius(radCard),
+		s.Background(p.card),
+		s.BorderWidth(1),
+		s.BorderColor(p.border),
+		s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: sh}),
+	)
 }
 
 // setTypeScale sets the type sizes of the skin. The default has the app's

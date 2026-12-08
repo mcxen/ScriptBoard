@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/cache"
@@ -181,11 +182,11 @@ func ageText(ms int64, now time.Time) string {
 // freshness says under a card's headline that what it shows is not from a
 // request made just now: saved from an earlier run, or standing in for a
 // request that failed or was not made offline.
-func (a *app) freshness(c *ui.Context, st *runState, size int) {
-	p := pal(c)
+func (a *app) freshness(st *runState, size int) {
+	p := pal()
 	if st.res.Stale || (st.old && !st.updating) {
 		if age := ageText(st.res.DataAt, a.now()); age != "" {
-			ui.Text(c, fmt.Sprintf(tr("缓存 · %s"), age)).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+			ui.Textf(tr("缓存 · %s"), age).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.NoWrap(true))
 		}
 	}
 }

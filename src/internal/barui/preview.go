@@ -8,6 +8,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -101,14 +102,14 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	}
 
 	th := ThemeFor(opts.Dark, opts.Vibrancy)
-	stageBG := ui.Hex("#EAEFF6")
+	stageBG := s.Hex("#EAEFF6")
 	if opts.Dark {
-		stageBG = ui.Hex("#0B0E14")
+		stageBG = s.Hex("#0B0E14")
 	}
 
-	view := func(c *ui.Context) {
-		ui.Column(c).Fill().Background(stageBG).Padding(pad).AlignItems(ui.Center).Children(func() {
-			RenderPanel(c, snap, th, RenderOptions{
+	view := func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
+			RenderPanel(snap, th, RenderOptions{
 				Width:       float32(panelW),
 				Material:    opts.Material,
 				LoadingText: opts.LoadingText,
@@ -117,7 +118,7 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 		})
 	}
 
-	tt := ui.NewTester(view, canvasW, canvasH)
+	tt := ui.NewTester(view, float32(canvasW), float32(canvasH))
 	tt.SetDark(opts.Dark)
 	tt.SetScale(scale)
 	tt.Frame()

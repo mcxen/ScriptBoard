@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/caps"
@@ -51,206 +52,334 @@ func (n navItem) active(path string) bool {
 
 // view builds the window. A wide window has a sidebar beside the page; a
 // narrow one, the phone layout, has a bar of tabs under it.
-func (a *app) view(c *ui.Context) {
-	applySkin(c)
-	a.flushToasts(c)
-	a.lastDark = pal(c).dark
-	// The page's own size in DIPs, read first so that the very first frame is
-	// laid out for it. (The root's bounds are not the window's on Android, where
-	// they came out as a landscape rectangle.) Before any size is known, a
-	// phone is assumed to be a phone: it must not flash the desktop layout.
-	if w, h := c.Size(); w > 0 {
-		a.width, a.height = float32(w), float32(h)
-	}
-	compact := a.width < compactWidth
-	if a.width == 0 {
-		compact = caps.Platform() == caps.Mobile
-	}
-	a.compact = compact
+func (a *app) view() {
+	a.ensureRev()
+	c := ui.Current()
+	applySkin()
+
+	ui.Effect(func() {
+		_ = skinSig.Get()
+		_ = themeModeSig.Get()
+		applySkin()
+	})
+	ui.Effect(func() {
+		a.trackUI()
+		a.flushToasts()
+		setPageWidth(a.set.ContentWidth)
+	})
+	ui.Effect(func() {
+		sz := c.Size().Get()
+		if sz.Width > 0 {
+			a.width, a.height = sz.Width, sz.Height
+		}
+	})
+
+	compactMemo := ui.NewMemo(func() bool {
+		sz := c.Size().Get()
+		w := sz.Width
+		if w <= 0 {
+			w = a.width
+		}
+		if w <= 0 {
+			return caps.Platform() == caps.Mobile
+		}
+		return w < compactWidth
+	})
+
 	// Android has no updater: the app looks for a newer APK once, when it starts.
 	if isAndroid() && a.win != nil && !a.apkChecked && !a.apkBusy {
 		a.checkAPK()
 	}
 
-	setPageWidth(a.set.ContentWidth)
-	root := skinBackground(c, ui.Column(c).Fill())
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 	// Escape closes active overlays first, or goes back one page.
-	if root.OverlayShortcut(0, ui.KeyEscape) {
+	root.OverlayShortcut(0, ui.KeyEscape, func() {
 		switch {
 		case a.barOverlayID != "":
 			a.barOverlayID = ""
+			a.bump()
 		case a.homePreviewID != "":
 			a.homePreviewID = ""
+			a.bump()
 		case a.viewEdit.open:
 			a.viewEdit.open = false
 			a.viewEdit.confirmDel = ""
+			a.bump()
 		case a.homeImportOpen:
 			a.homeImportOpen = false
 			a.homeImportErr = ""
+			a.bump()
 		case a.homeAddMenuOpen:
 			a.homeAddMenuOpen = false
+			a.bump()
 		case a.fullSwitcherOpen:
 			a.fullSwitcherOpen = false
+			a.bump()
 		default:
 			a.router.Back()
 		}
-	}
-	var docks dockGroups
-	if !compact && !isMobile() {
-		docks = a.collectDockGroups()
-		if len(docks.shortcut) > 0 && root.OverlayShortcut(ui.Alt, ui.KeyW) {
+	})
+	if !isMobile() {
+		root.OverlayShortcut(ui.Alt, ui.KeyW, func() {
+			if a.compact {
+				return
+			}
+			docks := a.collectDockGroups()
+			if len(docks.shortcut) == 0 {
+				return
+			}
 			if a.barOverlayID != "" {
 				a.barOverlayID = ""
 			} else {
 				a.barOverlayID = docks.shortcut[0].ID
 			}
-		}
-	}
-	// Cmd+, (macOS) or Ctrl+, (Windows/Linux) opens the settings window.
-	if !isMobile() && root.OverlayShortcut(ui.Cmd, ui.KeyComma) {
-		a.goTo(settingsNavItem.path)
+			a.bump()
+		})
+		// Cmd+, (macOS) or Ctrl+, (Windows/Linux) opens the settings window.
+		root.OverlayShortcut(ui.Cmd, ui.KeyComma, func() {
+			a.goTo(settingsNavItem.path)
+		})
 	}
 	// Closing the window only minimizes it, and Windows and Linux have no menu
 	// with a Quit: Ctrl+Q quits there, as Cmd-Q does on a Mac.
-	if ownControls && root.OverlayShortcut(ui.Ctrl, ui.KeyQ) {
-		quitApp()
+	if ownControls {
+		root.OverlayShortcut(ui.Ctrl, ui.KeyQ, func() {
+			quitApp()
+		})
 	}
+
 	root.Children(func() {
-		p := pal(c)
-		a.syncSystemBars(p.dark)
-		path := a.router.Path()
-		if !compact {
-			desktopTopBar(c, a, p, path)
-		}
-		if !strings.HasPrefix(path, "/bar/") {
-			a.barRouteID = ""
-		}
-		if !strings.HasPrefix(path, "/full/") {
-			a.fullSwitcherOpen = false
-		}
-		if !strings.HasPrefix(path, "/edit/") {
-			if a.editorRouteID != "" {
-				a.editorRouteID = ""
-				a.status = ""
-			}
-		}
-		pages := func() {
-			skinSurface(c, ui.Column(c).Grow(1)).Children(func() {
-				a.router.View(c, func(r *ui.Route) {
-					switch {
-					case r.Match("/"):
-						r.Title(tr("首页"))
-						a.home(c, compact)
-					case r.Match("/bar/{id}"):
-						r.Title(tr("菜单管理"))
-						if id := r.Param("id"); id != a.barRouteID {
-							a.barRouteID = id
-							a.selectBarComponent(id)
+		ui.Dynamic(func() {
+			_ = skinSig.Get()
+			_ = themeModeSig.Get()
+			_ = c.Vibrancy().Get()
+			compact := compactMemo.Get()
+			a.compact = compact
+			pShell := pal()
+			a.lastDark = pShell.dark
+			a.syncSystemBars(pShell.dark)
+
+			shell := skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)))
+			shell.Children(func() {
+				if !compact {
+					ui.Dynamic(func() {
+						a.trackUI()
+						path := a.router.Path()
+						p := pal()
+						a.lastDark = p.dark
+						a.syncSystemBars(p.dark)
+						if !strings.HasPrefix(path, "/bar/") {
+							a.barRouteID = ""
 						}
-						a.barView(c, compact)
-					case r.Match("/bar"):
-						r.Title(tr("菜单管理"))
-						a.barRouteID = ""
-						a.barView(c, compact)
-					case r.Match("/edit/{id}"):
-						if id := r.Param("id"); id != a.editorRouteID {
-							a.editorRouteID = id
-							a.openEditor(id)
+						if !strings.HasPrefix(path, "/full/") {
+							a.fullSwitcherOpen = false
 						}
-						title := tr("组件设置")
-						if a.draft.Name != "" {
-							title = a.scriptDisplayName(a.draft)
+						if !strings.HasPrefix(path, "/edit/") && (a.editorRouteID != "" || a.editorLastRoute != "") {
+							a.editorRouteID = ""
+							a.editorLastRoute = ""
+							a.status = ""
 						}
-						r.Title(title)
-						a.componentDetailPage(c, compact)
-					case r.Match("/edit"):
-						r.Title(tr("组件管理"))
-						a.editorRouteID = ""
-						a.componentListPage(c, compact)
-					case r.Match("/full/{id}"):
-						r.Title(tr("查看"))
-						a.fullView(c, r.Param("id"), compact)
-					case r.Match("/feeds"):
-						r.Title(tr("数据源"))
-						a.feedsPage(c, compact)
-					case r.Match("/commands"):
-						r.Title(tr("命令任务"))
-						a.commandsPage(c, compact)
-					case r.Match("/credentials"):
-						r.Title(tr("凭据管理"))
-						a.credentialsPage(c, compact)
-					case r.Match("/community/publish"):
-						r.Title(tr("发布组件"))
-						a.communityPublishPage(c, compact)
-					case r.Match("/community/{id}"):
-						id := r.Param("id")
-						title := tr("组件详情")
-						if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
-							title = w.Name
-						} else if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
-							title = a.comm.detail.Manifest.Name
+						desktopTopBar(a, p, path)
+					})
+				}
+
+				pages := func() {
+					skinSurface(ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))).Children(func() {
+						a.router.View(func(r *ui.Route) {
+							switch {
+							case r.Match("/"):
+								r.Title(func() string { _ = langSig.Get(); return tr("首页") })
+								a.homeView(c, compact)
+							case r.Match("/bar/{id}"):
+								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
+								id := r.Param("id")
+								if id != a.barRouteID {
+									a.barRouteID = id
+									a.selectBarComponent(id)
+								}
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.barView(compact)
+								})
+							case r.Match("/bar"):
+								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
+								a.barRouteID = ""
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.barView(compact)
+								})
+							case r.Match("/edit/{id}"):
+								id := r.Param("id")
+								if id != a.editorRouteID {
+									a.editorRouteID = id
+									a.openEditor(id)
+								}
+								r.Title(func() string {
+									a.trackUI()
+									if a.draft.Name != "" {
+										return a.scriptDisplayName(a.draft)
+									}
+									return tr("组件设置")
+								})
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.componentDetailPage(compact)
+								})
+							case r.Match("/edit"):
+								r.Title(func() string { _ = langSig.Get(); return tr("组件管理") })
+								a.editorRouteID = ""
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.componentListPage(compact)
+								})
+							case r.Match("/full/{id}"):
+								r.Title(func() string { _ = langSig.Get(); return tr("查看") })
+								id := r.Param("id")
+								ui.Dynamic(func() {
+									a.trackUI()
+									sz := c.Size().Get()
+									if sz.Width > 0 {
+										a.width, a.height = sz.Width, sz.Height
+									}
+									a.fullView(id, compact)
+								})
+							case r.Match("/feeds"):
+								r.Title(func() string { _ = langSig.Get(); return tr("数据源") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.feedsPage(compact)
+								})
+							case r.Match("/commands"):
+								r.Title(func() string { _ = langSig.Get(); return tr("命令任务") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.commandsPage(compact)
+								})
+							case r.Match("/credentials"):
+								r.Title(func() string { _ = langSig.Get(); return tr("凭据管理") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.credentialsPage(compact)
+								})
+							case r.Match("/community/publish"):
+								r.Title(func() string { _ = langSig.Get(); return tr("发布组件") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.communityPublishPage(compact)
+								})
+							case r.Match("/community/{id}"):
+								id := r.Param("id")
+								r.Title(func() string {
+									a.trackUI()
+									if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
+										return w.Name
+									}
+									if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
+										return a.comm.detail.Manifest.Name
+									}
+									return tr("组件详情")
+								})
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.communityDetailPage(id, compact)
+								})
+							case r.Match("/community"):
+								r.Title(func() string { _ = langSig.Get(); return tr("社区") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.community(compact)
+								})
+							case r.Match("/settings"):
+								r.Title(func() string { _ = langSig.Get(); return tr("设置") })
+								ui.Dynamic(func() {
+									a.trackUI()
+									a.settings(compact)
+								})
+							default:
+								ui.Text(tr("页面不存在"))
+							}
+						})
+					})
+				}
+
+				if compact {
+					ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						pages()
+						ui.Dynamic(func() {
+							a.trackUI()
+							a.tabBar(pal(), a.router.Path())
+						})
+					})
+					ui.Dynamic(func() {
+						a.trackUI()
+						a.barShortcutOverlay(pal())
+						a.homeOverlays(compact)
+					})
+					return
+				}
+
+				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+					ui.Dynamic(func() {
+						a.trackUI()
+						a.sidebar(pal(), a.router.Path())
+					})
+					ui.Dynamic(func() {
+						a.trackUI()
+						if !isMobile() {
+							docks := a.collectDockGroups()
+							if len(docks.left) > 0 {
+								a.renderBarDockSide(pal(), docks.left, false)
+							}
 						}
-						r.Title(title)
-						a.communityDetailPage(c, id, compact)
-					case r.Match("/community"):
-						r.Title(tr("社区"))
-						a.community(c, compact)
-					case r.Match("/settings"):
-						r.Title(tr("设置"))
-						a.settings(c, compact)
-					default:
-						ui.Text(c, tr("页面不存在"))
-					}
+					})
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(pages)
+						ui.Dynamic(func() {
+							a.trackUI()
+							if !isMobile() {
+								docks := a.collectDockGroups()
+								if len(docks.bottom) > 0 {
+									a.renderBarDockBottom(pal(), docks.bottom)
+								}
+							}
+						})
+					})
+					ui.Dynamic(func() {
+						a.trackUI()
+						if !isMobile() {
+							docks := a.collectDockGroups()
+							if len(docks.right) > 0 {
+								a.renderBarDockSide(pal(), docks.right, true)
+							}
+						}
+					})
+				})
+				ui.Dynamic(func() {
+					a.trackUI()
+					a.barShortcutOverlay(pal())
+					a.homeOverlays(compact)
 				})
 			})
-		}
-		if compact {
-			ui.Column(c).Grow(1).Children(func() {
-				pages()
-				a.tabBar(c, p, path)
-			})
-			a.barShortcutOverlay(c, p)
-			a.homeOverlays(c, compact)
-			return
-		}
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.sidebar(c, p, path)
-			if len(docks.left) > 0 {
-				a.renderBarDockSide(c, p, docks.left, false)
-			}
-			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-				ui.Column(c).Grow(1).MinHeight(0).FillWidth().Children(pages)
-				if len(docks.bottom) > 0 {
-					a.renderBarDockBottom(c, p, docks.bottom)
-				}
-			})
-			if len(docks.right) > 0 {
-				a.renderBarDockSide(c, p, docks.right, true)
-			}
 		})
-		a.barShortcutOverlay(c, p)
-		a.homeOverlays(c, compact)
 	})
 }
 
-func (a *app) renderBarDockSide(c *ui.Context, p palette, list []store.Script, right bool) {
-	col := ui.Column(c).
-		Width(dockSideWidth).
-		FillHeight().
-		Background(p.sidebar).
-		BorderColor(p.hairline).
-		Padding(14, 12)
+func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
+	bw := s.BorderWidth(0, 1, 0, 0)
 	if right {
-		col = col.BorderWidth(0, 0, 0, 1)
-	} else {
-		col = col.BorderWidth(0, 1, 0, 0)
+		bw = s.BorderWidth(0, 0, 0, 1)
 	}
+	col := ui.Column().Style(
+		s.Width(dockSideWidth), s.Height(s.Fill),
+		s.Background(p.sidebar), s.BorderColor(p.hairline),
+		bw, s.Padding(14, 12),
+	)
 	col.Children(func() {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).FillWidth().Gap(14).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 				for _, sc := range list {
 					sc := sc
-					a.renderDockedBarPanel(c, sc, p, func() {
+					a.renderDockedBarPanel(sc, p, func() {
 						pl := a.barPlacement(sc.ID)
 						if right {
 							pl.RightSidebar = false
@@ -258,6 +387,7 @@ func (a *app) renderBarDockSide(c *ui.Context, p palette, list []store.Script, r
 							pl.LeftSidebar = false
 						}
 						a.setBarPlacement(sc.ID, pl)
+						a.bump()
 					})
 				}
 			})
@@ -265,127 +395,134 @@ func (a *app) renderBarDockSide(c *ui.Context, p palette, list []store.Script, r
 	})
 }
 
-func (a *app) renderBarDockBottom(c *ui.Context, p palette, list []store.Script) {
-	ui.Column(c).
-		FillWidth().
-		Height(dockBottomHeight).
-		Background(p.sidebar).
-		BorderWidth(1, 0, 0, 0).
-		BorderColor(p.hairline).
-		Padding(12, 16).
-		Children(func() {
-			ui.Scroll(c).Fill().Children(func() {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					for _, sc := range list {
-						sc := sc
-						a.renderDockedBarPanel(c, sc, p, func() {
-							pl := a.barPlacement(sc.ID)
-							pl.BottomBar = false
-							a.setBarPlacement(sc.ID, pl)
-						})
-					}
-				})
+func (a *app) renderBarDockBottom(p palette, list []store.Script) {
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(dockBottomHeight),
+		s.Background(p.sidebar), s.BorderColor(p.hairline),
+		s.Padding(12, 16), s.BorderWidth(1, 0, 0, 0),
+	).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
+				for _, sc := range list {
+					sc := sc
+					a.renderDockedBarPanel(sc, p, func() {
+						pl := a.barPlacement(sc.ID)
+						pl.BottomBar = false
+						a.setBarPlacement(sc.ID, pl)
+						a.bump()
+					})
+				}
 			})
 		})
+	})
 }
 
-// sidebar is the brand, the places to go and the state of the network. Like
-// Kero's it sits on the desk's own color; the chosen row is a white tile. It
-// folds into a rail of icons, which keeps the pages wide.
-func (a *app) sidebar(c *ui.Context, p palette, path string) {
+// sidebar is the brand, the places to go and the state of the network.
+func (a *app) sidebar(p palette, path string) {
 	if a.set.SidebarCollapsed {
-		a.sidebarRail(c, p, path)
+		a.sidebarRail(p, path)
 		return
 	}
 	borderCol := p.hairline
 	if isMac() {
 		borderCol = macBlack
 	}
-	ui.Column(c).Width(sidebarWidth).Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(borderCol).Padding(8, 10, 12, 10).Gap(3).Children(func() {
+	ui.Column().Style(
+		s.Width(sidebarWidth), s.Background(p.sidebar), s.BorderColor(borderCol),
+		s.Padding(8, 10, 12, 10), s.Gap(3), s.BorderWidth(0, 1, 0, 0),
+	).Children(func() {
 		if isMac() {
 			for _, n := range mainNavItems {
-				if macSidebarItem(c, tr(n.label), n.icon, n.active(path), sidebarWidth-20, nil) {
+				n := n
+				macSidebarItem(tr(n.label), n.icon, n.active(path), sidebarWidth-20, nil, func() {
 					a.goTo(n.path)
-				}
+				})
 			}
-			ui.Spacer(c)
-			ui.Column(c).BorderWidth(1, 0, 0, 0).BorderColor(macShade).InsetShadow(0, 1, 0, 0, macWhite).Padding(8, 0, 0, 0).Gap(3).Children(func() {
+			ui.Spacer()
+			ui.Column().Style(
+				s.BorderColor(macShade),
+				s.Shadow(s.BoxShadow{X: 0, Y: 1, Inset: true, Color: macWhite}),
+				s.Padding(8, 0, 0, 0), s.Gap(3), s.BorderWidth(1, 0, 0, 0),
+			).Children(func() {
 				shortcut := "⌘,"
 				if ownControls {
 					shortcut = "Ctrl+,"
 				}
 				lit := settingsNavItem.active(path) || a.settingsWin != nil
-				if macSidebarItem(c, tr(settingsNavItem.label), settingsNavItem.icon, lit, sidebarWidth-20, func() {
+				macSidebarItem(tr(settingsNavItem.label), settingsNavItem.icon, lit, sidebarWidth-20, func() {
 					if !isMobile() {
 						scFg := p.faint
 						if lit {
 							scFg = macWhite
 						}
-						ui.Text(c, shortcut).FontSize(fsTiny).TextColor(scFg)
+						ui.Text(shortcut).Style(s.FontSize(fsTiny), s.TextColor(scFg))
 					}
-				}) {
+				}, func() {
 					a.goTo(settingsNavItem.path)
-				}
-				a.sidebarStatus(c, p)
+				})
+				a.sidebarStatus(p)
 			})
 			return
 		}
 		for _, n := range mainNavItems {
 			n := n
-			if navRow(c, "nav:"+n.path, n.icon, tr(n.label), n.active(path), sidebarWidth-20, nil) {
+			navRow("nav:"+n.path, n.icon, tr(n.label), n.active(path), sidebarWidth-20, nil, func() {
 				a.goTo(n.path)
-			}
+			})
 		}
-		ui.Spacer(c)
-		ui.Column(c).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Padding(8, 0, 0, 0).Gap(2).Children(func() {
-			a.sidebarSettingsButton(c, p, settingsNavItem.active(path))
-			a.sidebarStatus(c, p)
+		ui.Spacer()
+		ui.Column().Style(s.BorderColor(p.hairline), s.Padding(8, 0, 0, 0), s.Gap(2), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+			a.sidebarSettingsButton(p, settingsNavItem.active(path))
+			a.sidebarStatus(p)
 		})
 	})
 }
 
 // sidebarSettingsButton opens the standalone settings window on desktop (or the
-// /settings page in headless tests / mobile fallback). It lives in the sidebar
-// footer so it is visually distinct from main-window navigation tabs.
-func (a *app) sidebarSettingsButton(c *ui.Context, p palette, active bool) {
+// /settings page in headless tests / mobile fallback).
+func (a *app) sidebarSettingsButton(p palette, active bool) {
 	label := tr(settingsNavItem.label)
 	shortcut := "⌘,"
 	if ownControls {
 		shortcut = "Ctrl+,"
 	}
 	lit := active || a.settingsWin != nil
-	if navRow(c, "nav:settings", settingsNavItem.icon, label, lit, sidebarWidth-20, func() {
+	navRow("nav:settings", settingsNavItem.icon, label, lit, sidebarWidth-20, func() {
 		if !isMobile() {
-			ui.Text(c, shortcut).FontSize(fsTiny).TextColor(p.faint)
+			ui.Text(shortcut).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 		}
-	}) {
+	}, func() {
 		a.goTo(settingsNavItem.path)
-	}
+	})
 }
 
-// sidebarRail is the sidebar folded: the toggle, one icon for each place, and
-// the network state as a dot, each with its name as a tooltip.
-func (a *app) sidebarRail(c *ui.Context, p palette, path string) {
+// sidebarRail is the sidebar folded: one icon for each place, and the network
+// state as a dot, each with its name as a tooltip.
+func (a *app) sidebarRail(p palette, path string) {
 	borderCol := p.hairline
 	if isMac() {
 		borderCol = macBlack
 	}
-	ui.Column(c).Width(railWidth).Background(p.sidebar).BorderWidth(0, 1, 0, 0).BorderColor(borderCol).Padding(10, 6, 14, 6).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(
+		s.Width(railWidth), s.Background(p.sidebar), s.BorderColor(borderCol),
+		s.Padding(10, 6, 14, 6), s.Gap(6), s.Align(s.Center), s.BorderWidth(0, 1, 0, 0),
+	).Children(func() {
 		for _, n := range mainNavItems {
-			if macOrRailItem(c, n, n.active(path), p) {
+			n := n
+			macOrRailItem(n, n.active(path), p, func() {
 				a.goTo(n.path)
-			}
+			})
 		}
-		ui.Spacer(c)
-		ui.Box(c).Width(24).Height(1).Background(p.hairline)
-		if macOrRailItem(c, settingsNavItem, settingsNavItem.active(path) || a.settingsWin != nil, p) {
+		ui.Spacer()
+		ui.Box().Style(s.Width(24), s.Height(1), s.Background(p.hairline))
+		macOrRailItem(settingsNavItem, settingsNavItem.active(path) || a.settingsWin != nil, p, func() {
 			a.goTo(settingsNavItem.path)
-		}
+		})
 		color := p.down
 		if a.set.Offline {
 			color = p.warn
 		}
-		ui.Row(c).Size(6, 6).Radius(3).Background(color)
+		ui.Row().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(color))
 	})
 }
 
@@ -393,39 +530,43 @@ func (a *app) sidebarRail(c *ui.Context, p palette, path string) {
 func (a *app) toggleSidebar() {
 	a.set.SidebarCollapsed = !a.set.SidebarCollapsed
 	a.persistSettings()
+	a.bump()
 }
 
 // sidebarToggle is the button that folds the sidebar: a square with the
 // panel's icon.
-func sidebarToggle(c *ui.Context, iconName, title string) ui.Element {
-	p := pal(c)
+func sidebarToggle(iconName, title string) ui.Element {
+	p := pal()
 	if isMac() {
-		b := ui.ButtonBase(c).Size(24, 24).Radius(0).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(title)
-		bg := macFace
-		if b.Hovered() {
-			bg = macWhite
-		}
-		return macBevel(b.Background(bg), false).Children(func() {
-			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(macBlack)
+		b := ui.ButtonBase().Style(
+			s.Width(24), s.Height(24), s.Radius(0),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Background(macFace), s.Hover(s.Background(macWhite)),
+		).Label(title).Tooltip(title)
+		return macBevel(b, false).Children(func() {
+			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(macBlack))
 		})
 	}
-	b := ui.ButtonBase(c).Size(26, 26).Radius(7).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(title)
-	if b.Hovered() {
-		b = b.Background(p.hover)
-	}
-	return b.Children(func() {
-		ui.Icon(c, icon(iconName)).FontSize(15).TextColor(p.muted)
+	return ui.ButtonBase().Style(
+		s.Width(26), s.Height(26), s.Radius(7),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(p.hover)),
+	).Label(title).Tooltip(title).Children(func() {
+		ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(p.muted))
 	})
 }
 
 // macOrRailItem is one place in the rail: its icon, chosen as a filled square.
-func macOrRailItem(c *ui.Context, n navItem, chosen bool, p palette) bool {
+func macOrRailItem(n navItem, chosen bool, p palette, onClick func()) {
 	label := tr(n.label)
 	rad := float32(8)
 	if isMac() {
 		rad = 0
 	}
-	el := ui.ButtonBase(c).Size(34, 34).Radius(rad).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+	attrs := []s.Attr{
+		s.Width(34), s.Height(34), s.Radius(rad),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	}
 	fg := p.muted
 	if isMac() {
 		fg = macBlack
@@ -436,65 +577,75 @@ func macOrRailItem(c *ui.Context, n navItem, chosen bool, p palette) bool {
 		fg = p.text
 	}
 	if chosen {
-		el = el.Background(p.rowSel)
+		attrs = append(attrs, s.Background(p.rowSel))
 		if isMac() {
-			el = el.BorderWidth(1).BorderColor(macBlack)
+			attrs = append(attrs, s.BorderWidth(1), s.BorderColor(macBlack))
 		} else if !p.dark {
-			el = el.BorderWidth(1).BorderColor(p.hairline)
+			attrs = append(attrs, s.BorderWidth(1), s.BorderColor(p.hairline))
 		}
-	} else if el.Hovered() {
-		el = el.Background(p.hover)
+	} else {
+		attrs = append(attrs, s.Hover(s.Background(p.hover)))
 	}
-	return el.Children(func() {
-		ui.Icon(c, icon(n.icon)).FontSize(17).TextColor(fg)
-	}).Clicked()
+	el := ui.ButtonBase().Style(attrs...).Label(label).Tooltip(label)
+	if onClick != nil {
+		el = el.OnClick(onClick)
+	}
+	el.Children(func() {
+		ui.Icon(icon(n.icon)).Style(s.FontSize(17), s.TextColor(fg))
+	})
 }
 
 // sidebarStatus is the line at the foot of the sidebar: online, or offline.
-func (a *app) sidebarStatus(c *ui.Context, p palette) {
+func (a *app) sidebarStatus(p palette) {
 	status, color := tr("在线"), p.down
 	if a.set.Offline {
 		status, color = tr("离线模式"), p.warn
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(7).Padding(6, 10).Children(func() {
-		ui.Row(c).Size(6, 6).Radius(3).Background(color)
-		ui.Text(c, status).FontSize(fsTiny).TextColor(p.muted)
+	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Padding(6, 10)).Children(func() {
+		ui.Row().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(color))
+		ui.Text(status).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 	})
 }
 
 // tabBar is the phone layout's navigation: an icon over a label for each
 // place. It hides while the on-screen keyboard is open and fills the bottom
 // safe-area inset when at rest.
-func (a *app) tabBar(c *ui.Context, p palette, path string) {
-	_, _, bottom, _ := c.SafeArea()
+func (a *app) tabBar(p palette, path string) {
+	c := ui.Current()
+	bottom := c.SafeArea().Get().Bottom
 	if bottom > 120 {
 		return
 	}
-	ui.Row(c).Background(p.card).Padding(7, 6, 9+bottom, 6).Margin(0, 0, -bottom, 0).BorderWidth(1, 0, 0, 0).BorderColor(p.hairline).Children(func() {
+	ui.Row().Style(
+		s.Background(p.card),
+		s.Padding(7, 6, 9+bottom, 6),
+		s.Margin(0, 0, -bottom, 0),
+		s.BorderColor(p.hairline), s.BorderWidth(1, 0, 0, 0),
+	).Children(func() {
 		for _, n := range navItems {
 			n := n
 			active := n.active(path)
 			fg := p.muted
+			attrs := []s.Attr{s.Grow(1), s.Align(s.Center), s.Gap(3), s.Padding(4, 0), s.Radius(radControl)}
 			if active {
 				fg = p.text
+				attrs = append(attrs, s.Background(p.chip))
 			}
-			el := ui.Column(c.Key("tab:"+n.path)).Grow(1).AlignItems(ui.Center).Gap(3).Padding(4, 0).Radius(radControl)
-			if active {
-				el = el.Background(p.chip)
-			}
+			el := ui.Column().Key("tab:" + n.path).Style(attrs...)
 			el.Children(func() {
-				ui.Icon(c, icon(n.icon)).FontSize(20).TextColor(fg)
-				t := ui.Text(c, tr(n.label)).FontSize(fsTiny).TextColor(fg)
+				ui.Icon(icon(n.icon)).Style(s.FontSize(20), s.TextColor(fg))
+				tAttrs := []s.Attr{s.FontSize(fsTiny), s.TextColor(fg)}
 				if active {
-					t.Bold()
+					tAttrs = append(tAttrs, s.FontWeight(s.Bold))
 				}
+				ui.Text(tr(n.label)).Style(tAttrs...)
 			})
-			if el.Clicked() {
+			el.OnClick(func() {
 				if !active {
 					a.hapticSelection()
 				}
 				a.goTo(n.path)
-			}
+			})
 		}
 	})
 }

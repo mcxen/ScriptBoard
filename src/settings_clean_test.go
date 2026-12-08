@@ -196,9 +196,9 @@ func TestSettingsWindowAppliesThemeMode(t *testing.T) {
 	a := newTestApp(t)
 	setThemeMode(themeDark)
 	var dark bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.settingsView(c)
-		dark = pal(c).dark
+	tt := ui.NewTester(func() {
+		a.settingsView()
+		dark = pal().dark
 	}, 640, 780)
 	settle(tt)
 	if !dark {

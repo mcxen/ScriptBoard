@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -117,7 +118,7 @@ type usageForm struct {
 
 // usageGroups are the settings of the AI usage providers: a key for each
 // remote one, and the budgets that turn a count into "how much is left".
-func (a *app) usageGroups(c *ui.Context, compact, titled bool) {
+func (a *app) usageGroups(compact, titled bool) {
 	rows := []row{}
 	for _, p := range usage.List() {
 		p := p
@@ -144,25 +145,19 @@ func (a *app) usageGroups(c *ui.Context, compact, titled bool) {
 		}
 		rows = append(rows, row{title: tr(p.Name()), note: note, stack: true, control: func() {
 			if p.NeedsKey() {
-				if passwordInput(c, &f.key, tr("API 密钥")).Width(180).
+				passwordInput(&f.key, tr("API 密钥"), save).
 					Capitalize(ui.CapitalizeNone).
 					Autocorrect(false).
 					ReturnKey(ui.ReturnDone).
-					Changed() {
-					save()
-				}
+					Style(style.Width(180))
 			}
 			label := tr("月额度（tokens）")
 			if p.NeedsKey() {
 				label = tr("充值总额")
 			}
-			if numberInput(c, &f.budget, 0, 1e12, 1).Width(120).Label(label).Changed() {
-				save()
-			}
+			numberInput(&f.budget, 0, 1e12, 1, save).Style(style.Width(120)).Label(label)
 			if p.ID() == "claude-code" {
-				if numberInput(c, &f.blockBudget, 0, 1e12, 1).Width(120).Label(tr("5 小时额度")).Changed() {
-					save()
-				}
+				numberInput(&f.blockBudget, 0, 1e12, 1, save).Style(style.Width(120)).Label(tr("5 小时额度"))
 			}
 		}})
 	}
@@ -170,5 +165,5 @@ func (a *app) usageGroups(c *ui.Context, compact, titled bool) {
 	if titled {
 		title = tr("AI 用量")
 	}
-	group(c, title, compact, rows...)
+	group(title, compact, rows...)
 }

@@ -2,16 +2,15 @@ package main
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // The settings open in a window of their own on a computer: they are a page of
 // rows, which is best at its own narrow width, not stretched over the main
 // window, and the main window stays where it was. A phone has one screen, and
-// there the settings are a page of it (/settings). The window is opened once
-// and brought forward when it is asked for again.
+// there the settings are a page of it (/settings).
 
-// settingsWidth and settingsHeight are the window's first size.
 const (
 	settingsWidth  = 780
 	settingsHeight = 640
@@ -47,9 +46,8 @@ func (a *app) openSettings() {
 		MinWidth:  560,
 		MinHeight: 440,
 		Vibrancy:  mygo.VibrancySidebar,
-		// Opens where the user left it last time.
-		StateKey: "settings",
-		Content:  ui.View(a.settingsView),
+		StateKey:  "settings",
+		Content:   ui.View(a.settingsView),
 	}))
 	a.settingsWin = w
 	a.post(func() {})
@@ -63,36 +61,50 @@ func (a *app) openSettings() {
 
 // settingsView is the content of the settings window: a title row, as the main
 // window has, and the settings page.
-func (a *app) settingsView(c *ui.Context) {
-	applySkin(c)
-	setPageWidth(a.set.ContentWidth)
+func (a *app) settingsView() {
+	a.ensureRev()
+	applySkin()
+	ui.Effect(func() {
+		_ = skinSig.Get()
+		_ = themeModeSig.Get()
+		applySkin()
+	})
 	w := a.settingsWin
-	root := skinBackground(c, ui.Column(c).Fill())
-	if root.OverlayShortcut(0, ui.KeyEscape) && w != nil {
-		w.Close()
-	}
-	if ownControls && root.OverlayShortcut(ui.Ctrl, ui.KeyQ) {
-		quitApp()
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
+	root.OverlayShortcut(0, ui.KeyEscape, func() {
+		if w != nil {
+			w.Close()
+		}
+	})
+	if ownControls {
+		root.OverlayShortcut(ui.Ctrl, ui.KeyQ, func() {
+			quitApp()
+		})
 	}
 	root.Children(func() {
-		bar := skinTitleBar(c, ui.Row(c).FillWidth().Height(titleRow).AlignItems(ui.Center).DragWindow())
-		bar.Children(func() {
-			if !ownControls {
-				ui.Box(c).Width(trafficInset).Shrink(0)
-			}
-			ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Padding(0, 14, 0, 10).Gap(8).Children(func() {
-				a.topBarSettingsScene(c, pal(c), "/settings")
+		ui.Dynamic(func() {
+			a.trackUI()
+			setPageWidth(a.set.ContentWidth)
+			skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))).Children(func() {
+				bar := skinTitleBar(ui.Row().Style(s.Width(s.Fill), s.Height(titleRow), s.Align(s.Center)).DragWindow())
+				bar.Children(func() {
+					if !ownControls {
+						ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
+					}
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 14, 0, 10), s.Gap(8)).Children(func() {
+						a.topBarSettingsScene(pal(), "/settings")
+					})
+					if ownControls {
+						a.windowButtons(w)
+					}
+				})
+				a.settingsBody(false, false)
 			})
-			if ownControls {
-				a.windowButtons(c, w)
-			}
 		})
-		a.settingsBody(c, false, false)
 	})
 }
 
-// openFeeds shows the data sources page, in the main window: the settings window
-// has no pages of its own to go to.
+// openFeeds shows the data sources page, in the main window.
 func (a *app) openFeeds() {
 	a.router.Push("/feeds")
 	a.showWindow()

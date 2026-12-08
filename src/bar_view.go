@@ -7,10 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/lucide"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/engine"
@@ -42,10 +40,11 @@ func (a *app) selectBarComponent(id string) {
 	a.barCookieURL = ""
 	a.barCookieInput = ""
 	a.barCookieNote = ""
+	a.bump()
 }
 
-func (a *app) barView(c *ui.Context, compact bool) {
-	p := pal(c)
+func (a *app) barView(compact bool) {
+	p := pal()
 	all := a.menuManageScripts()
 	if a.barSelectedID == "" && len(all) > 0 {
 		a.barSelectedID = all[0].ID
@@ -87,21 +86,21 @@ func (a *app) barView(c *ui.Context, compact bool) {
 			return
 		}
 		if selected.IsBar() {
-			a.barWorkspace(c, p, *selected, isCompact)
+			a.barWorkspace(p, *selected, isCompact)
 		} else {
-			a.scriptMenuWorkspace(c, p, *selected, isCompact)
+			a.scriptMenuWorkspace(p, *selected, isCompact)
 		}
 	}
 
 	if compact {
-		sc := ui.Scroll(c).Fill()
+		sc := ui.ScrollView()
 		if isMobile() {
 			sc = sc.Scrollbars(false)
 		}
-		sc.Children(func() {
-			ui.Column(c).FillWidth().Padding(pad(true)).Gap(12).Children(func() {
-				a.barRail(c, p, filtered, len(all), true)
-				a.barImportBox(c, p)
+		sc.Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(pad(true)), s.Gap(12)).Children(func() {
+				a.barRail(p, filtered, len(all), true)
+				a.barImportBox(p)
 				renderSelected(true)
 			})
 		})
@@ -111,53 +110,46 @@ func (a *app) barView(c *ui.Context, compact bool) {
 	if a.barRailWidth <= 0 {
 		a.barRailWidth = 220
 	}
-	ui.Split(c, &a.barRailWidth, func() {
-		ui.Column(c).
-			Fill().
-			Background(p.sidebar).
-			BorderWidth(0, 1, 0, 0).
-			BorderColor(p.hairline).
-			Padding(14, 12).
-			Gap(10).
+	ui.Split(bindFloat32Sig(&a.barRailWidth, nil), func() {
+		ui.Column().
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.sidebar), s.BorderColor(p.hairline), s.Padding(14, 12), s.Gap(10), s.BorderWidth(0, 1, 0, 0)).
 			Children(func() {
-				a.barRail(c, p, filtered, len(all), false)
+				a.barRail(p, filtered, len(all), false)
 			})
 	}, func() {
-		ui.Column(c).Fill().Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			if a.barImportOpen {
-				ui.Column(c).Padding(16, 20, 0, 20).Children(func() {
-					a.barImportBox(c, p)
+				ui.Column().Style(s.Padding(16, 20, 0, 20)).Children(func() {
+					a.barImportBox(p)
 				})
 			}
 			if selected == nil {
-				ui.Column(c).Grow(1).Center().Padding(24).Children(func() {
-					empty(c, "gauge", tr("还没有组件"), tr("点击左上角 + 导入 .bar 组件文件。"))
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+					empty("gauge", tr("还没有组件"), tr("点击左上角 + 导入 .bar 组件文件。"))
 				})
 				return
 			}
 			renderSelected(false)
 		})
-	}).SplitReset(220).Fill()
+	}).Reset(220).Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
-func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total int, compact bool) {
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		textInput(c, &a.barSearch, tr("搜索")).Grow(1).MinWidth(0)
+func (a *app) barRail(p palette, filtered []store.Script, total int, compact bool) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		textInput(&a.barSearch, tr("搜索"), a.bump).Style(s.Grow(1), s.MinWidth(0))
 		if compact {
-			if action.ActionIcon(c, icon("plus"), action.ActionIconProps{
-				Size:  theme.Small,
-				Title: tr("导入 .bar 组件"),
-			}).Clicked() {
+			actionIcon(icon("plus"), tr("导入 .bar 组件"), a.barImportOpen).OnClick(func() {
 				a.barImportOpen = !a.barImportOpen
 				a.barImportErr = ""
-			}
+				a.bump()
+			})
 		}
 	})
 
-	ui.Row(c).AlignItems(ui.Center).Padding(4, 6).Gap(6).Children(func() {
-		ui.Text(c, tr("概览")).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
-		ui.Spacer(c)
-		ui.Text(c, fmt.Sprintf("%d", total)).FontSize(fsTiny).TextColor(p.faint)
+	ui.Row().Style(s.Align(s.Center), s.Padding(4, 6), s.Gap(6)).Children(func() {
+		ui.Text(tr("概览")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
+		ui.Spacer()
+		ui.Textf("%d", total).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 	})
 
 	listBody := func() {
@@ -185,33 +177,31 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 				title = trMeta(meta.Name)
 			}
 
-			row := ui.Row(c.Key("bar-item:"+sc.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(8).
-				Padding(8, 10).
-				Radius(radControl).
-				Cursor(ui.CursorPointer)
-			switch {
-			case active:
-				row = row.Background(p.rowSel)
+			rowAttrs := []s.Attr{
+				s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 10),
+				s.Radius(radControl), s.Cursor(s.CursorPointer),
+			}
+			if active {
+				rowAttrs = append(rowAttrs, s.Background(p.rowSel))
 				if !p.dark {
-					row = row.BorderWidth(1).BorderColor(p.hairline)
+					rowAttrs = append(rowAttrs, s.BorderWidth(1), s.BorderColor(p.hairline))
 				}
-			case row.Hovered():
-				row = row.Background(p.hover)
+			} else {
+				rowAttrs = append(rowAttrs, s.Hover(s.Background(p.hover)))
 			}
-			if row.Children(func() {
-				ui.Icon(c, icon(iconName)).FontSize(15).TextColor(p.text)
-				ui.Text(c, title).FontSize(fsSmall).FontWeight(500).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				dotCol := p.faint.Alpha(0.45)
-				if a.menuItemActive(sc) {
-					dotCol = p.accent
-				}
-				ui.Box(c).Size(7, 7).Radius(3.5).Background(dotCol)
-			}).Clicked() {
+			ui.Row().Key("bar-item:"+sc.ID).
+				Style(rowAttrs...).
+				Children(func() {
+					ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(p.text))
+					ui.Text(title).Style(s.FontSize(fsSmall), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+					dotCol := p.faint.Alpha(0.45)
+					if a.menuItemActive(sc) {
+						dotCol = p.accent
+					}
+					ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(dotCol))
+				}).OnClick(func() {
 				a.selectBarComponent(sc.ID)
-			}
+			})
 		}
 		renderGroup := func(key, label string, list []store.Script) {
 			if len(list) == 0 {
@@ -222,23 +212,23 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 				always := true
 				openPtr = &always
 			}
-			disc := ui.CollapsibleBase(c.Key("bar-cat:"+key), openPtr)
-			hdr := disc.Trigger.
-				FillWidth().
-				Padding(5, 6).
-				Radius(radControl).
-				AlignItems(ui.Center).
-				Gap(5)
-			if hdr.Hovered() {
-				hdr.Background(p.hover)
-			}
-			hdr.Children(func() {
-				ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
-				ui.Text(c, label).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
-				ui.Spacer(c)
-				ui.Text(c, fmt.Sprintf("%d", len(list))).FontSize(fsTiny).TextColor(p.faint)
+			openSig := bindBoolSig(openPtr, a.bump)
+			disc := ui.CollapsibleBase(openSig)
+			disc.Trigger.Key("bar-cat:"+key).Style(
+				s.Width(s.Fill), s.Padding(5, 6), s.Radius(radControl),
+				s.Align(s.Center), s.Gap(5), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(p.hover)),
+			).Children(func() {
+				deg := float32(0)
+				if openSig.Peek() {
+					deg = 90
+				}
+				ui.Icon(icon("chevron-right")).Style(s.FontSize(11), s.TextColor(p.muted), s.Rotate(deg))
+				ui.Text(label).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
+				ui.Spacer()
+				ui.Textf("%d", len(list)).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 			})
-			disc.Panel(func() {
+			disc.Panel(func(panel ui.Element) {
 				for _, sc := range list {
 					renderItem(sc)
 				}
@@ -247,77 +237,74 @@ func (a *app) barRail(c *ui.Context, p palette, filtered []store.Script, total i
 		renderGroup("bar", tr(".bar 组件"), bars)
 		renderGroup("script", tr("脚本菜单"), scripts)
 		if len(filtered) == 0 {
-			ui.Text(c, tr("没有匹配的组件")).FontSize(fsTiny).TextColor(p.faint).Padding(8)
+			ui.Text(tr("没有匹配的组件")).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.Padding(8))
 		}
 	}
 
 	if compact {
-		ui.Column(c).FillWidth().Gap(4).Children(listBody)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(listBody)
 		return
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-		ui.Column(c).FillWidth().Gap(3).Children(listBody)
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(listBody)
 	})
 }
 
-func (a *app) barImportBox(c *ui.Context, p palette) {
+func (a *app) barImportBox(p palette) {
 	if !a.barImportOpen {
 		return
 	}
-	card(c).FillWidth().Padding(14).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("导入 .bar 组件")).FontSize(fsBody).FontWeight(600)
-			ui.Spacer(c)
+	card().Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("导入 .bar 组件")).Style(s.FontSize(fsBody), s.FontWeight(600))
+			ui.Spacer()
 			if a.win != nil {
-				if btn(c, tr("选择 .bar 文件")).Clicked() {
+				btn(tr("选择 .bar 文件")).OnClick(func() {
 					a.openBarFileDialog()
-				}
+				})
 			}
 		})
-		hint(c, tr("选择一个标杆样式一键创建，或粘贴/导入自定义 .bar XML。"))
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, tr("参考样式模板")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+		hint(tr("选择一个标杆样式一键创建，或粘贴/导入自定义 .bar XML。"))
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("参考样式模板")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 				for _, tpl := range bar.Templates() {
 					tpl := tpl
-					box := ui.Column(c.Key("bar-tpl:" + tpl.ID)).
-						Grow(1).MinWidth(180).Padding(12).Gap(6).
-						Radius(10).Background(p.chip)
-					if box.Hovered() {
-						box = box.Background(p.hover)
-					}
-					box.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Icon(c, icon(barIconName(tpl.Icon))).FontSize(14).TextColor(p.accent)
-							ui.Text(c, tpl.Name).FontSize(fsSmall).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-							ui.Text(c, tpl.Style).FontSize(fsTiny).TextColor(p.faint).SingleLine()
+					ui.Column().Key("bar-tpl:"+tpl.ID).
+						Style(s.Grow(1), s.MinWidth(180), s.Padding(12), s.Gap(6), s.Radius(10), s.Background(p.chip), s.Hover(s.Background(p.hover))).
+						Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+								ui.Icon(icon(barIconName(tpl.Icon))).Style(s.FontSize(14), s.TextColor(p.accent))
+								ui.Text(tpl.Name).Style(s.FontSize(fsSmall), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+								ui.Text(tpl.Style).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true))
+							})
+							ui.Text(tpl.Description).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+								ui.Spacer()
+								btn(tr("使用模板")).OnClick(func() {
+									sc, impErr := a.importBarSource(tpl.Source)
+									if impErr != nil {
+										a.barImportErr = impErr.Error()
+									} else {
+										a.barImportErr = ""
+										a.barImportText = ""
+										a.barImportOpen = false
+										a.router.Push("/bar/" + sc.ID)
+										a.syncBarMenuBar()
+									}
+									a.bump()
+								})
+							})
 						})
-						ui.Text(c, tpl.Description).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-							ui.Spacer(c)
-							if btn(c, tr("使用模板")).Clicked() {
-								sc, impErr := a.importBarSource(tpl.Source)
-								if impErr != nil {
-									a.barImportErr = impErr.Error()
-								} else {
-									a.barImportErr = ""
-									a.barImportText = ""
-									a.barImportOpen = false
-									a.router.Push("/bar/" + sc.ID)
-									a.syncBarMenuBar()
-								}
-							}
-						})
-					})
 				}
 			})
 		})
-		textArea(c, &a.barImportText, "<bar id=\"...\" title=\"...\">...</bar>", 6).Font("monospace").FontSize(fsSmall)
+		textArea(&a.barImportText, "<bar id=\"...\" title=\"...\">...</bar>", 6).Style(s.Font("monospace"), s.FontSize(fsSmall))
 		if a.barImportErr != "" {
-			ui.Text(c, a.barImportErr).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(a.barImportErr).Style(s.FontSize(fsSmall), s.TextColor(p.up))
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			if primaryBtn(c, tr("导入")).Clicked() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			primaryBtn(tr("导入")).OnClick(func() {
 				sc, err := a.importBarSource(a.barImportText)
 				if err != nil {
 					a.barImportErr = err.Error()
@@ -328,17 +315,19 @@ func (a *app) barImportBox(c *ui.Context, p palette) {
 					a.selectBarComponent(sc.ID)
 					a.syncBarMenuBar()
 				}
-			}
-			if btn(c, tr("关闭")).Clicked() {
+				a.bump()
+			})
+			btn(tr("关闭")).OnClick(func() {
 				a.barImportOpen = false
 				a.barImportErr = ""
-			}
+				a.bump()
+			})
 		})
 	})
 }
 
-func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bool) {
-	sp, _, snap, _ := a.barSnapshotForTheme(c, sc, a.barPreviewTheme)
+func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
+	sp, _, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
 	pl := a.barPlacement(sc.ID)
 
 	title := a.scriptDisplayName(sc)
@@ -370,58 +359,60 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 	// enabled toggle, theme switcher, refresh, home pin, edit, and more menu
 	// so the component name and controls never appear twice.
 	if compact {
-		ui.Column(c).
-			FillWidth().
-			BorderWidth(0, 0, 1, 0).
-			BorderColor(p.hairline).
-			Padding(14, 20).
-			Gap(8).
+		ui.Column().
+			Style(s.Width(s.Fill), s.BorderColor(p.hairline), s.Padding(14, 20), s.Gap(8), s.BorderWidth(0, 0, 1, 0)).
 			Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, icon(barIconName(sp.Icon))).FontSize(18).TextColor(p.accent)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
-						ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(icon(barIconName(sp.Icon))).Style(s.FontSize(18), s.TextColor(p.accent))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 					})
 
 					enabled := pl.Enabled
-					if sw(c, &enabled).Changed() {
+					sw(&enabled, func() {
 						pl.Enabled = enabled
 						a.setBarPlacement(sc.ID, pl)
-					}
-					a.refreshGhostButton(c, "bar-ws-ref:"+sc.ID, sc.ID, func() {
+						a.bump()
+					})
+					a.refreshGhostButton("bar-ws-ref:"+sc.ID, sc.ID, func() {
 						a.refreshBar(sc.ID)
 					})
-					moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
-					if moreBtn.Clicked() {
+					moreBtn := ghostIconBtn(barMoreSVG, tr("更多操作"), a.barMoreOpen)
+					moreBtn.OnClick(func() {
 						a.barMoreOpen = !a.barMoreOpen
-					}
-					ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+						a.bump()
+					})
+					ui.PopoverBase(moreBtn, bindOpenSig(&a.barMoreOpen, a.bump), func(panel ui.Element) {
 						paperPopoverPanel(p, panel, 188).Children(func() {
-							if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+							paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
 								a.barMoreOpen = false
 								a.router.Push("/edit/" + sc.ID)
-							}
+								a.bump()
+							})
 							homeLbl := tr("显示在首页")
 							if sc.Home {
 								homeLbl = tr("从首页移除")
 							}
-							if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+							paperMenuRow("layout-grid", nil, homeLbl, sc.Home, false).OnClick(func() {
 								a.toggleScriptHome(sc)
 								a.barMoreOpen = false
-							}
-							if paperMenuRow(c, "download", nil, tr("导出 .bar 源码"), false, false).Clicked() {
+								a.bump()
+							})
+							paperMenuRow("download", nil, tr("导出 .bar 源码"), false, false).OnClick(func() {
 								a.barImportOpen = true
 								a.barImportText = sc.Source
 								a.barImportErr = ""
 								a.barMoreOpen = false
-							}
+								a.bump()
+							})
 							if a.originOf(sc) != store.OriginBuiltin {
-								paperMenuDivider(c, p)
-								if paperMenuRow(c, "trash-2", nil, tr("删除组件"), false, true).Clicked() {
+								paperMenuDivider(p)
+								paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
 									_ = a.deleteBarComponent(sc.ID)
 									a.barMoreOpen = false
-								}
+									a.bump()
+								})
 							}
 						})
 					})
@@ -431,15 +422,15 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 
 	// Workspace body: Preview stage + Right inspector
 	previewStage := func() {
-		a.barPreviewStageWithMeta(c, p, sc, sp, snap, pl, subtitle, compact)
+		a.barPreviewStageWithMeta(p, sc, sp, snap, pl, subtitle, compact)
 	}
 
 	inspector := func() {
-		a.barInspectorSections(c, p, sc, sp, pl)
+		a.barInspectorSections(p, sc, sp, pl)
 	}
 
 	if compact {
-		ui.Column(c).FillWidth().Padding(14).Gap(16).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
 			previewStage()
 			inspector()
 		})
@@ -449,51 +440,47 @@ func (a *app) barWorkspace(c *ui.Context, p palette, sc store.Script, compact bo
 	if a.barStagePercent <= 0 {
 		a.barStagePercent = 68
 	}
-	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Children(func() {
-		ui.SplitPercent(c, &a.barStagePercent, func() {
-			ui.Column(c).Fill().Gap(10).Padding(0, 14, 0, 0).Children(previewStage)
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 20)).Children(func() {
+		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(previewStage)
 		}, func() {
-			ui.Scroll(c).Fill().Children(func() {
-				ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 14).Children(inspector)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(inspector)
 			})
-		}).SplitReset(68).Fill()
+		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
 // barPreviewStage renders the themed interactive preview stage for a .bar component.
-func (a *app) barPreviewStage(c *ui.Context, p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, compact bool) {
-	a.barPreviewStageWithMeta(c, p, sc, sp, snap, pl, "", compact)
+func (a *app) barPreviewStage(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, compact bool) {
+	a.barPreviewStageWithMeta(p, sc, sp, snap, pl, "", compact)
 }
 
-func (a *app) barPreviewStageWithMeta(c *ui.Context, p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool) {
-	th := barThemeFor(c, a.barPreviewTheme)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool) {
+	th := barThemeFor(a.barPreviewTheme)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(tr("预览")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 		if !compact && metaLine != "" {
-			ui.Text(c, "· "+metaLine).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint).SingleLine().Ellipsis("…")
+			ui.Text("· "+metaLine).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if compact {
-			a.barThemeSwitcher(c, p)
+			a.barThemeSwitcher(p)
 		}
 	})
 
-	stageBG := ui.Hex("#0E1117")
+	stageBG := s.Hex("#0E1117")
 	if !p.dark {
-		stageBG = ui.Hex("#ECEFF5")
+		stageBG = s.Hex("#ECEFF5")
 	}
-	stage := ui.Column(c).
-		FillWidth().
-		Background(stageBG).
-		Radius(16).
-		BorderWidth(1).
-		BorderColor(p.hairline).
-		Padding(24).
-		Center()
+	stageAttrs := []s.Attr{
+		s.Width(s.Fill), s.Background(stageBG), s.Radius(16), s.BorderWidth(1),
+		s.BorderColor(p.hairline), s.Padding(24), s.Align(s.Center), s.Justify(s.Center),
+	}
 	if !compact {
-		stage = stage.Grow(1).MinHeight(460)
+		stageAttrs = append(stageAttrs, s.Grow(1), s.MinHeight(460))
 	}
-	stage.Children(func() {
+	ui.Column().Style(stageAttrs...).Children(func() {
 		trayTitle := sp.Title
 		trayTip := sp.Title
 		if snap.Tray != nil {
@@ -504,39 +491,39 @@ func (a *app) barPreviewStageWithMeta(c *ui.Context, p palette, sc store.Script,
 				trayTip = snap.Tray.Tooltip
 			}
 		}
-		ui.Column(c).Width(300).Gap(10).Children(func() {
-			renderTrayPreviewBar(c, p, barIconName(sp.Icon), trayTitle, trayTip, snap.Error != "", 0)
-			renderBarPanelInteractive(c, snap, th, 300, sp.Material, func(aid string) {
+		ui.Column().Style(s.Width(300), s.Gap(10)).Children(func() {
+			renderTrayPreviewBar(p, barIconName(sp.Icon), trayTitle, trayTip, snap.Error != "", 0)
+			renderBarPanelInteractive(snap, th, 300, sp.Material, func(aid string) {
 				a.invokeBarAction(sc.ID, aid)
 			}, func(aid string, arg any) {
 				a.invokeBarActionWithArg(sc.ID, aid, arg)
 			})
 		})
 		if !pl.Enabled {
-			ui.Text(c, tr("组件已停用，开启右上角开关后在对应位置显示")).
-				FontSize(fsTiny).TextColor(p.muted).Padding(10, 0, 0, 0)
+			ui.Text(tr("组件已停用，开启右上角开关后在对应位置显示")).
+				Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Padding(10, 0, 0, 0))
 		}
 	})
 }
 
 // barInspectorSections renders placement, inputs, credentials, cookies, and source sections for a .bar component.
-func (a *app) barInspectorSections(c *ui.Context, p palette, sc store.Script, sp bar.Spec, pl store.BarPlacement) {
+func (a *app) barInspectorSections(p palette, sc store.Script, sp bar.Spec, pl store.BarPlacement) {
 	if pl.Enabled {
-		a.barPlacementSection(c, p, sc.ID, pl)
+		a.barPlacementSection(p, sc.ID, pl)
 	}
 	if len(sp.Inputs) > 0 {
-		a.barInputsSection(c, p, sc.ID, sp)
+		a.barInputsSection(p, sc.ID, sp)
 	}
 	if len(sp.Credentials) > 0 {
-		a.barCredentialsSection(c, p, sc.ID, sp)
+		a.barCredentialsSection(p, sc.ID, sp)
 	}
 	if len(sp.Permissions) > 0 || a.barCookieCount(sc.ID) > 0 {
-		a.barCookiesSection(c, p, sc.ID, sp)
+		a.barCookiesSection(p, sc.ID, sp)
 	}
-	a.barSourceSection(c, p, sc, sp)
+	a.barSourceSection(p, sc, sp)
 }
 
-func (a *app) barThemeSwitcher(c *ui.Context, p palette) {
+func (a *app) barThemeSwitcher(p palette) {
 	items := []struct {
 		mode int
 		svg  *ui.SVG
@@ -546,79 +533,77 @@ func (a *app) barThemeSwitcher(c *ui.Context, p palette) {
 		{barThemeLight, barThemeLightSVG, tr("浅色")},
 		{barThemeDark, barThemeDarkSVG, tr("深色")},
 	}
-	ui.Row(c).
-		Padding(2).
-		Radius(14).
-		Background(p.chip).
-		BorderWidth(1).
-		BorderColor(p.border).
-		Gap(2).
+	ui.Row().
+		Style(s.Padding(2), s.Radius(14), s.Background(p.chip), s.BorderWidth(1), s.BorderColor(p.border), s.Gap(2)).
 		Children(func() {
 			for _, it := range items {
 				it := it
 				sel := a.barPreviewTheme == it.mode
-				b := ui.Row(c.Key("bar-theme-"+it.tip)).
-					Size(24, 22).
-					Radius(11).
-					Center().
-					Cursor(ui.CursorPointer).
-					Tooltip(it.tip)
+				bAttrs := []s.Attr{
+					s.Width(24), s.Height(22), s.Radius(11),
+					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+				}
 				fg := p.muted
 				if sel {
-					b = b.Background(p.rowSel)
+					bAttrs = append(bAttrs, s.Background(p.rowSel))
 					fg = p.text
-				} else if b.Hovered() {
-					b = b.Background(p.hover)
+				} else {
+					bAttrs = append(bAttrs, s.Hover(s.Background(p.hover)))
 				}
-				if b.Children(func() {
-					ui.Icon(c, it.svg).FontSize(13).TextColor(fg)
-				}).Clicked() {
+				ui.Row().Key("bar-theme-"+it.tip).
+					Style(bAttrs...).
+					Tooltip(it.tip).
+					Children(func() {
+						ui.Icon(it.svg).Style(s.FontSize(13), s.TextColor(fg))
+					}).OnClick(func() {
 					a.barPreviewTheme = it.mode
-				}
+					a.bump()
+				})
 			}
 		})
 }
 
-func (a *app) barPlacementSection(c *ui.Context, p palette, id string, pl store.BarPlacement) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("显示位置")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		box := ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border)
+func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("显示位置")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
 		if isMobile() {
-			box.Padding(12).Children(func() {
-				ui.Text(c, tr("移动端在应用内「菜单管理」与首页卡片中显示")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12)).Children(func() {
+				ui.Text(tr("移动端在应用内「菜单管理」与首页卡片中显示")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			})
 			return
 		}
-		box.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 			// Menu bar row with mode selector (mode picker only shown when enabled).
-			a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
+			a.barPlacementRow(p, barMenuBarSVG, tr("菜单栏"), true, func() {
 				if pl.MenuBar {
 					modeIdx := 0
 					if pl.MenuBarMode == "menu" {
 						modeIdx = 1
 					}
-					if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单")) {
+					dropdown(&modeIdx, func() {
 						if modeIdx == 1 {
 							pl.MenuBarMode = "menu"
 						} else {
 							pl.MenuBarMode = "panel"
 						}
 						a.setBarPlacement(id, pl)
-					}
+						a.bump()
+					}, tr("浮动面板"), tr("下拉菜单"))
 				}
 				on := pl.MenuBar
-				if sw(c, &on).Changed() {
+				sw(&on, func() {
 					pl.MenuBar = on
 					a.setBarPlacement(id, pl)
-				}
+					a.bump()
+				})
 			})
 
-			a.barSecondaryPlacements(c, p, id, pl, false, nil)
+			a.barSecondaryPlacements(p, id, pl, false, nil)
 		})
 	})
 }
 
-func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl store.BarPlacement, enableOnToggle bool, displayExtra func()) {
+func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement, enableOnToggle bool, displayExtra func()) {
 	activeCount := 0
 	if pl.Display != "" {
 		activeCount++
@@ -628,98 +613,102 @@ func (a *app) barSecondaryPlacements(c *ui.Context, p palette, id string, pl sto
 			activeCount++
 		}
 	}
-	disc := ui.CollapsibleBase(c.Key("bar-place-more:"+id), &a.barPlacementsMoreOpen)
-	moreRow := disc.Trigger.
-		FillWidth().
-		AlignItems(ui.Center).
-		Padding(9, 12).
-		Gap(8).
-		Cursor(ui.CursorPointer)
-	if a.barPlacementsMoreOpen || disc.Progress() > 0 {
-		moreRow.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+	openSig := bindBoolSig(&a.barPlacementsMoreOpen, a.bump)
+	disc := ui.CollapsibleBase(openSig)
+	hdrAttrs := []s.Attr{
+		s.Width(s.Fill), s.Align(s.Center), s.Padding(9, 12), s.Gap(8),
+		s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 	}
-	if moreRow.Hovered() {
-		moreRow.Background(p.hover)
+	if openSig.Peek() {
+		hdrAttrs = append(hdrAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
-	moreRow.Children(func() {
-		ui.Icon(c, icon("chevron-right")).FontSize(11).TextColor(p.muted).Rotate(90 * disc.Progress())
-		ui.Text(c, tr("显示器、侧栏与快捷键")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
-		ui.Spacer(c)
+	disc.Trigger.Key("bar-place-more:" + id).Style(hdrAttrs...).Children(func() {
+		deg := float32(0)
+		if openSig.Peek() {
+			deg = 90
+		}
+		ui.Icon(icon("chevron-right")).Style(s.FontSize(11), s.TextColor(p.muted), s.Rotate(deg))
+		ui.Text(tr("显示器、侧栏与快捷键")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
+		ui.Spacer()
 		if activeCount > 0 {
-			chip(c, fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
+			chip(fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
 		}
 		toggleLbl := tr("展开")
 		if a.barPlacementsMoreOpen {
 			toggleLbl = tr("收起")
 		}
-		ui.Text(c, toggleLbl).FontSize(fsTiny).TextColor(p.faint)
+		ui.Text(toggleLbl).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 	})
-	disc.Panel(func() {
-		a.barDisplayRow(c, p, id, pl, displayExtra)
-		a.barPlacementRow(c, p, barDockLeftSVG, tr("左侧栏"), true, func() {
+	disc.Panel(func(panel ui.Element) {
+		a.barDisplayRow(p, id, pl, displayExtra)
+		a.barPlacementRow(p, barDockLeftSVG, tr("左侧栏"), true, func() {
 			on := pl.LeftSidebar
 			if enableOnToggle {
 				on = pl.Enabled && pl.LeftSidebar
 			}
-			if sw(c, &on).Changed() {
+			sw(&on, func() {
 				if enableOnToggle {
 					pl.Enabled = true
 				}
 				pl.LeftSidebar = on
 				a.setBarPlacement(id, pl)
-			}
+				a.bump()
+			})
 		})
-		a.barPlacementRow(c, p, barDockRightSVG, tr("右侧栏"), true, func() {
+		a.barPlacementRow(p, barDockRightSVG, tr("右侧栏"), true, func() {
 			on := pl.RightSidebar
 			if enableOnToggle {
 				on = pl.Enabled && pl.RightSidebar
 			}
-			if sw(c, &on).Changed() {
+			sw(&on, func() {
 				if enableOnToggle {
 					pl.Enabled = true
 				}
 				pl.RightSidebar = on
 				a.setBarPlacement(id, pl)
-			}
+				a.bump()
+			})
 		})
-		a.barPlacementRow(c, p, barDockBottomSVG, tr("底部侧栏"), true, func() {
+		a.barPlacementRow(p, barDockBottomSVG, tr("底部侧栏"), true, func() {
 			on := pl.BottomBar
 			if enableOnToggle {
 				on = pl.Enabled && pl.BottomBar
 			}
-			if sw(c, &on).Changed() {
+			sw(&on, func() {
 				if enableOnToggle {
 					pl.Enabled = true
 				}
 				pl.BottomBar = on
 				a.setBarPlacement(id, pl)
-			}
+				a.bump()
+			})
 		})
-		a.barPlacementRow(c, p, barKeySVG, tr("快捷键"), false, func() {
-			chip(c, "Alt+W", p.muted, p.chip)
+		a.barPlacementRow(p, barKeySVG, tr("快捷键"), false, func() {
+			chip("Alt+W", p.muted, p.chip)
 			on := pl.Shortcut
 			if enableOnToggle {
 				on = pl.Enabled && pl.Shortcut
 			}
-			if sw(c, &on).Changed() {
+			sw(&on, func() {
 				if enableOnToggle {
 					pl.Enabled = true
 				}
 				pl.Shortcut = on
 				a.setBarPlacement(id, pl)
-			}
+				a.bump()
+			})
 		})
 		if a.win != nil {
 			if sum := displaysSummary(connectedDisplays()); sum != "" {
-				ui.Row(c).FillWidth().Padding(0, 12, 10, 12).Children(func() {
-					ui.Text(c, sum).FontSize(fsTiny).TextColor(p.faint)
+				ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 10, 12)).Children(func() {
+					ui.Text(sum).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 				})
 			}
 		}
 	})
 }
 
-func (a *app) barDisplayRow(c *ui.Context, p palette, id string, pl store.BarPlacement, extra func()) {
+func (a *app) barDisplayRow(p palette, id string, pl store.BarPlacement, extra func()) {
 	dispIdx := 0
 	switch pl.Display {
 	case "internal":
@@ -727,8 +716,8 @@ func (a *app) barDisplayRow(c *ui.Context, p palette, id string, pl store.BarPla
 	case "external":
 		dispIdx = 2
 	}
-	a.barPlacementRow(c, p, barDisplaySVG, tr("显示器"), true, func() {
-		if dropdown(c, &dispIdx, tr("跟随点击"), tr("内接显示器"), tr("外接显示器")) {
+	a.barPlacementRow(p, barDisplaySVG, tr("显示器"), true, func() {
+		dropdown(&dispIdx, func() {
 			switch dispIdx {
 			case 1:
 				pl.Display = "internal"
@@ -741,33 +730,34 @@ func (a *app) barDisplayRow(c *ui.Context, p palette, id string, pl store.BarPla
 			if extra != nil {
 				extra()
 			}
-		}
+			a.bump()
+		}, tr("跟随点击"), tr("内接显示器"), tr("外接显示器"))
 	})
 }
 
-func (a *app) barDisplayNote(c *ui.Context, p palette) {
+func (a *app) barDisplayNote(p palette) {
 	if a.win == nil {
 		return
 	}
 	if sum := displaysSummary(connectedDisplays()); sum != "" {
-		ui.Text(c, sum).FontSize(fsTiny).TextColor(p.faint)
+		ui.Text(sum).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 	}
 }
 
-func (a *app) barPlacementRow(c *ui.Context, p palette, svg *ui.SVG, lbl string, divider bool, right func()) {
-	r := ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(10, 12).Gap(8)
+func (a *app) barPlacementRow(p palette, svg *ui.SVG, lbl string, divider bool, right func()) {
+	rAttrs := []s.Attr{s.Width(s.Fill), s.Align(s.Center), s.Padding(10, 12), s.Gap(8)}
 	if divider {
-		r = r.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+		rAttrs = append(rAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
-	r.Children(func() {
-		ui.Icon(c, svg).FontSize(15).TextColor(p.muted)
-		ui.Text(c, lbl).FontSize(fsSmall).FontWeight(500)
-		ui.Spacer(c)
+	ui.Row().Style(rAttrs...).Children(func() {
+		ui.Icon(svg).Style(s.FontSize(15), s.TextColor(p.muted))
+		ui.Text(lbl).Style(s.FontSize(fsSmall), s.FontWeight(500))
+		ui.Spacer()
 		right()
 	})
 }
 
-func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec) {
+func (a *app) barInputsSection(p palette, id string, sp bar.Spec) {
 	saved := a.barInputs(id, sp)
 	if a.barInputDrafts == nil {
 		a.barInputDrafts = map[string]map[string]string{}
@@ -777,17 +767,17 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 	}
 	drafts := a.barInputDrafts[id]
 
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("输入参数")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(12).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("输入参数")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(12)).Children(func() {
 			for _, in := range sp.Inputs {
 				in := in
 				curVal := saved[in.Name]
-				ui.Column(c.Key("bar-in:" + id + ":" + in.Name)).FillWidth().Gap(5).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, trMeta(in.Label)).FontSize(fsSmall).FontWeight(500).Shrink(1).MinWidth(0)
+				ui.Column().Key("bar-in:"+id+":"+in.Name).Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+						ui.Text(trMeta(in.Label)).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Shrink(1), s.MinWidth(0))
 						if in.Required {
-							ui.Text(c, tr("必填")).FontSize(fsTiny).TextColor(p.faint).Shrink(0)
+							ui.Text(tr("必填")).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.NoShrink(true))
 						}
 					})
 
@@ -802,48 +792,55 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 									selIdx = i
 								}
 							}
-							if dropdown(c, &selIdx, labels...) {
+							dropdown(&selIdx, func() {
 								a.setBarInput(id, in.Name, in.Options[selIdx].Value)
-							}
+								a.bump()
+							}, labels...)
 						}
 					case "boolean":
 						on := strings.EqualFold(curVal, "true") || curVal == "1"
-						if sw(c, &on).Changed() {
+						sw(&on, func() {
 							v := "false"
 							if on {
 								v = "true"
 							}
 							a.setBarInput(id, in.Name, v)
-						}
+							a.bump()
+						})
 					default:
 						if _, ok := drafts[in.Name]; !ok {
 							drafts[in.Name] = curVal
 						}
 						dVal := drafts[in.Name]
 						dirty := dVal != curVal
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-							var ti ui.Element
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+							onCh := func() {
+								drafts[in.Name] = dVal
+								a.bump()
+							}
+							onSub := func() {
+								drafts[in.Name] = dVal
+								a.setBarInput(id, in.Name, dVal)
+								a.bump()
+							}
+							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 								if in.Type == "password" {
-									ti = passwordInput(c, &dVal, in.Default).FillWidth()
+									passwordInput(&dVal, in.Default, onCh).OnSubmit(onSub).Style(s.Width(s.Fill))
 								} else {
-									ti = textInput(c, &dVal, in.Default).FillWidth()
+									textInput(&dVal, in.Default, onCh).OnSubmit(onSub).Style(s.Width(s.Fill))
 								}
 							})
-							drafts[in.Name] = dVal
-							if ti.Submitted() {
-								a.setBarInput(id, in.Name, dVal)
-							}
 							if dirty {
-								if primaryBtn(c, tr("应用")).Clicked() {
+								primaryBtn(tr("应用")).OnClick(func() {
 									a.setBarInput(id, in.Name, dVal)
-								}
+									a.bump()
+								})
 							}
 						})
 					}
 
 					if in.Help != "" {
-						ui.Text(c, trMeta(in.Help)).FontSize(fsTiny).TextColor(p.faint)
+						ui.Text(trMeta(in.Help)).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 					}
 				})
 			}
@@ -851,50 +848,54 @@ func (a *app) barInputsSection(c *ui.Context, p palette, id string, sp bar.Spec)
 	})
 }
 
-func (a *app) barCredentialsSection(c *ui.Context, p palette, id string, sp bar.Spec) {
+func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 	if a.credMgr == nil {
 		return
 	}
 	a.credMgr.RegisterSpecs(sp.ID, sp.Credentials)
 	statuses := a.credMgr.StatusMap(sp.Credentials)
-	ui.Column(c.Key("bar-creds:" + id)).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("凭据提供器")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(10).Children(func() {
+	ui.Column().Key("bar-creds:"+id).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("凭据提供器")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(10)).Children(func() {
 			for _, cs := range sp.Credentials {
 				cs := cs
 				st := statuses[cs.ID]
 				stLbl, stCol := a.credStatusBadge(p, st.Status)
 				busy := a.isRefreshing("cred:"+cs.ID) || (a.credMgr != nil && a.credMgr.IsAuthenticating(cs.ID))
-				ui.Column(c.Key("bar-cred-item:" + cs.ID)).FillWidth().Gap(6).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-						ui.Text(c, credDisplayName(cs)).FontSize(fsSmall).FontWeight(600).Grow(1).MinWidth(0)
-						chip(c, stLbl, stCol, stCol.Alpha(0.13))
+				ui.Column().Key("bar-cred-item:"+cs.ID).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+						ui.Text(credDisplayName(cs)).Style(s.FontSize(fsSmall), s.FontWeight(600), s.Grow(1), s.MinWidth(0))
+						chip(stLbl, stCol, stCol.Alpha(0.13))
 					})
-					ui.Text(c, cs.Origin).Font("monospace").FontSize(fsTiny).TextColor(p.muted)
+					ui.Text(cs.Origin).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
 					if st.LastError != "" {
-						ui.Text(c, st.LastError).FontSize(fsTiny).TextColor(p.up)
+						ui.Text(st.LastError).Style(s.FontSize(fsTiny), s.TextColor(p.up))
 					}
-					ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
 						if !isMobile() {
 							lbl := tr("内置登录")
 							if busy {
 								lbl = tr("登录中…")
 							}
-							if primaryBtn(c, lbl).Clicked() && !busy {
-								a.acquireCredentialAsync(cs, "webview")
-							}
-							if btn(c, tr("浏览器授权")).Clicked() && !busy {
-								a.acquireCredentialAsync(cs, "browser")
-							}
+							primaryBtn(lbl).OnClick(func() {
+								if !busy {
+									a.acquireCredentialAsync(cs, "webview")
+								}
+							})
+							btn(tr("浏览器授权")).OnClick(func() {
+								if !busy {
+									a.acquireCredentialAsync(cs, "browser")
+								}
+							})
 						}
 						if busy {
-							if btn(c.Key("bar-cred-stop:"+cs.ID), tr("终止")).Clicked() {
+							btn(tr("终止")).OnClick(func() {
 								a.cancelCredential(cs)
-							}
+							})
 						}
-						if btn(c, tr("去凭据管理")).Clicked() {
+						btn(tr("去凭据管理")).OnClick(func() {
 							a.openCredentials()
-						}
+						})
 					})
 				})
 			}
@@ -902,12 +903,12 @@ func (a *app) barCredentialsSection(c *ui.Context, p palette, id string, sp bar.
 	})
 }
 
-func (a *app) barCookiesSection(c *ui.Context, p palette, id string, sp bar.Spec) {
+func (a *app) barCookiesSection(p palette, id string, sp bar.Spec) {
 	defaultURL := ""
 	if len(sp.Permissions) > 0 {
 		defaultURL = strings.Replace(sp.Permissions[0], "*.", "", 1)
 	}
-	a.componentCookiesSection(c, p, id, defaultURL)
+	a.componentCookiesSection(p, id, defaultURL)
 }
 
 func firstSourceURL(meta engine.Meta) string {
@@ -921,7 +922,8 @@ func firstSourceURL(meta engine.Meta) string {
 
 // componentCookiesSection renders the unified Cookie session manager for both
 // .bar components and regular JS scripts.
-func (a *app) componentCookiesSection(c *ui.Context, p palette, id, defaultURL string) {
+func (a *app) componentCookiesSection(p palette, id, defaultURL string) {
+	c := ui.Current()
 	count := a.barCookieCount(id)
 	statusText := tr("未保存 Cookie")
 	if count > 0 {
@@ -931,27 +933,28 @@ func (a *app) componentCookiesSection(c *ui.Context, p palette, id, defaultURL s
 		a.barCookieURL = defaultURL
 	}
 
-	ui.Column(c.Key("bar-cookies:" + id)).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(10, 12).Gap(10).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, tr("Cookie 会话")).FontSize(fsSmall).FontWeight(550)
-				ui.Text(c, statusText).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+	ui.Column().Key("bar-cookies:"+id).Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(10, 12), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(tr("Cookie 会话")).Style(s.FontSize(fsSmall), s.FontWeight(550))
+				ui.Text(statusText).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 			})
 			toggleLbl := tr("管理 Cookie")
 			if a.barCookieOpen {
 				toggleLbl = tr("收起")
 			}
-			if btn(c, toggleLbl).Clicked() {
+			btn(toggleLbl).OnClick(func() {
 				a.barCookieOpen = !a.barCookieOpen
 				a.barCookieNote = ""
-			}
+				a.bump()
+			})
 		})
 
 		if a.barCookieOpen {
-			textInput(c.Key("bar-ck-url:"+id), &a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）")).FillWidth()
-			textArea(c.Key("bar-ck-in:"+id), &a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3).Font("monospace").FontSize(fsSmall)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-				if primaryBtn(c, tr("导入并刷新")).Clicked() {
+			textInput(&a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）"), a.bump).Key("bar-cookie-url:" + id).Style(s.Width(s.Fill))
+			textArea(&a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3, a.bump).Key("bar-cookie-in:" + id).Style(s.Font("monospace"), s.FontSize(fsSmall))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				primaryBtn(tr("导入并刷新")).OnClick(func() {
 					n, err := a.importBarCookies(id, a.barCookieURL, a.barCookieInput)
 					if err != nil {
 						a.barCookieNote = err.Error()
@@ -960,53 +963,56 @@ func (a *app) componentCookiesSection(c *ui.Context, p palette, id, defaultURL s
 						a.barCookieNote = fmt.Sprintf(tr("已导入 %d 条 Cookie"), n)
 						c.Toast(a.barCookieNote)
 					}
-				}
+					a.bump()
+				})
 				if count > 0 {
-					if btn(c, tr("清空 Cookie")).Clicked() {
+					btn(tr("清空 Cookie")).OnClick(func() {
 						if err := a.clearBarCookies(id); err != nil {
 							a.barCookieNote = err.Error()
 						} else {
 							a.barCookieNote = tr("已清空 Cookie")
 							c.Toast(a.barCookieNote)
 						}
-					}
+						a.bump()
+					})
 				}
 			})
 			if a.barCookieNote != "" {
-				ui.Text(c, trMsg(a.barCookieNote)).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(trMsg(a.barCookieNote)).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 			}
 		}
 	})
 }
 
-func (a *app) barSourceSection(c *ui.Context, p palette, sc store.Script, sp bar.Spec) {
+func (a *app) barSourceSection(p palette, sc store.Script, sp bar.Spec) {
 	origin := originLabel(a.originOf(sc))
 	ver := sp.Version
 	if ver == "" {
 		ver = "1.0.0"
 	}
 
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("来源")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(8).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%s · v%s", origin, ver)).FontSize(fsSmall).FontWeight(500).Grow(1).MinWidth(0)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Textf("%s · v%s", origin, ver).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Grow(1), s.MinWidth(0))
 				if sp.License != "" {
-					chip(c, sp.License, p.muted, p.chip)
+					chip(sp.License, p.muted, p.chip)
 				}
 				toggleLbl := tr("展开")
 				if a.barSourceOpen {
 					toggleLbl = tr("收起")
 				}
-				if btn(c, toggleLbl).Clicked() {
+				btn(toggleLbl).OnClick(func() {
 					a.barSourceOpen = !a.barSourceOpen
-				}
+					a.bump()
+				})
 			})
 			if !a.barSourceOpen {
 				return
 			}
 			if sp.Description != "" {
-				ui.Text(c, trMeta(sp.Description)).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(trMeta(sp.Description)).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 			}
 			if len(sp.Permissions) > 0 {
 				var hosts []string
@@ -1017,19 +1023,19 @@ func (a *app) barSourceSection(c *ui.Context, p palette, sc store.Script, sp bar
 						hosts = append(hosts, perm)
 					}
 				}
-				ui.Text(c, tr("联网权限：")+strings.Join(hosts, ", ")).FontSize(fsTiny).TextColor(p.faint)
+				ui.Text(tr("联网权限：")+strings.Join(hosts, ", ")).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 			}
 			if len(sp.CommandPerms) > 0 {
-				ui.Text(c, tr("命令权限：")+strings.Join(sp.CommandPerms, ", ")).FontSize(fsTiny).TextColor(p.faint)
+				ui.Text(tr("命令权限：")+strings.Join(sp.CommandPerms, ", ")).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 0, 0, 0).Children(func() {
-				ui.Spacer(c)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(2, 0, 0, 0)).Children(func() {
+				ui.Spacer()
 				if safeURL(sp.Homepage) {
-					if ghostIconBtn(c, icon("globe"), sp.Homepage, false).Clicked() {
+					ghostIconBtn(icon("globe"), sp.Homepage, false).OnClick(func() {
 						_ = mygo.Shell.OpenExternal(sp.Homepage)
-					}
+					})
 				}
-				a.refreshGhostButton(c, "bar-src-ref:"+sc.ID, sc.ID, func() {
+				a.refreshGhostButton("bar-src-ref:"+sc.ID, sc.ID, func() {
 					a.refreshBar(sc.ID)
 				})
 			})
@@ -1141,8 +1147,8 @@ func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
 }
 
 // barSnapshotForTheme ensures the .bar runtime matches themeChoice and returns its latest snapshot.
-func (a *app) barSnapshotForTheme(c *ui.Context, sc store.Script, themeChoice int) (bar.Spec, barTheme, bar.Snapshot, error) {
-	th := barThemeFor(c, themeChoice)
+func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, barTheme, bar.Snapshot, error) {
+	th := barThemeFor(themeChoice)
 	themeStr := "dark"
 	if !th.dark {
 		themeStr = "light"
@@ -1158,7 +1164,7 @@ func (a *app) barSnapshotForTheme(c *ui.Context, sc store.Script, themeChoice in
 	return sp, th, snap, err
 }
 
-func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, compact bool) {
+func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 	meta, metaErr := a.metaOf(sc)
 	idx, vals := a.viewOf(sc.ID, meta.Dims)
 	st := &runState{err: metaErr}
@@ -1179,49 +1185,50 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	subtitle := strings.Join([]string{tr("脚本"), "v" + ver, originLabel(a.originOf(sc))}, " · ")
 
 	if compact {
-		ui.Column(c).
-			FillWidth().
-			BorderWidth(0, 0, 1, 0).
-			BorderColor(p.hairline).
-			Padding(14, 20).
-			Gap(8).
+		ui.Column().
+			Style(s.Width(s.Fill), s.BorderColor(p.hairline), s.Padding(14, 20), s.Gap(8), s.BorderWidth(0, 0, 1, 0)).
 			Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Icon(c, icon(meta.Icon)).FontSize(18).TextColor(p.accent)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, title).FontSize(15).FontWeight(650).SingleLine().Ellipsis("…")
-						ui.Text(c, subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 					})
 					enabled := inBar
-					if sw(c, &enabled).Changed() {
+					sw(&enabled, func() {
 						a.toggleMenuBar(sc.ID)
-					}
-					a.refreshGhostButton(c, "sc-ws-ref:"+sc.ID, sc.ID, func() {
+						a.bump()
+					})
+					a.refreshGhostButton("sc-ws-ref:"+sc.ID, sc.ID, func() {
 						a.refreshScript(sc)
 						a.syncMenuBar()
 					})
-					moreBtn := ghostIconBtn(c, barMoreSVG, tr("更多操作"), a.barMoreOpen)
-					if moreBtn.Clicked() {
+					moreBtn := ghostIconBtn(barMoreSVG, tr("更多操作"), a.barMoreOpen)
+					moreBtn.OnClick(func() {
 						a.barMoreOpen = !a.barMoreOpen
-					}
-					ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+						a.bump()
+					})
+					ui.PopoverBase(moreBtn, bindOpenSig(&a.barMoreOpen, a.bump), func(panel ui.Element) {
 						paperPopoverPanel(p, panel, 188).Children(func() {
-							if paperMenuRow(c, "pencil-line", nil, tr("在组件管理中编辑"), false, false).Clicked() {
+							paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
 								a.barMoreOpen = false
 								a.router.Push("/edit/" + sc.ID)
-							}
-							if paperMenuRow(c, "", lucide.ExternalLink(), tr("查看全屏详情"), false, false).Clicked() {
+								a.bump()
+							})
+							paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
 								a.barMoreOpen = false
 								a.router.Push("/full/" + sc.ID)
-							}
+								a.bump()
+							})
 							homeLbl := tr("显示在首页")
 							if sc.Home {
 								homeLbl = tr("从首页移除")
 							}
-							if paperMenuRow(c, "layout-grid", nil, homeLbl, sc.Home, false).Clicked() {
+							paperMenuRow("layout-grid", nil, homeLbl, sc.Home, false).OnClick(func() {
 								a.toggleScriptHome(sc)
 								a.barMoreOpen = false
-							}
+								a.bump()
+							})
 						})
 					})
 				})
@@ -1229,51 +1236,47 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	}
 
 	previewStage := func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("预览")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("预览")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 			if !compact && subtitle != "" {
-				ui.Text(c, "· "+subtitle).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint).SingleLine().Ellipsis("…")
+				ui.Text("· "+subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"))
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			if compact {
-				a.barThemeSwitcher(c, p)
+				a.barThemeSwitcher(p)
 			}
 		})
 
-		stageBG := ui.Hex("#0E1117")
+		stageBG := s.Hex("#0E1117")
 		if !p.dark {
-			stageBG = ui.Hex("#ECEFF5")
+			stageBG = s.Hex("#ECEFF5")
 		}
-		stage := ui.Column(c).
-			FillWidth().
-			Background(stageBG).
-			Radius(16).
-			BorderWidth(1).
-			BorderColor(p.hairline).
-			Padding(24).
-			Center()
+		stageAttrs := []s.Attr{
+			s.Width(s.Fill), s.Background(stageBG), s.Radius(16), s.BorderWidth(1),
+			s.BorderColor(p.hairline), s.Padding(24), s.Align(s.Center), s.Justify(s.Center),
+		}
 		if !compact {
-			stage = stage.Grow(1).MinHeight(560)
+			stageAttrs = append(stageAttrs, s.Grow(1), s.MinHeight(560))
 		}
-		stage.Children(func() {
-			th := barThemeFor(c, a.barPreviewTheme)
-			a.renderScriptMenuCard(c, sc, st, meta, th, false)
+		ui.Column().Style(stageAttrs...).Children(func() {
+			th := barThemeFor(a.barPreviewTheme)
+			a.renderScriptMenuCard(sc, st, meta, th, false)
 		})
 	}
 
 	inspector := func() {
-		a.scriptMenuPlacementSection(c, p, sc, st.res, pl, inBar)
+		a.scriptMenuPlacementSection(p, sc, st.res, pl, inBar)
 
 		// Inputs: script vars and dimensions
 		if len(meta.Vars) > 0 || len(meta.Dims) > 0 {
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Text(c, tr("输入参数")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-				ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(10).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Text(tr("输入参数")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+				ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(10)).Children(func() {
 					if len(meta.Vars) > 0 {
-						a.varRow(c, sc, meta)
+						a.varRow(sc, meta)
 					}
 					if len(meta.Dims) > 0 {
-						a.dimRow(c, idx, meta.Dims)
+						a.dimRow(idx, meta.Dims)
 					}
 				})
 			})
@@ -1281,36 +1284,37 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 
 		// Cookie session (unified with .bar components)
 		if len(meta.Sources) > 0 || a.barCookieCount(sc.ID) > 0 {
-			a.componentCookiesSection(c, p, sc.ID, firstSourceURL(meta))
+			a.componentCookiesSection(p, sc.ID, firstSourceURL(meta))
 		}
 
 		// Source info
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, tr("来源")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-			ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(12).Gap(8).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, fmt.Sprintf("%s · v%s", originLabel(a.originOf(sc)), ver)).FontSize(fsSmall).FontWeight(500).Grow(1).MinWidth(0)
-					chip(c, tr("脚本"), p.muted, p.chip)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Textf("%s · v%s", originLabel(a.originOf(sc)), ver).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Grow(1), s.MinWidth(0))
+					chip(tr("脚本"), p.muted, p.chip)
 					toggleLbl := tr("展开")
 					if a.barSourceOpen {
 						toggleLbl = tr("收起")
 					}
-					if btn(c, toggleLbl).Clicked() {
+					btn(toggleLbl).OnClick(func() {
 						a.barSourceOpen = !a.barSourceOpen
-					}
+						a.bump()
+					})
 				})
 				if !a.barSourceOpen {
 					return
 				}
 				if meta.Description != "" {
-					ui.Text(c, meta.Description).FontSize(fsTiny).TextColor(p.muted)
+					ui.Text(meta.Description).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 				}
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					if btn(c, tr("在组件管理中编辑")).Clicked() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					btn(tr("在组件管理中编辑")).OnClick(func() {
 						a.router.Push("/edit/" + sc.ID)
-					}
-					ui.Spacer(c)
-					a.refreshGhostButton(c, "sc-src-ref:"+sc.ID, sc.ID, func() {
+					})
+					ui.Spacer()
+					a.refreshGhostButton("sc-src-ref:"+sc.ID, sc.ID, func() {
 						a.refreshScript(sc)
 						a.syncMenuBar()
 					})
@@ -1320,7 +1324,7 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	}
 
 	if compact {
-		ui.Column(c).FillWidth().Padding(14).Gap(16).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
 			previewStage()
 			inspector()
 		})
@@ -1330,28 +1334,27 @@ func (a *app) scriptMenuWorkspace(c *ui.Context, p palette, sc store.Script, com
 	if a.barStagePercent <= 0 {
 		a.barStagePercent = 68
 	}
-	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(16, 20).Children(func() {
-		ui.SplitPercent(c, &a.barStagePercent, func() {
-			ui.Column(c).Fill().Gap(10).Padding(0, 14, 0, 0).Children(previewStage)
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 20)).Children(func() {
+		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(previewStage)
 		}, func() {
-			ui.Scroll(c).Fill().Children(func() {
-				ui.Column(c).FillWidth().Gap(14).Padding(0, 0, 16, 14).Children(inspector)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(inspector)
 			})
-		}).SplitReset(68).Fill()
+		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
-func (a *app) scriptMenuPlacementSection(c *ui.Context, p palette, sc store.Script, res engine.Result, pl store.BarPlacement, inBar bool) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, tr("显示位置")).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted)
-		box := ui.Column(c).FillWidth().Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border)
+func (a *app) scriptMenuPlacementSection(p palette, sc store.Script, res engine.Result, pl store.BarPlacement, inBar bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("显示位置")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
 		if isMobile() {
-			box.Padding(12).Children(func() {
-				ui.Text(c, tr("移动端在应用内「菜单管理」与首页卡片中显示")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12)).Children(func() {
+				ui.Text(tr("移动端在应用内「菜单管理」与首页卡片中显示")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			})
 			return
 		}
-		box.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 			modeStr, _ := a.scriptMenuBarKind(sc, res)
 			modeIdx := 0
 			switch modeStr {
@@ -1360,9 +1363,9 @@ func (a *app) scriptMenuPlacementSection(c *ui.Context, p palette, sc store.Scri
 			case "open":
 				modeIdx = 2
 			}
-			a.barPlacementRow(c, p, barMenuBarSVG, tr("菜单栏"), true, func() {
+			a.barPlacementRow(p, barMenuBarSVG, tr("菜单栏"), true, func() {
 				if inBar {
-					if dropdown(c, &modeIdx, tr("浮动面板"), tr("下拉菜单"), tr("打开详情")) {
+					dropdown(&modeIdx, func() {
 						switch modeIdx {
 						case 0:
 							pl.MenuBarMode = "panel"
@@ -1373,19 +1376,21 @@ func (a *app) scriptMenuPlacementSection(c *ui.Context, p palette, sc store.Scri
 						}
 						a.setBarPlacement(sc.ID, pl)
 						a.syncMenuBar()
-					}
+						a.bump()
+					}, tr("浮动面板"), tr("下拉菜单"), tr("打开详情"))
 				}
 				on := inBar
-				if sw(c, &on).Changed() {
+				sw(&on, func() {
 					a.toggleMenuBar(sc.ID)
-				}
+					a.bump()
+				})
 			})
-			a.barSecondaryPlacements(c, p, sc.ID, pl, true, a.syncMenuBar)
+			a.barSecondaryPlacements(p, sc.ID, pl, true, a.syncMenuBar)
 		})
 	})
 }
 
-func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState, meta engine.Meta, th barTheme, vibrant bool) {
+func (a *app) renderScriptMenuCard(sc store.Script, st *runState, meta engine.Meta, th barTheme, vibrant bool) {
 	iconName := meta.Icon
 	title := tr(sc.Name)
 	if st.res.Icon != "" {
@@ -1394,103 +1399,95 @@ func (a *app) renderScriptMenuCard(c *ui.Context, sc store.Script, st *runState,
 	if st.res.Title != "" {
 		title = st.res.Title
 	}
-	cardEl := ui.Themed(c, brandDefault.Theme(th.dark)).
-		Width(300).
-		Padding(10, 16, 16, 16).
-		Gap(14)
+	cardAttrs := []s.Attr{s.Width(300), s.Padding(10, 16, 16, 16), s.Gap(14)}
 	if vibrant {
-		cardEl = cardEl.Background(ui.Transparent)
+		cardAttrs = append(cardAttrs, s.Background(s.Transparent))
 	} else {
-		cardEl = cardEl.Background(th.surface).Radius(14).BorderWidth(1).BorderColor(th.border)
+		cardAttrs = append(cardAttrs, s.Background(th.surface), s.Radius(14), s.BorderWidth(1), s.BorderColor(th.border))
 	}
-	cardEl.Children(func() {
-		ui.Row(c).FillWidth().Height(26).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(th.accent)
-			ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(th.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			if st.res.MenuBar != nil && st.res.MenuBar.Title != "" {
-				chip(c, st.res.MenuBar.Title, th.accent, th.accent.Alpha(0.14))
-			}
-			a.refreshIconButton(c, "sc-ref:"+sc.ID, sc.ID, tr("刷新"), 26, 13, true, th.surfaceHover, th.textMuted, th.accent, th.success, th.danger, func() {
-				a.refreshScript(sc)
+	ui.Themed(brandDefault.theme(th.dark)).
+		Style(cardAttrs...).
+		Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(th.accent))
+				ui.Text(title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(th.text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+				if st.res.MenuBar != nil && st.res.MenuBar.Title != "" {
+					chip(st.res.MenuBar.Title, th.accent, th.accent.Alpha(0.14))
+				}
+				a.refreshIconButton("sc-ref:"+sc.ID, sc.ID, tr("刷新"), 26, 13, true, th.surfaceHover, th.textMuted, th.accent, th.success, th.danger, func() {
+					a.refreshScript(sc)
+				})
 			})
-		})
-		switch {
-		case st.loading:
-			ui.Text(c, tr("加载中…")).FontSize(12).TextColor(th.textMuted)
-		case st.err != nil:
-			ui.Text(c, st.err.Error()).FontSize(12).TextColor(th.danger)
-		default:
-			comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
-			selfHero := isSelfHeroResult(comp, viewRes, -1)
-			if !selfHero {
-				if st.res.Big != "" {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-							ui.Text(c, st.res.Big).
-								FontSize(46).
-								FontWeight(300).
-								LetterSpacing(-2).
-								FontFeatures("tnum").
-								ContentTransition(ui.ContentTransition{Numeric: true}).
-								TextColor(th.text).
-								SingleLine().
-								Ellipsis("…")
-							if st.res.Sub != "" {
-								ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted).SingleLine().Ellipsis("…")
-							}
+			switch {
+			case st.loading:
+				ui.Text(tr("加载中…")).Style(s.FontSize(12), s.TextColor(th.textMuted))
+			case st.err != nil:
+				ui.Text(st.err.Error()).Style(s.FontSize(12), s.TextColor(th.danger))
+			default:
+				comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
+				selfHero := isSelfHeroResult(comp, viewRes, -1)
+				if !selfHero {
+					if st.res.Big != "" {
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+								ui.Text(st.res.Big).
+									ContentTransition(ui.ContentTransition{Numeric: true}).
+									Style(s.FontSize(46), s.FontWeight(300), s.LetterSpacing(-2), s.FontFeatures("tnum"), s.TextColor(th.text), s.SingleLine(true), s.Ellipsis("…"))
+
+								if st.res.Sub != "" {
+									ui.Text(st.res.Sub).Style(s.FontSize(12.5), s.TextColor(th.textMuted), s.SingleLine(true), s.Ellipsis("…"))
+								}
+							})
+							ui.Icon(icon(iconName)).Style(s.FontSize(40), s.TextColor(th.accent))
 						})
-						ui.Icon(c, icon(iconName)).FontSize(40).TextColor(th.accent)
+					} else if st.res.Sub != "" {
+						ui.Text(st.res.Sub).Style(s.FontSize(12.5), s.TextColor(th.textMuted), s.SingleLine(true), s.Ellipsis("…"))
+					}
+				}
+				if comp != nil {
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.border))
+					comp.RenderCard(ComponentRenderReq{
+						App: a, Script: sc, Result: viewRes, Style: subStyle,
+						Size: 1, Width: 268, Height: 140, Selected: a.selOf(sc.ID), Now: a.now(),
 					})
-				} else if st.res.Sub != "" {
-					ui.Text(c, st.res.Sub).FontSize(12.5).TextColor(th.textMuted).SingleLine().Ellipsis("…")
+				}
+				if len(st.res.Menu) > 0 {
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.border))
+					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+						for i, m := range st.res.Menu {
+							if i >= 6 {
+								break
+							}
+							if m.Separator {
+								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.border))
+								continue
+							}
+							ui.Row().Key(fmt.Sprintf("scm-%d-%s", i, m.Label)).
+								Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(7), s.Align(s.Center), s.Hover(s.Background(th.surfaceHover))).
+								Children(func() {
+									ui.Text(m.Label).Style(s.FontSize(12), s.TextColor(th.textMuted), s.SingleLine(true), s.Ellipsis("…"))
+								})
+						}
+					})
+				} else if len(st.res.Lines) > 0 {
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.border))
+					ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+						for i, line := range st.res.Lines {
+							if i >= 4 {
+								break
+							}
+							ui.Text(line).Style(s.FontSize(12), s.TextColor(th.textMuted), s.SingleLine(true), s.Ellipsis("…"))
+						}
+					})
 				}
 			}
-			if comp != nil {
-				ui.Box(c).FillWidth().Height(1).Background(th.border)
-				comp.RenderCard(c, ComponentRenderReq{
-					App: a, Script: sc, Result: viewRes, Style: subStyle,
-					Size: 1, Width: 268, Height: 140, Selected: a.selOf(sc.ID), Now: a.now(),
-				})
-			}
-			if len(st.res.Menu) > 0 {
-				ui.Box(c).FillWidth().Height(1).Background(th.border)
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
-					for i, m := range st.res.Menu {
-						if i >= 6 {
-							break
-						}
-						if m.Separator {
-							ui.Box(c).FillWidth().Height(1).Background(th.border)
-							continue
-						}
-						mr := ui.Row(c.Key(fmt.Sprintf("scm-%d-%s", i, m.Label))).FillWidth().Padding(5, 8).Radius(7).AlignItems(ui.Center)
-						if mr.Hovered() {
-							mr = mr.Background(th.surfaceHover)
-						}
-						mr.Children(func() {
-							ui.Text(c, m.Label).FontSize(12).TextColor(th.textMuted).SingleLine().Ellipsis("…")
-						})
-					}
-				})
-			} else if len(st.res.Lines) > 0 {
-				ui.Box(c).FillWidth().Height(1).Background(th.border)
-				ui.Column(c).FillWidth().Gap(3).Children(func() {
-					for i, line := range st.res.Lines {
-						if i >= 4 {
-							break
-						}
-						ui.Text(c, line).FontSize(12).TextColor(th.textMuted).SingleLine().Ellipsis("…")
-					}
-				})
-			}
-		}
-	})
+		})
 }
 
-func (a *app) renderDockedBarPanel(c *ui.Context, sc store.Script, p palette, onClose func()) {
+func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 	title := a.scriptDisplayName(sc)
 	iconName := "gauge"
-	th := barThemeFor(c, barThemeAuto)
+	th := barThemeFor(barThemeAuto)
 	themeName := "dark"
 	if !th.dark {
 		themeName = "light"
@@ -1516,19 +1513,19 @@ func (a *app) renderDockedBarPanel(c *ui.Context, sc store.Script, p palette, on
 		}
 	}
 
-	ui.Column(c.Key("dock:" + sc.ID)).Gap(6).Children(func() {
-		ui.Row(c).Width(300).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Icon(c, icon(iconName)).FontSize(13).TextColor(p.muted).Shrink(0)
-			ui.Text(c, title).FontSize(fsTiny).FontWeight(600).TextColor(p.muted).SingleLine().Ellipsis("…").Grow(1).Shrink(1).MinWidth(0)
-			if ghostIconBtn(c, icon("maximize-2"), tr("打开组件详情"), false).Clicked() {
+	ui.Column().Key("dock:" + sc.ID).Style(s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(300), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(p.muted), s.NoShrink(true))
+			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
+			ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
 				a.router.Push("/bar/" + sc.ID)
-			}
-			if ghostIconBtn(c, icon("x"), tr("关闭"), false).Clicked() {
+			})
+			ghostIconBtn(icon("x"), tr("关闭"), false).OnClick(func() {
 				onClose()
-			}
+			})
 		})
 		if sc.IsBar() {
-			renderBarPanelInteractive(c, snap, th, 300, "", func(aid string) {
+			renderBarPanelInteractive(snap, th, 300, "", func(aid string) {
 				a.invokeBarAction(sc.ID, aid)
 			}, func(aid string, arg any) {
 				a.invokeBarActionWithArg(sc.ID, aid, arg)
@@ -1540,12 +1537,12 @@ func (a *app) renderDockedBarPanel(c *ui.Context, sc store.Script, p palette, on
 			if metaErr == nil {
 				st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
 			}
-			a.renderScriptMenuCard(c, sc, st, meta, th, false)
+			a.renderScriptMenuCard(sc, st, meta, th, false)
 		}
 	})
 }
 
-func (a *app) barShortcutOverlay(c *ui.Context, p palette) {
+func (a *app) barShortcutOverlay(p palette) {
 	if a.barOverlayID == "" {
 		return
 	}
@@ -1560,21 +1557,27 @@ func (a *app) barShortcutOverlay(c *ui.Context, p palette) {
 	}
 
 	open := true
-	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Padding(24).Background(ui.Hex("#000000").Alpha(0.38))
-		panel.Gap(8).AlignItems(ui.End).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(10).Background(p.card.Alpha(0.92)).BorderWidth(1).BorderColor(p.border).Children(func() {
-				if btn(c, tr("打开组件详情")).Clicked() {
-					open = false
+	openSig := bindOpenSig(&open, func() {
+		a.barOverlayID = ""
+		a.bump()
+	})
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Padding(24), s.Background(s.Hex("#000000").Alpha(0.38)))
+		panel.Style(s.Gap(8), s.Align(s.End)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(4, 6), s.Radius(10), s.Background(p.card.Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+				btn(tr("打开组件详情")).OnClick(func() {
+					a.barOverlayID = ""
 					a.router.Push("/bar/" + sc.ID)
-				}
-				if btn(c, tr("关闭")).Clicked() {
-					open = false
-				}
+					a.bump()
+				})
+				btn(tr("关闭")).OnClick(func() {
+					a.barOverlayID = ""
+					a.bump()
+				})
 			})
 			if sc.IsBar() {
-				_, th, snap, _ := a.barSnapshotForTheme(c, sc, barThemeAuto)
-				renderBarPanelInteractive(c, snap, th, 300, "", func(aid string) {
+				_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
+				renderBarPanelInteractive(snap, th, 300, "", func(aid string) {
 					a.invokeBarAction(sc.ID, aid)
 				}, func(aid string, arg any) {
 					a.invokeBarActionWithArg(sc.ID, aid, arg)
@@ -1586,11 +1589,8 @@ func (a *app) barShortcutOverlay(c *ui.Context, p palette) {
 				if metaErr == nil {
 					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
 				}
-				a.renderScriptMenuCard(c, sc, st, meta, barThemeFor(c, barThemeAuto), false)
+				a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), false)
 			}
 		})
 	})
-	if !open {
-		a.barOverlayID = ""
-	}
 }

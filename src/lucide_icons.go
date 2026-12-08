@@ -1,0 +1,71 @@
+package main
+
+import (
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Local Lucide icon helpers replacing the external lobe-mygo/pkg/lucide
+// dependency so ScriptBoard has zero pre-1.0 third-party UI dependencies.
+
+const (
+	lucideSVGOpen  = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">`
+	lucideSVGClose = `</svg>`
+)
+
+var (
+	lucideMu    sync.Mutex
+	lucideCache = map[string]*ui.SVG{}
+)
+
+func loadLucide(name, shapes string) *ui.SVG {
+	lucideMu.Lock()
+	defer lucideMu.Unlock()
+	if svg, ok := lucideCache[name]; ok {
+		return svg
+	}
+	svg := ui.MustParseSVG([]byte(lucideSVGOpen + shapes + lucideSVGClose))
+	lucideCache[name] = svg
+	return svg
+}
+
+func lucideChevronDown() *ui.SVG {
+	return loadLucide("chevron-down", `<path d="m6 9 6 6 6-6"/>`)
+}
+
+func lucideExternalLink() *ui.SVG {
+	return loadLucide("external-link", `<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`)
+}
+
+func lucideFilePlus2() *ui.SVG {
+	return loadLucide("file-plus-2", `<path d="M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M14 19h6"/><path d="M17 16v6"/>`)
+}
+
+func lucideFolderPlus() *ui.SVG {
+	return loadLucide("folder-plus", `<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>`)
+}
+
+func lucideMoon() *ui.SVG {
+	return loadLucide("moon", `<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>`)
+}
+
+func lucideMoreHorizontal() *ui.SVG {
+	return loadLucide("more-horizontal", `<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>`)
+}
+
+func lucideShare2() *ui.SVG {
+	return loadLucide("share-2", `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>`)
+}
+
+func lucideSun() *ui.SVG {
+	return loadLucide("sun", `<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>`)
+}
+
+func lucideWifi() *ui.SVG {
+	return loadLucide("wifi", `<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>`)
+}
+
+func lucideWifiOff() *ui.SVG {
+	return loadLucide("wifi-off", `<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>`)
+}

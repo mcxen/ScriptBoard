@@ -28,12 +28,15 @@ func curLang() string { return lang.Load().(string) }
 
 // setLang picks the language: "zh", "en", or "" to follow the system.
 func setLang(choice string) {
+	resolved := langZH
 	switch choice {
 	case langZH, langEN:
-		lang.Store(choice)
+		resolved = choice
 	default:
-		lang.Store(systemLang())
+		resolved = systemLang()
 	}
+	lang.Store(resolved)
+	langSig.Set(resolved)
 }
 
 // systemLang reads the language of the computer: the LANG family of variables,

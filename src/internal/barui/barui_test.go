@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
@@ -18,19 +18,19 @@ import (
 
 func TestColorParsing(t *testing.T) {
 	th := ThemeFor(true, false)
-	if got := th.Color("#00ff88", ui.Color{}); got != ui.Hex("#00ff88") {
+	if got := th.Color("#00ff88", s.Color{}); got != s.Hex("#00ff88") {
 		t.Fatalf("6-hex mismatch: %+v", got)
 	}
-	if got := th.Color("#0f8", ui.Color{}); got != ui.RGB(0, 255, 136) {
+	if got := th.Color("#0f8", s.Color{}); got != s.RGB(0, 255, 136) {
 		t.Fatalf("3-hex mismatch: %+v", got)
 	}
-	if got := th.Color("#3b82f680", ui.Color{}); got.A == 0 || got == ui.RGB(0x3b, 0x82, 0xf6) {
+	if got := th.Color("#3b82f680", s.Color{}); got.A == 0 || got == s.RGB(0x3b, 0x82, 0xf6) {
 		t.Fatalf("8-hex alpha mismatch: %+v", got)
 	}
-	if got := th.Color("rgba(10, 20, 30, 0.5)", ui.Color{}); got != ui.RGBA(10, 20, 30, 0.5) {
+	if got := th.Color("rgba(10, 20, 30, 0.5)", s.Color{}); got != s.RGBA(10, 20, 30, 0.5) {
 		t.Fatalf("rgba mismatch: %+v", got)
 	}
-	if got := th.Color("surfaceCard", ui.Color{}); got != th.SurfaceCard {
+	if got := th.Color("surfaceCard", s.Color{}); got != th.SurfaceCard {
 		t.Fatalf("semantic token surfaceCard mismatch: %+v", got)
 	}
 }
@@ -338,7 +338,7 @@ func TestDarkModeAutoAdaptsHardcodedLightColors(t *testing.T) {
 	b := img.Bounds()
 	pxLum := func(c color.Color) float64 {
 		r, g, bl, _ := c.RGBA()
-		return colortheme.RelativeLuminance(ui.RGB(uint8(r>>8), uint8(g>>8), uint8(bl>>8)))
+		return colortheme.RelativeLuminance(s.RGB(uint8(r>>8), uint8(g>>8), uint8(bl>>8)))
 	}
 
 	// Sample upper-half adapted card interior (adapted #FFFFFF -> dark surface, adapted #000000 -> light ink).

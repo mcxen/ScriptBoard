@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -409,88 +410,92 @@ func slugOf(name string) string {
 
 // feedsPage lists the data sources, with their latest values and errors, and
 // the form that adds one.
-func (a *app) feedsPage(c *ui.Context, compact bool) {
-	p := pal(c)
-	page(c, compact, func() {
+func (a *app) feedsPage(compact bool) {
+	p := pal()
+	page(compact, func() {
 		if compact {
-			subheader(c, a, tr("数据源"), tr("从 curl、tcp、文件等取数，按小时或按天画曲线"), nil)
+			subheader(a, tr("数据源"), tr("从 curl、tcp、文件等取数，按小时或按天画曲线"), nil)
 		}
-		hint(c, tr("每隔一段时间请求一次，把响应里的数字存下来。请求在本机发出，脚本拿不到 cookie 和网络。"))
+		hint(tr("每隔一段时间请求一次，把响应里的数字存下来。请求在本机发出，脚本拿不到 cookie 和网络。"))
 		if compact && a.set.Offline {
-			chip(c, tr("现在是离线模式，不会自动获取"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("现在是离线模式，不会自动获取"), p.warn, p.warn.Alpha(0.14))
 		}
 
 		srcs := a.store.Feeds()
 		if len(srcs) == 0 {
-			card(c).Children(func() {
-				empty(c, "activity", tr("还没有数据源"), tr("点下面的「添加数据源」，粘贴一条 curl 命令。"))
+			card().Children(func() {
+				empty("activity", tr("还没有数据源"), tr("点下面的「添加数据源」，粘贴一条 curl 命令。"))
 			})
 		}
 		for _, src := range srcs {
-			a.feedCard(c, src)
+			a.feedCard(src)
 		}
 
 		if a.feedForm.note != "" {
-			chip(c, a.feedForm.note, p.accent, p.accentSoft)
+			chip(a.feedForm.note, p.accent, p.accentSoft)
 		}
 		if a.feedForm.open {
-			a.feedAddForm(c, compact)
+			a.feedAddForm(compact)
 		} else if compact {
-			ui.Row(c).Children(func() {
-				if primaryBtn(c, tr("+ 添加数据源")).Clicked() {
+			ui.Row().Children(func() {
+				primaryBtn(tr("+ 添加数据源")).OnClick(func() {
 					a.feedForm = feedForm{open: true, note: a.feedForm.note}
-				}
+					a.bump()
+				})
 			})
 		}
 	})
 }
 
-func (a *app) feedCard(c *ui.Context, src feed.Source) {
-	p := pal(c)
-	card(c).Padding(16).Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-			iconBadge(c, "activity", p.accent, 34)
-			ui.Column(c).Children(func() {
-				ui.Text(c, src.Name).Bold()
-				ui.Text(c, "id "+src.ID+tr(" · 每 ")+everyText(src.Every)+" · "+aggText(src.Agg)).FontSize(fsTiny).TextColor(p.muted)
+func (a *app) feedCard(src feed.Source) {
+	p := pal()
+	card().Style(style.Padding(16), style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Wrap(true)).Children(func() {
+			iconBadge("activity", p.accent, 34)
+			ui.Column().Children(func() {
+				ui.Text(src.Name).Style(style.FontWeight(style.Bold))
+				ui.Text("id "+src.ID+tr(" · 每 ")+everyText(src.Every)+" · "+aggText(src.Agg)).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 			})
-			ui.Spacer(c)
-			if btn(c, tr("立即获取")).Clicked() {
+			ui.Spacer()
+			btn(tr("立即获取")).OnClick(func() {
 				a.pollInBackground(src)
-			}
-			if btn(c, tr("编辑")).Clicked() {
+				a.bump()
+			})
+			btn(tr("编辑")).OnClick(func() {
 				a.editFeed(src)
-			}
+				a.bump()
+			})
 			label := tr("删除")
 			if a.feedForm.confirm == src.ID {
 				label = tr("确认删除")
 			}
-			if btn(c, label).Clicked() {
+			btn(label).OnClick(func() {
 				if a.feedForm.confirm == src.ID {
 					a.deleteFeed(src.ID)
 				} else {
 					a.feedForm.confirm = src.ID
 				}
-			}
+				a.bump()
+			})
 		})
 		if latest, ok, _ := a.samples.Latest(src.ID); ok {
-			ui.Row(c).Gap(18).Wrap().Children(func() {
+			ui.Row().Style(style.Gap(18), style.Wrap(true)).Children(func() {
 				for i, v := range latest.Values {
-					ui.Column(c).Children(func() {
-						ui.Text(c, src.NumberName(i)).FontSize(fsTiny).TextColor(p.muted)
-						ui.Text(c, fmt.Sprintf("%g", v)).FontSize(22).Bold()
+					ui.Column().Children(func() {
+						ui.Text(src.NumberName(i)).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+						ui.Textf("%g", v).Style(style.FontSize(22), style.FontWeight(style.Bold))
 					})
 				}
 			})
-			hint(c, tr("更新于 ")+fmtTime(latest.T))
+			hint(tr("更新于 ") + fmtTime(latest.T))
 		} else {
-			hint(c, tr("还没有数据"))
+			hint(tr("还没有数据"))
 		}
-		a.feedHealth(c, src)
+		a.feedHealth(src)
 	})
 }
 
-func (a *app) feedAddForm(c *ui.Context, compact bool) {
+func (a *app) feedAddForm(compact bool) {
 	f := &a.feedForm
 	w := float32(380)
 	if compact {
@@ -500,67 +505,70 @@ func (a *app) feedAddForm(c *ui.Context, compact bool) {
 	if f.editing != "" {
 		title = tr("编辑数据源")
 	}
-	sectionTitle(c, title)
-	card(c).Padding(18).Gap(14).Children(func() {
-		field(c, tr("名称"), "", func() {
-			textInput(c, &f.name, tr("例如 金价实时")).Width(w)
+	sectionTitle(title)
+	card().Style(style.Padding(18), style.Gap(14)).Children(func() {
+		field(tr("名称"), "", func() {
+			textInput(&f.name, tr("例如 金价实时")).Style(style.Width(w))
 		})
-		field(c, tr("请求"), tr("curl 命令（可带 -b 'cookie' 和 -H，直接从浏览器开发者工具复制），或 https://、tcp://、file://、exec: 地址"), func() {
-			textArea(c, &f.curl, "curl 'https://…' -b 'session=…'", 5).Font("monospace").FontSize(fsSmall)
+		field(tr("请求"), tr("curl 命令（可带 -b 'cookie' 和 -H，直接从浏览器开发者工具复制），或 https://、tcp://、file://、exec: 地址"), func() {
+			textArea(&f.curl, "curl 'https://…' -b 'session=…'", 5).Style(style.Font("monospace"), style.FontSize(fsSmall))
 		})
-		field(c, tr("备用请求（可选）"), tr("主请求失败，或取不到数字时依次尝试；多个之间空一行"), func() {
-			textArea(c, &f.fallbacks, "curl 'https://backup…'", 3).Font("monospace").FontSize(fsSmall)
+		field(tr("备用请求（可选）"), tr("主请求失败，或取不到数字时依次尝试；多个之间空一行"), func() {
+			textArea(&f.fallbacks, "curl 'https://backup…'", 3).Style(style.Font("monospace"), style.FontSize(fsSmall))
 		})
-		field(c, tr("取数方式"), "", func() {
-			segmented(c, &f.kind, tr("JSON 路径"), tr("正则"))
+		field(tr("取数方式"), "", func() {
+			segmented(&f.kind, a.bump, tr("JSON 路径"), tr("正则"))
 		})
 		if f.kind == 0 {
-			field(c, tr("JSON 路径"), tr("用 . 连接字段；# 表示数组的每一项，如 data.items.#.v"), func() {
-				textInput(c, &f.rule, "data.price").Width(w)
+			field(tr("JSON 路径"), tr("用 . 连接字段；# 表示数组的每一项，如 data.items.#.v"), func() {
+				textInput(&f.rule, "data.price").Style(style.Width(w))
 			})
 		} else {
-			field(c, tr("正则"), tr("第一个分组就是数字，如 价格 ([0-9.]+)"), func() {
-				textInput(c, &f.rule, tr("价格 ([0-9.]+)")).Width(w)
+			field(tr("正则"), tr("第一个分组就是数字，如 价格 ([0-9.]+)"), func() {
+				textInput(&f.rule, tr("价格 ([0-9.]+)")).Style(style.Width(w))
 			})
 		}
-		ui.Row(c).Gap(gapSection).Wrap().Children(func() {
-			field(c, tr("间隔"), "", func() { segmented(c, &f.every, trAll(feedEveryTxt)...) })
-			field(c, tr("汇总"), "", func() { segmented(c, &f.agg, trAll(feedAggTxt)...) })
+		ui.Row().Style(style.Gap(gapSection), style.Wrap(true)).Children(func() {
+			field(tr("间隔"), "", func() { segmented(&f.every, a.bump, trAll(feedEveryTxt)...) })
+			field(tr("汇总"), "", func() { segmented(&f.agg, a.bump, trAll(feedAggTxt)...) })
 		})
-		field(c, tr("数字的名字"), tr("可选，逗号分隔，如 金价,成交量"), func() {
-			textInput(c, &f.names, tr("金价,成交量")).Width(w)
+		field(tr("数字的名字"), tr("可选，逗号分隔，如 金价,成交量"), func() {
+			textInput(&f.names, tr("金价,成交量")).Style(style.Width(w))
 		})
 		if f.editing != "" {
-			field(c, "id", tr("id 创建后不能改，脚本用它在 meta.feeds 里引用"), func() {
-				ui.Text(c, f.editing).Font("monospace").FontSize(fsSmall)
+			field("id", tr("id 创建后不能改，脚本用它在 meta.feeds 里引用"), func() {
+				ui.Text(f.editing).Style(style.Font("monospace"), style.FontSize(fsSmall))
 			})
 		} else {
-			field(c, "id", tr("可选，留空自动生成；脚本用它在 meta.feeds 里引用"), func() {
-				textInput(c, &f.id, "gold-live").Width(w)
+			field("id", tr("可选，留空自动生成；脚本用它在 meta.feeds 里引用"), func() {
+				textInput(&f.id, "gold-live").Style(style.Width(w))
 			})
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
 			okLabel := tr("添加并获取一次")
 			if f.editing != "" {
 				okLabel = tr("保存")
 			}
-			if primaryBtn(c, okLabel).Clicked() {
+			primaryBtn(okLabel).OnClick(func() {
 				a.addFeed()
-			}
+				a.bump()
+			})
 			testLabel := tr("测试请求")
 			if f.testing {
 				testLabel = tr("测试中…")
 			}
-			if btn(c, testLabel).Clicked() {
+			btn(testLabel).OnClick(func() {
 				a.testFeed()
-			}
-			if btn(c, tr("取消")).Clicked() {
+				a.bump()
+			})
+			btn(tr("取消")).OnClick(func() {
 				note := f.note
 				a.closeFeedForm()
 				a.feedForm.note = note
-			}
+				a.bump()
+			})
 		})
-		hint(c, tr("「测试请求」只发一次请求并显示取到的数字，不保存。"))
+		hint(tr("「测试请求」只发一次请求并显示取到的数字，不保存。"))
 	})
 }
 
@@ -585,8 +593,8 @@ func aggText(agg string) string {
 
 // feedHealth shows how a source is doing: its state, the number of failures in
 // a row, when it is asked next, and the last error.
-func (a *app) feedHealth(c *ui.Context, src feed.Source) {
-	p := pal(c)
+func (a *app) feedHealth(src feed.Source) {
+	p := pal()
 	h := a.runner.Health(src.ID)
 	var text string
 	fg := p.muted
@@ -604,15 +612,15 @@ func (a *app) feedHealth(c *ui.Context, src feed.Source) {
 	default:
 		return
 	}
-	ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-		chip(c, text, fg, fg.Alpha(0.13))
-		chip(c, protocolLabel(src), p.muted, p.chip)
+	ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
+		chip(text, fg, fg.Alpha(0.13))
+		chip(protocolLabel(src), p.muted, p.chip)
 		if n := len(src.Fallbacks); n > 0 {
-			chip(c, fmt.Sprintf(tr("%d 个备用"), n), p.muted, p.chip)
+			chip(fmt.Sprintf(tr("%d 个备用"), n), p.muted, p.chip)
 		}
 	})
 	if h.Err != "" {
-		ui.Text(c, tr("上一次失败：")+trMsg(h.Err)).FontSize(fsSmall).TextColor(p.up)
+		ui.Text(tr("上一次失败：")+trMsg(h.Err)).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 	}
 }
 

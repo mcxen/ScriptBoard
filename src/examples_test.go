@@ -47,10 +47,10 @@ func TestExamplesRender(t *testing.T) {
 		ch   *engine.Chart
 	}{{"heat", heat}, {"panels", panels}} {
 		tc := tc
-		view := func(c *ui.Context) {
-			applySkin(c)
+		view := func() {
+			applySkin()
 			sel := -1
-			Chart(c, ChartProps{Data: tc.ch, Height: 300, Full: true, Selected: &sel})
+			Chart(ChartProps{Data: tc.ch, Height: 300, Full: true, Selected: &sel})
 		}
 		tt := ui.NewTester(view, 760, 620)
 		settle(tt)

@@ -135,6 +135,7 @@ func TestEditorCardContextMenuEditSource(t *testing.T) {
 
 	// Open the right-click context menu on the gold-kv card in Component Manager.
 	*a.cardMenuOpen("edit:gold-kv") = true
+	a.bump()
 	settle(tt)
 	requireText(t, tt, "编辑源码")
 	requireText(t, tt, "菜单栏显示")

@@ -592,6 +592,7 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 }
 
 func (a *app) closeBarInstances() {
+	a.closeHeadless()
 	a.closeCommunitySandbox()
 	a.closeFloatingBar()
 	for id, f := range a.barFlyouts {

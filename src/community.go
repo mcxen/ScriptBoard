@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -85,26 +86,26 @@ type commState struct {
 	sandboxJSLoading bool
 
 	// Dedicated zero-login publish page (/community/publish).
-	pubSourceID         string
-	pubID               string
-	pubKindIdx          int // 0=js, 1=bar
-	pubCatIdx           int // index into publishCategories
-	pubName             string
-	pubVersion          string
-	pubAuthor           string
-	pubIcon             string
-	pubDesc             string
-	pubChangelog        string
-	pubMock             string
-	pubSource           string
-	pubSourceExpand     bool
-	pubAttachPreview    bool
-	pubCapBusy          bool
-	pubPreviewTheme     int // 0=浅色, 1=深色
-	pubPreviewLightPNG  []byte
-	pubPreviewDarkPNG   []byte
-	pubPreviewLightImg  ui.ImageSource
-	pubPreviewDarkImg   ui.ImageSource
+	pubSourceID        string
+	pubID              string
+	pubKindIdx         int // 0=js, 1=bar
+	pubCatIdx          int // index into publishCategories
+	pubName            string
+	pubVersion         string
+	pubAuthor          string
+	pubIcon            string
+	pubDesc            string
+	pubChangelog       string
+	pubMock            string
+	pubSource          string
+	pubSourceExpand    bool
+	pubAttachPreview   bool
+	pubCapBusy         bool
+	pubPreviewTheme    int // 0=浅色, 1=深色
+	pubPreviewLightPNG []byte
+	pubPreviewDarkPNG  []byte
+	pubPreviewLightImg ui.ImageSource
+	pubPreviewDarkImg  ui.ImageSource
 }
 
 func (a *app) pushToast(title, desc, kind, actionLabel string, onAction func()) {
@@ -117,7 +118,8 @@ func (a *app) pushToast(title, desc, kind, actionLabel string, onAction func()) 
 	})
 }
 
-func (a *app) flushToasts(c *ui.Context) {
+func (a *app) flushToasts() {
+	c := ui.Current()
 	if len(a.pendingToasts) == 0 {
 		return
 	}
@@ -735,57 +737,58 @@ func safeCommunityIcon(name, kind string) string {
 }
 
 // community renders the open GitHub-backed widget marketplace catalog.
-func (a *app) community(c *ui.Context, compact bool) {
-	p := pal(c)
+func (a *app) community(compact bool) {
+	p := pal()
 	cl := a.communityClient()
 	a.loadCommunity()
 
-	scrollEl := page(c, compact, func() {
+	scrollEl := page(compact, func() {
 		if compact {
-			header(c, tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
-				if primaryBtn(c, tr("发布组件")).Clicked() {
+			header(tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
+				primaryBtn(tr("发布组件")).OnClick(func() {
 					a.openPublishPage()
-				}
-				if btn(c, tr("刷新")).Clicked() {
+				})
+				btn(tr("刷新")).OnClick(func() {
 					a.refreshCommunity()
-				}
+				})
 			})
 		}
 
 		// Search & filter bar (no banner above it, so installing never shifts top layout).
-		a.communityFilterBar(c, compact)
+		a.communityFilterBar(compact)
 
 		if a.comm.err != "" {
-			ui.Text(c, a.comm.err).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(a.comm.err).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		}
 		filtered := a.filteredCommunityItems()
 		switch {
 		case a.communityOfflineBlocked() && len(a.comm.items) == 0:
-			card(c).Children(func() {
-				empty(c, "globe", tr("离线模式"), tr("离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。"))
-				ui.Row(c).FillWidth().Center().Padding(0, 0, 14, 0).Children(func() {
-					if btn(c.Key("comm-offline-snap"), tr("浏览离线快照")).Clicked() {
+			card().Children(func() {
+				empty("globe", tr("离线模式"), tr("离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。"))
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(0, 0, 14, 0)).Children(func() {
+					btn(tr("浏览离线快照")).OnClick(func() {
 						if !a.hydrateCommunitySnapshot(true) {
 							a.pushToast(tr("当前没有可用的离线快照"), "", "error", "", nil)
 						}
-					}
+						a.bump()
+					})
 				})
 			})
 		case !cl.Configured():
-			card(c).Children(func() {
-				empty(c, "globe", tr("还没有连接社区"), tr("到「设置」里填写开放社区地址或 GitHub 仓库地址。"))
+			card().Children(func() {
+				empty("globe", tr("还没有连接社区"), tr("到「设置」里填写开放社区地址或 GitHub 仓库地址。"))
 			})
 		case a.comm.loading && len(a.comm.items) == 0:
-			card(c).Children(func() {
-				empty(c, "refresh-cw", tr("正在加载社区市场…"), tr("正在从开放 GitHub 仓库同步组件目录。"))
+			card().Children(func() {
+				empty("refresh-cw", tr("正在加载社区市场…"), tr("正在从开放 GitHub 仓库同步组件目录。"))
 			})
 		case len(a.comm.items) == 0 && a.comm.err == "":
-			card(c).Children(func() {
-				empty(c, "users", tr("社区里还没有组件"), tr("点击右上角「发布组件」，无需登录即可直接上传第一个组件。"))
+			card().Children(func() {
+				empty("users", tr("社区里还没有组件"), tr("点击右上角「发布组件」，无需登录即可直接上传第一个组件。"))
 			})
 		case len(filtered) == 0:
-			card(c).Children(func() {
-				empty(c, "globe", tr("没有匹配的组件"), tr("换个关键词或切换分类与类型筛选试试。"))
+			card().Children(func() {
+				empty("globe", tr("没有匹配的组件"), tr("换个关键词或切换分类与类型筛选试试。"))
 			})
 		default:
 			cols := 2
@@ -795,54 +798,63 @@ func (a *app) community(c *ui.Context, compact bool) {
 				cols = 3
 			}
 			w := (a.contentW() - cardGap*float32(cols-1)) / float32(cols)
-			ui.Row(c).Wrap().Gap(cardGap).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(cardGap)).Children(func() {
 				for _, item := range filtered {
-					a.communityCard(c, item, w)
+					a.communityCard(item, w)
 				}
 			})
 		}
 	})
 
-	if a.commRefresh.Refreshing && !a.comm.loading {
-		a.commRefresh.Refreshing = false
-	}
-	if scrollEl.PullToRefresh(&a.commRefresh) {
+	refSig := ensureBoolSig(&a.commRefresh)
+	ui.Watch(func() bool {
+		return refSig.Get() && !a.comm.loading
+	}, func(stale, _ bool) {
+		if stale {
+			refSig.Set(false)
+		}
+	})
+	scrollEl.PullToRefresh(refSig, func() {
 		a.refreshCommunity()
 		if !a.comm.loading {
-			a.commRefresh.Refreshing = false
+			refSig.Set(false)
 		}
-	}
+		a.bump()
+	})
 }
 
-func (a *app) communityFilterBar(c *ui.Context, compact bool) {
-	p := pal(c)
-	ui.Column(c).FillWidth().Gap(10).Children(func() {
+func (a *app) communityFilterBar(compact bool) {
+	p := pal()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 		if compact {
-			textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…")).FillWidth()
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-				segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
-				if !isMobile() && btn(c.Key("comm-import-zip"), tr("导入组件包")).Clicked() {
-					a.pickImportWidgetZip()
+			textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(style.Fill))
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				if !isMobile() {
+					btn(tr("导入组件包")).OnClick(func() {
+						a.pickImportWidgetZip()
+					})
 				}
 			})
 		} else {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-				textInput(c, &a.comm.search, tr("搜索组件名称、简介或作者…")).Width(260)
-				segmented(c, &a.comm.kindIdx, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
-				ui.Spacer(c)
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
+				textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(260))
+				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				ui.Spacer()
 				repoLabel := a.comm.repo
 				if repoLabel == "" {
 					repoLabel = community.DefaultRepo
 				}
 				if a.comm.loading {
-					ui.Text(c, tr("同步中…")).FontSize(fsSmall).TextColor(p.muted)
+					ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 				} else {
-					ui.Text(c, repoLabel).FontSize(fsTiny).TextColor(p.muted)
+					ui.Text(repoLabel).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 				}
 			})
 		}
 		renderCats := func() {
 			for _, cat := range communityCategories {
+				cat := cat
 				active := a.comm.category == cat.key
 				fg, bg := p.muted, p.chip
 				if active {
@@ -857,38 +869,39 @@ func (a *app) communityFilterBar(c *ui.Context, compact bool) {
 						fg, bg = macBlack, macFace
 					}
 				}
-				b := ui.ButtonBase(c.Key("comm-cat-"+cat.key)).
-					Shrink(0).
-					Padding(4, 10).
-					Radius(r).
-					Background(bg).
-					Cursor(ui.CursorPointer).
-					Label(tr(cat.label))
-				if isMac() {
-					b = b.BorderWidth(1).BorderColor(macBlack)
+				bAttrs := []style.Attr{
+					style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
+					style.Background(bg), style.Cursor(style.CursorPointer),
 				}
-				if b.Children(func() {
-					ui.Text(c, tr(cat.label)).FontSize(fsSmall).TextColor(fg).NoWrap()
-				}).Clicked() {
+				if isMac() {
+					bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
+				}
+				ui.ButtonBase().Key("comm-cat-"+cat.key).
+					Style(bAttrs...).
+					Label(tr(cat.label)).
+					Children(func() {
+						ui.Text(tr(cat.label)).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
+					}).OnClick(func() {
 					if a.comm.category != cat.key {
 						a.hapticSelection()
 					}
 					a.comm.category = cat.key
-				}
+					a.bump()
+				})
 			}
 		}
 		if compact {
-			ui.ScrollHorizontal(c).Scrollbars(false).FillWidth().Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(renderCats)
+			ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(renderCats)
 			})
 		} else {
-			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(renderCats)
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(renderCats)
 		}
 	})
 }
 
-func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
-	p := pal(c)
+func (a *app) communityCard(w community.Widget, width float32) {
+	p := pal()
 	_, installed := a.installedCommunityScript(w.ID)
 	kindTag := ".js"
 	if w.Kind == "bar" {
@@ -896,11 +909,11 @@ func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
 	}
 	prev := a.ensureCommunityPreview(w)
 
-	card(c.Key("comm-card-"+w.ID)).Width(width).Padding(14).Gap(10).Children(func() {
+	card().Key("comm-card-"+w.ID).Style(style.Width(width), style.Padding(14), style.Gap(10)).Children(func() {
 		// Clickable preview stage + header + description navigates straight to /community/{id}.
-		stageBG := ui.Hex("#EAEFF6")
+		stageBG := style.Hex("#EAEFF6")
 		if p.dark {
-			stageBG = ui.Hex("#0B0E14")
+			stageBG = style.Hex("#0B0E14")
 		}
 		if isMac() {
 			stageBG = macFace
@@ -910,23 +923,24 @@ func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
 			stageRad = 0
 		}
 
-		bodyBtn := ui.ButtonBase(c.Key("comm-open-"+w.ID)).
-			FillWidth().
-			AlignItems(ui.Start).
-			Gap(10).
-			Cursor(ui.CursorPointer).
+		bodyBtn := ui.ButtonBase().Key("comm-open-"+w.ID).
+			Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(10), style.Cursor(style.CursorPointer)).
 			Label(w.Name)
 
-		if bodyBtn.Children(func() {
-			ui.Column(c).FillWidth().Gap(10).Children(func() {
+		bodyBtn.Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 				// Autonomous locally-rendered & disk-cached thumbnail stage.
-				stage := ui.Box(c).FillWidth().Height(148).Radius(stageRad).Background(stageBG).Center().Clip()
-				if isMac() {
-					stage = stage.BorderWidth(1).BorderColor(macBlack)
-				} else {
-					stage = stage.BorderWidth(1).BorderColor(p.hairline)
+				stageAttrs := []style.Attr{
+					style.Width(style.Fill), style.Height(148), style.Radius(stageRad),
+					style.Background(stageBG), style.Align(style.Center), style.Justify(style.Center),
+					style.Overflow(style.Clip), style.BorderWidth(1),
 				}
-				stage.Children(func() {
+				if isMac() {
+					stageAttrs = append(stageAttrs, style.BorderColor(macBlack))
+				} else {
+					stageAttrs = append(stageAttrs, style.BorderColor(p.hairline))
+				}
+				ui.Box().Style(stageAttrs...).Children(func() {
 					var imgSrc ui.ImageSource
 					if prev != nil {
 						if p.dark && prev.dark != nil {
@@ -936,32 +950,33 @@ func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
 						}
 					}
 					if imgSrc != nil {
-						ui.Image(c, imgSrc).Fit(ui.Contain).Absolute().Fill()
+						src := imgSrc
+						ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 					} else {
-						ui.Column(c).Center().Gap(6).Children(func() {
-							ui.Icon(c, icon(safeCommunityIcon(w.Icon, w.Kind))).FontSize(22).TextColor(p.muted)
+						ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+							ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
 							lbl := tr("本地渲染预览中…")
 							if prev != nil && !prev.loading {
 								lbl = tr("点击进入详情实时预览")
 							}
-							ui.Text(c, lbl).FontSize(fsTiny).TextColor(p.faint)
+							ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 						})
 					}
 				})
 
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 					iconName := safeCommunityIcon(w.Icon, w.Kind)
 					if isMac() {
-						ui.Box(c).Size(28, 28).Background(macFace).BorderWidth(1).BorderColor(macBlack).Center().Children(func() {
-							ui.Icon(c, icon(iconName)).FontSize(14).TextColor(macBlack)
+						ui.Box().Style(style.Width(28), style.Height(28), style.Background(macFace), style.BorderWidth(1), style.BorderColor(macBlack), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							ui.Icon(icon(iconName)).Style(style.FontSize(14), style.TextColor(macBlack))
 						})
 					} else {
-						ui.Box(c).Size(30, 30).Radius(8).Background(p.chip).Center().Children(func() {
-							ui.Icon(c, icon(iconName)).FontSize(15).TextColor(p.accent)
+						ui.Box().Style(style.Width(30), style.Height(30), style.Radius(8), style.Background(p.chip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							ui.Icon(icon(iconName)).Style(style.FontSize(15), style.TextColor(p.accent))
 						})
 					}
-					ui.Column(c).Gap(1).Grow(1).Children(func() {
-						ui.Text(c, w.Name).Bold().SingleLine().Ellipsis("…")
+					ui.Column().Style(style.Gap(1), style.Grow(1)).Children(func() {
+						ui.Text(w.Name).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 						sub := w.Author
 						if sub == "" {
 							sub = tr("匿名开发者")
@@ -969,47 +984,53 @@ func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
 						if w.Version != "" {
 							sub = "v" + w.Version + " · " + sub
 						}
-						ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
-					chip(c, kindTag, p.accent, p.accentSoft)
+					chip(kindTag, p.accent, p.accentSoft)
 				})
 
 				if w.Description != "" {
-					ui.Text(c, w.Description).FontSize(fsCaption).TextColor(p.muted)
+					ui.Text(w.Description).Style(style.FontSize(fsCaption), style.TextColor(p.muted))
 				}
 			})
-		}).Clicked() {
+		}).OnClick(func() {
 			a.openCommunityDetailPage(w.ID)
-		}
+		})
 
 		// Category + permissions + action footer (separate from body click target).
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Row(c).Grow(1).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-				chip(c, categoryLabel(w.Category), p.muted, p.chip)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+				chip(categoryLabel(w.Category), p.muted, p.chip)
 				for _, perm := range w.Permissions {
 					lbl, danger := permissionLabel(perm)
 					if danger {
-						chip(c, lbl, p.warn, p.warn.Alpha(0.16))
+						chip(lbl, p.warn, p.warn.Alpha(0.16))
 					} else {
-						chip(c, lbl, p.muted, p.chip)
+						chip(lbl, p.muted, p.chip)
 					}
 				}
 				if installed {
-					chip(c, tr("已安装"), p.down, p.down.Alpha(0.14))
+					chip(tr("已安装"), p.down, p.down.Alpha(0.14))
 				}
 			})
 			if installed {
-				if btn(c.Key("comm-upd-"+w.ID), tr("更新")).Clicked() && !a.comm.busy {
-					a.installCommunityWidget(w)
-				}
+				btn(tr("更新")).OnClick(func() {
+					if !a.comm.busy {
+						a.installCommunityWidget(w)
+						a.bump()
+					}
+				})
 			} else {
-				if primaryBtn(c.Key("comm-ins-"+w.ID), tr("安装")).Clicked() && !a.comm.busy {
-					a.installCommunityWidget(w)
-				}
+				primaryBtn(tr("安装")).OnClick(func() {
+					if !a.comm.busy {
+						a.installCommunityWidget(w)
+						a.bump()
+					}
+				})
 			}
-			if btn(c.Key("comm-det-"+w.ID), tr("详情")).Clicked() {
+			btn(tr("详情")).OnClick(func() {
 				a.openCommunityDetailPage(w.ID)
-			}
+			})
 		})
 	})
 }
@@ -1018,28 +1039,29 @@ func (a *app) communityCard(c *ui.Context, w community.Widget, width float32) {
 //   - Live interactive sandbox preview (before installing!)
 //   - Local disk-cached Light/Dark screenshots
 //   - Inspectable source & permission audit
-func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
-	p := pal(c)
+func (a *app) communityDetailPage(id string, compact bool) {
+	c := ui.Current()
+	p := pal()
 	a.loadCommunityDetail(id)
 
-	page(c, compact, func() {
+	page(compact, func() {
 		if compact {
 			title := id
 			if a.comm.detail != nil && a.comm.detail.Manifest.Name != "" {
 				title = a.comm.detail.Manifest.Name
 			}
-			subheader(c, a, title, tr("社区组件详情与本地预览"), nil)
+			subheader(a, title, tr("社区组件详情与本地预览"), nil)
 		}
 
 		if a.comm.detailLoading {
-			card(c).FillWidth().Children(func() {
-				empty(c, "refresh-cw", tr("正在加载组件详情…"), tr("正在拉取并缓存源码，准备本地沙箱渲染效果。"))
+			card().Style(style.Width(style.Fill)).Children(func() {
+				empty("refresh-cw", tr("正在加载组件详情…"), tr("正在拉取并缓存源码，准备本地沙箱渲染效果。"))
 			})
 			return
 		}
 		if a.comm.detailErr != "" {
-			card(c).FillWidth().Children(func() {
-				empty(c, "info", tr("无法加载组件详情"), a.comm.detailErr)
+			card().Style(style.Width(style.Fill)).Children(func() {
+				empty("info", tr("无法加载组件详情"), a.comm.detailErr)
 			})
 			return
 		}
@@ -1056,53 +1078,54 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 			detailCardPad = 14
 		}
 		showcase := func() {
-			card(c).FillWidth().Padding(detailCardPad).Gap(12).Children(func() {
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+			card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(12)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 					if compact {
-						ui.ScrollHorizontal(c).Scrollbars(false).FillWidth().Children(func() {
-							segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+						ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
+							segmented(&a.comm.detailTab, a.bump, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
 						})
 					} else {
-						segmented(c, &a.comm.detailTab, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
-						ui.Spacer(c)
+						segmented(&a.comm.detailTab, a.bump, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+						ui.Spacer()
 					}
 					if a.comm.detailTab == 0 {
 						if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
-							a.barThemeSwitcher(c, p)
+							a.barThemeSwitcher(p)
 						} else {
 							if a.comm.sandboxJSScript != nil && a.comm.sandboxJSScript.Meta.Menubar {
-								choose(c, &a.comm.detailPreviewSize, tr("中卡"), tr("大卡"), tr("菜单面板"))
+								choose(&a.comm.detailPreviewSize, a.bump, tr("中卡"), tr("大卡"), tr("菜单面板"))
 							} else {
-								choose(c, &a.comm.detailPreviewSize, tr("中卡"), tr("大卡"))
+								choose(&a.comm.detailPreviewSize, a.bump, tr("中卡"), tr("大卡"))
 							}
 						}
 					} else if a.comm.detailTab == 1 {
-						choose(c, &a.comm.detailImgTheme, tr("跟随明暗"), tr("浅色"), tr("深色"))
+						choose(&a.comm.detailImgTheme, a.bump, tr("跟随明暗"), tr("浅色"), tr("深色"))
 					}
 				})
 
 				switch a.comm.detailTab {
 				case 0:
-					a.communityLiveSandboxView(c, detail, compact)
+					a.communityLiveSandboxView(detail, compact)
 				case 1:
-					a.communityCachedScreenshotView(c, detail)
+					a.communityCachedScreenshotView(detail)
 				case 3:
-					a.communityMarkdownDocView(c, detail)
+					a.communityMarkdownDocView(detail)
 				default:
 					srcCopy := detail.Source
-					textArea(c, &srcCopy, "", 16).
-						Font("monospace").
-						FontSize(fsTiny).
+					textArea(&srcCopy, "", 16).
 						Capitalize(ui.CapitalizeNone).
-						Autocorrect(false)
-					ui.Row(c).Gap(8).Children(func() {
-						if btn(c, tr("复制源码")).Clicked() {
+						Autocorrect(false).
+						Style(style.Font("monospace"), style.FontSize(fsTiny))
+					ui.Row().Style(style.Gap(8)).Children(func() {
+						btn(tr("复制源码")).OnClick(func() {
 							copyText(detail.Source)
 							c.Toast(tr("已复制源码"))
-						}
-						if detail.GitHubURL != "" && btn(c, tr("复制 GitHub 地址")).Clicked() {
-							copyText(detail.GitHubURL)
-							c.Toast(tr("已复制 GitHub 源码地址"))
+						})
+						if detail.GitHubURL != "" {
+							btn(tr("复制 GitHub 地址")).OnClick(func() {
+								copyText(detail.GitHubURL)
+								c.Toast(tr("已复制 GitHub 源码地址"))
+							})
 						}
 					})
 				}
@@ -1110,7 +1133,7 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 		}
 
 		infoSidebar := func() {
-			card(c).FillWidth().Padding(detailCardPad).Gap(12).Children(func() {
+			card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(12)).Children(func() {
 				sub := m.Author
 				if sub == "" {
 					sub = tr("匿名开发者")
@@ -1119,119 +1142,124 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 					sub = "v" + m.Version + " · " + sub
 				}
 				if compact {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 						iconName := safeCommunityIcon(m.Icon, m.Kind)
 						if isMac() {
-							ui.Box(c).Size(34, 34).Background(macFace).BorderWidth(1).BorderColor(macBlack).Center().Children(func() {
-								ui.Icon(c, icon(iconName)).FontSize(17).TextColor(macBlack)
+							ui.Box().Style(style.Width(34), style.Height(34), style.Background(macFace), style.BorderWidth(1), style.BorderColor(macBlack), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								ui.Icon(icon(iconName)).Style(style.FontSize(17), style.TextColor(macBlack))
 							})
 						} else {
-							ui.Box(c).Size(36, 36).Radius(9).Background(p.chip).Center().Children(func() {
-								ui.Icon(c, icon(iconName)).FontSize(18).TextColor(p.accent)
+							ui.Box().Style(style.Width(36), style.Height(36), style.Radius(9), style.Background(p.chip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								ui.Icon(icon(iconName)).Style(style.FontSize(18), style.TextColor(p.accent))
 							})
 						}
-						ui.Column(c).Gap(2).Grow(1).Children(func() {
-							ui.Text(c, m.Name).FontSize(fsHeading).Bold()
-							ui.Text(c, sub).FontSize(fsSmall).TextColor(p.muted)
+						ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
+							ui.Text(m.Name).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold))
+							ui.Text(sub).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 						})
 					})
 				} else {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Icon(c, icon(safeCommunityIcon(m.Icon, m.Kind))).FontSize(15).TextColor(p.accent).Shrink(0)
-						ui.Text(c, sub).FontSize(fsSmall).FontWeight(550).TextColor(p.text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(15), style.TextColor(p.accent), style.NoShrink(true))
+						ui.Text(sub).Style(style.FontSize(fsSmall), style.FontWeight(550), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 					})
 				}
 
 				if m.Description != "" {
-					ui.Text(c, m.Description).FontSize(fsCaption).TextColor(p.muted)
+					ui.Text(m.Description).Style(style.FontSize(fsCaption), style.TextColor(p.muted))
 				}
 
-				ui.Row(c).Wrap().Gap(6).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 					if compact {
 						kindTag := ".js"
 						if m.Kind == "bar" {
 							kindTag = ".bar"
 						}
-						chip(c, kindTag, p.accent, p.accentSoft)
+						chip(kindTag, p.accent, p.accentSoft)
 					}
-					chip(c, categoryLabel(m.Category), p.muted, p.chip)
-					chip(c, tr("本机已缓存"), p.down, p.down.Alpha(0.14))
+					chip(categoryLabel(m.Category), p.muted, p.chip)
+					chip(tr("本机已缓存"), p.down, p.down.Alpha(0.14))
 				})
 
-				ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
 
 				// Security & Permission review.
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, tr("权限与安全审查")).FontSize(fsSmall).FontWeight(600)
+				ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.Text(tr("权限与安全审查")).Style(style.FontSize(fsSmall), style.FontWeight(600))
 					if len(m.Permissions) == 0 {
-						hint(c, tr("无特殊权限：仅本地纯前端计算展示"))
+						hint(tr("无特殊权限：仅本地纯前端计算展示"))
 					} else {
 						hasDanger := false
-						ui.Row(c).Wrap().Gap(6).Children(func() {
+						ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 							for _, perm := range m.Permissions {
 								lbl, danger := permissionLabel(perm)
 								if danger {
 									hasDanger = true
-									chip(c, lbl, p.warn, p.warn.Alpha(0.16))
+									chip(lbl, p.warn, p.warn.Alpha(0.16))
 								} else {
-									chip(c, lbl, p.muted, p.chip)
+									chip(lbl, p.muted, p.chip)
 								}
 							}
 						})
 						if hasDanger {
-							ui.Row(c).FillWidth().Padding(8, 10).Radius(radControl).Background(p.warn.Alpha(0.12)).Children(func() {
-								ui.Text(c, tr("提示：该组件声明了本地命令或文件权限，建议先在左侧审阅源码再安装。")).
-									FontSize(fsTiny).TextColor(p.warn)
+							ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Radius(radControl), style.Background(p.warn.Alpha(0.12))).Children(func() {
+								ui.Text(tr("提示：该组件声明了本地命令或文件权限，建议先在左侧审阅源码再安装。")).
+									Style(style.FontSize(fsTiny), style.TextColor(p.warn))
 							})
 						}
 					}
 				})
 
 				if m.SHA256 != "" && len(m.SHA256) >= 12 {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "SHA-256").FontSize(fsTiny).TextColor(p.faint).Grow(1)
-						ui.Text(c, m.SHA256[:12]).Font("monospace").FontSize(fsTiny).TextColor(p.muted)
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						ui.Text("SHA-256").Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
+						ui.Text(m.SHA256[:12]).Style(style.Font("monospace"), style.FontSize(fsTiny), style.TextColor(p.muted))
 					})
 				}
 
 				// On desktop, the traffic-light top bar already holds Install/Update,
 				// Open, and Export .zip; keep secondary link here and full stack on mobile.
 				if compact {
-					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
 					localSc, installed := a.installedCommunityScript(m.ID)
-					ui.Column(c).FillWidth().Gap(8).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 						btnLabel := tr("安装到本地")
 						if installed {
 							btnLabel = tr("更新到最新")
 						}
-						if primaryBtn(c.Key("comm-det-ins"), btnLabel).FillWidth().Clicked() && !a.comm.busy {
-							a.installCommunityWidget(m)
-						}
+						primaryBtn(btnLabel).Style(style.Width(style.Fill)).OnClick(func() {
+							if !a.comm.busy {
+								a.installCommunityWidget(m)
+								a.bump()
+							}
+						})
 						if installed {
-							if btn(c.Key("comm-det-open"), tr("在组件中打开")).FillWidth().Clicked() {
+							btn(tr("在组件中打开")).Style(style.Width(style.Fill)).OnClick(func() {
 								if localSc.IsBar() {
 									a.router.Push("/bar/" + localSc.ID)
 								} else {
 									a.router.Push("/edit/" + localSc.ID)
 								}
-							}
+							})
 						}
 						if detail.GitHubURL != "" {
-							if btn(c.Key("comm-det-gh"), tr("复制 GitHub 地址")).FillWidth().Clicked() {
+							btn(tr("复制 GitHub 地址")).Style(style.Width(style.Fill)).OnClick(func() {
 								copyText(detail.GitHubURL)
 								c.Toast(tr("已复制 GitHub 源码地址"))
-							}
+							})
 						}
-						if !isMobile() && btn(c.Key("comm-det-zip"), tr("导出组件包 (.zip)")).FillWidth().Clicked() {
-							a.exportCommunityWidgetZip(detail)
+						if !isMobile() {
+							btn(tr("导出组件包 (.zip)")).Style(style.Width(style.Fill)).OnClick(func() {
+								a.exportCommunityWidgetZip(detail)
+							})
 						}
 					})
 				} else if detail.GitHubURL != "" {
-					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
-					if btn(c.Key("comm-det-gh"), tr("复制 GitHub 地址")).FillWidth().Clicked() {
+					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
+					btn(tr("复制 GitHub 地址")).Style(style.Width(style.Fill)).OnClick(func() {
 						copyText(detail.GitHubURL)
 						c.Toast(tr("已复制 GitHub 源码地址"))
-					}
+					})
 				}
 			})
 		}
@@ -1241,15 +1269,15 @@ func (a *app) communityDetailPage(c *ui.Context, id string, compact bool) {
 			infoSidebar()
 			return
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(cardGap).Children(func() {
-			ui.Column(c).Grow(2).MinWidth(0).Children(showcase)
-			ui.Column(c).Width(310).Shrink(0).Children(infoSidebar)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(cardGap)).Children(func() {
+			ui.Column().Style(style.Grow(2), style.MinWidth(0)).Children(showcase)
+			ui.Column().Style(style.Width(310), style.NoShrink(true)).Children(infoSidebar)
 		})
 	})
 }
 
-func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDetail, compact bool) {
-	p := pal(c)
+func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bool) {
+	p := pal()
 	m := detail.Manifest
 
 	// Optional live-network test toggle if the widget accesses network APIs.
@@ -1261,43 +1289,44 @@ func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDet
 		}
 	}
 	if hasNet && !a.set.Offline {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("联网试跑（实时数据）")).FontSize(fsSmall).TextColor(p.muted).Grow(1)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(tr("联网试跑（实时数据）")).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.Grow(1))
 			if !a.comm.detailLiveNet && len(detail.Mock) > 0 {
-				chip(c, tr("离线演示数据"), p.accent, p.accentSoft)
+				chip(tr("离线演示数据"), p.accent, p.accentSoft)
 			}
 			live := a.comm.detailLiveNet
-			if sw(c, &live).Changed() {
+			sw(&live, func() {
 				a.comm.detailLiveNet = live
 				a.ensureDetailSandbox(detail)
-			}
+				a.bump()
+			})
 		})
 	} else if len(detail.Mock) > 0 {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("离线演示数据")).FontSize(fsTiny).TextColor(p.muted).Grow(1)
-			chip(c, tr("可离线交互"), p.down, p.down.Alpha(0.14))
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(tr("离线演示数据")).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1))
+			chip(tr("可离线交互"), p.down, p.down.Alpha(0.14))
 		})
 	}
 
 	if a.comm.sandboxJSErr != "" {
-		ui.Text(c, a.comm.sandboxJSErr).FontSize(fsSmall).TextColor(p.up)
+		ui.Text(a.comm.sandboxJSErr).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		return
 	}
 
-	stageBG := ui.Hex("#ECEFF5")
+	stageBG := style.Hex("#ECEFF5")
 	if p.dark {
-		stageBG = ui.Hex("#0E1117")
+		stageBG = style.Hex("#0E1117")
 	}
 	if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
-		th := barThemeFor(c, a.barPreviewTheme)
+		th := barThemeFor(a.barPreviewTheme)
 		if (a.barPreviewTheme == barThemeDark) || (a.barPreviewTheme == barThemeAuto && p.dark) {
-			stageBG = ui.Hex("#0E1117")
+			stageBG = style.Hex("#0E1117")
 		} else {
-			stageBG = ui.Hex("#ECEFF5")
+			stageBG = style.Hex("#ECEFF5")
 		}
 		inst := a.comm.sandboxBarInst
 		if inst == nil {
-			ui.Text(c, tr("正在启动沙箱预览…")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Text(tr("正在启动沙箱预览…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 			return
 		}
 		themeStr := "dark"
@@ -1311,20 +1340,22 @@ func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDet
 			trayTitle = snap.Tray.Title
 		}
 
-		ui.Column(c).FillWidth().Background(stageBG).Radius(14).BorderWidth(1).BorderColor(p.hairline).Padding(20).Center().Gap(10).Children(func() {
-			renderTrayPreviewBar(c, p, barIconName(a.comm.sandboxBarSpec.Icon), trayTitle, m.Name, snap.Error != "", 0)
-			renderBarPanelInteractive(c, snap, th, 300, a.comm.sandboxBarSpec.Material, func(aid string) {
+		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+			renderTrayPreviewBar(p, barIconName(a.comm.sandboxBarSpec.Icon), trayTitle, m.Name, snap.Error != "", 0)
+			renderBarPanelInteractive(snap, th, 300, a.comm.sandboxBarSpec.Material, func(aid string) {
 				inst.InvokeAction(aid)
+				a.bump()
 			}, func(aid string, arg any) {
 				inst.InvokeActionWithArg(aid, arg)
+				a.bump()
 			})
 		})
 		return
 	}
 
 	if a.comm.sandboxJSLoading {
-		ui.Column(c).FillWidth().Height(220).Center().Children(func() {
-			ui.Text(c, tr("正在沙箱运行脚本…")).FontSize(fsSmall).TextColor(p.muted)
+		ui.Column().Style(style.Width(style.Fill), style.Height(220), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Text(tr("正在沙箱运行脚本…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 		})
 		return
 	}
@@ -1342,9 +1373,9 @@ func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDet
 	if a.comm.detailPreviewSize == 2 && meta.Menubar {
 		sum := a.resolveScriptMenuBar(sc, meta, &runState{res: res})
 		iconName := safeCommunityIcon(res.Icon, "js")
-		ui.Column(c).FillWidth().Background(stageBG).Radius(14).BorderWidth(1).BorderColor(p.hairline).Padding(20).Center().Gap(10).Children(func() {
-			renderTrayPreviewBar(c, p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
-			a.renderScriptMenuCard(c, sc, &runState{res: res}, meta, barThemeFor(c, a.barPreviewTheme), false)
+		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+			renderTrayPreviewBar(p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
+			a.renderScriptMenuCard(sc, &runState{res: res}, meta, barThemeFor(a.barPreviewTheme), false)
 		})
 		return
 	}
@@ -1364,13 +1395,13 @@ func (a *app) communityLiveSandboxView(c *ui.Context, detail community.WidgetDet
 	runKey := sandboxApp.runKeyOf(sc.ID, sc, meta, nil)
 	sandboxApp.runs[runKey] = &runState{res: res}
 
-	ui.Column(c).FillWidth().Background(stageBG).Radius(14).BorderWidth(1).BorderColor(p.hairline).Padding(20).Center().Children(func() {
-		sandboxApp.card(c, sc, store.CardBox{Span: span, Height: cardH}, span, cardW)
+	ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		sandboxApp.card(sc, store.CardBox{Span: span, Height: cardH}, span, cardW)
 	})
 }
 
-func (a *app) communityCachedScreenshotView(c *ui.Context, detail community.WidgetDetail) {
-	p := pal(c)
+func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
+	p := pal()
 	m := detail.Manifest
 	e := a.ensureCommunityPreview(m)
 
@@ -1390,46 +1421,48 @@ func (a *app) communityCachedScreenshotView(c *ui.Context, detail community.Widg
 		}
 	}
 
-	stageBG := ui.Hex("#EAEFF6")
+	stageBG := style.Hex("#EAEFF6")
 	if wantDark {
-		stageBG = ui.Hex("#0B0E14")
+		stageBG = style.Hex("#0B0E14")
 	}
-	ui.Column(c).FillWidth().Background(stageBG).Radius(14).BorderWidth(1).BorderColor(p.hairline).Padding(16).Center().Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		if imgSrc != nil {
-			ui.Image(c, imgSrc).Fit(ui.Contain).FillWidth().Height(300)
+			src := imgSrc
+			ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(300))
 		} else {
-			ui.Column(c).Height(220).Center().Gap(8).Children(func() {
-				ui.Icon(c, icon(safeCommunityIcon(m.Icon, m.Kind))).FontSize(24).TextColor(p.muted)
+			ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+				ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(24), style.TextColor(p.muted))
 				lbl := tr("正在本机生成高清预览图…")
 				if e != nil && e.err != "" {
 					lbl = e.err
 				}
-				ui.Text(c, lbl).FontSize(fsSmall).TextColor(p.muted)
+				ui.Text(lbl).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 			})
 		}
 	})
 
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("由本机缓存或市场预渲染提供（离线也可查看）")).FontSize(fsTiny).TextColor(p.muted).Grow(1)
-		if btn(c.Key("comm-re-render"), tr("重新自主渲染")).Clicked() {
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(tr("由本机缓存或市场预渲染提供（离线也可查看）")).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1))
+		btn(tr("重新自主渲染")).OnClick(func() {
 			digest := commSourceDigest(m)
 			if a.comm.previews != nil {
 				delete(a.comm.previews, m.ID+"@"+digest)
 			}
 			a.clearCommCachePreviewImages(m.ID, digest)
 			a.ensureCommunityPreview(m)
-		}
+			a.bump()
+		})
 	})
 }
 
 // communityPublishPage renders the dedicated /community/publish zero-login
 // publish page with autonomous local screenshot capture & preview.
-func (a *app) communityPublishPage(c *ui.Context, compact bool) {
-	p := pal(c)
+func (a *app) communityPublishPage(compact bool) {
+	p := pal()
 
-	page(c, compact, func() {
+	page(compact, func() {
 		if compact {
-			subheader(c, a, tr("直接发布组件"), tr("免登录、无需提 PR，直发开放 GitHub 仓库"), nil)
+			subheader(a, tr("直接发布组件"), tr("免登录、无需提 PR，直发开放 GitHub 仓库"), nil)
 		}
 
 		// Quick-pick from local .js / .bar components.
@@ -1441,17 +1474,18 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 		}
 
 		formCard := func() {
-			card(c).FillWidth().Padding(18).Gap(12).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					ui.Text(c, tr("组件信息与源码")).FontSize(fsHeading).Bold()
-					hint(c, tr("无需登录即可直接发布；默认由客户端在用户本机自主渲染效果图，无需必须上传截图"))
+			card().Style(style.Width(style.Fill), style.Padding(18), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.Gap(2)).Children(func() {
+					ui.Text(tr("组件信息与源码")).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold))
+					hint(tr("无需登录即可直接发布；默认由客户端在用户本机自主渲染效果图，无需必须上传截图"))
 				})
 
 				if len(locals) > 0 {
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, tr("从本地组件快速填充")).FontSize(fsSmall).FontWeight(500).TextColor(p.muted)
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+						ui.Text(tr("从本地组件快速填充")).Style(style.FontSize(fsSmall), style.FontWeight(500), style.TextColor(p.muted))
+						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 							for _, sc := range locals {
+								sc := sc
 								selected := a.comm.pubSourceID == sc.ID
 								fg, bg := p.text, p.chip
 								if selected {
@@ -1470,26 +1504,27 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 								if sc.IsBar() {
 									lbl += " (.bar)"
 								}
-								b := ui.ButtonBase(c.Key("comm-pick-"+sc.ID)).
-									Padding(4, 9).
-									Radius(r).
-									Background(bg).
-									Cursor(ui.CursorPointer).
-									Label(lbl)
+								bAttrs := []style.Attr{
+									style.Padding(4, 9), style.Radius(r), style.Background(bg), style.Cursor(style.CursorPointer),
+								}
 								if isMac() {
-									b = b.BorderWidth(1).BorderColor(macBlack)
+									bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
 								}
-								if b.Children(func() {
-									ui.Text(c, lbl).FontSize(fsTiny).TextColor(fg).NoWrap()
-								}).Clicked() {
+								ui.ButtonBase().Key("comm-pick-"+sc.ID).
+									Style(bAttrs...).
+									Label(lbl).
+									Children(func() {
+										ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(fg), style.NoWrap(true))
+									}).OnClick(func() {
 									a.fillPublishFromScript(sc)
-								}
+									a.bump()
+								})
 							}
 						})
 					})
 				}
 
-				ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
 
 				fieldRow := func(left, right func()) {
 					if compact {
@@ -1497,117 +1532,119 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 						right()
 						return
 					}
-					ui.Row(c).FillWidth().Gap(12).Children(func() {
-						ui.Column(c).Grow(1).Children(left)
-						ui.Column(c).Grow(1).Children(right)
+					ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+						ui.Column().Style(style.Grow(1)).Children(left)
+						ui.Column().Style(style.Grow(1)).Children(right)
 					})
 				}
 
 				fieldRow(
 					func() {
-						field(c, tr("组件名称"), "", func() {
-							textInput(c, &a.comm.pubName, tr("例如：实时金价看板"))
+						field(tr("组件名称"), "", func() {
+							textInput(&a.comm.pubName, tr("例如：实时金价看板"), a.bump)
 						})
 					},
 					func() {
-						field(c, tr("署名（可选）"), "", func() {
-							textInput(c, &a.comm.pubAuthor, tr("留空显示为「匿名开发者」"))
+						field(tr("署名（可选）"), "", func() {
+							textInput(&a.comm.pubAuthor, tr("留空显示为「匿名开发者」"), a.bump)
 						})
 					},
 				)
 
 				fieldRow(
 					func() {
-						field(c, tr("组件类型"), "", func() {
-							segmented(c, &a.comm.pubKindIdx, tr("卡片 .js"), tr("状态栏 .bar"))
+						field(tr("组件类型"), "", func() {
+							segmented(&a.comm.pubKindIdx, a.bump, tr("卡片 .js"), tr("状态栏 .bar"))
 						})
 					},
 					func() {
-						field(c, tr("分类"), "", func() {
+						field(tr("分类"), "", func() {
 							labels := make([]string, len(publishCategories))
 							for i, cat := range publishCategories {
 								labels[i] = tr(cat.label)
 							}
-							dropdown(c, &a.comm.pubCatIdx, labels...)
+							dropdown(&a.comm.pubCatIdx, a.bump, labels...)
 						})
 					},
 				)
 
 				fieldRow(
 					func() {
-						field(c, tr("一句话简介"), "", func() {
-							textInput(c, &a.comm.pubDesc, tr("说明组件用途与数据来源"))
+						field(tr("一句话简介"), "", func() {
+							textInput(&a.comm.pubDesc, tr("说明组件用途与数据来源"), a.bump)
 						})
 					},
 					func() {
-						field(c, tr("自定义 ID（可选）"), "", func() {
-							textInput(c, &a.comm.pubID, tr("留空自动生成，如 gold-monitor")).
+						field(tr("自定义 ID（可选）"), "", func() {
+							textInput(&a.comm.pubID, tr("留空自动生成，如 gold-monitor"), a.bump).
 								Capitalize(ui.CapitalizeNone).
 								Autocorrect(false)
 						})
 					},
 				)
 
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 					lines := 0
 					if a.comm.pubSource != "" {
 						lines = strings.Count(a.comm.pubSource, "\n") + 1
 					}
-					ui.Text(c, fmt.Sprintf(tr("组件源码 · %d 行 · %.1f KB"), lines, float64(len(a.comm.pubSource))/1024)).
-						FontSize(fsSmall).TextColor(p.muted)
-					ui.Spacer(c)
+					ui.Textf(tr("组件源码 · %d 行 · %.1f KB"), lines, float64(len(a.comm.pubSource))/1024).
+						Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+					ui.Spacer()
 					toggleLabel := tr("展开编辑源码")
 					if a.comm.pubSourceExpand {
 						toggleLabel = tr("收起源码")
 					}
-					if btn(c, toggleLabel).Clicked() {
+					btn(toggleLabel).OnClick(func() {
 						a.comm.pubSourceExpand = !a.comm.pubSourceExpand
-					}
+						a.bump()
+					})
 				})
 				if a.comm.pubSourceExpand || strings.TrimSpace(a.comm.pubSource) == "" {
-					textArea(c, &a.comm.pubSource, tr("粘贴 .js 模块代码或 .bar XML 源码"), 10).
-						Font("monospace").
-						FontSize(fsSmall).
+					textArea(&a.comm.pubSource, tr("粘贴 .js 模块代码或 .bar XML 源码"), 10, a.bump).
 						Capitalize(ui.CapitalizeNone).
-						Autocorrect(false)
+						Autocorrect(false).
+						Style(style.Font("monospace"), style.FontSize(fsSmall))
 				}
 
-				field(c, tr("更新日志（可选，Markdown）"), "", func() {
-					textArea(c, &a.comm.pubChangelog, tr("例如：## v1.0.0\n- 首次发布"), 3).
-						FontSize(fsSmall)
+				field(tr("更新日志（可选，Markdown）"), "", func() {
+					textArea(&a.comm.pubChangelog, tr("例如：## v1.0.0\n- 首次发布"), 3, a.bump).
+						Style(style.FontSize(fsSmall))
 				})
-				field(c, tr("演示 mock 数据（可选，JSON）"), "", func() {
-					textArea(c, &a.comm.pubMock, tr("供无网环境预览联网/命令组件"), 3).
-						Font("monospace").
-						FontSize(fsTiny).
+				field(tr("演示 mock 数据（可选，JSON）"), "", func() {
+					textArea(&a.comm.pubMock, tr("供无网环境预览联网/命令组件"), 3, a.bump).
 						Capitalize(ui.CapitalizeNone).
-						Autocorrect(false)
+						Autocorrect(false).
+						Style(style.Font("monospace"), style.FontSize(fsTiny))
 				})
 
 				if compact {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						pubLabel := tr("直接发布")
 						if a.comm.busy {
 							pubLabel = tr("发布中…")
 						}
-						if primaryBtn(c, pubLabel).Clicked() && !a.comm.busy {
-							a.submitPublish()
-						}
-						if btn(c, tr("返回")).Clicked() {
+						primaryBtn(pubLabel).OnClick(func() {
+							if !a.comm.busy {
+								a.submitPublish()
+								a.bump()
+							}
+						})
+						btn(tr("返回")).OnClick(func() {
 							a.router.Back()
-						}
+						})
 					})
 				}
 			})
 		}
 
 		previewCard := func() {
-			card(c).FillWidth().Padding(18).Gap(12).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, tr("效果截图（可选）")).FontSize(fsHeading).Bold().Grow(1)
-					choose(c, &a.comm.pubPreviewTheme, tr("浅色"), tr("深色"))
+			card().Style(style.Width(style.Fill), style.Padding(18), style.Gap(12)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Text(tr("效果截图（可选）")).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold), style.Grow(1))
+					choose(&a.comm.pubPreviewTheme, a.bump, tr("浅色"), tr("深色"))
 				})
-				hint(c, tr("即使不上传图片，其他用户的客户端也会本机缓存并自主渲染出完整预览；你也可以点下方按钮自主截取高清对比图随源码一并上传。"))
+				hint(tr("即使不上传图片，其他用户的客户端也会本机缓存并自主渲染出完整预览；你也可以点下方按钮自主截取高清对比图随源码一并上传。"))
 
 				wantDark := a.comm.pubPreviewTheme == 1
 				var imgSrc ui.ImageSource
@@ -1617,47 +1654,56 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 					imgSrc = a.comm.pubPreviewLightImg
 				}
 
-				stageBG := ui.Hex("#EAEFF6")
+				stageBG := style.Hex("#EAEFF6")
 				if wantDark {
-					stageBG = ui.Hex("#0B0E14")
+					stageBG = style.Hex("#0B0E14")
 				}
-				ui.Box(c).FillWidth().Height(220).Radius(radControl + 2).Background(stageBG).BorderWidth(1).BorderColor(p.hairline).Center().Clip().Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(220), style.Radius(radControl+2), style.Background(stageBG), style.BorderWidth(1), style.BorderColor(p.hairline), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip)).Children(func() {
 					if imgSrc != nil {
-						ui.Image(c, imgSrc).Fit(ui.Contain).Absolute().Fill()
+						src := imgSrc
+						ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 					} else {
-						ui.Column(c).Center().Gap(6).Children(func() {
-							ui.Icon(c, icon("maximize-2")).FontSize(22).TextColor(p.muted)
-							ui.Text(c, tr("点击「自主截取预览图」生成明暗双主题效果图")).FontSize(fsTiny).TextColor(p.muted)
+						ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+							ui.Icon(icon("maximize-2")).Style(style.FontSize(22), style.TextColor(p.muted))
+							ui.Text(tr("点击「自主截取预览图」生成明暗双主题效果图")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 						})
 					}
 				})
 
-				ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 					if compact {
 						capLabel := tr("自主截取预览图")
 						if a.comm.pubCapBusy {
 							capLabel = tr("正在截图…")
 						}
-						if btn(c.Key("comm-pub-cap"), capLabel).Clicked() && !a.comm.pubCapBusy {
-							a.capturePublishPreviews()
-						}
+						btn(capLabel).OnClick(func() {
+							if !a.comm.pubCapBusy {
+								a.capturePublishPreviews()
+								a.bump()
+							}
+						})
 					}
-					if !isMobile() && btn(c.Key("comm-pub-pick"), tr("选择本地 PNG")).Clicked() {
-						a.pickPublishPreviewFile()
+					if !isMobile() {
+						btn(tr("选择本地 PNG")).OnClick(func() {
+							a.pickPublishPreviewFile()
+						})
 					}
-					if a.comm.pubPreviewLightImg != nil && btn(c.Key("comm-pub-clr"), tr("清除截图")).Clicked() {
-						a.comm.pubPreviewLightPNG = nil
-						a.comm.pubPreviewDarkPNG = nil
-						a.comm.pubPreviewLightImg = nil
-						a.comm.pubPreviewDarkImg = nil
-						a.comm.pubAttachPreview = false
+					if a.comm.pubPreviewLightImg != nil {
+						btn(tr("清除截图")).OnClick(func() {
+							a.comm.pubPreviewLightPNG = nil
+							a.comm.pubPreviewDarkPNG = nil
+							a.comm.pubPreviewLightImg = nil
+							a.comm.pubPreviewDarkImg = nil
+							a.comm.pubAttachPreview = false
+							a.bump()
+						})
 					}
 				})
 
 				if a.comm.pubPreviewLightImg != nil || a.comm.pubPreviewDarkImg != nil {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, tr("发布时附带上传预览图")).FontSize(fsSmall).Grow(1)
-						sw(c, &a.comm.pubAttachPreview)
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(tr("发布时附带上传预览图")).Style(style.FontSize(fsSmall), style.Grow(1))
+						sw(&a.comm.pubAttachPreview, a.bump)
 					})
 				}
 			})
@@ -1668,14 +1714,15 @@ func (a *app) communityPublishPage(c *ui.Context, compact bool) {
 			previewCard()
 			return
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(cardGap).Children(func() {
-			ui.Column(c).Grow(3).MinWidth(0).Children(formCard)
-			ui.Column(c).Width(330).Shrink(0).Children(previewCard)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(cardGap)).Children(func() {
+			ui.Column().Style(style.Grow(3), style.MinWidth(0)).Children(formCard)
+			ui.Column().Style(style.Width(330), style.NoShrink(true)).Children(previewCard)
 		})
 	})
 }
 
-func markdownDocView(c *ui.Context, src string) ui.Element {
+func markdownDocView(src string) ui.Element {
+	c := ui.Current()
 	opts := markdown.Options{}
 	opts.EnableFrontmatter()
 	opts.OnLink = func(dest string) {
@@ -1683,7 +1730,7 @@ func markdownDocView(c *ui.Context, src string) ui.Element {
 			c.OpenURL(dest)
 		}
 	}
-	return markdown.View(c.Key("md-doc"), src, &opts)
+	return markdown.View(src, &opts).Key("md-doc")
 }
 
 func escapeMDCell(s string) string {
@@ -1753,9 +1800,9 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 	return b.String()
 }
 
-func (a *app) communityMarkdownDocView(c *ui.Context, detail community.WidgetDetail) {
-	ui.Column(c).FillWidth().Padding(4, 2).Children(func() {
-		markdownDocView(c, buildCommunityDetailMarkdown(detail)).FillWidth()
+func (a *app) communityMarkdownDocView(detail community.WidgetDetail) {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 2)).Children(func() {
+		markdownDocView(buildCommunityDetailMarkdown(detail)).Style(style.Width(style.Fill))
 	})
 }
 

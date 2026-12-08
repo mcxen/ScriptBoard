@@ -9,7 +9,7 @@ import (
 func absent(t *testing.T, tt *ui.Tester, texts ...string) {
 	t.Helper()
 	for _, s := range texts {
-		if _, ok := tt.Access(s); ok {
+		if _, ok := tt.AccessNamed(s); ok {
 			t.Errorf("%q is on the screen", s)
 		}
 	}

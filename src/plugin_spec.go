@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/feedback"
 
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
@@ -134,28 +134,28 @@ func (a *app) scriptNote(sc store.Script) string {
 }
 
 // specInfoChips renders the origin, version, platform, and capability chips of sc.
-func (a *app) specInfoChips(c *ui.Context, sc store.Script) {
-	p := pal(c)
+func (a *app) specInfoChips(sc store.Script) {
+	p := pal()
 	m, err := a.metaOf(sc)
 	if err != nil {
 		return
 	}
 	r := spec.Resolve(m)
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-		chip(c, originLabel(a.originOf(sc)), p.accent, p.accentSoft)
+	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
+		chip(originLabel(a.originOf(sc)), p.accent, p.accentSoft)
 		if m.Version != "" {
-			chip(c, "v"+m.Version, p.muted, p.chip)
+			chip("v"+m.Version, p.muted, p.chip)
 		}
 		if pl := platformLabel(r); pl != "" {
-			chip(c, pl, p.warn, p.warn.Alpha(0.14))
+			chip(pl, p.warn, p.warn.Alpha(0.14))
 		} else {
-			chip(c, tr("电脑与手机"), p.muted, p.chip)
+			chip(tr("电脑与手机"), p.muted, p.chip)
 		}
 		for _, n := range r.Needs {
 			if caps.DesktopOnly[n] {
-				chip(c, needLabel(n), p.warn, p.warn.Alpha(0.14))
+				chip(needLabel(n), p.warn, p.warn.Alpha(0.14))
 			} else {
-				chip(c, needLabel(n), p.muted, p.chip)
+				chip(needLabel(n), p.muted, p.chip)
 			}
 		}
 	})
@@ -163,25 +163,25 @@ func (a *app) specInfoChips(c *ui.Context, sc store.Script) {
 
 // specInfoAlerts renders only actionable permission grants, unsupported-OS
 // notices, and metadata validation warnings.
-func (a *app) specInfoAlerts(c *ui.Context, sc store.Script) {
-	p := pal(c)
+func (a *app) specInfoAlerts(sc store.Script) {
+	p := pal()
 	m, err := a.metaOf(sc)
 	if err != nil {
 		return
 	}
 	r := spec.Resolve(m)
-	a.grantRows(c, sc)
+	a.grantRows(sc)
 	if !r.SupportsOS(caps.OS()) {
-		notice(c, errUnsupported(r).Error(), feedback.Warning)
+		notice(errUnsupported(r).Error(), alertWarning)
 	}
 	for _, problem := range r.Problems {
-		ui.Text(c, "⚠ "+problem).FontSize(fsSmall).TextColor(p.warn)
+		ui.Text("⚠ "+problem).Style(style.FontSize(fsSmall), style.TextColor(p.warn))
 	}
 }
 
 // specSummaryCaption renders a single quiet metadata line (origin, version, and
 // description) without a noisy row of pills.
-func (a *app) specSummaryCaption(c *ui.Context, sc store.Script) {
+func (a *app) specSummaryCaption(sc store.Script) {
 	m, err := a.metaOf(sc)
 	if err != nil {
 		return
@@ -195,22 +195,22 @@ func (a *app) specSummaryCaption(c *ui.Context, sc store.Script) {
 		parts = append(parts, desc)
 	}
 	if len(parts) > 0 {
-		hint(c, strings.Join(parts, " · "))
+		hint(strings.Join(parts, " · "))
 	}
 }
 
 // specInfo is the block under the draft's name: its origin, version, platforms
 // and needs as chips, its description, and what is wrong with its meta().
-func (a *app) specInfo(c *ui.Context, sc store.Script) {
+func (a *app) specInfo(sc store.Script) {
 	m, err := a.metaOf(sc)
 	if err != nil {
 		return
 	}
-	a.specInfoChips(c, sc)
+	a.specInfoChips(sc)
 	if m.Description != "" {
-		hint(c, m.Description)
+		hint(m.Description)
 	}
-	a.specInfoAlerts(c, sc)
+	a.specInfoAlerts(sc)
 }
 
 // canDelete reports whether a script can be removed from the editor: the
@@ -229,6 +229,7 @@ func (a *app) deleteDraft() {
 	if a.confirmDelete != a.draft.ID {
 		a.confirmDelete = a.draft.ID
 		a.status = tr("再点一次「确认删除」才会删除")
+		a.bump()
 		return
 	}
 	id := a.draft.ID
@@ -283,31 +284,31 @@ func (a *app) restoreDraft() {
 // (the computer's files, programs, a service key), whether the user allowed
 // each, and the button that allows or takes it back. The script does not run
 // without them.
-func (a *app) grantRows(c *ui.Context, sc store.Script) {
+func (a *app) grantRows(sc store.Script) {
 	if a.trusted(sc) {
 		return
 	}
-	p := pal(c)
+	p := pal()
 	for _, n := range a.needsOf(sc) {
 		if !caps.Sensitive[n] {
 			continue
 		}
 		n := n
 		on := a.granted(sc, n)
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
 			state, color := tr("未授权"), p.warn
 			if on {
 				state, color = tr("已授权"), p.down
 			}
-			ui.Text(c, needLabel(n)).FontSize(fsSmall)
-			chip(c, state, color, color.Alpha(0.14))
+			ui.Text(needLabel(n)).Style(style.FontSize(fsSmall))
+			chip(state, color, color.Alpha(0.14))
 			label := tr("授权")
 			if on {
 				label = tr("撤销")
 			}
-			if btn(c, label).Clicked() {
+			btn(label).OnClick(func() {
 				a.setGrant(sc.ID, n, !on)
-			}
+			})
 		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -119,87 +120,68 @@ func formatRefreshCadence(sec int) string {
 
 // renderTrayPreviewBar draws a compact simulated macOS menu bar pill showing
 // the live tray icon, title, health dot, and refresh cadence.
-func renderTrayPreviewBar(c *ui.Context, p palette, iconName, title, tooltip string, degraded bool, refreshSec int) {
+func renderTrayPreviewBar(p palette, iconName, title, tooltip string, degraded bool, refreshSec int) {
 	if strings.TrimSpace(title) == "" {
 		title = "--"
 	}
-	barBG := ui.Hex("#1C1F26")
-	barFG := ui.Hex("#F3F4F6")
-	barMuted := ui.Hex("#9CA3AF")
-	pillBG := ui.Hex("#2B303B")
+	barBG := s.Hex("#1C1F26")
+	barFG := s.Hex("#F3F4F6")
+	barMuted := s.Hex("#9CA3AF")
+	pillBG := s.Hex("#2B303B")
 	if !p.dark {
-		barBG = ui.Hex("#E7EAF0")
-		barFG = ui.Hex("#18181B")
-		barMuted = ui.Hex("#6B7280")
-		pillBG = ui.Hex("#FFFFFF")
+		barBG = s.Hex("#E7EAF0")
+		barFG = s.Hex("#18181B")
+		barMuted = s.Hex("#6B7280")
+		pillBG = s.Hex("#FFFFFF")
 	}
 	dotCol := p.accent
 	if degraded {
 		dotCol = p.warn
 	}
 
-	ui.Row(c).
-		FillWidth().
-		Height(32).
-		Padding(0, 10).
-		Radius(10).
-		Background(barBG).
-		BorderWidth(1).
-		BorderColor(p.hairline).
-		AlignItems(ui.Center).
-		Gap(8).
+	ui.Row().
+		Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Radius(10), s.Background(barBG), s.BorderWidth(1), s.BorderColor(p.hairline), s.Align(s.Center), s.Gap(8)).
 		Tooltip(tooltip).
 		Children(func() {
-			ui.Text(c, tr("菜单栏预览")).FontSize(fsTiny).FontWeight(500).TextColor(barMuted)
-			ui.Spacer(c)
+			ui.Text(tr("菜单栏预览")).Style(s.FontSize(fsTiny), s.FontWeight(500), s.TextColor(barMuted))
+			ui.Spacer()
 			if cad := formatRefreshCadence(refreshSec); cad != "" {
-				ui.Text(c, cad).FontSize(fsTiny).FontFeatures("tnum").TextColor(barMuted)
+				ui.Text(cad).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(barMuted))
 			}
-			ui.Row(c).
-				Height(22).
-				Padding(0, 8).
-				Radius(6).
-				Background(pillBG).
-				AlignItems(ui.Center).
-				Gap(5).
+			ui.Row().
+				Style(s.Height(22), s.Padding(0, 8), s.Radius(6), s.Background(pillBG), s.Align(s.Center), s.Gap(5)).
 				Children(func() {
-					ui.Box(c).Size(6, 6).Radius(3).Background(dotCol)
+					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dotCol))
 					if iconName != "" {
-						ui.Icon(c, icon(iconName)).FontSize(12).TextColor(barFG)
+						ui.Icon(icon(iconName)).Style(s.FontSize(12), s.TextColor(barFG))
 					}
-					ui.Text(c, title).FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(barFG).SingleLine().Ellipsis("…")
+					ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(barFG), s.SingleLine(true), s.Ellipsis("…"))
 				})
 		})
 }
 
 // renderMenuEntriesPreview shows a compact read-only preview of dropdown menu
 // entries declared by a script (or synthesized by resolveScriptMenuBar).
-func renderMenuEntriesPreview(c *ui.Context, p palette, entries []engine.MenuEntry) {
+func renderMenuEntriesPreview(p palette, entries []engine.MenuEntry) {
 	if len(entries) == 0 {
 		return
 	}
-	ui.Column(c).
-		FillWidth().
-		Padding(10, 12).
-		Radius(10).
-		Background(p.chip).
-		BorderWidth(1).
-		BorderColor(p.hairline).
-		Gap(4).
+	ui.Column().
+		Style(s.Width(s.Fill), s.Padding(10, 12), s.Radius(10), s.Background(p.chip), s.BorderWidth(1), s.BorderColor(p.hairline), s.Gap(4)).
 		Children(func() {
-			ui.Text(c, tr("下拉菜单项")).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
+			ui.Text(tr("下拉菜单项")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
 			for _, it := range entries {
 				if it.Separator {
-					ui.Box(c).FillWidth().Height(1).Background(p.hairline)
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
 					continue
 				}
 				if strings.TrimSpace(it.Label) == "" {
 					continue
 				}
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, it.Label).FontSize(fsTiny).TextColor(p.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Text(it.Label).Style(s.FontSize(fsTiny), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 					if it.Action != "" {
-						ui.Text(c, it.Action).Font("monospace").FontSize(10).TextColor(p.faint).SingleLine()
+						ui.Text(it.Action).Style(s.Font("monospace"), s.FontSize(10), s.TextColor(p.faint), s.SingleLine(true))
 					}
 				})
 			}

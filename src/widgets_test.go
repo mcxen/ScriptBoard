@@ -219,6 +219,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	setLang(langEN)
 	a.applyTemplate("progressBar")
 	a.visual.tab = 1
+	a.bump()
 	settle(tt)
 	settle(tt)
 	requireText(t, tt, "Visual")

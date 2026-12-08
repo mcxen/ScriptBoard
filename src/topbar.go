@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/lucide"
 
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
@@ -20,7 +20,7 @@ import (
 type topBarScene struct {
 	name  string
 	match func(path string) bool
-	build func(a *app, c *ui.Context, p palette, path string)
+	build func(a *app, p palette, path string)
 }
 
 func (a *app) topBarScenes() []topBarScene {
@@ -88,172 +88,157 @@ func (a *app) topBarScenes() []topBarScene {
 	}
 }
 
-func (a *app) topBarMainContent(c *ui.Context, p palette, path string) {
+func (a *app) topBarMainContent(p palette, path string) {
 	for _, sc := range a.topBarScenes() {
 		if sc.match(path) {
-			sc.build(a, c, p, path)
+			sc.build(a, p, path)
 			return
 		}
 	}
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, appName()).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		ui.Spacer(c)
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(appName()).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
+		ui.Spacer()
 	})
 }
 
-func topBarDivider(c *ui.Context, p palette) {
-	ui.Box(c).Width(1).Height(14).Background(p.hairline).Shrink(0)
+func topBarDivider(p palette) {
+	ui.Box().Style(style.Width(1), style.Height(14), style.Background(p.hairline), style.NoShrink(true))
 }
 
-func topBarSVGIconBtn(c *ui.Context, key string, svg *ui.SVG, tip string, danger, active bool) ui.Element {
-	p := pal(c)
+func topBarSVGIconBtn(key string, svg *ui.SVG, tip string, danger, active bool) ui.Element {
+	p := pal()
 	if isMac() {
-		b := ui.ButtonBase(c.Key(key)).
-			Size(26, 26).
-			Radius(0).
-			Center().
-			Cursor(ui.CursorPointer).
-			Tooltip(tip).
-			Label(tip)
 		fg := macBlack
-		if active {
-			b = b.Background(macAccent).BorderWidth(1).BorderColor(macBlack)
-			fg = macWhite
-		} else {
-			bg := macFace
-			if b.Hovered() {
-				bg = macWhite
-				if danger {
-					fg = p.up
-				}
-			}
-			b = macBevel(b.Background(bg), false)
+		attrs := []style.Attr{
+			style.Width(26), style.Height(26), style.Radius(0),
+			style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
 		}
-		return b.Children(func() {
-			ui.Icon(c, svg).FontSize(13).TextColor(fg)
+		if active {
+			fg = macWhite
+			attrs = append(attrs, style.Background(macAccent), style.BorderWidth(1), style.BorderColor(macBlack))
+			return ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip).Children(func() {
+				ui.Icon(svg).Style(style.FontSize(13), style.TextColor(fg))
+			})
+		}
+		attrs = append(attrs, style.Background(macFace), style.Hover(style.Background(macWhite)))
+		return macBevel(ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip), false).Children(func() {
+			ui.Icon(svg).Style(style.FontSize(13), style.TextColor(fg))
 		})
 	}
-	b := ui.ButtonBase(c.Key(key)).
-		Size(28, 28).
-		Radius(radControl).
-		Center().
-		Cursor(ui.CursorPointer).
-		Tooltip(tip).
-		Label(tip)
 	fg := p.muted
-	if active {
-		b = b.Background(p.card).BorderWidth(1).BorderColor(p.accent)
-		fg = p.accent
-	} else if b.Hovered() {
-		if danger {
-			b = b.Background(p.up.Alpha(0.12)).BorderWidth(1).BorderColor(p.up.Alpha(0.28))
-			fg = p.up
-		} else {
-			b = b.Background(p.hover).BorderWidth(1).BorderColor(p.hairline)
-			fg = p.text
-		}
+	attrs := []style.Attr{
+		style.Width(28), style.Height(28), style.Radius(radControl),
+		style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
 	}
-	return b.Children(func() {
-		ui.Icon(c, svg).FontSize(14).TextColor(fg)
+	if active {
+		attrs = append(attrs, style.Background(p.card), style.BorderWidth(1), style.BorderColor(p.accent))
+		fg = p.accent
+	} else if danger {
+		attrs = append(attrs, style.Hover(style.Of(style.Background(p.up.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(p.up.Alpha(0.28)))))
+	} else {
+		attrs = append(attrs, style.Hover(style.Of(style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline))))
+	}
+	return ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip).Children(func() {
+		ui.Icon(svg).Style(style.FontSize(14), style.TextColor(fg))
 	})
 }
 
-func topBarPillToggle(c *ui.Context, key string, svg *ui.SVG, text string, active, warn bool) ui.Element {
-	p := pal(c)
+func topBarPillToggle(key string, svg *ui.SVG, text string, active, warn bool) ui.Element {
+	p := pal()
 	if isMac() {
-		b := macBevel(ui.ButtonBase(c.Key(key)).
-			Height(26).Padding(0, 9).Gap(5).Radius(0).
-			AlignItems(ui.Center).Justify(ui.Center).
-			Cursor(ui.CursorPointer).Label(text), active)
 		fg, bg := macBlack, macFace
+		attrs := []style.Attr{
+			style.Height(26), style.Padding(0, 9), style.Gap(5), style.Radius(0),
+			style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+		}
 		if active {
 			fg, bg = macWhite, macAccent
-		} else if b.Hovered() {
-			bg = macWhite
+			attrs = append(attrs, style.Background(bg))
+		} else {
+			attrs = append(attrs, style.Background(bg), style.Hover(style.Background(macWhite)))
 		}
-		return b.Background(bg).Children(func() {
+		b := macBevel(ui.ButtonBase().Key(key).Style(attrs...).Label(text), active)
+		return b.Children(func() {
 			if svg != nil {
-				ui.Icon(c, svg).FontSize(12).TextColor(fg)
+				ui.Icon(svg).Style(style.FontSize(12), style.TextColor(fg))
 			}
-			ui.Text(c, text).FontSize(fsCaption).TextColor(fg).NoWrap()
+			ui.Text(text).Style(style.FontSize(fsCaption), style.TextColor(fg), style.NoWrap(true))
 		})
 	}
-	b := ui.ButtonBase(c.Key(key)).
-		Height(28).
-		Padding(0, 9).
-		Gap(5).
-		Radius(radControl).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Cursor(ui.CursorPointer).
-		Label(text)
-	fg := p.muted
-	weight := 500
+	fg := p.text
+	weight := style.Weight(500)
+	attrs := []style.Attr{
+		style.Height(28), style.Padding(0, 9), style.Gap(5), style.Radius(radControl),
+		style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+	}
 	if active {
 		tone := p.accent
 		if warn {
 			tone = p.warn
 		}
-		b = b.Background(tone.Alpha(0.12)).BorderWidth(1).BorderColor(tone.Alpha(0.42))
+		attrs = append(attrs, style.Background(tone.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(tone.Alpha(0.42)))
 		fg = tone
-		weight = 600
-	} else if b.Hovered() {
-		b = b.Background(p.hover).BorderWidth(1).BorderColor(p.border)
-		fg = p.text
+		weight = style.Weight(600)
 	} else {
-		b = b.Background(p.card).BorderWidth(1).BorderColor(p.border)
-		fg = p.text
+		attrs = append(attrs,
+			style.Background(p.card), style.BorderWidth(1), style.BorderColor(p.border),
+			style.Hover(style.Background(p.hover)),
+		)
 	}
-	return b.Children(func() {
+	return ui.ButtonBase().Key(key).Style(attrs...).Label(text).Children(func() {
 		if svg != nil {
-			ui.Icon(c, svg).FontSize(13).TextColor(fg)
+			ui.Icon(svg).Style(style.FontSize(13), style.TextColor(fg))
 		}
-		ui.Text(c, text).FontSize(12).FontWeight(weight).TextColor(fg).NoWrap()
+		ui.Text(text).Style(style.FontSize(12), style.FontWeight(weight), style.TextColor(fg), style.NoWrap(true))
 	})
 }
 
-func (a *app) topBarResetBtn(c *ui.Context, p palette, sc store.Script) {
+func (a *app) topBarResetBtn(p palette, sc store.Script) {
 	if a.confirmReset == sc.ID {
-		b := ui.ButtonBase(c.Key("tb-reset:"+sc.ID)).
-			Height(28).Padding(0, 9).Radius(radControl).
-			Background(p.warn.Alpha(0.14)).BorderWidth(1).BorderColor(p.warn.Alpha(0.45)).
-			AlignItems(ui.Center).Gap(5).Cursor(ui.CursorPointer).
+		b := ui.ButtonBase().Key("tb-reset:"+sc.ID).
+			Style(
+				style.Height(28), style.Padding(0, 9), style.Radius(radControl),
+				style.Background(p.warn.Alpha(0.14)), style.BorderWidth(1), style.BorderColor(p.warn.Alpha(0.45)),
+				style.Align(style.Center), style.Gap(5), style.Cursor(style.CursorPointer),
+			).
 			Tooltip(tr("确认重置")).Label(tr("确认重置"))
-		if b.Children(func() {
-			ui.Icon(c, icon("eraser")).FontSize(13).TextColor(p.warn)
-			ui.Text(c, tr("确认重置")).FontSize(11.5).FontWeight(600).TextColor(p.warn).NoWrap()
-		}).Clicked() {
+		b.Children(func() {
+			ui.Icon(icon("eraser")).Style(style.FontSize(13), style.TextColor(p.warn))
+			ui.Text(tr("确认重置")).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(p.warn), style.NoWrap(true))
+		}).OnClick(func() {
 			a.clickReset(sc)
-		}
+			a.bump()
+		})
 		return
 	}
-	if toolbarIconBtn(c, "tb-reset:"+sc.ID, "eraser", tr("重置数据"), false, false).Clicked() {
+	toolbarIconBtn("tb-reset:"+sc.ID, "eraser", tr("重置数据"), false, false).OnClick(func() {
 		a.clickReset(sc)
-	}
+		a.bump()
+	})
 }
 
-func (a *app) topBarRefreshControl(c *ui.Context, p palette, key, stateKey, tip string, onClick func()) {
+func (a *app) topBarRefreshControl(p palette, key, stateKey, tip string, onClick func()) {
 	st := a.refreshStateOf(stateKey)
-	a.refreshIconButton(c, key, stateKey, tip, 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, onClick)
+	a.refreshIconButton(key, stateKey, tip, 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, onClick)
 	switch st.phase {
 	case refreshRunning:
-		ui.Text(c, tr("刷新中…")).FontSize(11.5).FontWeight(500).TextColor(p.accent).NoWrap()
+		ui.Text(tr("刷新中…")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.accent), style.NoWrap(true))
 	case refreshOK:
-		ui.Text(c, tr("已刷新")).FontSize(11.5).FontWeight(500).TextColor(p.down).NoWrap()
+		ui.Text(tr("已刷新")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.down), style.NoWrap(true))
 	case refreshError:
-		ui.Text(c, tr("刷新失败")).FontSize(11.5).FontWeight(500).TextColor(p.up).NoWrap()
+		ui.Text(tr("刷新失败")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.up), style.NoWrap(true))
 	}
 }
 
-func (a *app) topBarQuickThemeBtn(c *ui.Context, p palette) {
+func (a *app) topBarQuickThemeBtn(p palette) {
 	dark := p.dark
-	svg := lucide.Moon()
+	svg := lucideMoon()
 	tip := tr("切换为深色")
 	if dark {
-		svg = lucide.Sun()
+		svg = lucideSun()
 		tip = tr("切换为浅色")
 	}
-	if topBarSVGIconBtn(c, "tb-quick-theme", svg, tip, false, false).Clicked() {
+	topBarSVGIconBtn("tb-quick-theme", svg, tip, false, false).OnClick(func() {
 		if dark {
 			a.themeIdx = 1
 			a.set.ThemeMode = themeLight
@@ -264,68 +249,74 @@ func (a *app) topBarQuickThemeBtn(c *ui.Context, p palette) {
 		setThemeMode(a.set.ThemeMode)
 		a.saveSettings()
 		a.syncAppearance()
-	}
+	})
 }
 
-func (a *app) topBarOfflineToggle(c *ui.Context, p palette) {
-	svg := lucide.Wifi()
+func (a *app) topBarOfflineToggle(p palette) {
+	svg := lucideWifi()
 	tip := tr("切换为离线模式")
 	if a.set.Offline {
-		svg = lucide.WifiOff()
+		svg = lucideWifiOff()
 		tip = tr("关闭离线模式")
 	}
-	if topBarSVGIconBtn(c, "tb-quick-offline", svg, tip, false, a.set.Offline).Clicked() {
+	topBarSVGIconBtn("tb-quick-offline", svg, tip, false, a.set.Offline).OnClick(func() {
 		a.set.Offline = !a.set.Offline
 		a.saveSettings()
 		a.invalidateAll()
-	}
+	})
 }
 
 // --- Scene 1: Home ("/") ---
 
-func (a *app) topBarHomeScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarHomeScene(p palette, _ string) {
+	c := ui.Current()
 	scripts := a.activeHomeScripts()
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
-		a.homeViewTabs(c, p, true)
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
+		a.homeViewTabs(p, true)
 		if a.width >= 1160 {
-			cnt := ui.Row(c).AlignItems(ui.Center).Shrink(0)
+			cntAttrs := []style.Attr{style.Align(style.Center), style.NoShrink(true)}
 			if isMac() {
-				cnt = cnt.Background(macChrome).Padding(2, 6)
+				cntAttrs = append(cntAttrs, style.Background(macChrome), style.Padding(2, 6))
 			}
-			cnt.Children(func() {
-				ui.Text(c, fmt.Sprintf(tr("%d 个组件"), len(scripts))).
-					FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
+			ui.Row().Style(cntAttrs...).Children(func() {
+				ui.Text(fmt.Sprintf(tr("%d 个组件"), len(scripts))).
+					Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
 			})
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		paperSegmented(&a.cardSize, func() {
 			a.switchSizePreset(a.cardSize)
-		}
-		topBarDivider(c, p)
-		a.homeScaleControl(c, false)
+		}, tr("小"), tr("中"), tr("大"))
+		topBarDivider(p)
+		a.homeScaleControl(false)
 		if isMac() {
-			if toolbarIconBtn(c, "home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).Clicked() {
+			toolbarIconBtn("home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).OnClick(func() {
 				a.refreshAllHome(scripts)
-			}
+			})
 		} else {
-			a.refreshIconButton(c, "home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+			a.refreshIconButton("home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 				a.refreshAllHome(scripts)
 			})
 		}
-		topBarDivider(c, p)
+		topBarDivider(p)
 		if a.editing {
-			if paperToolbarBtn(c, tr("重置本尺寸"), false).Clicked() {
+			paperToolbarBtn(tr("重置本尺寸"), false).OnClick(func() {
 				a.resetActivePresetSizes()
 				c.Toast(tr("已重置布局"))
-			}
-			if paperToolbarBtn(c, tr("完成"), true).Clicked() {
+				a.bump()
+			})
+			paperToolbarBtn(tr("完成"), true).OnClick(func() {
 				a.editing = false
 				a.rz = nil
-			}
-		} else if paperToolbarBtn(c, tr("编辑布局"), false).Clicked() {
-			a.editing = true
+				a.bump()
+			})
+		} else {
+			paperToolbarBtn(tr("编辑布局"), false).OnClick(func() {
+				a.editing = true
+				a.bump()
+			})
 		}
 	})
 }
@@ -354,14 +345,14 @@ func dedupeFullSubtitle(title, rawName, sub string) string {
 
 // --- Scene 2: Full Component View ("/full/{id}") ---
 
-func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
+func (a *app) topBarFullScene(p palette, path string) {
 	id := strings.TrimPrefix(path, "/full/")
 	sc, ok := a.store.Script(id)
 	if !ok {
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.BackButton(c, a.router)
-			ui.Text(c, id).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
-			ui.Spacer(c)
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.BackButton(a.router)
+			ui.Text(id).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Spacer()
 		})
 		return
 	}
@@ -397,7 +388,6 @@ func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
 		}
 	}
 
-	// Collect switchable Home scripts (excluding .bar which opens /bar/{id}).
 	homeAll := a.activeHomeScripts()
 	var switchable []store.Script
 	nameCounts := make(map[string]int, len(homeAll))
@@ -408,41 +398,44 @@ func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
 		}
 	}
 
-	// Left: Back + quick widget switcher + quiet context subtitle.
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
 		if len(switchable) > 1 {
-			swBtn := ui.ButtonBase(c.Key("full-sw:"+sc.ID)).
-				Height(28).
-				Padding(0, 8).
-				Gap(6).
-				Radius(radControl).
-				AlignItems(ui.Center).
-				Shrink(1).
-				MinWidth(0).
-				Cursor(ui.CursorPointer).
-				Tooltip(tr("切换组件")).
-				Label(title)
+			var swBtn ui.Element
 			if isMac() {
-				swBtn = macBevel(swBtn.Height(26).Radius(0).Background(macFace), a.fullSwitcherOpen)
-			} else if a.fullSwitcherOpen {
-				swBtn = swBtn.Background(p.card).BorderWidth(1).BorderColor(p.accent)
-			} else if swBtn.Hovered() {
-				swBtn = swBtn.Background(p.hover)
+				swBtn = macBevel(ui.ButtonBase().Key("full-sw:"+sc.ID).
+					Style(
+						style.Height(26), style.Padding(0, 8), style.Gap(6), style.Radius(0),
+						style.Background(macFace), style.Align(style.Center), style.Shrink(1), style.MinWidth(0),
+						style.Cursor(style.CursorPointer),
+					).Tooltip(tr("切换组件")).Label(title), a.fullSwitcherOpen)
+			} else {
+				swAttrs := []style.Attr{
+					style.Height(28), style.Padding(0, 8), style.Gap(6), style.Radius(radControl),
+					style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Cursor(style.CursorPointer),
+				}
+				if a.fullSwitcherOpen {
+					swAttrs = append(swAttrs, style.Background(p.card), style.BorderWidth(1), style.BorderColor(p.accent))
+				} else {
+					swAttrs = append(swAttrs, style.Hover(style.Background(p.hover)))
+				}
+				swBtn = ui.ButtonBase().Key("full-sw:"+sc.ID).Style(swAttrs...).Tooltip(tr("切换组件")).Label(title)
 			}
 			swBtn.Children(func() {
 				if icName != "" {
-					ui.Icon(c, icon(icName)).FontSize(13.5).TextColor(p.muted).Shrink(0)
+					ui.Icon(icon(icName)).Style(style.FontSize(13.5), style.TextColor(p.muted), style.NoShrink(true))
 				}
-				ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
-				ui.Icon(c, lucide.ChevronDown()).FontSize(12).TextColor(p.faint).Shrink(0)
+				ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Icon(lucideChevronDown()).Style(style.FontSize(12), style.TextColor(p.faint), style.NoShrink(true))
 			})
-			if swBtn.Clicked() {
+			swBtn.OnClick(func() {
 				a.fullSwitcherOpen = !a.fullSwitcherOpen
-			}
-			ui.PopoverBase(c, swBtn, &a.fullSwitcherOpen, func(panel ui.Element) {
+				a.bump()
+			})
+			swOpenSig := bindOpenSig(&a.fullSwitcherOpen, a.bump)
+			ui.PopoverBase(swBtn, swOpenSig, func(panel ui.Element) {
 				paperPopoverPanel(p, panel, 224).Children(func() {
-					ui.Text(c, tr("切换组件")).FontSize(fsTiny).FontWeight(600).TextColor(p.faint).Padding(4, 10, 4, 10)
+					ui.Text(tr("切换组件")).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(p.faint), style.Padding(4, 10, 4, 10))
 					for _, item := range switchable {
 						item := item
 						im, _ := a.metaOf(item)
@@ -450,30 +443,30 @@ func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
 						if nameCounts[strings.ToLower(strings.TrimSpace(disp))] > 1 {
 							disp = disp + " (" + item.ID + ")"
 						}
-						if paperMenuRow(c, im.Icon, nil, disp, item.ID == sc.ID, false).Clicked() {
+						paperMenuRow(im.Icon, nil, disp, item.ID == sc.ID, false).OnClick(func() {
 							a.fullSwitcherOpen = false
+							a.bump()
 							if item.ID != sc.ID {
 								a.router.Replace("/full/" + item.ID)
 							}
-						}
+						})
 					}
 				})
 			})
 		} else {
 			if icName != "" {
-				ui.Icon(c, icon(icName)).FontSize(14).TextColor(p.muted).Shrink(0)
+				ui.Icon(icon(icName)).Style(style.FontSize(14), style.TextColor(p.muted), style.NoShrink(true))
 			}
-			ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
+			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		}
 		if sub != "" {
-			ui.Text(c, "·").FontSize(12).TextColor(p.faint).Shrink(0)
-			ui.Text(c, sub).FontSize(12).TextColor(p.muted).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+			ui.Text("·").Style(style.FontSize(12), style.TextColor(p.faint), style.NoShrink(true))
+			ui.Text(sub).Style(style.FontSize(12), style.TextColor(p.muted), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
 
-	// Right: view mode switcher + chart/data controls + Edit.
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		if !cal && (!gallery || viewMode > 0) && st.err == nil && !st.loading {
 			labels := []string{tr("可视化")}
 			modes := []int{0}
@@ -489,23 +482,25 @@ func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
 					cur = i
 				}
 			}
-			if paperSegmented(c, &cur, labels...) {
+			paperSegmented(&cur, func() {
 				a.setFullMode(sc.ID, modes[cur])
-			}
-			topBarDivider(c, p)
+				a.bump()
+			}, labels...)
+			topBarDivider(p)
 		}
 		if !cal {
 			if plot && viewMode == 0 {
-				if topBarPillToggle(c, "full-top-big:"+sc.ID, icon("maximize-2"), tr("大图"), a.big, false).Clicked() {
+				topBarPillToggle("full-top-big:"+sc.ID, icon("maximize-2"), tr("大图"), a.big, false).OnClick(func() {
 					a.big = !a.big
-				}
+					a.bump()
+				})
 			}
 			if isMac() {
-				if toolbarIconBtn(c, "full-top-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).Clicked() {
+				toolbarIconBtn("full-top-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 					a.refreshScript(sc)
-				}
+				})
 			} else {
-				a.topBarRefreshControl(c, p, "full-top-ref:"+sc.ID, sc.ID, tr("刷新数据"), func() {
+				a.topBarRefreshControl(p, "full-top-ref:"+sc.ID, sc.ID, tr("刷新数据"), func() {
 					a.refreshScript(sc)
 				})
 			}
@@ -515,135 +510,148 @@ func (a *app) topBarFullScene(c *ui.Context, p palette, path string) {
 				if inBar {
 					tip = tr("从菜单栏移除")
 				}
-				if toolbarIconBtn(c, "full-top-menubar:"+sc.ID, "gauge", tip, false, inBar).Clicked() {
+				toolbarIconBtn("full-top-menubar:"+sc.ID, "gauge", tip, false, inBar).OnClick(func() {
 					a.toggleMenuBar(sc.ID)
-				}
+				})
 			}
-			a.topBarResetBtn(c, p, sc)
-			topBarDivider(c, p)
+			a.topBarResetBtn(p, sc)
+			topBarDivider(p)
 		}
-		if paperToolbarBtn(c.Key("full-top-edit:"+sc.ID), tr("编辑"), false).Clicked() {
+		paperToolbarBtn(tr("编辑"), false).Key("full-top-edit:" + sc.ID).OnClick(func() {
 			a.router.Push("/edit/" + sc.ID)
-		}
+		})
 	})
 }
 
 // --- Scene 3: Component Directory ("/edit") ---
 
-func (a *app) topBarEditListScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarEditListScene(p palette, _ string) {
 	filtered := a.filteredComponents()
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Text(c, tr("组件管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		ui.Text(c, fmt.Sprintf(tr("%d 个组件"), len(filtered))).
-			FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
+		ui.Text(tr("组件管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
+		ui.Text(fmt.Sprintf(tr("%d 个组件"), len(filtered))).
+			Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
 		if a.width >= 1120 {
-			topBarDivider(c, p)
-			paperSegmented(c, &a.editorKind, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+			topBarDivider(p)
+			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		if paperToolbarBtn(c.Key("edit-top-new-script"), tr("+ 脚本"), true).Clicked() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		paperToolbarBtn(tr("+ 脚本"), true).Key("edit-top-new-script").OnClick(func() {
 			a.newScript()
+			a.bump()
 			a.router.Push("/edit/" + a.editorID)
-		}
-		if paperToolbarBtn(c.Key("edit-top-new-table"), tr("+ 数据表"), false).Clicked() {
+		})
+		paperToolbarBtn(tr("+ 数据表"), false).Key("edit-top-new-table").OnClick(func() {
 			a.newTable()
+			a.bump()
 			a.router.Push("/edit/" + a.editorID)
-		}
-		if paperToolbarBtn(c.Key("edit-top-new-bar"), "+ .bar", false).Clicked() {
+		})
+		paperToolbarBtn("+ .bar", false).Key("edit-top-new-bar").OnClick(func() {
 			if a.win != nil {
 				a.openBarFileDialog()
 			} else {
 				a.panel, a.transferText, a.transferErr = "import", "", ""
+				a.bump()
 			}
-		}
-		if toolbarIconBtn(c, "edit-top-import", "download", tr("导入脚本"), false, a.panel == "import").Clicked() {
+		})
+		toolbarIconBtn("edit-top-import", "download", tr("导入脚本"), false, a.panel == "import").OnClick(func() {
 			if a.panel == "import" {
 				a.panel = ""
 			} else {
 				a.panel, a.transferText, a.transferErr = "import", "", ""
 			}
-		}
+			a.bump()
+		})
 	})
 }
 
 // --- Scene 4: Component Detail Editor ("/edit/{id}") ---
 
-func (a *app) topBarEditDetailScene(c *ui.Context, p palette, path string) {
-	if id := strings.TrimPrefix(path, "/edit/"); id != "" && id != a.editorRouteID {
-		a.editorRouteID = id
-		a.openEditor(id)
+func (a *app) topBarEditDetailScene(p palette, path string) {
+	if a.editorLastRoute != path {
+		a.editorLastRoute = path
+		if id := strings.TrimPrefix(path, "/edit/"); id != "" && id != a.editorRouteID {
+			a.editorRouteID = id
+			a.openEditor(id)
+		}
 	}
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
-		ui.Text(c, tr("组件设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
+		ui.Text(tr("组件设置")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if a.draft.Name != "" {
-			ui.Text(c, "· "+a.scriptDisplayName(a.draft)).FontSize(12.5).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text("· "+a.scriptDisplayName(a.draft)).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		}
 		if a.draftDirty() {
-			chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
 		}
 		if a.status != "" {
-			ui.Text(c, a.status).FontSize(11.5).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(a.status).Style(style.FontSize(11.5), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
 	if a.draft.ID != "" {
-		a.editorTopBarActions(c, p)
+		a.editorTopBarActions(p)
 	}
 }
 
 // --- Scene 5: Menu Bar Manager ("/bar", "/bar/{id}") ---
 
-func (a *app) topBarBarScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarBarScene(p palette, _ string) {
 	var selected *store.Script
+	if a.barSelectedID == "" {
+		if all := a.menuManageScripts(); len(all) > 0 {
+			a.barSelectedID = all[0].ID
+		}
+	}
 	if a.barSelectedID != "" {
 		if sc, ok := a.store.Script(a.barSelectedID); ok {
 			selected = &sc
 		}
 	}
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("菜单管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(tr("菜单管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if selected != nil {
 			sc := *selected
-			ui.Text(c, "·").FontSize(12.5).TextColor(p.faint).Shrink(0)
-			ui.Text(c, a.scriptDisplayName(sc)).FontSize(13).FontWeight(550).TextColor(p.text).SingleLine().Ellipsis("…")
+			ui.Text("·").Style(style.FontSize(12.5), style.TextColor(p.faint), style.NoShrink(true))
+			ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 			if sc.IsBar() {
 				pl := a.barPlacement(sc.ID)
 				lbl := tr("已停用")
 				if pl.Enabled {
 					lbl = tr("已启用")
 				}
-				if topBarPillToggle(c, "bar-top-en:"+sc.ID, nil, lbl, pl.Enabled, false).Clicked() {
+				topBarPillToggle("bar-top-en:"+sc.ID, nil, lbl, pl.Enabled, false).OnClick(func() {
 					pl.Enabled = !pl.Enabled
 					a.setBarPlacement(sc.ID, pl)
-				}
+					a.bump()
+				})
 			} else {
 				inBar := a.menuBarOn(sc.ID)
 				lbl := tr("未固定")
 				if inBar {
 					lbl = tr("菜单栏")
 				}
-				if topBarPillToggle(c, "bar-top-pin:"+sc.ID, nil, lbl, inBar, false).Clicked() {
+				topBarPillToggle("bar-top-pin:"+sc.ID, nil, lbl, inBar, false).OnClick(func() {
 					a.toggleMenuBar(sc.ID)
-				}
+				})
 			}
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		if selected != nil {
 			sc := *selected
-			a.barThemeSwitcher(c, p)
-			topBarDivider(c, p)
+			a.barThemeSwitcher(p)
+			topBarDivider(p)
 			if sc.IsBar() {
 				if isMac() {
-					if toolbarIconBtn(c, "bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).Clicked() {
+					toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
 						a.refreshBar(sc.ID)
-					}
+					})
 				} else {
-					a.refreshIconButton(c, "bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 						a.refreshBar(sc.ID)
 					})
 				}
@@ -651,176 +659,193 @@ func (a *app) topBarBarScene(c *ui.Context, p palette, _ string) {
 				if sc.Home {
 					homeTip = tr("从首页移除")
 				}
-				if toolbarIconBtn(c, "bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).Clicked() {
+				toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
 					a.toggleScriptHome(sc)
-				}
+					a.bump()
+				})
 			} else {
 				if isMac() {
-					if toolbarIconBtn(c, "bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).Clicked() {
+					toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
 						a.refreshScript(sc)
 						a.syncMenuBar()
-					}
+					})
 				} else {
-					a.refreshIconButton(c, "bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 						a.refreshScript(sc)
 						a.syncMenuBar()
 					})
 				}
-				if toolbarIconBtn(c, "bar-top-full:"+sc.ID, "maximize-2", tr("全屏查看"), false, false).Clicked() {
+				toolbarIconBtn("bar-top-full:"+sc.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
 					a.router.Push("/full/" + sc.ID)
-				}
+				})
 			}
-			if toolbarIconBtn(c, "bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).Clicked() {
+			toolbarIconBtn("bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {
 				a.router.Push("/edit/" + sc.ID)
-			}
+			})
 			if sc.IsBar() {
-				moreBtn := topBarSVGIconBtn(c, "bar-top-more:"+sc.ID, barMoreSVG, tr("更多操作"), false, a.barMoreOpen)
-				if moreBtn.Clicked() {
+				moreBtn := topBarSVGIconBtn("bar-top-more:"+sc.ID, barMoreSVG, tr("更多操作"), false, a.barMoreOpen)
+				moreBtn.OnClick(func() {
 					a.barMoreOpen = !a.barMoreOpen
-				}
-				ui.PopoverBase(c, moreBtn, &a.barMoreOpen, func(panel ui.Element) {
+					a.bump()
+				})
+				moreOpenSig := bindOpenSig(&a.barMoreOpen, a.bump)
+				ui.PopoverBase(moreBtn, moreOpenSig, func(panel ui.Element) {
 					paperPopoverPanel(p, panel, 188).Children(func() {
-						if paperMenuRow(c, "download", nil, tr("导出 .bar 源码"), false, false).Clicked() {
+						paperMenuRow("download", nil, tr("导出 .bar 源码"), false, false).OnClick(func() {
 							a.barImportOpen = true
 							a.barImportText = sc.Source
 							a.barImportErr = ""
 							a.barMoreOpen = false
-						}
+							a.bump()
+						})
 						if a.originOf(sc) != store.OriginBuiltin {
-							paperMenuDivider(c, p)
-							if paperMenuRow(c, "trash-2", nil, tr("删除组件"), false, true).Clicked() {
+							paperMenuDivider(p)
+							paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
 								_ = a.deleteBarComponent(sc.ID)
 								a.barMoreOpen = false
-							}
+								a.bump()
+							})
 						}
 					})
 				})
 			}
-			topBarDivider(c, p)
+			topBarDivider(p)
 		}
-		if toolbarIconBtn(c, "bar-top-import", "plus", tr("导入 .bar 组件"), false, a.barImportOpen).Clicked() {
+		toolbarIconBtn("bar-top-import", "plus", tr("导入 .bar 组件"), false, a.barImportOpen).OnClick(func() {
 			a.barImportOpen = !a.barImportOpen
 			a.barImportErr = ""
-		}
+			a.bump()
+		})
 	})
 }
 
 // --- Scene 6: Community Market ("/community", "/community/{id}", "/community/publish") ---
 
-func (a *app) topBarCommunityScene(c *ui.Context, p palette, _ string) {
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, tr("社区市场")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+func (a *app) topBarCommunityScene(p palette, _ string) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.Text(tr("社区市场")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if len(a.comm.items) > 0 {
-			chip(c, fmt.Sprintf(tr("%d 个组件"), len(a.comm.items)), p.muted, p.chip)
+			chip(fmt.Sprintf(tr("%d 个组件"), len(a.comm.items)), p.muted, p.chip)
 		}
 		if a.communityOfflineBlocked() && len(a.comm.items) > 0 {
-			chip(c, tr("离线快照"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("离线快照"), p.warn, p.warn.Alpha(0.14))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		if !isMobile() && toolbarIconBtn(c, "comm-top-zip", "download", tr("导入组件包"), false, false).Clicked() {
-			a.pickImportWidgetZip()
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		if !isMobile() {
+			toolbarIconBtn("comm-top-zip", "download", tr("导入组件包"), false, false).OnClick(func() {
+				a.pickImportWidgetZip()
+			})
 		}
-		if toolbarIconBtn(c, "comm-top-refresh", "refresh-cw", tr("刷新市场"), false, false).Clicked() {
+		toolbarIconBtn("comm-top-refresh", "refresh-cw", tr("刷新市场"), false, false).OnClick(func() {
 			a.refreshCommunity()
-		}
-		if paperToolbarBtn(c.Key("comm-top-pub"), tr("发布组件"), true).Clicked() {
+		})
+		paperToolbarBtn(tr("发布组件"), true).Key("comm-top-publish").OnClick(func() {
 			a.openPublishPage()
-		}
+		})
 	})
 }
 
-func (a *app) topBarCommunityDetailScene(c *ui.Context, p palette, path string) {
+func (a *app) topBarCommunityDetailScene(p palette, path string) {
 	id := strings.TrimPrefix(path, "/community/")
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
 		title := id
 		if w, ok := a.findCommunityWidget(id); ok && w.Name != "" {
 			title = w.Name
 		} else if a.comm.detail != nil && a.comm.detail.Manifest.ID == id && a.comm.detail.Manifest.Name != "" {
 			title = a.comm.detail.Manifest.Name
 		}
-		ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(p.text).SingleLine().Ellipsis("…")
+		ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		if w, ok := a.findCommunityWidget(id); ok {
 			tag := ".js"
 			if w.Kind == "bar" {
 				tag = ".bar"
 			}
-			chip(c, tag, p.accent, p.accentSoft)
+			chip(tag, p.accent, p.accentSoft)
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
 	if w, ok := a.findCommunityWidget(id); ok {
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if !isMobile() && a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
-				if toolbarIconBtn(c, "comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).Clicked() {
+				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)
-				}
+				})
 			}
 			localSc, installed := a.installedCommunityScript(w.ID)
 			if installed {
-				if paperToolbarBtn(c.Key("comm-top-open"), tr("打开"), false).Clicked() {
+				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
 					if localSc.IsBar() {
 						a.router.Push("/bar/" + localSc.ID)
 					} else {
 						a.router.Push("/edit/" + localSc.ID)
 					}
-				}
-				if paperToolbarBtn(c.Key("comm-top-upd"), tr("更新"), true).Clicked() && !a.comm.busy {
-					a.installCommunityWidget(w)
-				}
+				})
+				paperToolbarBtn(tr("更新"), true).Key("comm-top-update:" + id).OnClick(func() {
+					if !a.comm.busy {
+						a.installCommunityWidget(w)
+					}
+				})
 			} else {
-				if paperToolbarBtn(c.Key("comm-top-ins"), tr("安装到本地"), true).Clicked() && !a.comm.busy {
-					a.installCommunityWidget(w)
-				}
+				paperToolbarBtn(tr("安装到本地"), true).Key("comm-top-install:" + id).OnClick(func() {
+					if !a.comm.busy {
+						a.installCommunityWidget(w)
+					}
+				})
 			}
 		})
 	}
 }
 
-func (a *app) topBarCommunityPublishScene(c *ui.Context, p palette, _ string) {
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
-		ui.Text(c, tr("直接发布组件")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
-		ui.Spacer(c)
+func (a *app) topBarCommunityPublishScene(p palette, _ string) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
+		ui.Text(tr("直接发布组件")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		capLbl := tr("自主截取预览图")
 		if a.comm.pubCapBusy {
 			capLbl = tr("正在截图…")
 		}
-		if paperToolbarBtn(c.Key("comm-pub-top-cap"), capLbl, false).Clicked() && !a.comm.pubCapBusy {
-			a.capturePublishPreviews()
-		}
+		paperToolbarBtn(capLbl, false).Key("comm-top-cap").OnClick(func() {
+			if !a.comm.pubCapBusy {
+				a.capturePublishPreviews()
+			}
+		})
 		pubLbl := tr("直接发布")
 		if a.comm.busy {
 			pubLbl = tr("发布中…")
 		}
-		if paperToolbarBtn(c.Key("comm-pub-top-sub"), pubLbl, true).Clicked() && !a.comm.busy {
-			a.submitPublish()
-		}
+		paperToolbarBtn(pubLbl, true).Key("comm-top-submit").OnClick(func() {
+			if !a.comm.busy {
+				a.submitPublish()
+			}
+		})
 	})
 }
 
 // --- Scene 7: Data Sources ("/feeds") ---
 
-func (a *app) topBarFeedsScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarFeedsScene(p palette, _ string) {
+	c := ui.Current()
 	srcs := a.store.Feeds()
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
-		ui.Text(c, tr("数据源")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
+		ui.Text(tr("数据源")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if len(srcs) > 0 {
-			chip(c, fmt.Sprintf("%d", len(srcs)), p.muted, p.chip)
+			chip(fmt.Sprintf("%d", len(srcs)), p.muted, p.chip)
 		}
 		if a.set.Offline {
-			chip(c, tr("离线模式"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("离线模式"), p.warn, p.warn.Alpha(0.14))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		if len(srcs) > 0 && !a.set.Offline {
-			if toolbarIconBtn(c, "feeds-top-refresh", "refresh-cw", tr("刷新全部"), false, false).Clicked() {
+			toolbarIconBtn("feeds-top-refresh", "refresh-cw", tr("刷新全部"), false, false).OnClick(func() {
 				list := append([]feed.Source(nil), srcs...)
 				go func() {
 					a.runner.PollDue(context.Background(), list, 4, func(src feed.Source, _ feed.Sample, _ error) {
@@ -829,35 +854,36 @@ func (a *app) topBarFeedsScene(c *ui.Context, p palette, _ string) {
 					})
 				}()
 				c.Toast(tr("已触发刷新"))
-			}
+			})
 		}
-		if paperToolbarBtn(c.Key("feeds-top-add"), tr("+ 添加数据源"), true).Clicked() {
+		paperToolbarBtn(tr("+ 添加数据源"), true).Key("feeds-top-add").OnClick(func() {
 			a.feedForm = feedForm{open: true, note: a.feedForm.note}
-		}
+			a.bump()
+		})
 	})
 }
 
 // --- Scene 8: Commands ("/commands") ---
 
-func (a *app) topBarCommandsScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarCommandsScene(p palette, _ string) {
 	cmds := a.store.Commands()
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
-		ui.Text(c, tr("命令任务")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
+		ui.Text(tr("命令任务")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if len(cmds) > 0 {
-			chip(c, fmt.Sprintf("%d", len(cmds)), p.muted, p.chip)
+			chip(fmt.Sprintf("%d", len(cmds)), p.muted, p.chip)
 		}
 		if a.set.Offline {
-			chip(c, tr("离线模式"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("离线模式"), p.warn, p.warn.Alpha(0.14))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		if topBarPillToggle(c, "cmds-top-exec", icon("zap"), tr("允许执行自定义本机命令"), a.set.AllowExec, false).Clicked() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		topBarPillToggle("cmds-top-exec", icon("zap"), tr("允许执行自定义本机命令"), a.set.AllowExec, false).OnClick(func() {
 			a.set.AllowExec = !a.set.AllowExec
 			a.saveSettings()
-		}
-		if paperToolbarBtn(c.Key("cmds-top-add"), tr("+ 新建命令"), true).Clicked() {
+		})
+		paperToolbarBtn(tr("+ 新建命令"), true).Key("cmds-top-add").OnClick(func() {
 			a.cmdForm.open = true
 			a.cmdForm.editing = ""
 			a.cmdForm.id = ""
@@ -872,13 +898,14 @@ func (a *app) topBarCommandsScene(c *ui.Context, p palette, _ string) {
 			a.cmdForm.everyIdx = 0
 			a.cmdForm.timeoutText = "15"
 			a.cmdForm.testResult = nil
-		}
+			a.bump()
+		})
 	})
 }
 
 // --- Scene 9: Credentials ("/credentials") ---
 
-func (a *app) topBarCredentialsScene(c *ui.Context, p palette, _ string) {
+func (a *app) topBarCredentialsScene(p palette, _ string) {
 	var total, ready int
 	if a.credMgr != nil {
 		recs := a.credMgr.List()
@@ -889,16 +916,16 @@ func (a *app) topBarCredentialsScene(c *ui.Context, p palette, _ string) {
 			}
 		}
 	}
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.BackButton(c, a.router)
-		ui.Text(c, tr("凭据管理")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		ui.BackButton(a.router)
+		ui.Text(tr("凭据管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if total > 0 {
-			chip(c, fmt.Sprintf(tr("已就绪 %d / 共 %d"), ready, total), p.down, p.down.Alpha(0.12))
+			chip(fmt.Sprintf(tr("已就绪 %d / 共 %d"), ready, total), p.down, p.down.Alpha(0.12))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		if paperToolbarBtn(c.Key("cred-top-add"), tr("+ 新建凭据"), true).Clicked() {
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		paperToolbarBtn(tr("+ 新建凭据"), true).Key("creds-top-add").OnClick(func() {
 			a.credForm.open = true
 			a.credForm.editing = ""
 			a.credForm.id = ""
@@ -915,28 +942,29 @@ func (a *app) topBarCredentialsScene(c *ui.Context, p palette, _ string) {
 			a.credForm.headerName = ""
 			a.credForm.headerPrefix = ""
 			a.credForm.cdpURL = ""
-		}
+			a.bump()
+		})
 	})
 }
 
 // --- Scene 10: Settings ("/settings" and standalone Settings window) ---
 
-func (a *app) topBarSettingsScene(c *ui.Context, p palette, _ string) {
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+func (a *app) topBarSettingsScene(p palette, _ string) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 		if isMac() {
-			ui.Row(c).Background(macChrome).Padding(2, 8).Children(func() {
-				ui.Text(c, tr("设置")).FontSize(fsCaption).Bold().TextColor(macBlack).NoWrap()
+			ui.Row().Style(style.Background(macChrome), style.Padding(2, 8)).Children(func() {
+				ui.Text(tr("设置")).Style(style.FontSize(fsCaption), style.FontWeight(style.Bold), style.TextColor(macBlack), style.NoWrap(true))
 			})
 		} else {
-			ui.Text(c, tr("设置")).FontSize(13.5).FontWeight(600).TextColor(p.text).NoWrap()
+			ui.Text(tr("设置")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-		a.topBarOfflineToggle(c, p)
-		a.topBarQuickThemeBtn(c, p)
+	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		a.topBarOfflineToggle(p)
+		a.topBarQuickThemeBtn(p)
 		if v := versionString(); v != "" {
-			ui.Text(c, v).FontSize(11).FontFeatures("tnum").TextColor(p.faint).Padding(0, 4).NoWrap()
+			ui.Text(v).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Padding(0, 4), style.NoWrap(true))
 		}
 	})
 }

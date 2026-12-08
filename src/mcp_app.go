@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/feedback"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/cred"
@@ -110,10 +110,12 @@ func (a *app) saveMCP(m store.MCPSettings) {
 	st.MCP = m
 	if err := a.store.SetSettings(st); err != nil {
 		a.mcpNote = err.Error()
+		a.bump()
 		return
 	}
 	a.set.MCP = m
 	a.applyMCP()
+	a.bump()
 }
 
 // connectURL is the address a client should use: the public address when one
@@ -199,7 +201,7 @@ func maskedKey(key string) string {
 }
 
 // mcpGroups are the settings groups of the MCP server.
-func (a *app) mcpGroups(c *ui.Context, compact, titled bool) {
+func (a *app) mcpGroups(compact, titled bool) {
 	m := a.store.Settings().MCP
 	on := m.Enabled
 	lan, ro := m.LAN, m.ReadOnly
@@ -214,80 +216,88 @@ func (a *app) mcpGroups(c *ui.Context, compact, titled bool) {
 
 	rows := []row{
 		{title: tr("开启 MCP 服务器"), note: tr("让 AI 助手创建和修改本地插件与图标；默认关闭，每次请求都要带密钥。") + a.mcp.status(m), control: func() {
-			if toggle(c, &on) {
+			toggle(&on, func() {
 				m.Enabled = on
 				if on && m.Key == "" {
 					m.Key = mcpsvc.NewKey()
 				}
 				a.saveMCP(m)
-			}
+			})
 		}},
 	}
 	// The rest matters once the server is on.
 	if m.Enabled {
 		rows = append(rows,
 			row{title: tr("端口"), note: tr("改完按回车保存"), control: func() {
-				in := textInput(c, &a.mcpPort, "").Keyboard(ui.KeyboardNumber).ReturnKey(ui.ReturnDone)
-				in.Width(96)
-				if in.Submitted() {
-					port, err := strconv.Atoi(strings.TrimSpace(a.mcpPort))
-					if err != nil || port < 1024 || port > 65535 {
-						a.mcpNote = tr("端口要在 1024 到 65535 之间")
-						return
-					}
-					m.Port = port
-					if port == store.DefaultMCPPort {
-						m.Port = 0
-					}
-					a.mcpNote = ""
-					a.saveMCP(m)
-				}
+				textInput(&a.mcpPort, "").
+					Keyboard(ui.KeyboardNumber).
+					ReturnKey(ui.ReturnDone).
+					OnSubmit(func() {
+						port, err := strconv.Atoi(strings.TrimSpace(a.mcpPort))
+						if err != nil || port < 1024 || port > 65535 {
+							a.mcpNote = tr("端口要在 1024 到 65535 之间")
+							a.bump()
+							return
+						}
+						m.Port = port
+						if port == store.DefaultMCPPort {
+							m.Port = 0
+						}
+						a.mcpNote = ""
+						a.saveMCP(m)
+					}).
+					Style(style.Width(96))
 			}},
 			row{title: tr("允许局域网访问"), note: tr("关闭时只有这台电脑能连；打开后其他电脑和代理也能连，仍然需要密钥"), control: func() {
-				if toggle(c, &lan) {
+				toggle(&lan, func() {
 					m.LAN = lan
 					a.saveMCP(m)
-				}
+				})
 			}},
 			row{title: tr("只读"), note: tr("助手只能读取，不能保存或删除插件和图标"), control: func() {
-				if toggle(c, &ro) {
+				toggle(&ro, func() {
 					m.ReadOnly = ro
 					a.saveMCP(m)
-				}
+				})
 			}},
 			row{title: tr("公开地址"), note: tr("可选，经代理访问时填写，如 https://example.com/mcp，会写进复制的配置；按回车保存"), control: func() {
-				in := textInput(c, &a.mcpPublic, "https://…").
+				textInput(&a.mcpPublic, "https://…").
 					Keyboard(ui.KeyboardURL).
 					Capitalize(ui.CapitalizeNone).
 					Autocorrect(false).
-					ReturnKey(ui.ReturnDone)
-				in.Width(w)
-				if in.Submitted() {
-					m.PublicURL = strings.TrimSpace(a.mcpPublic)
-					a.saveMCP(m)
-				}
+					ReturnKey(ui.ReturnDone).
+					OnSubmit(func() {
+						m.PublicURL = strings.TrimSpace(a.mcpPublic)
+						a.saveMCP(m)
+					}).
+					Style(style.Width(w))
 			}},
 			row{title: tr("密钥"), note: maskedKey(m.Key), control: func() {
-				if btn(c, tr("复制密钥")).Clicked() && m.Key != "" {
-					copyText(m.Key)
-					a.mcpNote = tr("密钥已复制")
-				}
-				if btn(c, tr("重新生成")).Clicked() {
+				btn(tr("复制密钥")).OnClick(func() {
+					if m.Key != "" {
+						copyText(m.Key)
+						a.mcpNote = tr("密钥已复制")
+						a.bump()
+					}
+				})
+				btn(tr("重新生成")).OnClick(func() {
 					m.Key = mcpsvc.NewKey()
-					a.saveMCP(m)
 					a.mcpNote = tr("已生成新密钥，旧密钥不能再用")
-				}
+					a.saveMCP(m)
+				})
 			}},
 			row{stack: true, title: tr("连接助手"), note: tr("复制后粘贴给助手。stdio 配置由本应用以 --mcp-stdio 运行，不需要密钥，直接读写数据目录。"), control: func() {
 				copyBtn := func(label string, text func() string) {
-					if btn(c, label).Clicked() {
+					btn(label).OnClick(func() {
 						if m.Key == "" && label != tr("复制 stdio 配置") {
 							a.mcpNote = tr("先开启 MCP 服务器，生成密钥")
+							a.bump()
 							return
 						}
 						copyText(text())
 						a.mcpNote = tr("已复制：") + label
-					}
+						a.bump()
+					})
 				}
 				copyBtn(tr("复制提示词"), func() string { return mcpPrompt(m) })
 				copyBtn(tr("复制 Claude Code 命令"), func() string { return claudeCodeCommand(m) })
@@ -300,9 +310,9 @@ func (a *app) mcpGroups(c *ui.Context, compact, titled bool) {
 	if titled {
 		title = tr("MCP 服务器")
 	}
-	group(c, title, compact, rows...)
+	group(title, compact, rows...)
 	if a.mcpNote != "" {
-		notice(c, a.mcpNote, feedback.Info)
+		notice(a.mcpNote, alertInfo)
 	}
 }
 

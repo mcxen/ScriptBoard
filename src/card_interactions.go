@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -110,7 +111,8 @@ func defaultImageInteractions(shown []engine.Image, idx int) (engine.Pager, []en
 }
 
 // dispatchCardAction executes a generic declarative CardAction verb.
-func (a *app) dispatchCardAction(c *ui.Context, sc store.Script, act engine.CardAction, curImg *engine.Image, pager *engine.Pager) {
+func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg *engine.Image, pager *engine.Pager) {
+	c := ui.Current()
 	raw := strings.TrimSpace(act.Action)
 	if raw == "" || act.Disabled {
 		return
@@ -136,11 +138,13 @@ func (a *app) dispatchCardAction(c *ui.Context, sc store.Script, act engine.Card
 		if c != nil {
 			c.Toast(tr("已复制"))
 		}
+		a.bump()
 	case strings.HasPrefix(raw, "open_url:"):
 		u := strings.TrimSpace(strings.TrimPrefix(raw, "open_url:"))
 		if safeURL(u) {
 			if err := mygo.Shell.OpenExternal(u); err != nil {
 				a.status = err.Error()
+				a.bump()
 			}
 		}
 	case raw == "save_image":
@@ -182,39 +186,38 @@ func (a *app) dispatchCardAction(c *ui.Context, sc store.Script, act engine.Card
 	}
 }
 
-// renderCardPager renders generic page navigation controls (prev/next arrows,
-// label, counter, and interactive progress bar / dots).
-func (a *app) renderCardPager(c *ui.Context, p palette, sc store.Script, pg engine.Pager) {
+// renderCardPager renders generic page navigation controls.
+func (a *app) renderCardPager(p palette, sc store.Script, pg engine.Pager) {
 	if pg.Total <= 1 {
 		if pg.Label != "" {
-			ui.Text(c, pg.Label).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+			ui.Text(pg.Label).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 		}
 		return
 	}
 	idx := a.normPageIndex(sc.ID, pg.Total, pg.Wrap)
-	ui.Column(c).FillWidth().Gap(5).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			if btn(c.Key("pg-prev:"+sc.ID), "‹").Clicked() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			btn("‹").Key("pg-prev:" + sc.ID).OnClick(func() {
 				a.stepPageIndex(sc.ID, -1, pg.Total, pg.Wrap)
-			}
-			ui.Text(c, pg.Label).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-			ui.Text(c, fmt.Sprintf("%d / %d", idx+1, pg.Total)).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint)
-			if btn(c.Key("pg-next:"+sc.ID), "›").Clicked() {
+			})
+			ui.Text(pg.Label).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(fmt.Sprintf("%d / %d", idx+1, pg.Total)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
+			btn("›").Key("pg-next:" + sc.ID).OnClick(func() {
 				a.stepPageIndex(sc.ID, 1, pg.Total, pg.Wrap)
-			}
+			})
 		})
 		if pg.ShowProgress {
-			a.renderPagerProgress(c, p, sc.ID, idx, pg.Total, pg.Wrap)
+			a.renderPagerProgress(p, sc.ID, idx, pg.Total, pg.Wrap)
 		}
 	})
 }
 
-func (a *app) renderPagerProgress(c *ui.Context, p palette, id string, idx, total int, wrap bool) {
+func (a *app) renderPagerProgress(p palette, id string, idx, total int, wrap bool) {
 	if total <= 1 {
 		return
 	}
 	if total <= 10 {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Gap(5).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(5)).Children(func() {
 			for i := 0; i < total; i++ {
 				i := i
 				active := i == idx
@@ -224,48 +227,47 @@ func (a *app) renderPagerProgress(c *ui.Context, p palette, id string, idx, tota
 					w = 18
 					col = p.accent
 				}
-				dot := ui.Box(c.Key(fmt.Sprintf("pg-dot:%s:%d", id, i))).
-					Size(w, 5).
-					Radius(2.5).
-					Background(col).
-					Cursor(ui.CursorPointer)
-				if dot.Clicked() {
-					a.setPageIndex(id, i, total, wrap)
-				}
+				ui.Box().Key(fmt.Sprintf("pg-dot:%s:%d", id, i)).
+					Style(s.Width(w), s.Height(5), s.Radius(2.5), s.Background(col), s.Cursor(s.CursorPointer)).
+					OnClick(func() {
+						a.setPageIndex(id, i, total, wrap)
+					})
 			}
 		})
 		return
 	}
 	// Compact progress bar for >10 pages.
 	frac := float32(idx+1) / float32(total)
-	ui.Row(c).FillWidth().Height(4).Radius(2).Background(p.hairline).Clip().Children(func() {
-		ui.Box(c).FillHeight().Grow(frac).Radius(2).Background(p.accent)
+	ui.Row().Style(s.Width(s.Fill), s.Height(4), s.Radius(2), s.Background(p.hairline), s.Overflow(s.Clip)).Children(func() {
+		ui.Box().Style(s.Height(s.Fill), s.Grow(frac), s.Radius(2), s.Background(p.accent))
 		if rem := 1 - frac; rem > 0 {
-			ui.Box(c).FillHeight().Grow(rem)
+			ui.Box().Style(s.Height(s.Fill), s.Grow(rem))
 		}
 	})
 }
 
 // renderCardActions renders a wrapped row of declarative interactive buttons.
-func (a *app) renderCardActions(c *ui.Context, p palette, sc store.Script, actions []engine.CardAction, curImg *engine.Image, pager *engine.Pager) {
+func (a *app) renderCardActions(p palette, sc store.Script, actions []engine.CardAction, curImg *engine.Image, pager *engine.Pager) {
 	if len(actions) == 0 {
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 		for i, act := range actions {
 			act := act
 			if strings.TrimSpace(act.Label) == "" {
 				continue
 			}
 			key := fmt.Sprintf("cact:%s:%d:%s", sc.ID, i, act.ID)
-			var clicked bool
+			var b ui.Element
 			if act.Style == "primary" {
-				clicked = primaryBtn(c.Key(key), act.Label).Clicked()
+				b = primaryBtn(act.Label).Key(key)
 			} else {
-				clicked = btn(c.Key(key), act.Label).Clicked()
+				b = btn(act.Label).Key(key)
 			}
-			if clicked && !act.Disabled {
-				a.dispatchCardAction(c, sc, act, curImg, pager)
+			if !act.Disabled {
+				b.OnClick(func() {
+					a.dispatchCardAction(sc, act, curImg, pager)
+				})
 			}
 		}
 	})
@@ -283,21 +285,35 @@ func (a *app) handleCardPagerDrag(el ui.Element, sc store.Script, total int, wra
 	if a.pagerDragSwiped == nil {
 		a.pagerDragSwiped = map[string]bool{}
 	}
-	if dx, _, ok := el.Dragged(); ok {
-		a.pagerDragX[sc.ID] += dx
-	}
-	if !el.Pressed() && a.pagerDragX[sc.ID] != 0 {
-		accum := a.pagerDragX[sc.ID]
-		a.pagerDragX[sc.ID] = 0
-		if math.Abs(float64(accum)) >= 32 {
-			if accum < 0 {
-				a.stepPageIndex(sc.ID, 1, total, wrap)
-			} else {
-				a.stepPageIndex(sc.ID, -1, total, wrap)
+	var startX float32
+	var dragging bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			startX = ev.X
+			dragging = true
+			a.pagerDragX[sc.ID] = 0
+		case ui.PointerMove:
+			if dragging {
+				a.pagerDragX[sc.ID] = ev.X - startX
 			}
-			a.pagerDragSwiped[sc.ID] = true
+		case ui.PointerRelease, ui.PointerCancel:
+			if !dragging {
+				return
+			}
+			dragging = false
+			accum := a.pagerDragX[sc.ID]
+			a.pagerDragX[sc.ID] = 0
+			if math.Abs(float64(accum)) >= 32 {
+				if accum < 0 {
+					a.stepPageIndex(sc.ID, 1, total, wrap)
+				} else {
+					a.stepPageIndex(sc.ID, -1, total, wrap)
+				}
+				a.pagerDragSwiped[sc.ID] = true
+			}
 		}
-	}
+	})
 }
 
 func (a *app) consumePagerSwipe(id string) bool {

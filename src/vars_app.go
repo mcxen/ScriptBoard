@@ -6,9 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -66,11 +65,11 @@ func (a *app) setVar(sc store.Script, key, value string) {
 // varRow is the switch or text/password editor for each of the script's
 // variables: a city, a currency pair, or a cookie/token. A script with none
 // draws nothing.
-func (a *app) varRow(c *ui.Context, sc store.Script, m engine.Meta) {
+func (a *app) varRow(sc store.Script, m engine.Meta) {
 	if len(m.Vars) == 0 {
 		return
 	}
-	p := pal(c)
+	p := pal()
 	vals := a.varsOf(sc, m)
 	if a.barInputDrafts == nil {
 		a.barInputDrafts = map[string]map[string]string{}
@@ -97,24 +96,27 @@ func (a *app) varRow(c *ui.Context, sc store.Script, m engine.Meta) {
 			if ph == "" {
 				ph = v.Default
 			}
-			ui.Row(c.Key("var:"+sc.ID+":"+v.Key)).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, name).FontSize(fsSmall).TextColor(p.muted)
-				var ti ui.Element
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					if v.Type == "password" {
-						ti = passwordInput(c.Key("var-in:"+sc.ID+":"+v.Key), &dVal, ph).FillWidth()
-					} else {
-						ti = textInput(c.Key("var-in:"+sc.ID+":"+v.Key), &dVal, ph).FillWidth()
-					}
-				})
-				drafts[v.Key] = dVal
-				if ti.Submitted() {
+			ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+				onDraftChange := func() {
+					drafts[v.Key] = dVal
+					a.bump()
+				}
+				onDraftSubmit := func() {
+					drafts[v.Key] = dVal
 					a.setVar(sc, v.Key, dVal)
 				}
-				if dirty {
-					if primaryBtn(c, tr("应用")).Clicked() {
-						a.setVar(sc, v.Key, dVal)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					if v.Type == "password" {
+						passwordInput(&dVal, ph, onDraftChange).OnSubmit(onDraftSubmit).Key("var-in:"+sc.ID+":"+v.Key).Style(s.Width(s.Fill))
+					} else {
+						textInput(&dVal, ph, onDraftChange).OnSubmit(onDraftSubmit).Key("var-in:"+sc.ID+":"+v.Key).Style(s.Width(s.Fill))
 					}
+				})
+				if dirty {
+					primaryBtn(tr("应用")).OnClick(func() {
+						a.setVar(sc, v.Key, drafts[v.Key])
+					})
 				}
 			})
 			continue
@@ -128,14 +130,15 @@ func (a *app) varRow(c *ui.Context, sc store.Script, m engine.Meta) {
 				idx = i
 			}
 		}
-		ui.Row(c.Key("var:"+sc.ID+":"+v.Key)).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, name).FontSize(fsSmall).TextColor(p.muted)
-			pick := choose
-			if len(labels) > 4 {
-				pick = dropdown
-			}
-			if pick(c, &idx, labels...) {
+		ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+			onPick := func() {
 				a.setVar(sc, v.Key, v.Options[idx].Value)
+			}
+			if len(labels) > 4 {
+				dropdown(&idx, onPick, labels...)
+			} else {
+				choose(&idx, onPick, labels...)
 			}
 		})
 	}
@@ -189,23 +192,21 @@ func (a *app) resetData(sc store.Script) error {
 
 // resetButton forgets a script's data, as a button. The first click asks for a
 // second one, as deleting does, since what is forgotten is read again.
-func (a *app) resetButton(c *ui.Context, sc store.Script) {
+func (a *app) resetButton(sc store.Script) {
 	label := tr("重置数据")
 	if a.confirmReset == sc.ID {
 		label = tr("确认重置")
 	}
-	if btn(c, label).Clicked() {
+	btn(label).OnClick(func() {
 		a.clickReset(sc)
-	}
+	})
 }
 
 // resetIcon is resetButton as an icon, for a phone.
-func (a *app) resetIcon(c *ui.Context, sc store.Script) {
-	if action.ActionIcon(c, icon("rotate-ccw"), action.ActionIconProps{
-		Size: theme.Small, Title: tr("重置数据"), Active: a.confirmReset == sc.ID,
-	}).Clicked() {
+func (a *app) resetIcon(sc store.Script) {
+	actionIcon(icon("rotate-ccw"), tr("重置数据"), a.confirmReset == sc.ID).OnClick(func() {
 		a.clickReset(sc)
-	}
+	})
 }
 
 // clickReset resets on the second click, and says so on the first.
@@ -213,12 +214,15 @@ func (a *app) clickReset(sc store.Script) {
 	if a.confirmReset != sc.ID {
 		a.confirmReset = sc.ID
 		a.status = tr("再点一次「确认重置」才会清空这个脚本的数据")
+		a.bump()
 		return
 	}
 	a.confirmReset = ""
 	if err := a.resetData(sc); err != nil {
 		a.status = tr("重置失败：") + err.Error()
+		a.bump()
 		return
 	}
 	a.status = tr("已重置，下次打开会重新取数")
+	a.bump()
 }

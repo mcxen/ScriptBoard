@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/plugins/updater/native"
+
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/mcpsvc"
@@ -46,7 +46,7 @@ func main() {
 	// daily, and shows the release notes with Install / Later / Skip. Builds
 	// that cannot update themselves (development builds, a package manager's
 	// install) never check.
-	mygo.Use(native.New(updater.Options{Language: curLang()}))
+	mygo.Use(updater.New(updater.Options{Language: curLang()}))
 	mygo.App.OnSaveState(a.encodeAppState)
 	mygo.App.WhenReady(func() {
 		if data := mygo.App.RestoredState(); len(data) > 0 {

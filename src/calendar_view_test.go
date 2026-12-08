@@ -5,20 +5,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
 )
 
-func calendarScreen(now time.Time, sel *int, full bool) func(c *ui.Context) {
+func calendarScreen(now time.Time, sel *int, full bool) func() {
 	ch := &engine.Chart{Type: "calendar"}
-	return func(c *ui.Context) {
-		applySkin(c)
-		ui.Column(c).Gap(12).Padding(16).Children(func() {
-			Chart(c, ChartProps{Data: ch, Height: 360, Full: full, Selected: sel, Now: now})
-			if full {
-				calendarDetail(c, sel, now)
-			}
+	return func() {
+		rev := ui.NewSignal(0)
+		bump := func() { rev.Set(rev.Peek() + 1) }
+		ui.Dynamic(func() {
+			_ = rev.Get()
+			applySkin()
+			ui.Column().Style(style.Gap(12), style.Padding(16)).Children(func() {
+				Chart(ChartProps{Data: ch, Height: 360, Full: full, Selected: sel, Now: now, OnChange: bump})
+				if full {
+					calendarDetail(sel, now)
+				}
+			})
 		})
 	}
 }
@@ -128,7 +134,7 @@ func TestCalendarHomeCard(t *testing.T) {
 	requireText(t, tt, "上月")
 	requireText(t, tt, "编辑")
 	for _, label := range []string{"样式", "大图", "刷新", "重置数据"} {
-		if _, ok := tt.Access(label); ok {
+		if _, ok := tt.AccessNamed(label); ok {
 			t.Errorf("the calendar full view still has %q", label)
 		}
 	}

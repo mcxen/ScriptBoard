@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -52,8 +53,8 @@ type barMockHTTPRule struct {
 }
 
 type barMockConfig struct {
-	HTTP    []barMockHTTPRule  `json:"http,omitempty"`
-	Storage map[string]string  `json:"storage,omitempty"`
+	HTTP    []barMockHTTPRule `json:"http,omitempty"`
+	Storage map[string]string `json:"storage,omitempty"`
 }
 
 func commSourceDigest(w community.Widget) string {
@@ -683,21 +684,22 @@ func (a *app) renderJSSandboxPNGs(name, src string, mockJSON []byte, live bool) 
 		runKey := scratch.runKeyOf(sc.ID, sc, meta, vals)
 		scratch.runs[runKey] = &runState{res: res}
 
-		stageBG := ui.Hex("#EAEFF6")
+		stageBG := style.Hex("#EAEFF6")
 		if dark {
-			stageBG = ui.Hex("#0B0E14")
+			stageBG = style.Hex("#0B0E14")
 		}
 		box := store.CardBox{Span: span, Height: cardH}
 
 		commRenderMu.Lock()
 		defer commRenderMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(brandDefault.Theme(dark))
-			ui.Column(c).Fill().Background(stageBG).Padding(16).Center().Children(func() {
-				scratch.card(c, sc, box, span, cardW)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.SetTheme(brandDefault.theme(dark))
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(stageBG), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				scratch.card(sc, box, span, cardW)
 			})
-		}, stageW, stageH)
+		}, float32(stageW), float32(stageH))
 		tt.SetDark(dark)
 		tt.SetScale(2)
 		tt.Frame()

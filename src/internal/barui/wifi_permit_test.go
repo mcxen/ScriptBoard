@@ -70,8 +70,8 @@ func TestWiFiPermitTemplateRenderAndScreenshots(t *testing.T) {
 
 	renderWithTheme := func(dark bool) *ui.Tester {
 		th := ThemeFor(dark, false)
-		return ui.NewTester(func(c *ui.Context) {
-			RenderPanel(c, inst.Snapshot(), th, RenderOptions{
+		return ui.NewTester(func() {
+			RenderPanel(inst.Snapshot(), th, RenderOptions{
 				Width:    316,
 				Material: "glass",
 				OnAction: func(aid string) {

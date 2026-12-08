@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -45,22 +46,22 @@ func isBentoHero(ch *engine.Chart) bool {
 
 type bentoColors struct {
 	dark       bool
-	subBg      ui.Color
-	subHover   ui.Color
-	subBorder  ui.Color
-	text       ui.Color
-	soft       ui.Color
-	muted      ui.Color
-	good       ui.Color
-	warn       ui.Color
-	slow       ui.Color
-	failText   ui.Color
-	failDot    ui.Color
-	pendingDot ui.Color
+	subBg      style.Color
+	subHover   style.Color
+	subBorder  style.Color
+	text       style.Color
+	soft       style.Color
+	muted      style.Color
+	good       style.Color
+	warn       style.Color
+	slow       style.Color
+	failText   style.Color
+	failDot    style.Color
+	pendingDot style.Color
 }
 
-func bentoPalette(c *ui.Context, themeOverride string) bentoColors {
-	p := pal(c)
+func bentoPalette(themeOverride string) bentoColors {
+	p := pal()
 	dark := p.dark
 	switch strings.ToLower(strings.TrimSpace(themeOverride)) {
 	case "dark":
@@ -71,51 +72,51 @@ func bentoPalette(c *ui.Context, themeOverride string) bentoColors {
 	if isMac() && themeOverride == "" {
 		return bentoColors{
 			dark:       false,
-			subBg:      ui.Hex("#FFFFFF"),
-			subHover:   ui.Hex("#E6E6E6"),
+			subBg:      style.Hex("#FFFFFF"),
+			subHover:   style.Hex("#E6E6E6"),
 			subBorder:  p.border,
 			text:       p.text,
 			soft:       p.muted,
 			muted:      p.faint,
-			good:       ui.Hex("#1B8A2D"),
-			warn:       ui.Hex("#2EA043"),
-			slow:       ui.Hex("#D97706"),
-			failText:   ui.Hex("#CF222E"),
-			failDot:    ui.Hex("#999999"),
-			pendingDot: ui.Hex("#CCCCCC"),
+			good:       style.Hex("#1B8A2D"),
+			warn:       style.Hex("#2EA043"),
+			slow:       style.Hex("#D97706"),
+			failText:   style.Hex("#CF222E"),
+			failDot:    style.Hex("#999999"),
+			pendingDot: style.Hex("#CCCCCC"),
 		}
 	}
 	if dark {
 		return bentoColors{
 			dark:       true,
-			subBg:      ui.Hex("#15181F"),
-			subHover:   ui.Hex("#222631"),
-			subBorder:  ui.RGBA(255, 255, 255, 0.08),
-			text:       ui.Hex("#F2F4F8"),
-			soft:       ui.Hex("#C9D1D9"),
-			muted:      ui.Hex("#9BA3B4"),
-			good:       ui.Hex("#22C55E"),
-			warn:       ui.Hex("#6FCF7C"),
-			slow:       ui.Hex("#F0C040"),
-			failText:   ui.Hex("#E17055"),
-			failDot:    ui.Hex("#6E7681"),
-			pendingDot: ui.Hex("#30363D"),
+			subBg:      style.Hex("#15181F"),
+			subHover:   style.Hex("#222631"),
+			subBorder:  style.RGBA(255, 255, 255, 0.08),
+			text:       style.Hex("#F2F4F8"),
+			soft:       style.Hex("#C9D1D9"),
+			muted:      style.Hex("#9BA3B4"),
+			good:       style.Hex("#22C55E"),
+			warn:       style.Hex("#6FCF7C"),
+			slow:       style.Hex("#F0C040"),
+			failText:   style.Hex("#E17055"),
+			failDot:    style.Hex("#6E7681"),
+			pendingDot: style.Hex("#30363D"),
 		}
 	}
 	return bentoColors{
 		dark:       false,
-		subBg:      ui.Hex("#F5F6F9"),
-		subHover:   ui.Hex("#ECEFF5"),
-		subBorder:  ui.RGBA(15, 23, 42, 0.075),
-		text:       ui.Hex("#141821"),
-		soft:       ui.Hex("#57606A"),
-		muted:      ui.Hex("#646C7E"),
-		good:       ui.Hex("#1B8A2D"),
-		warn:       ui.Hex("#2EA043"),
-		slow:       ui.Hex("#D97706"),
-		failText:   ui.Hex("#E17055"),
-		failDot:    ui.Hex("#B2BEC3"),
-		pendingDot: ui.Hex("#DFE6E9"),
+		subBg:      style.Hex("#F5F6F9"),
+		subHover:   style.Hex("#ECEFF5"),
+		subBorder:  style.RGBA(15, 23, 42, 0.075),
+		text:       style.Hex("#141821"),
+		soft:       style.Hex("#57606A"),
+		muted:      style.Hex("#646C7E"),
+		good:       style.Hex("#1B8A2D"),
+		warn:       style.Hex("#2EA043"),
+		slow:       style.Hex("#D97706"),
+		failText:   style.Hex("#E17055"),
+		failDot:    style.Hex("#B2BEC3"),
+		pendingDot: style.Hex("#DFE6E9"),
 	}
 }
 
@@ -212,39 +213,34 @@ func bentoWideHeight(b *engine.BentoSpec, contentW, scale float32) float32 {
 	return max(260*scale, (innerH+46)*scale)
 }
 
-func (a *app) bentoWidgetView(c *ui.Context, key string, b *engine.BentoSpec, width float32, size int, full bool) ui.Element {
-	p := pal(c)
+func (a *app) bentoWidgetView(key string, b *engine.BentoSpec, width float32, size int, full bool) ui.Element {
+	p := pal()
 	if b == nil {
-		return ui.Text(c, tr("暂无看板数据")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无看板数据")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
-	bp := bentoPalette(c, b.Theme)
+	bp := bentoPalette(b.Theme)
 	st := a.bentoViewStateOf(key)
 
 	renderContent := func(availW float32) ui.Element {
 		if !full && size == 0 {
-			return bentoSmallView(c, b, bp, st.masked)
+			return bentoSmallView(b, bp, st.masked)
 		}
 		if !full && (size == 1 || (availW > 0 && availW < 520)) {
-			return bentoMediumView(c, b, bp, availW, st.masked)
+			return bentoMediumView(b, bp, availW, st.masked)
 		}
-		return a.bentoFullOrWideView(c, key, b, bp, st, availW, full)
+		return a.bentoFullOrWideView(key, b, bp, st, availW, full)
 	}
 	if bp.dark != p.dark {
-		surfBG := ui.Hex("#FFFFFF")
+		surfBG := style.Hex("#FFFFFF")
 		if bp.dark {
-			surfBG = ui.Hex("#1A1D24")
+			surfBG = style.Hex("#1A1D24")
 		}
 		innerW := width
 		if innerW > 24 {
 			innerW -= 24
 		}
-		return ui.Themed(c, brandDefault.Theme(bp.dark)).
-			FillWidth().
-			Background(surfBG).
-			BorderWidth(1).
-			BorderColor(bp.subBorder).
-			Radius(radControl + 4).
-			Padding(12).
+		return ui.Themed(brandDefault.theme(bp.dark)).
+			Style(style.Width(style.Fill), style.Background(surfBG), style.BorderWidth(1), style.BorderColor(bp.subBorder), style.Radius(radControl+4), style.Padding(12)).
 			Children(func() {
 				renderContent(innerW)
 			})
@@ -252,21 +248,21 @@ func (a *app) bentoWidgetView(c *ui.Context, key string, b *engine.BentoSpec, wi
 	return renderContent(width)
 }
 
-func bentoSmallView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, masked bool) ui.Element {
-	return ui.Column(c).Gap(6).Children(func() {
+func bentoSmallView(b *engine.BentoSpec, bp bentoColors, masked bool) ui.Element {
+	return ui.Column().Style(style.Gap(6)).Children(func() {
 		if b.Hero != nil {
 			ip := b.Hero.Value
 			if masked {
 				ip = firstNonEmpty(b.Hero.Masked, maskIP(ip))
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 				if b.Hero.Flag != "" {
-					flagIcon(c, b.Hero.Flag, 18, 12)
+					flagIcon(b.Hero.Flag, 18, 12)
 				}
-				ui.Text(c, ip).FontSize(fsBody).Bold().TextColor(bp.text).SingleLine().Ellipsis("…").Grow(1).Shrink(1).MinWidth(0)
+				ui.Text(ip).Style(style.FontSize(fsBody), style.FontWeight(style.Bold), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			})
 			if b.Hero.Location != "" {
-				ui.Text(c, b.Hero.Location).FontSize(fsTiny).TextColor(bp.muted).SingleLine().Ellipsis("…")
+				ui.Text(b.Hero.Location).Style(style.FontSize(fsTiny), style.TextColor(bp.muted), style.SingleLine(true), style.Ellipsis("…"))
 			}
 		}
 		if b.Probes != nil && len(b.Probes.Items) > 0 {
@@ -276,14 +272,14 @@ func bentoSmallView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, masked b
 					okN++
 				}
 			}
-			ui.Text(c, fmt.Sprintf(tr("连通 %d/%d"), okN, len(b.Probes.Items))).FontSize(fsTiny).TextColor(bp.good)
+			ui.Textf(tr("连通 %d/%d"), okN, len(b.Probes.Items)).Style(style.FontSize(fsTiny), style.TextColor(bp.good))
 		}
 	})
 }
 
-func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width float32, masked bool) ui.Element {
+func bentoMediumView(b *engine.BentoSpec, bp bentoColors, width float32, masked bool) ui.Element {
 	narrow := width > 0 && width < 220
-	return ui.Column(c).Gap(6).Children(func() {
+	return ui.Column().Style(style.Gap(6)).Children(func() {
 		if b.Hero != nil {
 			ip := b.Hero.Value
 			if masked {
@@ -293,20 +289,20 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 			if narrow {
 				heroFS = 13.5
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 				if b.Hero.Flag != "" {
-					flagIcon(c, b.Hero.Flag, 18, 12)
+					flagIcon(b.Hero.Flag, 18, 12)
 				}
-				ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-					ui.Text(c, ip).FontSize(heroFS).Bold().TextColor(bp.text).SingleLine().Ellipsis("…")
+				ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+					ui.Text(ip).Style(style.FontSize(heroFS), style.FontWeight(style.Bold), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 				})
 				if b.Hero.Meta != "" && !narrow {
-					chip(c, b.Hero.Meta, bp.muted, bp.subBorder.Alpha(0.5))
+					chip(b.Hero.Meta, bp.muted, bp.subBorder.Alpha(0.5))
 				}
 			})
 			if b.Hero.Location != "" {
-				ui.Row(c).MinWidth(0).ClipX().Children(func() {
-					ui.Text(c, b.Hero.Location).FontSize(fsTiny).TextColor(bp.soft).SingleLine().Ellipsis("…")
+				ui.Row().Style(style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+					ui.Text(b.Hero.Location).Style(style.FontSize(fsTiny), style.TextColor(bp.soft), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			}
 		}
@@ -318,14 +314,13 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 				}
 				for _, it := range items {
 					latText, latCol := probeLatencyDisplay(it, bp)
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(5).
-						Padding(3.5, 6).Radius(6).Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(5), style.Padding(3.5, 6), style.Radius(6), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder)).
 						Children(func() {
-							probeBrandIcon(c, it.Icon, it.Name, pal(c).accent, bp.dark, 12)
-							ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-								ui.Text(c, it.Name).FontSize(11).TextColor(bp.text).SingleLine().Ellipsis("…")
+							probeBrandIcon(it.Icon, it.Name, pal().accent, bp.dark, 12)
+							ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+								ui.Text(it.Name).Style(style.FontSize(11), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 							})
-							ui.Text(c, latText).FontSize(11).FontWeight(650).TextColor(latCol).NoWrap().Shrink(0)
+							ui.Text(latText).Style(style.FontSize(11), style.FontWeight(650), style.TextColor(latCol), style.NoWrap(true), style.NoShrink(true))
 						})
 				}
 			} else {
@@ -333,23 +328,22 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 					items = items[:6]
 				}
 				for r := 0; r < len(items); r += 2 {
-					ui.Row(c).Gap(6).Children(func() {
+					ui.Row().Style(style.Gap(6)).Children(func() {
 						for col := 0; col < 2; col++ {
 							idx := r + col
 							if idx >= len(items) {
-								ui.Box(c).Grow(1).MinWidth(0)
+								ui.Box().Style(style.Grow(1), style.MinWidth(0))
 								continue
 							}
 							it := items[idx]
 							latText, latCol := probeLatencyDisplay(it, bp)
-							ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).
-								Padding(4, 6).Radius(6).Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).
+							ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(5), style.Padding(4, 6), style.Radius(6), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder)).
 								Children(func() {
-									probeBrandIcon(c, it.Icon, it.Name, pal(c).accent, bp.dark, 13)
-									ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-										ui.Text(c, it.Name).FontSize(11).TextColor(bp.text).SingleLine().Ellipsis("…")
+									probeBrandIcon(it.Icon, it.Name, pal().accent, bp.dark, 13)
+									ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+										ui.Text(it.Name).Style(style.FontSize(11), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 									})
-									ui.Text(c, latText).FontSize(11).FontWeight(650).TextColor(latCol).NoWrap().Shrink(0)
+									ui.Text(latText).Style(style.FontSize(11), style.FontWeight(650), style.TextColor(latCol), style.NoWrap(true), style.NoShrink(true))
 								})
 						}
 					})
@@ -362,28 +356,26 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 			if narrow {
 				maxPills = min(len(items), 1)
 			}
-			ui.Row(c).Gap(6).Children(func() {
+			ui.Row().Style(style.Gap(6)).Children(func() {
 				for i := 0; i < maxPills; i++ {
 					pl := items[i]
 					val := pl.Value
 					if masked {
 						val = firstNonEmpty(pl.Masked, maskIP(val))
 					}
-					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).
-						Padding(4, 7).Radius(6).Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).
+					ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(5), style.Padding(4, 7), style.Radius(6), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder)).
 						Children(func() {
 							if pl.Flag != "" {
-								flagIcon(c, pl.Flag, 14, 10)
+								flagIcon(pl.Flag, 14, 10)
 							}
-							ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-								ui.Text(c, val).FontSize(11).TextColor(bp.soft).SingleLine().Ellipsis("…")
+							ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+								ui.Text(val).Style(style.FontSize(11), style.TextColor(bp.soft), style.SingleLine(true), style.Ellipsis("…"))
 							})
 						})
 				}
 				if len(items) > maxPills {
-					ui.Row(c).AlignItems(ui.Center).Padding(4, 6).Radius(6).
-						Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).Shrink(0).Children(func() {
-						ui.Text(c, fmt.Sprintf("+%d", len(items)-maxPills)).FontSize(11).TextColor(bp.muted).NoWrap()
+					ui.Row().Style(style.Align(style.Center), style.Padding(4, 6), style.Radius(6), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder), style.NoShrink(true)).Children(func() {
+						ui.Textf("+%d", len(items)-maxPills).Style(style.FontSize(11), style.TextColor(bp.muted), style.NoWrap(true))
 					})
 				}
 			})
@@ -391,26 +383,26 @@ func bentoMediumView(c *ui.Context, b *engine.BentoSpec, bp bentoColors, width f
 	})
 }
 
-func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec, bp bentoColors, st *bentoViewState, width float32, full bool) ui.Element {
-	p := pal(c)
+func (a *app) bentoFullOrWideView(key string, b *engine.BentoSpec, bp bentoColors, st *bentoViewState, width float32, full bool) ui.Element {
+	p := pal()
 	if width <= 0 {
 		width = 900
 	}
-	return ui.Column(c).Gap(14).Children(func() {
+	return ui.Column().Style(style.Gap(14)).Children(func() {
 		// Full view top toolbar: copy feedback + Hide IP toggle.
 		if full && (b.Maskable || st.copiedNote != "") {
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
 				if st.copiedNote != "" {
-					chip(c, st.copiedNote, p.accent, p.accentSoft)
+					chip(st.copiedNote, p.accent, p.accentSoft)
 				}
-				ui.Spacer(c)
+				ui.Spacer()
 				if b.Maskable {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						lbl := ui.Text(c, tr("隐藏 IP")).FontSize(fsSmall).TextColor(bp.muted).Cursor(ui.CursorPointer)
-						if lbl.Clicked() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(tr("隐藏 IP")).Style(style.FontSize(fsSmall), style.TextColor(bp.muted), style.Cursor(style.CursorPointer)).OnClick(func() {
 							st.masked = !st.masked
-						}
-						sw(c.Key("bento-mask:"+key), &st.masked)
+							a.bump()
+						})
+						sw(&st.masked, func() { a.bump() }).Key("bento-mask:" + key)
 					})
 				}
 			})
@@ -430,51 +422,54 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 				if st.masked {
 					ipVal = firstNonEmpty(h.Masked, maskIP(ipVal))
 				}
-				colEl := ui.Column(c).Gap(6)
+				colAttrs := []style.Attr{style.Gap(6)}
 				if heroW > 0 {
-					colEl = colEl.Width(heroW).Shrink(0)
+					colAttrs = append(colAttrs, style.Width(heroW), style.Shrink(0))
 				}
-				colEl.Children(func() {
+				ui.Column().Style(colAttrs...).Children(func() {
 					if h.Label != "" {
-						ui.Text(c, strings.ToUpper(h.Label)).FontSize(11.5).FontWeight(550).TextColor(bp.muted).NoWrap()
+						ui.Text(strings.ToUpper(h.Label)).Style(style.FontSize(11.5), style.FontWeight(550), style.TextColor(bp.muted), style.NoWrap(true))
 					}
-					ipRow := ui.Row(c).AlignItems(ui.Center).Gap(10).Padding(2, 4).Radius(6)
+					ipAttrs := []style.Attr{style.Align(style.Center), style.Gap(10), style.Padding(2, 4), style.Radius(6)}
 					if full && len(h.Details) > 0 {
 						if st.selectedPill == -2 {
-							ipRow = ipRow.Background(bp.subHover)
-						} else if ipRow.Hovered() {
-							ipRow = ipRow.Background(bp.subHover.Alpha(0.65))
+							ipAttrs = append(ipAttrs, style.Background(bp.subHover))
+						} else {
+							ipAttrs = append(ipAttrs, style.Hover(style.Background(bp.subHover.Alpha(0.65))))
 						}
-						ipRow = ipRow.Cursor(ui.CursorPointer)
+						ipAttrs = append(ipAttrs, style.Cursor(style.CursorPointer))
 					}
-					builtIP := ipRow.Children(func() {
+					builtIP := ui.Row().Style(ipAttrs...).Children(func() {
 						if h.Flag != "" {
-							flagIcon(c, h.Flag, 22, 15)
+							flagIcon(h.Flag, 22, 15)
 						}
-						ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-							ui.Text(c, ipVal).FontSize(22).Bold().TextColor(bp.text).SingleLine().Ellipsis("…")
+						ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+							ui.Text(ipVal).Style(style.FontSize(22), style.FontWeight(style.Bold), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 						})
 					})
-					if full && len(h.Details) > 0 && builtIP.Clicked() {
-						if st.selectedPill == -2 {
-							st.selectedPill = -1
-						} else {
-							st.selectedPill = -2
-						}
+					if full && len(h.Details) > 0 {
+						builtIP.OnClick(func() {
+							if st.selectedPill == -2 {
+								st.selectedPill = -1
+							} else {
+								st.selectedPill = -2
+							}
+							a.bump()
+						})
 					}
 					if h.Location != "" {
-						ui.Row(c).MinWidth(0).ClipX().Children(func() {
-							ui.Text(c, h.Location).FontSize(14.5).FontWeight(550).TextColor(bp.text).SingleLine().Ellipsis("…")
+						ui.Row().Style(style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+							ui.Text(h.Location).Style(style.FontSize(14.5), style.FontWeight(550), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 						})
 					}
 					if h.Meta != "" || h.Badge != "" {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+						ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
 							if h.Meta != "" {
-								ui.Text(c, h.Meta).FontSize(12).TextColor(bp.muted).SingleLine().Ellipsis("…")
+								ui.Text(h.Meta).Style(style.FontSize(12), style.TextColor(bp.muted), style.SingleLine(true), style.Ellipsis("…"))
 							}
 							if h.Badge != "" {
 								bc := adaptTextColor(parseColor(h.BadgeColor, bp.good), bp.dark)
-								chip(c, h.Badge, bc, bc.Alpha(0.14))
+								chip(h.Badge, bc, bc.Alpha(0.14))
 							}
 						})
 					}
@@ -496,31 +491,35 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 				if probeAreaW < 250 {
 					cols = 1
 				}
-				ui.Column(c).Gap(8).Grow(1).MinWidth(0).Children(func() {
+				ui.Column().Style(style.Gap(8), style.Grow(1), style.MinWidth(0)).Children(func() {
 					if pg.Title != "" || pg.ActionText != "" {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 							if pg.Title != "" {
-								ui.Text(c, pg.Title).FontSize(12.5).TextColor(bp.muted).NoWrap()
+								ui.Text(pg.Title).Style(style.FontSize(12.5), style.TextColor(bp.muted), style.NoWrap(true))
 							}
-							ui.Spacer(c)
+							ui.Spacer()
 							if pg.ActionText != "" {
-								act := ui.Text(c, pg.ActionText).FontSize(12).TextColor(bp.soft).NoWrap()
+								actAttrs := []style.Attr{style.FontSize(12), style.TextColor(bp.soft), style.NoWrap(true)}
 								if full {
-									act = act.Cursor(ui.CursorPointer)
+									actAttrs = append(actAttrs, style.Cursor(style.CursorPointer))
 								}
-								if full && act.Clicked() {
-									st.showAllProbes = !st.showAllProbes
+								act := ui.Text(pg.ActionText).Style(actAttrs...)
+								if full {
+									act.OnClick(func() {
+										st.showAllProbes = !st.showAllProbes
+										a.bump()
+									})
 								}
 							}
 						})
 					}
 					items := pg.Items
 					for r := 0; r < len(items); r += cols {
-						ui.Row(c).Gap(8).Children(func() {
+						ui.Row().Style(style.Gap(8)).Children(func() {
 							for col := 0; col < cols; col++ {
 								idx := r + col
 								if idx >= len(items) {
-									ui.Box(c).Grow(1).MinWidth(0)
+									ui.Box().Style(style.Grow(1), style.MinWidth(0))
 									continue
 								}
 								it := items[idx]
@@ -532,35 +531,39 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 									borderCol = p.accent
 									bgCol = bp.subHover
 								}
-								tile := ui.Row(c).Key(fmt.Sprintf("bento-probe:%s:%d", key, idx)).
-									Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(7).
-									Padding(7, 10).Radius(8).
-									Background(bgCol).BorderWidth(1).BorderColor(borderCol)
-								if full {
-									if tile.Hovered() && !selected {
-										tile = tile.Background(bp.subHover)
-									}
-									tile = tile.Cursor(ui.CursorPointer)
+								tileAttrs := []style.Attr{
+									style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(7),
+									style.Padding(7, 10), style.Radius(8), style.Background(bgCol),
+									style.BorderWidth(1), style.BorderColor(borderCol),
 								}
-								built := tile.Children(func() {
-									probeBrandIcon(c, it.Icon, it.Name, p.accent, bp.dark, 18)
-									ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-										ui.Row(c).AlignItems(ui.Center).Gap(5).MinWidth(0).ClipX().Children(func() {
-											ui.Text(c, it.Name).FontSize(12.5).FontWeight(550).TextColor(bp.text).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+								if full {
+									if !selected {
+										tileAttrs = append(tileAttrs, style.Hover(style.Background(bp.subHover)))
+									}
+									tileAttrs = append(tileAttrs, style.Cursor(style.CursorPointer))
+								}
+								built := ui.Row().Key(fmt.Sprintf("bento-probe:%s:%d", key, idx)).Style(tileAttrs...).Children(func() {
+									probeBrandIcon(it.Icon, it.Name, p.accent, bp.dark, 18)
+									ui.Column().Style(style.Gap(3), style.Grow(1), style.MinWidth(0)).Children(func() {
+										ui.Row().Style(style.Align(style.Center), style.Gap(5), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+											ui.Text(it.Name).Style(style.FontSize(12.5), style.FontWeight(550), style.TextColor(bp.text), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 											if it.Flag != "" {
-												flagIcon(c, it.Flag, 14, 10)
+												flagIcon(it.Flag, 14, 10)
 											}
 										})
-										latencyDotsView(c, it.Dots, bp, -1)
+										latencyDotsView(it.Dots, bp, -1)
 									})
-									ui.Text(c, latText).FontSize(12.5).FontWeight(650).TextColor(latCol).NoWrap().Shrink(0)
+									ui.Text(latText).Style(style.FontSize(12.5), style.FontWeight(650), style.TextColor(latCol), style.NoWrap(true), style.NoShrink(true))
 								})
-								if full && built.Clicked() {
-									if st.selectedProbe == idx {
-										st.selectedProbe = -1
-									} else {
-										st.selectedProbe = idx
-									}
+								if full {
+									built.OnClick(func() {
+										if st.selectedProbe == idx {
+											st.selectedProbe = -1
+										} else {
+											st.selectedProbe = idx
+										}
+										a.bump()
+									})
 								}
 							}
 						})
@@ -569,13 +572,13 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 			}
 
 			if stackTop {
-				ui.Column(c).Gap(14).Children(func() {
+				ui.Column().Style(style.Gap(14)).Children(func() {
 					heroBlock(0)
 					probesBlock(width)
 				})
 			} else {
 				heroW := clampF(width*0.28, 210, 268)
-				ui.Row(c).AlignItems(ui.Start).Gap(22).Children(func() {
+				ui.Row().Style(style.Align(style.Start), style.Gap(22)).Children(func() {
 					heroBlock(heroW)
 					probesBlock(width - heroW - 22)
 				})
@@ -584,7 +587,7 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 
 		// Expanded Probe Latency Breakdown (in Full View when clicking "More ›" or a probe sub-card).
 		if full && hasProbes && (st.showAllProbes || (st.selectedProbe >= 0 && st.selectedProbe < len(b.Probes.Items))) {
-			bentoProbeBreakdownPanel(c, b.Probes.Items, st, bp, p)
+			a.bentoProbeBreakdownPanel(b.Probes.Items, st, bp, p)
 		}
 
 		// Bottom Exit IP Pills section.
@@ -600,17 +603,17 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 			if width < 520 && cols > 2 {
 				cols = 2
 			}
-			ui.Column(c).Gap(8).Children(func() {
+			ui.Column().Style(style.Gap(8)).Children(func() {
 				if pg.Title != "" {
-					ui.Text(c, pg.Title).FontSize(13).TextColor(bp.soft)
+					ui.Text(pg.Title).Style(style.FontSize(13), style.TextColor(bp.soft))
 				}
 				items := pg.Items
 				for r := 0; r < len(items); r += cols {
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row().Style(style.Gap(8)).Children(func() {
 						for col := 0; col < cols; col++ {
 							idx := r + col
 							if idx >= len(items) {
-								ui.Box(c).Grow(1).MinWidth(0)
+								ui.Box().Style(style.Grow(1), style.MinWidth(0))
 								continue
 							}
 							pl := items[idx]
@@ -625,36 +628,41 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 								borderCol = p.accent
 								bgCol = bp.subHover
 							}
-							pillEl := ui.Row(c).Key(fmt.Sprintf("bento-pill:%s:%d", key, idx)).
-								Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(7).
-								Padding(8, 10).Radius(7).
-								Background(bgCol).BorderWidth(1).BorderColor(borderCol)
-							if full {
-								if pillEl.Hovered() && !selected {
-									pillEl = pillEl.Background(bp.subHover)
-								}
-								pillEl = pillEl.Cursor(ui.CursorPointer)
+							pillAttrs := []style.Attr{
+								style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(7),
+								style.Padding(8, 10), style.Radius(7), style.Background(bgCol),
+								style.BorderWidth(1), style.BorderColor(borderCol),
 							}
-							built := pillEl.Children(func() {
-								if pl.Flag != "" {
-									flagIcon(c, pl.Flag, 20, 14)
+							if full {
+								if !selected {
+									pillAttrs = append(pillAttrs, style.Hover(style.Background(bp.subHover)))
 								}
-								ui.Row(c).Grow(1).MinWidth(0).ClipX().Children(func() {
-									ipTxt := ui.Text(c, val).FontSize(13.5).FontWeight(550).TextColor(bp.text).SingleLine().Ellipsis("…")
+								pillAttrs = append(pillAttrs, style.Cursor(style.CursorPointer))
+							}
+							built := ui.Row().Key(fmt.Sprintf("bento-pill:%s:%d", key, idx)).Style(pillAttrs...).Children(func() {
+								if pl.Flag != "" {
+									flagIcon(pl.Flag, 20, 14)
+								}
+								ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+									ipTxtAttrs := []style.Attr{style.FontSize(13.5), style.FontWeight(550), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…")}
 									if pl.Mono && !isMac() {
-										ipTxt.Font("monospace")
+										ipTxtAttrs = append(ipTxtAttrs, style.Font("monospace"))
 									}
+									ui.Text(val).Style(ipTxtAttrs...)
 								})
 								if pl.Badge != "" && width >= 660 {
-									ui.Text(c, pl.Badge).FontSize(11).TextColor(bp.muted).NoWrap().Shrink(0)
+									ui.Text(pl.Badge).Style(style.FontSize(11), style.TextColor(bp.muted), style.NoWrap(true), style.NoShrink(true))
 								}
 							})
-							if full && built.Clicked() {
-								if st.selectedPill == idx {
-									st.selectedPill = -1
-								} else {
-									st.selectedPill = idx
-								}
+							if full {
+								built.OnClick(func() {
+									if st.selectedPill == idx {
+										st.selectedPill = -1
+									} else {
+										st.selectedPill = idx
+									}
+									a.bump()
+								})
 							}
 						}
 					})
@@ -664,66 +672,67 @@ func (a *app) bentoFullOrWideView(c *ui.Context, key string, b *engine.BentoSpec
 
 		// Selected IP Quality Inspector (when Hero or an Exit Pill is clicked in Full View).
 		if full && (st.selectedPill == -2 || (b.Pills != nil && st.selectedPill >= 0 && st.selectedPill < len(b.Pills.Items))) {
-			a.bentoIPInspector(c, key, b, st, bp, p)
+			a.bentoIPInspector(key, b, st, bp, p)
 		}
 
 		// Optional generic Bento sub-cells (for user/visual custom Bento boards).
 		if len(b.Cells) > 0 {
-			bentoCellsGrid(c, b.Cells, width, bp, p)
+			bentoCellsGrid(b.Cells, width, bp, p)
 		}
 
 		// Full View Split-Routing Detail Table.
 		if full && b.DetailTable != nil && len(b.DetailTable.Columns) > 0 {
-			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-			ui.Column(c).Gap(6).Children(func() {
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(p.hairline))
+			ui.Column().Style(style.Gap(6)).Children(func() {
 				if b.DetailTitle != "" {
-					ui.Text(c, b.DetailTitle).FontSize(fsHeading).FontWeight(650).TextColor(bp.text)
+					ui.Text(b.DetailTitle).Style(style.FontSize(fsHeading), style.FontWeight(650), style.TextColor(bp.text))
 				}
 				if b.DetailDesc != "" {
-					ui.Text(c, b.DetailDesc).FontSize(fsSmall).TextColor(bp.muted)
+					ui.Text(b.DetailDesc).Style(style.FontSize(fsSmall), style.TextColor(bp.muted))
 				}
 				tb := b.DetailTable
 				if st.masked {
 					tb = maskDetailTableIPs(b.DetailTable)
 				}
-				a.tableWidgetView(c, "bento-detail:"+key, tb, true, 0)
+				a.tableWidgetView("bento-detail:"+key, tb, true, 0)
 			})
 		}
 	})
 }
 
-func bentoProbeBreakdownPanel(c *ui.Context, items []engine.BentoProbe, st *bentoViewState, bp bentoColors, p palette) {
+func (a *app) bentoProbeBreakdownPanel(items []engine.BentoProbe, st *bentoViewState, bp bentoColors, p palette) {
 	showList := items
 	if !st.showAllProbes && st.selectedProbe >= 0 && st.selectedProbe < len(items) {
 		showList = []engine.BentoProbe{items[st.selectedProbe]}
 	}
-	ui.Column(c).Gap(8).Padding(12, 14).Radius(9).Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("连通性探针明细")).FontSize(fsSmall).FontWeight(650).TextColor(bp.text)
-			ui.Spacer(c)
-			if btn(c, tr("收起")).Clicked() {
+	ui.Column().Style(style.Gap(8), style.Padding(12, 14), style.Radius(9), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(tr("连通性探针明细")).Style(style.FontSize(fsSmall), style.FontWeight(650), style.TextColor(bp.text))
+			ui.Spacer()
+			btn(tr("收起")).OnClick(func() {
 				st.showAllProbes = false
 				st.selectedProbe = -1
-			}
+				a.bump()
+			})
 		})
 		for i, it := range showList {
 			if i > 0 {
-				ui.Box(c).Height(1).Shrink(0).Background(bp.subBorder.Alpha(0.6))
+				ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(bp.subBorder.Alpha(0.6)))
 			}
 			latText, latCol := probeLatencyDisplay(it, bp)
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-					probeBrandIcon(c, it.Icon, it.Name, p.accent, bp.dark, 15)
-					ui.Text(c, it.Name).FontSize(fsSmall).FontWeight(600).TextColor(bp.text)
+			ui.Column().Style(style.Gap(4)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
+					probeBrandIcon(it.Icon, it.Name, p.accent, bp.dark, 15)
+					ui.Text(it.Name).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(bp.text))
 					if it.Flag != "" {
-						flagIcon(c, it.Flag, 16, 11)
+						flagIcon(it.Flag, 16, 11)
 					}
-					ui.Text(c, fmt.Sprintf(tr("中位 %s"), latText)).FontSize(fsTiny).FontWeight(600).TextColor(latCol)
+					ui.Textf(tr("中位 %s"), latText).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(latCol))
 					if it.MinMs >= 0 && it.MaxMs >= 0 {
-						ui.Text(c, fmt.Sprintf("Min %dms · Max %dms", it.MinMs, it.MaxMs)).FontSize(fsTiny).TextColor(bp.muted)
+						ui.Textf("Min %dms · Max %dms", it.MinMs, it.MaxMs).Style(style.FontSize(fsTiny), style.TextColor(bp.muted))
 					}
 					if it.Total > 0 {
-						ui.Text(c, fmt.Sprintf(tr("成功 %d/%d"), it.Success, it.Total)).FontSize(fsTiny).TextColor(bp.muted)
+						ui.Textf(tr("成功 %d/%d"), it.Success, it.Total).Style(style.FontSize(fsTiny), style.TextColor(bp.muted))
 					}
 				})
 				if len(it.Dots) > 0 {
@@ -735,14 +744,14 @@ func bentoProbeBreakdownPanel(c *ui.Context, items []engine.BentoProbe, st *bent
 							parts = append(parts, fmt.Sprintf("#%d:%dms", rIdx+1, ms))
 						}
 					}
-					ui.Text(c, strings.Join(parts, "  ")).FontSize(fsTiny).TextColor(bp.muted)
+					ui.Text(strings.Join(parts, "  ")).Style(style.FontSize(fsTiny), style.TextColor(bp.muted))
 				}
 			})
 		}
 	})
 }
 
-func (a *app) bentoIPInspector(c *ui.Context, key string, b *engine.BentoSpec, st *bentoViewState, bp bentoColors, p palette) {
+func (a *app) bentoIPInspector(key string, b *engine.BentoSpec, st *bentoViewState, bp bentoColors, p palette) {
 	var flag, realVal, maskedVal, copyVal, urlStr, sub string
 	var details []engine.KVItem
 	if st.selectedPill == -2 && b.Hero != nil {
@@ -770,38 +779,40 @@ func (a *app) bentoIPInspector(c *ui.Context, key string, b *engine.BentoSpec, s
 		shownIP = maskedVal
 	}
 
-	ui.Column(c).Gap(10).Padding(12, 14).Radius(9).Background(bp.subBg).BorderWidth(1).BorderColor(p.accent.Alpha(0.55)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+	ui.Column().Style(style.Gap(10), style.Padding(12, 14), style.Radius(9), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(p.accent.Alpha(0.55))).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
 			if flag != "" {
-				flagIcon(c, flag, 22, 15)
+				flagIcon(flag, 22, 15)
 			}
-			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, shownIP).FontSize(fsHeading).Bold().TextColor(bp.text).NoWrap()
+			ui.Column().Style(style.Gap(1), style.Grow(1), style.MinWidth(0)).Children(func() {
+				ui.Text(shownIP).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold), style.TextColor(bp.text), style.NoWrap(true))
 				if sub != "" {
-					ui.Text(c, sub).FontSize(fsTiny).TextColor(bp.muted)
+					ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(bp.muted))
 				}
 			})
-			if btn(c.Key("bento-copy-ip:"+key), tr("复制 IP")).Clicked() {
+			btn(tr("复制 IP")).Key("bento-copy:" + key).OnClick(func() {
 				copyText(copyVal)
 				st.copiedNote = tr("已复制：") + copyVal
-			}
+				a.bump()
+			})
 			if strings.HasPrefix(urlStr, "https://") || strings.HasPrefix(urlStr, "http://") {
-				if btn(c.Key("bento-open-ip:"+key), tr("打开详情页")).Clicked() {
+				btn(tr("打开详情页")).Key("bento-open:" + key).OnClick(func() {
 					_ = mygo.Shell.OpenExternal(urlStr)
-				}
+				})
 			}
-			if btn(c.Key("bento-close-ip:"+key), tr("关闭")).Clicked() {
+			btn(tr("关闭")).Key("bento-close:" + key).OnClick(func() {
 				st.selectedPill = -1
-			}
+				a.bump()
+			})
 		})
 
 		if len(details) > 0 {
 			for r := 0; r < len(details); r += 2 {
-				ui.Row(c).Gap(10).Children(func() {
+				ui.Row().Style(style.Gap(10)).Children(func() {
 					for col := 0; col < 2; col++ {
 						idx := r + col
 						if idx >= len(details) {
-							ui.Box(c).Grow(1).MinWidth(0)
+							ui.Box().Style(style.Grow(1), style.MinWidth(0))
 							continue
 						}
 						kv := details[idx]
@@ -810,19 +821,18 @@ func (a *app) bentoIPInspector(c *ui.Context, key string, b *engine.BentoSpec, s
 							val = maskIP(val)
 						}
 						dotCol, hasDot := kvStatusColor(p, kv.Status, kv.Color)
-						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Padding(6, 9).Radius(6).
-							Background(p.card.Alpha(0.5)).BorderWidth(1).BorderColor(bp.subBorder.Alpha(0.7)).
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2), style.Padding(6, 9), style.Radius(6), style.Background(p.card.Alpha(0.5)), style.BorderWidth(1), style.BorderColor(bp.subBorder.Alpha(0.7))).
 							Children(func() {
-								ui.Row(c).AlignItems(ui.Center).Gap(5).MinWidth(0).Children(func() {
+								ui.Row().Style(style.Align(style.Center), style.Gap(5), style.MinWidth(0)).Children(func() {
 									if hasDot {
-										ui.Box(c).Size(6, 6).Radius(3).Background(dotCol).Shrink(0)
+										ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(dotCol), style.NoShrink(true))
 									}
-									ui.Text(c, kv.Label).FontSize(fsTiny).TextColor(bp.muted).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+									ui.Text(kv.Label).Style(style.FontSize(fsTiny), style.TextColor(bp.muted), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 									if kv.Badge != "" {
-										chip(c, kv.Badge, p.accent, p.accentSoft).Shrink(0)
+										chip(kv.Badge, p.accent, p.accentSoft).Style(style.NoShrink(true))
 									}
 								})
-								ui.Text(c, val).FontSize(fsSmall).FontWeight(550).TextColor(bp.text)
+								ui.Text(val).Style(style.FontSize(fsSmall), style.FontWeight(550), style.TextColor(bp.text))
 							})
 					}
 				})
@@ -831,42 +841,41 @@ func (a *app) bentoIPInspector(c *ui.Context, key string, b *engine.BentoSpec, s
 	})
 }
 
-func bentoCellsGrid(c *ui.Context, cells []engine.BentoCell, width float32, bp bentoColors, p palette) {
+func bentoCellsGrid(cells []engine.BentoCell, width float32, bp bentoColors, p palette) {
 	cols := 3
 	if width < 640 {
 		cols = 2
 	}
 	for r := 0; r < len(cells); r += cols {
-		ui.Row(c).Gap(8).Children(func() {
+		ui.Row().Style(style.Gap(8)).Children(func() {
 			for col := 0; col < cols; col++ {
 				idx := r + col
 				if idx >= len(cells) {
-					ui.Box(c).Grow(1).MinWidth(0)
+					ui.Box().Style(style.Grow(1), style.MinWidth(0))
 					continue
 				}
 				cl := cells[idx]
 				accentCol := adaptTextColor(parseColor(cl.Color, p.accent), bp.dark)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Padding(10, 12).Radius(8).
-					Background(bp.subBg).BorderWidth(1).BorderColor(bp.subBorder).Clip().Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4), style.Padding(10, 12), style.Radius(8), style.Background(bp.subBg), style.BorderWidth(1), style.BorderColor(bp.subBorder), style.Overflow(style.Clip)).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 						if cl.Flag != "" {
-							flagIcon(c, cl.Flag, 16, 11)
+							flagIcon(cl.Flag, 16, 11)
 						}
 						if cl.Title != "" {
-							ui.Text(c, cl.Title).FontSize(fsTiny).TextColor(bp.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+							ui.Text(cl.Title).Style(style.FontSize(fsTiny), style.TextColor(bp.muted), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 						}
 						if cl.Badge != "" {
-							chip(c, cl.Badge, accentCol, accentCol.Alpha(0.14)).Shrink(0)
+							chip(cl.Badge, accentCol, accentCol.Alpha(0.14)).Style(style.NoShrink(true))
 						}
 					})
 					if cl.Value != "" {
-						ui.Text(c, cl.Value).FontSize(fsHeading).Bold().TextColor(bp.text).SingleLine().Ellipsis("…")
+						ui.Text(cl.Value).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold), style.TextColor(bp.text), style.SingleLine(true), style.Ellipsis("…"))
 					}
 					if cl.Sub != "" {
-						ui.Text(c, cl.Sub).FontSize(fsTiny).TextColor(bp.soft).SingleLine().Ellipsis("…")
+						ui.Text(cl.Sub).Style(style.FontSize(fsTiny), style.TextColor(bp.soft), style.SingleLine(true), style.Ellipsis("…"))
 					}
 					if len(cl.Dots) > 0 {
-						latencyDotsView(c, cl.Dots, bp, -1)
+						latencyDotsView(cl.Dots, bp, -1)
 					}
 				})
 			}
@@ -900,7 +909,7 @@ func maskDetailTableIPs(tb *engine.TableSpec) *engine.TableSpec {
 	return &cp
 }
 
-func probeLatencyDisplay(it engine.BentoProbe, bp bentoColors) (string, ui.Color) {
+func probeLatencyDisplay(it engine.BentoProbe, bp bentoColors) (string, style.Color) {
 	if it.Latency < 0 {
 		txt := it.Text
 		if txt == "" {
@@ -936,9 +945,9 @@ func probeLatencyDisplay(it engine.BentoProbe, bp bentoColors) (string, ui.Color
 // Crisp vector painters: Country Flags, Brand Badges, 12-Dot Latency Strip
 // ---------------------------------------------------------------------------
 
-func flagIcon(c *ui.Context, cc string, w, h float32) {
+func flagIcon(cc string, w, h float32) {
 	code := strings.ToLower(strings.TrimSpace(cc))
-	ui.Box(c).Size(w, h).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(w), style.Height(h), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		paintCountryFlag(pt, r, code)
 	})
 }
@@ -950,74 +959,74 @@ func paintCountryFlag(pt *ui.Painter, r ui.Rect, cc string) {
 	pt.Clip(r, 2, func() {
 		switch cc {
 		case "cn":
-			pt.Fill(r, ui.Hex("#DE2910"), 0)
+			pt.Fill(r, style.Hex("#DE2910"), 0)
 			// Big star
-			paintStar(pt, r.X+r.W*0.21, r.Y+r.H*0.28, r.H*0.16, ui.Hex("#FFDE00"))
+			paintStar(pt, r.X+r.W*0.21, r.Y+r.H*0.28, r.H*0.16, style.Hex("#FFDE00"))
 			// 4 small stars
 			for _, off := range [][2]float32{{0.38, 0.14}, {0.44, 0.25}, {0.44, 0.39}, {0.38, 0.50}} {
-				paintStar(pt, r.X+r.W*off[0], r.Y+r.H*off[1], r.H*0.065, ui.Hex("#FFDE00"))
+				paintStar(pt, r.X+r.W*off[0], r.Y+r.H*off[1], r.H*0.065, style.Hex("#FFDE00"))
 			}
 		case "jp":
-			pt.Fill(r, ui.Hex("#FFFFFF"), 0)
+			pt.Fill(r, style.Hex("#FFFFFF"), 0)
 			rad := min(r.W, r.H) * 0.29
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
-			pt.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, ui.Hex("#BC002D"), rad)
+			pt.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, style.Hex("#BC002D"), rad)
 		case "us":
-			pt.Fill(r, ui.Hex("#FFFFFF"), 0)
+			pt.Fill(r, style.Hex("#FFFFFF"), 0)
 			stripeH := r.H / 13
 			for i := 0; i < 13; i += 2 {
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + float32(i)*stripeH, W: r.W, H: stripeH + 0.5}, ui.Hex("#B22234"), 0)
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + float32(i)*stripeH, W: r.W, H: stripeH + 0.5}, style.Hex("#B22234"), 0)
 			}
 			canton := ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.44, H: stripeH * 7}
-			pt.Fill(canton, ui.Hex("#3C3B6E"), 0)
+			pt.Fill(canton, style.Hex("#3C3B6E"), 0)
 			for row := 0; row < 3; row++ {
 				for col := 0; col < 4; col++ {
 					sx := canton.X + canton.W*(float32(col)+0.5)/4
 					sy := canton.Y + canton.H*(float32(row)+0.5)/3
-					pt.Fill(ui.Rect{X: sx - 0.8, Y: sy - 0.8, W: 1.6, H: 1.6}, ui.Hex("#FFFFFF"), 0.8)
+					pt.Fill(ui.Rect{X: sx - 0.8, Y: sy - 0.8, W: 1.6, H: 1.6}, style.Hex("#FFFFFF"), 0.8)
 				}
 			}
 		case "hk":
-			pt.Fill(r, ui.Hex("#DE2910"), 0)
+			pt.Fill(r, style.Hex("#DE2910"), 0)
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			pr := min(r.W, r.H) * 0.13
 			for i := 0; i < 5; i++ {
 				ang := float64(i)*2*math.Pi/5 - math.Pi/2
 				px := cx + float32(math.Cos(ang))*pr*1.5
 				py := cy + float32(math.Sin(ang))*pr*1.5
-				pt.Fill(ui.Rect{X: px - pr, Y: py - pr, W: pr * 2, H: pr * 2}, ui.Hex("#FFFFFF"), pr)
+				pt.Fill(ui.Rect{X: px - pr, Y: py - pr, W: pr * 2, H: pr * 2}, style.Hex("#FFFFFF"), pr)
 			}
 		case "tw":
-			pt.Fill(r, ui.Hex("#FE0000"), 0)
+			pt.Fill(r, style.Hex("#FE0000"), 0)
 			canton := ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.5, H: r.H * 0.52}
-			pt.Fill(canton, ui.Hex("#000095"), 0)
+			pt.Fill(canton, style.Hex("#000095"), 0)
 			rad := min(canton.W, canton.H) * 0.28
-			pt.Fill(ui.Rect{X: canton.X + canton.W/2 - rad, Y: canton.Y + canton.H/2 - rad, W: rad * 2, H: rad * 2}, ui.Hex("#FFFFFF"), rad)
+			pt.Fill(ui.Rect{X: canton.X + canton.W/2 - rad, Y: canton.Y + canton.H/2 - rad, W: rad * 2, H: rad * 2}, style.Hex("#FFFFFF"), rad)
 		case "sg":
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.5}, ui.Hex("#EF3340"), 0)
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.5, W: r.W, H: r.H * 0.5}, ui.Hex("#FFFFFF"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H * 0.5}, style.Hex("#EF3340"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.5, W: r.W, H: r.H * 0.5}, style.Hex("#FFFFFF"), 0)
 			cr := r.H * 0.16
-			pt.Fill(ui.Rect{X: r.X + r.W*0.18 - cr, Y: r.Y + r.H*0.25 - cr, W: cr * 2, H: cr * 2}, ui.Hex("#FFFFFF"), cr)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.22 - cr, Y: r.Y + r.H*0.25 - cr, W: cr * 2, H: cr * 2}, ui.Hex("#EF3340"), cr)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.18 - cr, Y: r.Y + r.H*0.25 - cr, W: cr * 2, H: cr * 2}, style.Hex("#FFFFFF"), cr)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.22 - cr, Y: r.Y + r.H*0.25 - cr, W: cr * 2, H: cr * 2}, style.Hex("#EF3340"), cr)
 		case "kr":
-			pt.Fill(r, ui.Hex("#FFFFFF"), 0)
+			pt.Fill(r, style.Hex("#FFFFFF"), 0)
 			rad := min(r.W, r.H) * 0.25
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
-			pt.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad}, ui.Hex("#CD2E3A"), rad)
-			pt.Fill(ui.Rect{X: cx - rad, Y: cy, W: rad * 2, H: rad}, ui.Hex("#0047A0"), rad)
-			bar := ui.Hex("#111827")
+			pt.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad}, style.Hex("#CD2E3A"), rad)
+			pt.Fill(ui.Rect{X: cx - rad, Y: cy, W: rad * 2, H: rad}, style.Hex("#0047A0"), rad)
+			bar := style.Hex("#111827")
 			pt.Line(r.X+r.W*0.16, r.Y+r.H*0.26, r.X+r.W*0.26, r.Y+r.H*0.16, 1.4, bar)
 			pt.Line(r.X+r.W*0.74, r.Y+r.H*0.16, r.X+r.W*0.84, r.Y+r.H*0.26, 1.4, bar)
 			pt.Line(r.X+r.W*0.16, r.Y+r.H*0.74, r.X+r.W*0.26, r.Y+r.H*0.84, 1.4, bar)
 			pt.Line(r.X+r.W*0.74, r.Y+r.H*0.84, r.X+r.W*0.84, r.Y+r.H*0.74, 1.4, bar)
 		case "gb":
-			pt.Fill(r, ui.Hex("#012169"), 0)
-			pt.Line(r.X, r.Y, r.X+r.W, r.Y+r.H, r.H*0.18, ui.Hex("#FFFFFF"))
-			pt.Line(r.X+r.W, r.Y, r.X, r.Y+r.H, r.H*0.18, ui.Hex("#FFFFFF"))
-			pt.Fill(ui.Rect{X: r.X + r.W*0.41, Y: r.Y, W: r.W * 0.18, H: r.H}, ui.Hex("#FFFFFF"), 0)
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.38, W: r.W, H: r.H * 0.24}, ui.Hex("#FFFFFF"), 0)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.44, Y: r.Y, W: r.W * 0.12, H: r.H}, ui.Hex("#C8102E"), 0)
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.42, W: r.W, H: r.H * 0.16}, ui.Hex("#C8102E"), 0)
+			pt.Fill(r, style.Hex("#012169"), 0)
+			pt.Line(r.X, r.Y, r.X+r.W, r.Y+r.H, r.H*0.18, style.Hex("#FFFFFF"))
+			pt.Line(r.X+r.W, r.Y, r.X, r.Y+r.H, r.H*0.18, style.Hex("#FFFFFF"))
+			pt.Fill(ui.Rect{X: r.X + r.W*0.41, Y: r.Y, W: r.W * 0.18, H: r.H}, style.Hex("#FFFFFF"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.38, W: r.W, H: r.H * 0.24}, style.Hex("#FFFFFF"), 0)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.44, Y: r.Y, W: r.W * 0.12, H: r.H}, style.Hex("#C8102E"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.42, W: r.W, H: r.H * 0.16}, style.Hex("#C8102E"), 0)
 		case "de":
 			paintHBands(pt, r, "#000000", "#DD0000", "#FFCE00")
 		case "nl":
@@ -1029,19 +1038,19 @@ func paintCountryFlag(pt *ui.Painter, r ui.Rect, cc string) {
 		case "it":
 			paintVBands(pt, r, "#009246", "#FFFFFF", "#CE2B37")
 		case "ca":
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.25, H: r.H}, ui.Hex("#FF0000"), 0)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y, W: r.W * 0.5, H: r.H}, ui.Hex("#FFFFFF"), 0)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.75, Y: r.Y, W: r.W * 0.25, H: r.H}, ui.Hex("#FF0000"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.25, H: r.H}, style.Hex("#FF0000"), 0)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.25, Y: r.Y, W: r.W * 0.5, H: r.H}, style.Hex("#FFFFFF"), 0)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.75, Y: r.Y, W: r.W * 0.25, H: r.H}, style.Hex("#FF0000"), 0)
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			leaf := min(r.W, r.H) * 0.22
-			pt.FillPath((&ui.Path{}).MoveTo(cx, cy-leaf).LineTo(cx+leaf, cy).LineTo(cx, cy+leaf).LineTo(cx-leaf, cy).Close(), ui.Hex("#FF0000"))
+			pt.FillPath((&ui.Path{}).MoveTo(cx, cy-leaf).LineTo(cx+leaf, cy).LineTo(cx, cy+leaf).LineTo(cx-leaf, cy).Close(), style.Hex("#FF0000"))
 		case "au":
-			pt.Fill(r, ui.Hex("#012169"), 0)
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.45, H: r.H * 0.5}, ui.Hex("#C8102E"), 0)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.72, Y: r.Y + r.H*0.28, W: 2.2, H: 2.2}, ui.Hex("#FFFFFF"), 1.1)
-			pt.Fill(ui.Rect{X: r.X + r.W*0.80, Y: r.Y + r.H*0.58, W: 2.2, H: 2.2}, ui.Hex("#FFFFFF"), 1.1)
+			pt.Fill(r, style.Hex("#012169"), 0)
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * 0.45, H: r.H * 0.5}, style.Hex("#C8102E"), 0)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.72, Y: r.Y + r.H*0.28, W: 2.2, H: 2.2}, style.Hex("#FFFFFF"), 1.1)
+			pt.Fill(ui.Rect{X: r.X + r.W*0.80, Y: r.Y + r.H*0.58, W: 2.2, H: 2.2}, style.Hex("#FFFFFF"), 1.1)
 		default:
-			pt.Fill(r, ui.Hex("#334155"), 0)
+			pt.Fill(r, style.Hex("#334155"), 0)
 			lbl := strings.ToUpper(cc)
 			if lbl == "" {
 				lbl = "IP"
@@ -1049,27 +1058,27 @@ func paintCountryFlag(pt *ui.Painter, r ui.Rect, cc string) {
 			if len(lbl) > 2 {
 				lbl = lbl[:2]
 			}
-			pt.Text(r.X+r.W*0.22, r.Y+r.H*0.18, lbl, clampF(r.H*0.55, 7, 10), ui.Hex("#F8FAFC"))
+			pt.Text(pt.ShapeText(lbl, style.Of(style.FontSize(clampF(r.H*0.55, 7, 10))), 0), r.X+r.W*0.22, r.Y+r.H*0.18, style.Hex("#F8FAFC"))
 		}
 	})
-	pt.Stroke(r, ui.Hex("#94A3B8").Alpha(0.32), 2, 0.5)
+	pt.Border(r, style.Hex("#94A3B8").Alpha(0.32), 0.5, 2)
 }
 
 func paintHBands(pt *ui.Painter, r ui.Rect, c1, c2, c3 string) {
 	bh := r.H / 3
-	pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: bh + 0.5}, ui.Hex(c1), 0)
-	pt.Fill(ui.Rect{X: r.X, Y: r.Y + bh, W: r.W, H: bh + 0.5}, ui.Hex(c2), 0)
-	pt.Fill(ui.Rect{X: r.X, Y: r.Y + bh*2, W: r.W, H: bh + 0.5}, ui.Hex(c3), 0)
+	pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: bh + 0.5}, style.Hex(c1), 0)
+	pt.Fill(ui.Rect{X: r.X, Y: r.Y + bh, W: r.W, H: bh + 0.5}, style.Hex(c2), 0)
+	pt.Fill(ui.Rect{X: r.X, Y: r.Y + bh*2, W: r.W, H: bh + 0.5}, style.Hex(c3), 0)
 }
 
 func paintVBands(pt *ui.Painter, r ui.Rect, c1, c2, c3 string) {
 	bw := r.W / 3
-	pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: bw + 0.5, H: r.H}, ui.Hex(c1), 0)
-	pt.Fill(ui.Rect{X: r.X + bw, Y: r.Y, W: bw + 0.5, H: r.H}, ui.Hex(c2), 0)
-	pt.Fill(ui.Rect{X: r.X + bw*2, Y: r.Y, W: bw + 0.5, H: r.H}, ui.Hex(c3), 0)
+	pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: bw + 0.5, H: r.H}, style.Hex(c1), 0)
+	pt.Fill(ui.Rect{X: r.X + bw, Y: r.Y, W: bw + 0.5, H: r.H}, style.Hex(c2), 0)
+	pt.Fill(ui.Rect{X: r.X + bw*2, Y: r.Y, W: bw + 0.5, H: r.H}, style.Hex(c3), 0)
 }
 
-func paintStar(pt *ui.Painter, cx, cy, outerR float32, col ui.Color) {
+func paintStar(pt *ui.Painter, cx, cy, outerR float32, col style.Color) {
 	innerR := outerR * 0.42
 	p := &ui.Path{}
 	for i := 0; i < 10; i++ {
@@ -1090,7 +1099,7 @@ func paintStar(pt *ui.Painter, cx, cy, outerR float32, col ui.Color) {
 	pt.FillPath(p, col)
 }
 
-func probeBrandIcon(c *ui.Context, iconKey, name string, accent ui.Color, dark bool, size float32) {
+func probeBrandIcon(iconKey, name string, accent style.Color, dark bool, size float32) {
 	key := strings.ToLower(strings.TrimSpace(iconKey))
 	if key == "" {
 		nl := strings.ToLower(name)
@@ -1109,12 +1118,12 @@ func probeBrandIcon(c *ui.Context, iconKey, name string, accent ui.Color, dark b
 			key = "youtube"
 		}
 	}
-	ui.Box(c).Size(size, size).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		paintProbeBrandIcon(pt, r, key, name, accent, dark)
 	})
 }
 
-func paintProbeBrandIcon(pt *ui.Painter, r ui.Rect, key, name string, accent ui.Color, dark bool) {
+func paintProbeBrandIcon(pt *ui.Painter, r ui.Rect, key, name string, accent style.Color, dark bool) {
 	switch key {
 	case "bytedance":
 		cols := []string{"#325BFF", "#57C7FF", "#78E6D0", "#3C8CFF"}
@@ -1125,27 +1134,27 @@ func paintProbeBrandIcon(pt *ui.Painter, r ui.Rect, key, name string, accent ui.
 			bh := r.H * fracs[i]
 			x := r.X + float32(i)*(bw+gap)
 			y := r.Y + (r.H-bh)*0.55
-			pt.Fill(ui.Rect{X: x, Y: y, W: bw, H: bh}, ui.Hex(cols[i]), bw*0.4)
+			pt.Fill(ui.Rect{X: x, Y: y, W: bw, H: bh}, style.Hex(cols[i]), bw*0.4)
 		}
 	case "taobao":
-		pt.Fill(r, ui.Hex("#FF5000"), r.W*0.24)
-		pt.Stroke(ui.Rect{X: r.X + r.W*0.24, Y: r.Y + r.H*0.24, W: r.W * 0.52, H: r.H * 0.52}, ui.Hex("#FFFFFF"), r.W*0.2, 1.5)
-		pt.Fill(ui.Rect{X: r.X + r.W*0.42, Y: r.Y + r.H*0.42, W: r.W * 0.16, H: r.H * 0.16}, ui.Hex("#FFFFFF"), r.W*0.08)
+		pt.Fill(r, style.Hex("#FF5000"), r.W*0.24)
+		pt.Border(ui.Rect{X: r.X + r.W*0.24, Y: r.Y + r.H*0.24, W: r.W * 0.52, H: r.H * 0.52}, style.Hex("#FFFFFF"), 1.5, r.W*0.2)
+		pt.Fill(ui.Rect{X: r.X + r.W*0.42, Y: r.Y + r.H*0.42, W: r.W * 0.16, H: r.H * 0.16}, style.Hex("#FFFFFF"), r.W*0.08)
 	case "weixin":
-		pt.Fill(ui.Rect{X: r.X + r.W*0.04, Y: r.Y + r.H*0.08, W: r.W * 0.92, H: r.H * 0.80}, ui.Hex("#07C160"), r.W*0.36)
+		pt.Fill(ui.Rect{X: r.X + r.W*0.04, Y: r.Y + r.H*0.08, W: r.W * 0.92, H: r.H * 0.80}, style.Hex("#07C160"), r.W*0.36)
 		pt.FillPath((&ui.Path{}).
 			MoveTo(r.X+r.W*0.26, r.Y+r.H*0.80).
 			LineTo(r.X+r.W*0.18, r.Y+r.H*0.95).
-			LineTo(r.X+r.W*0.44, r.Y+r.H*0.82).Close(), ui.Hex("#07C160"))
+			LineTo(r.X+r.W*0.44, r.Y+r.H*0.82).Close(), style.Hex("#07C160"))
 		dotR := max(r.W*0.08, 1.2)
-		pt.Fill(ui.Rect{X: r.X + r.W*0.34 - dotR, Y: r.Y + r.H*0.44 - dotR, W: dotR * 2, H: dotR * 2}, ui.Hex("#FFFFFF"), dotR)
-		pt.Fill(ui.Rect{X: r.X + r.W*0.64 - dotR, Y: r.Y + r.H*0.44 - dotR, W: dotR * 2, H: dotR * 2}, ui.Hex("#FFFFFF"), dotR)
+		pt.Fill(ui.Rect{X: r.X + r.W*0.34 - dotR, Y: r.Y + r.H*0.44 - dotR, W: dotR * 2, H: dotR * 2}, style.Hex("#FFFFFF"), dotR)
+		pt.Fill(ui.Rect{X: r.X + r.W*0.64 - dotR, Y: r.Y + r.H*0.44 - dotR, W: dotR * 2, H: dotR * 2}, style.Hex("#FFFFFF"), dotR)
 	case "github":
-		bg := ui.Hex("#24292F")
-		fg := ui.Hex("#FFFFFF")
+		bg := style.Hex("#24292F")
+		fg := style.Hex("#FFFFFF")
 		if dark {
-			bg = ui.Hex("#E6EDF3")
-			fg = ui.Hex("#0D1117")
+			bg = style.Hex("#E6EDF3")
+			fg = style.Hex("#0D1117")
 		}
 		pt.Fill(r, bg, r.W/2)
 		pt.Fill(ui.Rect{X: r.X + r.W*0.24, Y: r.Y + r.H*0.30, W: r.W * 0.52, H: r.H * 0.44}, fg, r.W*0.24)
@@ -1159,28 +1168,28 @@ func paintProbeBrandIcon(pt *ui.Painter, r ui.Rect, key, name string, accent ui.
 			LineTo(r.X+r.W*0.58, r.Y+r.H*0.32).Close(), fg)
 		pt.Fill(ui.Rect{X: r.X + r.W*0.36, Y: r.Y + r.H*0.68, W: r.W * 0.28, H: r.H * 0.28}, fg, r.W*0.08)
 	case "cloudflare":
-		orange := ui.Hex("#F38020")
+		orange := style.Hex("#F38020")
 		pt.Fill(ui.Rect{X: r.X + r.W*0.06, Y: r.Y + r.H*0.46, W: r.W * 0.88, H: r.H * 0.34}, orange, r.H*0.17)
 		pt.Fill(ui.Rect{X: r.X + r.W*0.22, Y: r.Y + r.H*0.26, W: r.W * 0.44, H: r.W * 0.44}, orange, r.W*0.22)
 		pt.Fill(ui.Rect{X: r.X + r.W*0.50, Y: r.Y + r.H*0.36, W: r.W * 0.34, H: r.W * 0.34}, orange, r.W*0.17)
 	case "youtube":
-		pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.14, W: r.W, H: r.H * 0.72}, ui.Hex("#FF0000"), r.W*0.22)
+		pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H*0.14, W: r.W, H: r.H * 0.72}, style.Hex("#FF0000"), r.W*0.22)
 		pt.FillPath((&ui.Path{}).
 			MoveTo(r.X+r.W*0.40, r.Y+r.H*0.34).
 			LineTo(r.X+r.W*0.68, r.Y+r.H*0.50).
-			LineTo(r.X+r.W*0.40, r.Y+r.H*0.66).Close(), ui.Hex("#FFFFFF"))
+			LineTo(r.X+r.W*0.40, r.Y+r.H*0.66).Close(), style.Hex("#FFFFFF"))
 	default:
 		pt.Fill(r, accent.Alpha(0.18), r.W*0.24)
 		lbl := "?"
 		if runes := []rune(strings.TrimSpace(name)); len(runes) > 0 {
 			lbl = strings.ToUpper(string(runes[0]))
 		}
-		pt.Text(r.X+r.W*0.26, r.Y+r.H*0.14, lbl, r.H*0.58, accent)
+		pt.Text(pt.ShapeText(lbl, style.Of(style.FontSize(r.H*0.58)), 0), r.X+r.W*0.26, r.Y+r.H*0.14, accent)
 	}
 }
 
-func latencyDotsView(c *ui.Context, dots []int, bp bentoColors, activeIdx int) {
-	ui.Box(c).Height(9).FillWidth().Draw(func(pt *ui.Painter, r ui.Rect) {
+func latencyDotsView(dots []int, bp bentoColors, activeIdx int) {
+	ui.Box().Style(style.Height(9), style.Width(style.Fill)).Draw(func(pt *ui.Painter, r ui.Rect) {
 		paintLatencyDots(pt, r, dots, bp, activeIdx)
 	})
 }
@@ -1202,7 +1211,7 @@ func paintLatencyDots(pt *ui.Painter, r ui.Rect, dots []int, bp bentoColors, act
 		if i < len(dots) {
 			ms = dots[i]
 		}
-		var col ui.Color
+		var col style.Color
 		switch {
 		case ms == -2:
 			col = bp.pendingDot

@@ -5,11 +5,9 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
-	"github.com/lobehub/lobe-mygo/pkg/display"
-	"github.com/lobehub/lobe-mygo/pkg/lucide"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -69,202 +67,268 @@ func (a *app) sizeOf(id string) int {
 	return a.cardSize
 }
 
-func (a *app) homeScaleControl(c *ui.Context, compact bool) {
+func (a *app) homeScaleControl(compact bool) {
 	if compact {
 		return
 	}
-	p := pal(c)
+	p := pal()
 	triggerH := float32(28)
 	rad := float32(radControl)
 	if isMac() {
 		triggerH = 26
 		rad = 0
 	}
-	scaleTrigger := ui.ButtonBase(c).
-		Height(triggerH).
-		Padding(0, 9).
-		Radius(rad).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Cursor(ui.CursorPointer).
+	scaleTrigger := ui.ButtonBase().
+		Style(style.Height(triggerH), style.Padding(0, 9), style.Radius(rad), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).
 		Tooltip(tr("缩放比例"))
 	if isMac() {
 		bg := macFace
-		if a.scalePopoverOpen || scaleTrigger.Hovered() {
+		if a.scalePopoverOpen {
 			bg = macWhite
 		}
-		scaleTrigger = macBevel(scaleTrigger.Background(bg), a.scalePopoverOpen).Children(func() {
-			ui.Text(c, fmtScale(a.scale())).FontSize(fsCaption).FontFeatures("tnum").TextColor(macBlack).NoWrap()
+		scaleTrigger = macBevel(scaleTrigger.Style(style.Background(bg), style.Hover(style.Background(macWhite))), a.scalePopoverOpen).Children(func() {
+			ui.Text(fmtScale(a.scale())).Style(style.FontSize(fsCaption), style.FontFeatures("tnum"), style.TextColor(macBlack), style.NoWrap(true))
 		})
 	} else {
 		bg := p.card
 		bc := p.border
 		fg := p.muted
+		attrs := []style.Attr{style.Background(bg), style.BorderWidth(1), style.BorderColor(bc)}
 		if a.scalePopoverOpen {
 			bc = p.accent
 			fg = p.accent
-		} else if scaleTrigger.Hovered() {
-			bg = p.hover
-			fg = p.text
+			attrs = []style.Attr{style.Background(bg), style.BorderWidth(1), style.BorderColor(bc)}
+		} else {
+			attrs = append(attrs, style.Hover(style.Background(p.hover)))
 		}
-		scaleTrigger = scaleTrigger.Background(bg).BorderWidth(1).BorderColor(bc).Children(func() {
-			ui.Text(c, fmtScale(a.scale())).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(fg).NoWrap()
+		scaleTrigger = scaleTrigger.Style(attrs...).Children(func() {
+			ui.Text(fmtScale(a.scale())).Style(style.FontSize(12), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(fg), style.NoWrap(true))
 		})
 	}
-	if scaleTrigger.Clicked() {
+	scaleTrigger.OnClick(func() {
 		a.scalePopoverOpen = !a.scalePopoverOpen
-	}
-	ui.PopoverBase(c, scaleTrigger, &a.scalePopoverOpen, func(panel ui.Element) {
-		pop := panel.Width(220).Padding(14).Gap(10).Radius(12).Background(elevatedBG(p)).BorderWidth(1).BorderColor(p.border)
+		a.bump()
+	})
+	openSig := bindOpenSig(&a.scalePopoverOpen, a.bump)
+	ui.PopoverBase(scaleTrigger, openSig, func(panel ui.Element) {
+		var pop ui.Element
 		if isMac() {
-			pop = macBevel(panel.Width(220).Padding(12).Gap(10).Radius(0).Background(macPanel), false)
+			pop = macBevel(panel.Style(style.Width(220), style.Padding(12), style.Gap(10), style.Radius(0), style.Background(macPanel)), false)
 		} else {
-			sh := ui.RGBA(28, 25, 23, 0.12)
+			sh := style.RGBA(28, 25, 23, 0.12)
 			if p.dark {
-				sh = ui.RGBA(0, 0, 0, 0.42)
+				sh = style.RGBA(0, 0, 0, 0.42)
 			}
-			pop = pop.Shadow(0, 10, 28, 0, sh)
+			pop = panel.Style(
+				style.Width(220), style.Padding(14), style.Gap(10), style.Radius(12),
+				style.Background(elevatedBG(p)), style.BorderWidth(1), style.BorderColor(p.border),
+				style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Color: sh}),
+			)
 		}
 		pop.Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("缩放比例")).FontSize(fsSmall).FontWeight(600).TextColor(p.text)
-				ui.Spacer(c)
-				ui.Text(c, fmtScale(a.scale())).FontSize(fsSmall).FontFeatures("tnum").TextColor(p.muted)
+			ui.Row().Style(style.Align(style.Center)).Children(func() {
+				ui.Text(tr("缩放比例")).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(p.text))
+				ui.Spacer()
+				ui.Text(fmtScale(a.scale())).Style(style.FontSize(fsSmall), style.FontFeatures("tnum"), style.TextColor(p.muted))
 			})
-			if slider(c, &a.set.CardScale, 0.7, 1.6).Width(192).Changed() {
+			slider(&a.set.CardScale, 0.7, 1.6, func() {
 				a.set.CardScale = float64(a.scale())
 				a.persistSettings()
-			}
+				a.bump()
+			}).Style(style.Width(192))
 			if math.Abs(float64(a.scale())-1) > 0.01 {
-				if paperOutlineBtn(c, tr("恢复默认"), false).FillWidth().Clicked() {
+				paperOutlineBtn(tr("恢复默认"), false).Style(style.Width(style.Fill)).OnClick(func() {
 					a.set.CardScale = 1
 					a.persistSettings()
-				}
+					a.bump()
+				})
 			}
 		})
 	})
 }
 
-// home is the overview or any user-customized dashboard view: the cards on a grid,
+// homeView keeps the home scroll container and keyed card slots mounted across
+// active resize drags and state bumps while rebuilding the outer shell when skin,
+// palette darkness, language, compact mode, or empty state changes.
+func (a *app) homeView(c *ui.Context, compact bool) {
+	type homeShellKey struct {
+		skin    string
+		mode    string
+		lang    string
+		compact bool
+		empty   bool
+	}
+	ui.DynamicOn(func() homeShellKey {
+		a.trackUI()
+		if c != nil {
+			if sz := c.Size().Get(); sz.Width > 0 {
+				a.width, a.height = sz.Width, sz.Height
+			}
+		}
+		return homeShellKey{
+			skin:    skinSig.Get(),
+			mode:    themeModeSig.Get(),
+			lang:    langSig.Get(),
+			compact: compact,
+			empty:   len(a.activeHomeScripts()) == 0,
+		}
+	}, func(_ homeShellKey) {
+		a.homeWithContext(c, compact)
+	})
+}
+
+// home renders the home dashboard (convenience entry point used by tests).
+func (a *app) home(compact bool) {
+	a.homeWithContext(nil, compact)
+}
+
+// homeWithContext is the overview or any user-customized dashboard view: the cards on a grid,
 // in the order the user arranged them. In edit mode a card moves by its body and
 // is resized by its corner, remembered independently per S/M/L preset.
-func (a *app) home(c *ui.Context, compact bool) {
-	p := pal(c)
-	now := a.now()
-	activeView := a.activeHomeView()
-	viewTitle := tr("总览")
-	viewIsAll := true
-	if activeView != nil {
-		viewTitle = homeViewTitle(*activeView)
-		viewIsAll = activeView.All
-	}
-	scripts := a.activeHomeScripts()
-	subtitle := fmt.Sprintf(tr("%d月%d日 %s · %d 个组件"), int(now.Month()), now.Day(), tr(weekdays[now.Weekday()]), len(scripts))
+func (a *app) homeWithContext(c *ui.Context, compact bool) {
+	p := pal()
 	homeHeader := func(actions func()) {
+		now := a.now()
+		activeView := a.activeHomeView()
+		viewTitle := tr("总览")
+		if activeView != nil {
+			viewTitle = homeViewTitle(*activeView)
+		}
+		scripts := a.activeHomeScripts()
+		subtitle := fmt.Sprintf(tr("%d月%d日 %s · %d 个组件"), int(now.Month()), now.Day(), tr(weekdays[now.Weekday()]), len(scripts))
 		if isMac() {
-			macHeader(c, viewTitle, subtitle, actions)
+			macHeader(viewTitle, subtitle, actions)
 			return
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(8).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, subtitle).FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextColor(p.muted).SingleLine().Ellipsis("…")
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.End), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
+				ui.Text(subtitle).Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 				titleSize := float32(26)
 				if compact {
 					titleSize = 22
 				}
-				ui.Text(c, viewTitle).FontSize(titleSize).FontWeight(600).LetterSpacing(-0.65).TextColor(p.text).SingleLine().Ellipsis("…")
+				ui.Text(viewTitle).Style(style.FontSize(titleSize), style.FontWeight(600), style.LetterSpacing(-0.65), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 			})
 			if actions != nil {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Shrink(0).Children(actions)
+				ui.Row().Style(style.Align(style.Center), style.Gap(6), style.NoShrink(true)).Children(actions)
 			}
 		})
 	}
-	scrollEl := pageFull(c, compact, func() {
+	emptyNow := len(a.activeHomeScripts()) == 0
+	scrollEl := pageFull(compact, func() {
 		if compact {
-			homeHeader(func() {
-				a.refreshIconButton(c, "mob-home-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-					a.refreshAllHome(scripts)
+			ui.Dynamic(func() {
+				a.trackUI()
+				scripts := a.activeHomeScripts()
+				homeHeader(func() {
+					a.refreshIconButton("mob-home-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+						a.refreshAllHome(scripts)
+					})
+					if a.editing {
+						paperToolbarBtn(tr("完成"), true).OnClick(func() {
+							a.editing = false
+							a.rz = nil
+							a.bump()
+						})
+					} else {
+						paperToolbarBtn(tr("编辑布局"), false).OnClick(func() {
+							a.editing = true
+							a.bump()
+						})
+					}
 				})
-				if a.editing {
-					if paperToolbarBtn(c, tr("完成"), true).Clicked() {
-						a.editing = false
-						a.rz = nil
-					}
-				} else if paperToolbarBtn(c, tr("编辑布局"), false).Clicked() {
-					a.editing = true
-				}
-			})
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				a.homeViewTabs(c, p, false)
-				ui.Spacer(c)
-				ui.Row(c).Shrink(0).Children(func() {
-					if paperSegmented(c, &a.cardSize, tr("小"), tr("中"), tr("大")) {
-						a.switchSizePreset(a.cardSize)
-					}
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					a.homeViewTabs(p, false)
+					ui.Spacer()
+					ui.Row().Style(style.NoShrink(true)).Children(func() {
+						paperSegmented(&a.cardSize, func() {
+							a.switchSizePreset(a.cardSize)
+						}, tr("小"), tr("中"), tr("大"))
+					})
 				})
 			})
 		}
-		if len(scripts) == 0 {
-			card(c).Children(func() {
-				if !viewIsAll {
-					ui.Column(c).AlignItems(ui.Center).Gap(12).Padding(28).Children(func() {
-						empty(c, homeViewIcon(*activeView), tr("当前视图还没有组件"), tr("点击「选择组件」挑选要在此视图中显示的脚本、菜单组件或数据表。"))
-						if btn(c, tr("选择组件")).Clicked() && activeView != nil {
-							a.openEditHomeViewEditor(activeView.ID)
-						}
-					})
-				} else {
-					empty(c, "layout-grid", tr("还没有组件"), tr("在「组件管理」里新建脚本，或到「社区」下载别人写好的。"))
-				}
+		if emptyNow {
+			ui.Dynamic(func() {
+				a.trackUI()
+				activeView := a.activeHomeView()
+				viewIsAll := activeView == nil || activeView.All
+				card().Children(func() {
+					if !viewIsAll {
+						ui.Column().Style(style.Align(style.Center), style.Gap(12), style.Padding(28)).Children(func() {
+							empty(homeViewIcon(*activeView), tr("当前视图还没有组件"), tr("点击「选择组件」挑选要在此视图中显示的脚本、菜单组件或数据表。"))
+							btn(tr("选择组件")).OnClick(func() {
+								if activeView != nil {
+									a.openEditHomeViewEditor(activeView.ID)
+								}
+							})
+						})
+					} else {
+						empty("layout-grid", tr("还没有组件"), tr("在「组件管理」里新建脚本，或到「社区」下载别人写好的。"))
+					}
+				})
 			})
 			return
 		}
-		a.homeIDs = a.homeIDs[:0]
-		items := make([]placed, 0, len(scripts))
-		for _, sc := range scripts {
-			a.homeIDs = append(a.homeIDs, sc.ID)
-			items = append(items, placed{sc: sc, box: a.boxOf(sc.ID)})
-		}
-		a.cols = colsFor(a.contentW(), compact)
-		a.homeGrid(c, items)
+		a.homeGrid(c)
 	})
 	if a.store != nil {
-		ui.ContextMenuBase(c, scrollEl, &a.homeCanvasMenu).Popup(func(panel ui.Element) {
+		canvasMenuSig := bindOpenSig(&a.homeCanvasMenu, a.bump)
+		ui.ContextMenuBase(scrollEl, canvasMenuSig).Popup(func(panel ui.Element) {
 			paperPopoverPanel(p, panel, 188).Children(func() {
-				activeID := ""
-				if activeView != nil {
-					activeID = activeView.ID
-				}
-				a.renderHomeAddMenuRows(c, p, activeID, func() { a.homeCanvasMenu = false })
-				paperMenuDivider(c, p)
-				editLbl := tr("编辑布局")
-				if a.editing {
-					editLbl = tr("完成布局编辑")
-				}
-				if paperMenuRow(c, "layout-grid", nil, editLbl, a.editing, false).Clicked() {
-					a.homeCanvasMenu = false
-					a.editing = !a.editing
-					if !a.editing {
-						a.rz = nil
+				ui.Dynamic(func() {
+					a.trackUI()
+					activeID := ""
+					if activeView := a.activeHomeView(); activeView != nil {
+						activeID = activeView.ID
 					}
-				}
-				if paperMenuRow(c, "refresh-cw", nil, tr("刷新当前视图"), false, false).Clicked() {
-					a.homeCanvasMenu = false
-					a.refreshAllHome(scripts)
-				}
+					a.renderHomeAddMenuRows(p, activeID, func() {
+						a.homeCanvasMenu = false
+						a.bump()
+					})
+					paperMenuDivider(p)
+					editLbl := tr("编辑布局")
+					if a.editing {
+						editLbl = tr("完成布局编辑")
+					}
+					paperMenuRow("layout-grid", nil, editLbl, a.editing, false).OnClick(func() {
+						a.homeCanvasMenu = false
+						a.editing = !a.editing
+						if !a.editing {
+							a.rz = nil
+						}
+						a.bump()
+					})
+					paperMenuRow("refresh-cw", nil, tr("刷新当前视图"), false, false).OnClick(func() {
+						a.homeCanvasMenu = false
+						a.refreshAllHome(a.activeHomeScripts())
+						a.bump()
+					})
+				})
 			})
 		})
 	}
-	if a.homeRefresh.Refreshing && !a.anyHomeRefreshing(scripts) {
-		a.homeRefresh.Refreshing = false
+	if a.homeRefresh == nil {
+		a.homeRefresh = ui.NewSignal(false)
 	}
-	if scrollEl.PullToRefresh(&a.homeRefresh) {
+	ui.Watch(func() bool {
+		return a.homeRefresh.Get() && !a.anyHomeRefreshing(a.activeHomeScripts())
+	}, func(stale, _ bool) {
+		if stale {
+			a.homeRefresh.Set(false)
+		}
+	})
+	scrollEl.PullToRefresh(a.homeRefresh, func() {
+		scripts := a.activeHomeScripts()
 		a.refreshAllHome(scripts)
 		if !a.anyHomeRefreshing(scripts) {
-			a.homeRefresh.Refreshing = false
+			a.homeRefresh.Set(false)
 		}
-	}
-	a.cardActionSheet(c)
+	})
+	ui.Dynamic(func() {
+		a.trackUI()
+		a.cardActionSheet()
+	})
 }
 
 // fmtScale shows a scale as a percentage, such as 120%.
@@ -274,11 +338,11 @@ func fmtScale(s float32) string {
 
 // card draws one script as a widget in its box: span is its columns on the
 // page, w its width in DIPs.
-func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w float32) {
-	p := pal(c)
+func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
+	p := pal()
 	s := a.scale()
 	if sc.IsBar() {
-		a.barHomeCard(c, sc, b, span, w, s)
+		a.barHomeCard(sc, b, span, w, s)
 		return
 	}
 	meta, metaErr := a.metaOf(sc)
@@ -415,9 +479,9 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			}
 		}
 	}
-	base := card(c).Width(w).Clip()
+	base := card().Style(style.Width(w), style.Overflow(style.Clip))
 	if h > 0 {
-		base = base.Height(h)
+		base = base.Style(style.Height(h))
 	}
 	// A card with a picture is the picture, edge to edge, unless its layout says
 	// inline: its text and buttons are over it while the pointer is on it.
@@ -432,16 +496,26 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		padding = 0
 	}
 	innerW := max(w-2*padding, 80)
-	box := base.Padding(padding).Gap(6 * s).Cursor(ui.CursorPointer)
+	hovered := ui.NewSignal(false)
+	hb := style.RGBA(28, 25, 23, 0.20)
+	if p.dark {
+		hb = style.RGBA(255, 255, 255, 0.20)
+	}
+	box := base.Style(
+		style.Padding(padding), style.Gap(6*s), style.Cursor(style.CursorPointer),
+		style.Hover(style.BorderWidth(1), style.BorderColor(hb)),
+	).OnHover(func(in bool) {
+		hovered.Set(in)
+	})
 	// The buttons show while the pointer is on the card (or while the card's
 	// "..." popover menu is open). On narrow touch cards, long-press opens the
 	// native ActionSheet instead of permanently stamping a floating toolbar over
 	// the title and delta chip.
 	moreOpen := a.cardMenuOpen("more:" + sc.ID)
 	touchInline := a.touchUI() && (!narrow || cv != nil)
-	showActions := !a.editing && (box.Hovered() || *moreOpen || lay.Actions == "always" || touchInline || a.refreshActive(sc.ID))
+	alwaysShow := !a.editing && (*moreOpen || lay.Actions == "always" || touchInline || a.refreshActive(sc.ID))
 	cardMenuItems := func(closeMenu func()) {
-		a.renderCardMenuItems(c, sc, meta, st, viewRes, compSpec, closeMenu)
+		a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, closeMenu)
 	}
 	// A card is its content: its name is in a row of its own only when the layout
 	// asks (title: "show"), and shows over it, with the buttons, on hover. The
@@ -459,61 +533,57 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 		}
 		if g := st.res.Chart; g != nil && g.Type == "gauge" && g.Gauge != nil {
 			_, frac := remaining(g.Gauge)
-			display.Tag(c, fmt.Sprintf(tr("剩余 %.0f%%"), frac*100), display.TagProps{Color: tagFor(frac), Size: theme.Small}).Shrink(0)
+			tagBadge(fmt.Sprintf(tr("剩余 %.0f%%"), frac*100), tagFor(frac)).Style(style.NoShrink(true))
 		} else {
-			deltaChip(c, chartSum.pct).Shrink(0)
+			deltaChip(chartSum.pct).Style(style.NoShrink(true))
 		}
 	}
 	el := box.Children(func() {
 		if cv != nil {
-			a.coverCard(c, sc, cv, st.res, lay, title, showActions, cardMenuItems)
+			a.coverCard(sc, cv, st.res, lay, title, alwaysShow, hovered, cardMenuItems)
 			return
 		}
 		if size == sizeMini {
 			// The smallest card: its number and nothing else. A click opens the
 			// full view and the right-click menu still picks a size.
 			if ready && isCalendar(st.res.Chart) {
-				a.calendarHomeCard(c, size, s, b.Height, innerW)
+				a.calendarHomeCard(size, s, b.Height, innerW)
 			} else {
-				ui.Spacer(c)
-				ui.Text(c, tickText(c, "card:"+sc.ID, st.res.Big)).
-					FontSize(clampF(44*s, 28, 60)).
-					FontWeight(350).
-					LetterSpacing(-1.6).
-					FontFeatures("tnum").
-					TextColor(p.text).
-					ContentTransition(ui.ContentTransition{Numeric: true}).
-					SingleLine().
-					Ellipsis("…")
+				ui.Spacer()
+				ui.Text(tickText("card:"+sc.ID, st.res.Big)).
+					Style(style.FontSize(clampF(44*s, 28, 60)), style.FontWeight(350), style.LetterSpacing(-1.6), style.FontFeatures("tnum"), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…")).ContentTransition(ui.ContentTransition{Numeric: true})
 			}
 		} else {
 			if showTitle {
-				ui.Row(c).MinHeight(24).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Icon(c, icon(iconName)).FontSize(13).TextColor(p.muted)
+				ui.Row().Style(style.MinHeight(24), style.Align(style.Center), style.Gap(6)).Children(func() {
+					ui.Icon(icon(iconName)).Style(style.FontSize(13), style.TextColor(p.muted))
 					// The title gives way, with an ellipsis, so the tag and any buttons
 					// stay whole on a small card.
-					ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, title).FontSize(12).FontWeight(550).TextColor(p.muted).SingleLine().Ellipsis("…")
+					ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+						ui.Text(title).Style(style.FontSize(12), style.FontWeight(550), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
 					chip()
 					if !narrow && !a.editing {
-						ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-							a.refreshButton(c, sc, showActions)
-							a.previewButton(c, sc, showActions)
-							a.cardMoreButton(c, sc, showActions, cardMenuItems)
+						revealOnHover(
+							ui.Row().Style(style.Align(style.Center), style.Gap(2), style.NoShrink(true)),
+							alwaysShow, hovered,
+						).Children(func() {
+							a.refreshButton(sc, true)
+							a.previewButton(sc, true)
+							a.cardMoreButton(sc, true, cardMenuItems)
 						})
 					}
 				})
 			}
 			switch {
 			case st.loading:
-				ui.Spacer(c)
-				ui.Text(c, tr("加载中…")).FontSize(fsSmall).TextColor(p.muted)
+				ui.Spacer()
+				ui.Text(tr("加载中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 			case st.err != nil:
-				ui.Text(c, st.err.Error()).FontSize(fsTiny).TextColor(p.up)
+				ui.Text(st.err.Error()).Style(style.FontSize(fsTiny), style.TextColor(p.up))
 			default:
 				if isCalendar(st.res.Chart) {
-					a.calendarHomeCard(c, size, s, b.Height, innerW)
+					a.calendarHomeCard(size, s, b.Height, innerW)
 					break
 				}
 				// A card with no headline, or no summary, does not keep a line empty.
@@ -521,7 +591,7 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				// display, so avoid duplicating Big above them.
 				selfHero := hasChart && isSelfHeroResult(comp, viewRes, size)
 				if st.res.Big != "" && !selfHero {
-					renderHeroBig(c, p, sc.ID, st.res.Big, bigSize, s)
+					renderHeroBig(p, sc.ID, st.res.Big, bigSize, s)
 				}
 				hasSub := lay.Summary != "hide" && st.res.Sub != "" && !isBentoHero(viewRes.Chart)
 				subColor := p.muted
@@ -532,16 +602,16 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				}
 				switch {
 				case showTitle && hasSub:
-					subTxt := ui.Text(c, st.res.Sub).FontSize(subFS).TextColor(subColor)
 					if st.res.Big == "--" {
-						subTxt.LineHeight(1.45)
+						ui.Text(st.res.Sub).Style(style.FontSize(subFS), style.TextColor(subColor), style.LineHeight(1.45))
 					} else {
-						subTxt.SingleLine().Ellipsis("…")
+						ui.Text(st.res.Sub).Style(style.FontSize(subFS), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
 					}
 				case !showTitle && hasSub && !chipOK:
-					subTxt := ui.Text(c, st.res.Sub).FontSize(subFS).TextColor(subColor)
 					if st.res.Big == "--" {
-						subTxt.LineHeight(1.45)
+						ui.Text(st.res.Sub).Style(style.FontSize(subFS), style.TextColor(subColor), style.LineHeight(1.45))
+					} else {
+						ui.Text(st.res.Sub).Style(style.FontSize(subFS), style.TextColor(subColor))
 					}
 				case !showTitle && (hasSub || chipOK):
 					subGap := float32(8)
@@ -549,10 +619,10 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 						subGap = 6
 					}
 					// The summary, with the change beside it.
-					ui.Row(c).AlignItems(ui.Center).Gap(subGap).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(subGap)).Children(func() {
 						if hasSub {
-							ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-								ui.Text(c, st.res.Sub).FontSize(subFS).TextColor(subColor).SingleLine().Ellipsis("…")
+							ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
+								ui.Text(st.res.Sub).Style(style.FontSize(subFS), style.TextColor(subColor), style.SingleLine(true), style.Ellipsis("…"))
 							})
 						}
 						chip()
@@ -560,73 +630,73 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				}
 				showLegend := a.legendShown(sc.ID, lay)
 				if size > 0 {
-					a.freshness(c, st, size)
+					a.freshness(st, size)
 					if len(st.res.Images) > 0 {
-						a.imageCarousel(c, sc, st.res.Images, innerW, 120*s)
+						a.imageCarousel(sc, st.res.Images, innerW, 120*s)
 					}
 				}
 				switch size {
 				case 0:
 					if comp != nil && ((hasPB && len(pb.Items) > 0) || isBento(viewRes.Chart)) {
-						comp.RenderCard(c, ComponentRenderReq{
+						comp.RenderCard(ComponentRenderReq{
 							App: a, Script: sc, Result: viewRes, Style: subStyle,
 							Size: 0, Width: innerW, Limit: 1, Now: a.now(),
 						})
 					}
 				case 1:
 					if hasPB {
-						comp.RenderCard(c, ComponentRenderReq{
+						comp.RenderCard(ComponentRenderReq{
 							App: a, Script: sc, Result: viewRes, Style: subStyle,
 							Size: 1, Width: innerW, Limit: 2, Now: a.now(),
 						})
 						for _, in := range inputs {
-							a.quickEntryWidth(c, sc.ID, in, innerW)
+							a.quickEntryWidth(sc.ID, in, innerW)
 						}
 						break
 					}
 					if comp == nil || !hasChart || (len(inputs) > 0 && b.Height-inputReserve < 152) {
 						for _, in := range inputs {
-							a.quickEntryWidth(c, sc.ID, in, innerW)
+							a.quickEntryWidth(sc.ID, in, innerW)
 						}
 						break
 					}
 					if !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
-						ui.Spacer(c)
+						ui.Spacer()
 					}
 					sparkH := max(32, b.Height-154-inputReserve)*s + lift
 					if !compSpec.Capabilities.TopAligned && len(st.res.Stats) > 0 && !isCalendar(viewRes.Chart) {
 						// The stat strip takes the room a curve would have had.
 						sparkH = max(24, b.Height-210-inputReserve)*s + lift
 					}
-					comp.RenderCard(c, ComponentRenderReq{
+					comp.RenderCard(ComponentRenderReq{
 						App: a, Script: sc, Result: viewRes, Style: subStyle,
 						Size: 1, Width: innerW, Height: sparkH, Limit: 3, Now: a.now(),
 					})
 					for _, in := range inputs {
-						a.quickEntryWidth(c, sc.ID, in, innerW)
+						a.quickEntryWidth(sc.ID, in, innerW)
 					}
 				case 2, 3:
 					if hasPB {
-						a.dimRow(c, idx, meta.Dims)
-						a.varRow(c, sc, meta)
-						comp.RenderCard(c, ComponentRenderReq{
+						a.dimRow(idx, meta.Dims)
+						a.varRow(sc, meta)
+						comp.RenderCard(ComponentRenderReq{
 							App: a, Script: sc, Result: viewRes, Style: subStyle,
 							Size: size, Width: innerW, Limit: 0, Now: a.now(),
 						})
 						for _, in := range inputs {
-							a.quickEntryWidth(c, sc.ID, in, innerW)
+							a.quickEntryWidth(sc.ID, in, innerW)
 						}
 						break
 					}
 					// A completion chart or widget sits right under the summary; a curve is
 					// pushed down to fill the card.
 					if !hasChart || !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
-						ui.Spacer(c)
+						ui.Spacer()
 					}
 					if !isBento(viewRes.Chart) || viewRes.Chart.Bento.DetailTable == nil {
-						a.dimRow(c, idx, meta.Dims)
+						a.dimRow(idx, meta.Dims)
 					}
-					a.varRow(c, sc, meta)
+					a.varRow(sc, meta)
 					// A wide card is a strip: its chart is shorter than a large card's.
 					chartH := max(96, b.Height-210-inputReserve)*s + lift
 					if size == 3 {
@@ -634,22 +704,22 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 					}
 					if comp != nil && hasChart {
 						sel := a.selOf("card:" + sc.ID)
-						comp.RenderCard(c, ComponentRenderReq{
+						comp.RenderCard(ComponentRenderReq{
 							App: a, Script: sc, Result: viewRes, Style: subStyle,
 							Size: size, Width: innerW, Height: chartH, Selected: sel, Now: a.now(), Legend: showLegend,
 						})
 						if compSpec.Capabilities.HasDetail && !isCalendar(viewRes.Chart) {
-							Detail(c, viewRes.Chart, sel)
+							Detail(viewRes.Chart, sel)
 						}
 						if showLegend && compSpec.Capabilities.Plot {
-							legendRow(c, viewRes.Chart)
+							legendRow(viewRes.Chart)
 						}
 						if isProgress(viewRes.Chart) && ringVAlign(viewRes.Chart) != "bottom" {
-							ui.Spacer(c)
+							ui.Spacer()
 						}
 					}
 					for _, in := range inputs {
-						a.quickEntryWidth(c, sc.ID, in, innerW)
+						a.quickEntryWidth(sc.ID, in, innerW)
 					}
 				}
 				// The stats are their own block at the foot of the card, when the
@@ -657,37 +727,35 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 				// its full view has them.
 				barsOnMedium := size == 1 && (hasPB || (hasChart && compSpec.Capabilities.TopAligned))
 				if size > 0 && lay.Stats != "hide" && !barsOnMedium {
-					cardStats(c, st.res.Stats)
+					cardStats(st.res.Stats)
 				}
 				if size > 0 && !a.editing {
 					if st.res.Pager != nil {
-						a.renderCardPager(c, p, sc, *st.res.Pager)
+						a.renderCardPager(p, sc, *st.res.Pager)
 					}
 					if len(st.res.Actions) > 0 {
-						a.renderCardActions(c, p, sc, st.res.Actions, nil, st.res.Pager)
+						a.renderCardActions(p, sc, st.res.Actions, nil, st.res.Pager)
 					}
 				}
 			}
 		}
 		if !a.editing && size != sizeMini {
 			if !showTitle {
-				a.hoverBar(c, sc, title, showActions, w, cardMenuItems)
+				a.hoverBar(sc, title, alwaysShow, hovered, w, cardMenuItems)
 			} else if narrow {
-				corner := ui.Row(c).Absolute().Top(6).Right(6).AlignItems(ui.Center).Gap(2).Padding(2, 4).
-					Radius(radControl + 1).Background(elevatedBG(p).Alpha(0.95)).BorderWidth(1).BorderColor(p.border)
-				if !showActions {
-					corner = corner.Opacity(0).IgnoreInput(true)
-				}
+				corner := revealOnHover(
+					ui.Row().Style(style.Position(style.Absolute), style.Top(6), style.Right(6), style.Align(style.Center), style.Gap(2), style.Padding(2, 4), style.Radius(radControl+1), style.Background(elevatedBG(p).Alpha(0.95)), style.BorderWidth(1), style.BorderColor(p.border)),
+					alwaysShow, hovered,
+				)
 				corner.Children(func() {
-					a.refreshButton(c, sc, true)
-					a.previewButton(c, sc, true)
-					a.cardMoreButton(c, sc, true, cardMenuItems)
+					a.refreshButton(sc, true)
+					a.previewButton(sc, true)
+					a.cardMoreButton(sc, true, cardMenuItems)
 				})
 			}
 		}
 		if a.editing {
-			a.removeRow(c, sc)
-			a.resizeHandle(c, sc.ID, span, b, h/s)
+			a.removeRow(sc)
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
@@ -695,19 +763,24 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 	// menu bar toggle, and compatible visual view swaps. On touch screens, a
 	// long press opens a native bottom action sheet instead.
 	if a.store != nil {
-		a.cardContextMenu(c, sc, meta, st, viewRes, compSpec, el)
+		a.cardContextMenu(sc, meta, st, viewRes, compSpec, el)
 	}
-	if !a.editing && el.LongPressed() {
-		a.hapticMedium()
-		a.sheetScriptID = sc.ID
-		a.sheetOpen = true
+	if !a.editing {
+		el.OnLongPress(func() {
+			a.hapticMedium()
+			a.sheetScriptID = sc.ID
+			a.sheetOpen = true
+			a.bump()
+		})
 	}
 	if a.editing {
-		el = el.Drag(cardRef{sc.ID}).Cursor(ui.CursorGrab).Label("card:" + sc.ID)
+		el = el.Drag(cardRef{sc.ID}).Style(style.Cursor(style.CursorGrab)).Label("card:" + sc.ID)
 		applyEditCardBorder(el, p, a.rz != nil && a.rz.id == sc.ID)
-		if ref, ok := ui.Drop[cardRef](el); ok && ref.id != sc.ID {
-			a.moveCard(ref.id, sc.ID)
-		}
+		el.OnDrop(func(ref cardRef, _ ui.Point) {
+			if ref.id != sc.ID {
+				a.moveCard(ref.id, sc.ID)
+			}
+		})
 	}
 	if !a.editing {
 		if st.res.Pager != nil && st.res.Pager.Drag && st.res.Pager.Total > 1 {
@@ -716,55 +789,31 @@ func (a *app) card(c *ui.Context, sc store.Script, b store.CardBox, span int, w 
 			a.handleCardPagerDrag(el, sc, len(cv.shown), true)
 		}
 	}
-	if el.Hovered() {
-		hb := ui.RGBA(28, 25, 23, 0.20)
-		if p.dark {
-			hb = ui.RGBA(255, 255, 255, 0.20)
+	el.OnClick(func() {
+		if !a.editing && !a.consumePagerSwipe(sc.ID) {
+			a.router.Push("/full/" + sc.ID)
 		}
-		el.Border(1, hb)
-	}
-	if el.Clicked() && !a.editing && !a.consumePagerSwipe(sc.ID) {
-		a.router.Push("/full/" + sc.ID)
-	}
+	})
 }
 
-func renderHeroBig(c *ui.Context, p palette, scriptID, raw string, bigSize, s float32) {
+func renderHeroBig(p palette, scriptID, raw string, bigSize, s float32) {
 	if raw == "--" {
-		ui.Text(c, raw).
-			FontSize(clampF(26*s, 20, 32)).
-			FontWeight(350).
-			TextColor(p.faint).
-			SingleLine()
+		ui.Text(raw).
+			Style(style.FontSize(clampF(26*s, 20, 32)), style.FontWeight(350), style.TextColor(p.faint), style.SingleLine(true))
 		return
 	}
 	if num, unit, ok := splitHeroUnit(raw); ok {
 		unitFS := clampF(bigSize*0.44, 12, 16)
-		ui.Row(c).AlignItems(ui.Baseline).Gap(4).Label(raw).Children(func() {
-			ui.Text(c, tickText(c, "card:"+scriptID, num)).
-				FontSize(bigSize).
-				FontWeight(350).
-				LetterSpacing(-1.3).
-				FontFeatures("tnum").
-				TextColor(p.text).
-				ContentTransition(ui.ContentTransition{Numeric: true}).
-				SingleLine()
-			ui.Text(c, unit).
-				FontSize(unitFS).
-				FontWeight(450).
-				TextColor(p.muted).
-				NoWrap()
+		ui.Row().Style(style.Align(style.Baseline), style.Gap(4)).Label(raw).Children(func() {
+			ui.Text(tickText("card:"+scriptID, num)).
+				Style(style.FontSize(bigSize), style.FontWeight(350), style.LetterSpacing(-1.3), style.FontFeatures("tnum"), style.TextColor(p.text), style.SingleLine(true)).ContentTransition(ui.ContentTransition{Numeric: true})
+			ui.Text(unit).
+				Style(style.FontSize(unitFS), style.FontWeight(450), style.TextColor(p.muted), style.NoWrap(true))
 		})
 		return
 	}
-	ui.Text(c, tickText(c, "card:"+scriptID, raw)).
-		FontSize(bigSize).
-		FontWeight(350).
-		LetterSpacing(-1.3).
-		FontFeatures("tnum").
-		TextColor(p.text).
-		ContentTransition(ui.ContentTransition{Numeric: true}).
-		SingleLine().
-		Ellipsis("…")
+	ui.Text(tickText("card:"+scriptID, raw)).
+		Style(style.FontSize(bigSize), style.FontWeight(350), style.LetterSpacing(-1.3), style.FontFeatures("tnum"), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…")).ContentTransition(ui.ContentTransition{Numeric: true})
 }
 
 func splitHeroUnit(raw string) (num, unit string, ok bool) {
@@ -792,47 +841,51 @@ func splitHeroUnit(raw string) (num, unit string, ok bool) {
 	return num, unit, true
 }
 
-func (a *app) cardContextMenu(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, el ui.Element) {
-	p := pal(c)
+func (a *app) cardContextMenu(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, el ui.Element) {
+	p := pal()
 	open := a.cardMenuOpen(sc.ID)
-	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
+	openSig := bindOpenSig(open, a.bump)
+	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
 		paperPopoverPanel(p, panel, 184).Children(func() {
-			a.renderCardMenuItems(c, sc, meta, st, viewRes, compSpec, func() { *open = false })
+			a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, func() {
+				*open = false
+				a.bump()
+			})
 		})
 	})
 }
 
-func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
-	p := pal(c)
+func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
+	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
-	if paperMenuRow(c, "maximize-2", nil, tr("悬浮大图预览"), false, false).Clicked() {
+	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
 		closeMenu()
 		a.openHomePreview(sc.ID)
-	}
-	if paperMenuRow(c, "", lucide.ExternalLink(), tr("新页面打开"), false, false).Clicked() {
+	})
+	paperMenuRow("", lucideExternalLink(), tr("新页面打开"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/full/" + sc.ID)
-	}
-	if paperMenuRow(c, "pencil-line", nil, tr("编辑组件"), false, false).Clicked() {
+	})
+	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/edit/" + sc.ID)
-	}
-	if paperMenuRow(c, "refresh-cw", nil, tr("刷新数据"), false, false).Clicked() {
+	})
+	paperMenuRow("refresh-cw", nil, tr("刷新数据"), false, false).OnClick(func() {
 		closeMenu()
 		a.refreshScript(sc)
-	}
-	paperMenuDivider(c, p)
+	})
+	paperMenuDivider(p)
 	for i, name := range sizeNames() {
 		i := i
-		if paperMenuRow(c, "", nil, name, i == curSize, false).Clicked() {
+		paperMenuRow("", nil, name, i == curSize, false).OnClick(func() {
 			a.setSize(sc.ID, i)
 			closeMenu()
-		}
+		})
 	}
 	hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
 	hasBar := menuBarOffered(meta)
 	if hasLegend || hasBar {
-		paperMenuDivider(c, p)
+		paperMenuDivider(p)
 	}
 	// The legend of this card: only offered when the chart actually has multiple series.
 	if hasLegend {
@@ -840,10 +893,10 @@ func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Me
 		if a.set.LegendHidden[sc.ID] {
 			legend = tr("显示图例")
 		}
-		if paperMenuRow(c, "", nil, legend, false, false).Clicked() {
+		paperMenuRow("", nil, legend, false, false).OnClick(func() {
 			a.toggleLegend(sc.ID)
 			closeMenu()
-		}
+		})
 	}
 	// The menu bar: offered when the script asks for it, and the user
 	// chooses whether the card is there.
@@ -852,14 +905,14 @@ func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Me
 		if a.menuBarOn(sc.ID) {
 			barLbl = tr("从菜单栏移除")
 		}
-		if paperMenuRow(c, "", nil, barLbl, a.menuBarOn(sc.ID), false).Clicked() {
+		paperMenuRow("", nil, barLbl, a.menuBarOn(sc.ID), false).OnClick(func() {
 			a.toggleMenuBar(sc.ID)
 			closeMenu()
-		}
+		})
 	}
 	// Runtime component swapping directly from the card's context menu.
 	if swaps := visualSwapOptions(st.res); len(swaps) > 1 {
-		paperMenuDivider(c, p)
+		paperMenuDivider(p)
 		baseType := engine.ResultWidgetType(st.res)
 		for _, target := range swaps {
 			target := target
@@ -867,40 +920,40 @@ func (a *app) renderCardMenuItems(c *ui.Context, sc store.Script, meta engine.Me
 				continue
 			}
 			label := tr("切换为 ") + widgetDisplayName(target)
-			if paperMenuRow(c, "", nil, label, false, false).Clicked() {
+			paperMenuRow("", nil, label, false, false).OnClick(func() {
 				if target == baseType {
 					a.setCardStyle(sc.ID, "")
 				} else {
 					a.setCardStyle(sc.ID, "view:"+target)
 				}
 				closeMenu()
-			}
+			})
 		}
 	}
-	paperMenuDivider(c, p)
-	if paperMenuRow(c, "x", nil, a.removeFromHomeLabel(), false, true).Clicked() {
+	paperMenuDivider(p)
+	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
 		closeMenu()
 		a.removeFromHome(sc)
-	}
+	})
 }
 
 // dimRow shows a row of options for each dimension, such as the range of
 // days. The chosen options are kept in idx.
-func (a *app) dimRow(c *ui.Context, idx []int, dims []engine.Dim) {
-	p := pal(c)
+func (a *app) dimRow(idx []int, dims []engine.Dim) {
+	p := pal()
 	if len(dims) == 0 {
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(14).Wrap().Children(func() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(14), style.Wrap(true)).Children(func() {
 		for i, d := range dims {
 			i, d := i, d
 			labels := make([]string, len(d.Options))
 			for j, o := range d.Options {
 				labels[j] = o.Label
 			}
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, d.Label).FontSize(fsSmall).TextColor(p.muted)
-				segmented(c, &idx[i], labels...)
+			ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Text(d.Label).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				segmented(&idx[i], a.bump, labels...)
 			})
 		}
 	})
@@ -911,14 +964,14 @@ func clampF(v, lo, hi float32) float32 {
 }
 
 // tagFor colors a "remaining" tag: green while plenty is left, amber, then red.
-func tagFor(frac float64) display.TagColor {
+func tagFor(frac float64) tagColor {
 	switch {
 	case frac <= 0.10:
-		return display.TagError
+		return tagError
 	case frac <= 0.30:
-		return display.TagWarning
+		return tagWarning
 	}
-	return display.TagSuccess
+	return tagSuccess
 }
 
 // fitText shortens s with an ellipsis so that it is about width DIPs wide at
@@ -979,29 +1032,27 @@ func runeWidthFactor(r rune) float32 {
 
 // removeRow is the × of a card in edit mode: it takes the card off the active
 // view (or Overview). The script stays in 组件管理, where it can be restored.
-func (a *app) removeRow(c *ui.Context, sc store.Script) {
-	p := pal(c)
+func (a *app) removeRow(sc store.Script) {
+	p := pal()
 	tip := a.removeFromHomeLabel()
-	b := ui.ButtonBase(c.Key("remove:" + sc.ID)).
-		Absolute().Top(6).Right(6).
-		Size(22, 22).Radius(11).Center().
-		Cursor(ui.CursorPointer).
+	b := ui.ButtonBase().Key("remove:"+sc.ID).
+		Style(style.Position(style.Absolute), style.Top(6), style.Right(6), style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).
 		Tooltip(tip).Label(tip)
 	fg := p.muted
 	if isMac() {
-		b = macBevel(b.Size(22, 22).Radius(0).Background(macFace), false)
+		b = macBevel(b.Style(style.Radius(0), style.Background(macFace)), false)
 		fg = macBlack
-	} else if b.Hovered() {
-		b = b.Background(p.up.Alpha(0.14)).BorderWidth(1).BorderColor(p.up.Alpha(0.45))
-		fg = p.up
 	} else {
-		b = b.Background(p.chip.Alpha(0.92)).BorderWidth(1).BorderColor(p.hairline)
+		b = b.Style(
+			style.Background(p.chip.Alpha(0.92)), style.BorderWidth(1), style.BorderColor(p.hairline),
+			style.Hover(style.Background(p.up.Alpha(0.14)), style.BorderColor(p.up.Alpha(0.45))),
+		)
 	}
-	if b.Children(func() {
-		ui.Icon(c, icon("x")).FontSize(13).TextColor(fg)
-	}).Clicked() {
+	b.Children(func() {
+		ui.Icon(icon("x")).Style(style.FontSize(13), style.TextColor(fg))
+	}).OnClick(func() {
 		a.removeFromHome(sc)
-	}
+	})
 }
 
 func (a *app) removeFromHomeLabel() string {
@@ -1034,108 +1085,121 @@ func (a *app) removeFromHome(sc store.Script) {
 	a.pushToast(tr("已从首页移除，在「组件管理」里可以再显示"), "", "success", "", nil)
 }
 
-func (a *app) barHomeCard(c *ui.Context, sc store.Script, b store.CardBox, span int, w, s float32) {
-	p := pal(c)
-	sp, th, snap, _ := a.barSnapshotForTheme(c, sc, barThemeAuto)
+func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float32) {
+	p := pal()
+	sp, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
 	title := a.scriptDisplayName(sc)
 	if sc.Name == "" && sp.Title != "" {
 		title = trMeta(sp.Title)
 	}
 	size := classOf(b)
 	h := max(b.Height*s, 128*s)
-	el := card(c).Width(w).Height(h).Clip().Cursor(ui.CursorPointer)
+	hovered := ui.NewSignal(false)
+	el := card().Style(style.Width(w), style.Height(h), style.Overflow(style.Clip), style.Cursor(style.CursorPointer)).OnHover(func(in bool) {
+		hovered.Set(in)
+	})
 	moreOpen := a.cardMenuOpen("more:" + sc.ID)
 	touchInline := a.touchUI() && w >= 220
-	showActions := !a.editing && (el.Hovered() || *moreOpen || touchInline || a.refreshActive(sc.ID))
+	alwaysShow := !a.editing && (*moreOpen || touchInline || a.refreshActive(sc.ID))
 	barMenuItems := func(closeMenu func()) {
-		a.renderBarCardMenuItems(c, sc, closeMenu)
+		a.renderBarCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
-		ui.Scroll(c).Fill().Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if snap.Panel != nil {
-				renderBarNodeInteractive(c, snap.Panel, th, false, func(aid string) {
+				renderBarNodeInteractive(snap.Panel, th, false, func(aid string) {
 					a.invokeBarAction(sc.ID, aid)
 				}, func(aid string, arg any) {
 					a.invokeBarActionWithArg(sc.ID, aid, arg)
 				})
 			} else if snap.Error != "" {
-				ui.Column(c).Padding(16).Children(func() {
-					ui.Text(c, snap.Error).FontSize(fsSmall).TextColor(p.up)
+				ui.Column().Style(style.Padding(16)).Children(func() {
+					ui.Text(snap.Error).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 				})
 			}
 		})
 		if !a.editing && size != sizeMini {
-			a.hoverBar(c, sc, title, showActions, w, barMenuItems)
+			a.hoverBar(sc, title, alwaysShow, hovered, w, barMenuItems)
 		}
 		if a.editing {
-			a.removeRow(c, sc)
-			a.resizeHandle(c, sc.ID, span, b, h/s)
+			a.removeRow(sc)
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
-	a.barCardContextMenu(c, sc, el)
-	if !a.editing && el.LongPressed() {
-		a.hapticMedium()
-		a.sheetScriptID = sc.ID
-		a.sheetOpen = true
+	a.barCardContextMenu(sc, el)
+	if !a.editing {
+		el.OnLongPress(func() {
+			a.hapticMedium()
+			a.sheetScriptID = sc.ID
+			a.sheetOpen = true
+			a.bump()
+		})
 	}
 	if a.editing {
-		el = el.Drag(cardRef{sc.ID}).Cursor(ui.CursorGrab).Label("card:" + sc.ID)
+		el = el.Drag(cardRef{sc.ID}).Style(style.Cursor(style.CursorGrab)).Label("card:" + sc.ID)
 		applyEditCardBorder(el, p, a.rz != nil && a.rz.id == sc.ID)
-		if ref, ok := ui.Drop[cardRef](el); ok && ref.id != sc.ID {
-			a.moveCard(ref.id, sc.ID)
+		el.OnDrop(func(ref cardRef, _ ui.Point) {
+			if ref.id != sc.ID {
+				a.moveCard(ref.id, sc.ID)
+			}
+		})
+	}
+	el.OnClick(func() {
+		if !a.editing {
+			a.router.Push("/bar/" + sc.ID)
 		}
-	}
-	if el.Clicked() && !a.editing {
-		a.router.Push("/bar/" + sc.ID)
-	}
+	})
 }
 
-func (a *app) barCardContextMenu(c *ui.Context, sc store.Script, el ui.Element) {
-	p := pal(c)
+func (a *app) barCardContextMenu(sc store.Script, el ui.Element) {
+	p := pal()
 	open := a.cardMenuOpen(sc.ID)
-	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
+	openSig := bindOpenSig(open, a.bump)
+	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
 		paperPopoverPanel(p, panel, 180).Children(func() {
-			a.renderBarCardMenuItems(c, sc, func() { *open = false })
+			a.renderBarCardMenuItems(sc, func() {
+				*open = false
+				a.bump()
+			})
 		})
 	})
 }
 
-func (a *app) renderBarCardMenuItems(c *ui.Context, sc store.Script, closeMenu func()) {
-	p := pal(c)
+func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
+	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
-	if paperMenuRow(c, "maximize-2", nil, tr("悬浮大图预览"), false, false).Clicked() {
+	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
 		closeMenu()
 		a.openHomePreview(sc.ID)
-	}
-	if paperMenuRow(c, "", lucide.ExternalLink(), tr("打开菜单管理"), false, false).Clicked() {
+	})
+	paperMenuRow("", lucideExternalLink(), tr("打开菜单管理"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/bar/" + sc.ID)
-	}
-	if paperMenuRow(c, "pencil-line", nil, tr("编辑组件"), false, false).Clicked() {
+	})
+	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/edit/" + sc.ID)
-	}
-	if paperMenuRow(c, "refresh-cw", nil, tr("刷新数据"), false, false).Clicked() {
+	})
+	paperMenuRow("refresh-cw", nil, tr("刷新数据"), false, false).OnClick(func() {
 		closeMenu()
 		a.refreshBar(sc.ID)
-	}
-	paperMenuDivider(c, p)
+	})
+	paperMenuDivider(p)
 	for i, name := range sizeNames() {
 		i := i
-		if paperMenuRow(c, "", nil, name, i == curSize, false).Clicked() {
+		paperMenuRow("", nil, name, i == curSize, false).OnClick(func() {
 			a.setSize(sc.ID, i)
 			closeMenu()
-		}
+		})
 	}
-	paperMenuDivider(c, p)
-	if paperMenuRow(c, "x", nil, a.removeFromHomeLabel(), false, true).Clicked() {
+	paperMenuDivider(p)
+	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
 		closeMenu()
 		a.removeFromHome(sc)
-	}
+	})
 }
 
-func (a *app) cardActionSheet(c *ui.Context) {
+func (a *app) cardActionSheet() {
 	sc, ok := a.store.Script(a.sheetScriptID)
 	if !ok {
 		a.sheetOpen = false
@@ -1156,7 +1220,8 @@ func (a *app) cardActionSheet(c *ui.Context) {
 			Destructive: true,
 			OnTap:       func() { a.removeFromHome(sc) },
 		})
-		mobile.ActionSheet(c, &a.sheetOpen, mobile.ActionSheetOptions{Title: tr(sc.Name), Cancel: tr("取消")}, actions...)
+		sheetSig := bindOpenSig(&a.sheetOpen, a.bump)
+		mobile.ActionSheet(sheetSig, mobile.ActionSheetOptions{Title: tr(sc.Name), Cancel: tr("取消")}, actions...)
 		return
 	}
 
@@ -1216,5 +1281,6 @@ func (a *app) cardActionSheet(c *ui.Context) {
 		Destructive: true,
 		OnTap:       func() { a.removeFromHome(sc) },
 	})
-	mobile.ActionSheet(c, &a.sheetOpen, mobile.ActionSheetOptions{Title: tr(sc.Name), Cancel: tr("取消")}, actions...)
+	sheetSig := bindOpenSig(&a.sheetOpen, a.bump)
+	mobile.ActionSheet(sheetSig, mobile.ActionSheetOptions{Title: tr(sc.Name), Cancel: tr("取消")}, actions...)
 }

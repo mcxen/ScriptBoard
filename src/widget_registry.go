@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -38,20 +39,20 @@ type ComponentRenderReq struct {
 type ComponentView interface {
 	Type() string
 	Spec() engine.WidgetSpec
-	RenderCard(c *ui.Context, req ComponentRenderReq) ui.Element
-	RenderFull(c *ui.Context, req ComponentRenderReq) ui.Element
+	RenderCard(req ComponentRenderReq) ui.Element
+	RenderFull(req ComponentRenderReq) ui.Element
 	// SummaryTiles renders full-view summary tiles if this component provides
 	// custom tiles; returns true when handled (or intentionally suppressed).
-	SummaryTiles(a *app, c *ui.Context, res engine.Result) bool
+	SummaryTiles(a *app, res engine.Result) bool
 }
 
 // componentAdapter turns plain functions into a ComponentView so built-in and
 // custom renderers stay concise and easy to replace.
 type componentAdapter struct {
 	typ     string
-	cardFn  func(*ui.Context, ComponentRenderReq) ui.Element
-	fullFn  func(*ui.Context, ComponentRenderReq) ui.Element
-	tilesFn func(*app, *ui.Context, engine.Result) bool
+	cardFn  func(ComponentRenderReq) ui.Element
+	fullFn  func(ComponentRenderReq) ui.Element
+	tilesFn func(*app, engine.Result) bool
 }
 
 func (a componentAdapter) Type() string { return a.typ }
@@ -59,21 +60,21 @@ func (a componentAdapter) Spec() engine.WidgetSpec {
 	s, _ := engine.WidgetSpecOf(a.typ)
 	return s
 }
-func (a componentAdapter) RenderCard(c *ui.Context, req ComponentRenderReq) ui.Element {
+func (a componentAdapter) RenderCard(req ComponentRenderReq) ui.Element {
 	if a.cardFn != nil {
-		return a.cardFn(c, req)
+		return a.cardFn(req)
 	}
-	return a.RenderFull(c, req)
+	return a.RenderFull(req)
 }
-func (a componentAdapter) RenderFull(c *ui.Context, req ComponentRenderReq) ui.Element {
+func (a componentAdapter) RenderFull(req ComponentRenderReq) ui.Element {
 	if a.fullFn != nil {
-		return a.fullFn(c, req)
+		return a.fullFn(req)
 	}
-	return ui.Text(c, "")
+	return ui.Text("")
 }
-func (a componentAdapter) SummaryTiles(ap *app, c *ui.Context, res engine.Result) bool {
+func (a componentAdapter) SummaryTiles(ap *app, res engine.Result) bool {
 	if a.tilesFn != nil {
-		return a.tilesFn(ap, c, res)
+		return a.tilesFn(ap, res)
 	}
 	return false
 }
@@ -437,21 +438,21 @@ func init() {
 	registerPlot := func(typ string) {
 		registerComponent(componentAdapter{
 			typ: typ,
-			cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+			cardFn: func(req ComponentRenderReq) ui.Element {
 				ch := req.Result.Chart
 				if req.Size == 1 {
-					return SparkStyled(c, ch, req.Style, req.Height)
+					return SparkStyled(ch, req.Style, req.Height)
 				}
-				return Chart(c, ChartProps{Data: ch, Style: req.Style, Height: req.Height, Selected: req.Selected, Now: req.Now})
+				return Chart(ChartProps{Data: ch, Style: req.Style, Height: req.Height, Selected: req.Selected, Now: req.Now})
 			},
-			fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-				return Chart(c, ChartProps{Data: req.Result.Chart, Style: req.Style, Height: req.Height, Selected: req.Selected, Pinned: req.Pinned, Full: true, Now: req.Now})
+			fullFn: func(req ComponentRenderReq) ui.Element {
+				return Chart(ChartProps{Data: req.Result.Chart, Style: req.Style, Height: req.Height, Selected: req.Selected, Pinned: req.Pinned, Full: true, Now: req.Now})
 			},
-			tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
-				if a.kindTiles(c, res.Chart) {
+			tilesFn: func(a *app, res engine.Result) bool {
+				if a.kindTiles(res.Chart) {
 					return true
 				}
-				a.statTiles(c, summarize(res.Chart))
+				a.statTiles(summarize(res.Chart))
 				return true
 			},
 		})
@@ -464,10 +465,10 @@ func init() {
 	pbComp := func(typ string) componentAdapter {
 		return componentAdapter{
 			typ: typ,
-			cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+			cardFn: func(req ComponentRenderReq) ui.Element {
 				pb, ok := progressBarOf(req.Result)
 				if !ok {
-					return ui.Text(c, "")
+					return ui.Text("")
 				}
 				styled := applyBarStyleOverride(pb, req.Style)
 				if req.Size == 0 && len(styled.Items) > 0 {
@@ -480,18 +481,18 @@ func init() {
 						Value: styled.Items[0].Value, Max: styled.Items[0].Max,
 						Color: styled.Items[0].Color, To: styled.Items[0].To,
 					}}
-					return progressBarView(c, &compactPB, 1)
+					return progressBarView(&compactPB, 1)
 				}
-				return progressBarView(c, styled, req.Limit)
+				return progressBarView(styled, req.Limit)
 			},
-			fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+			fullFn: func(req ComponentRenderReq) ui.Element {
 				pb, ok := progressBarOf(req.Result)
 				if !ok {
-					return ui.Text(c, "")
+					return ui.Text("")
 				}
-				return progressBarView(c, applyBarStyleOverride(pb, req.Style), 0)
+				return progressBarView(applyBarStyleOverride(pb, req.Style), 0)
 			},
-			tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
+			tilesFn: func(a *app, res engine.Result) bool {
 				return true // progressBar intentionally omits chart stat tiles
 			},
 		}
@@ -502,47 +503,47 @@ func init() {
 	// progressRing component.
 	registerComponent(componentAdapter{
 		typ: "progressRing",
-		cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		cardFn: func(req ComponentRenderReq) ui.Element {
 			d := float32(46)
 			limit := req.Limit
 			if req.Size >= 2 {
 				d = 64
 				limit = 0
 			}
-			return progressRingView(c, applyRingFillOverride(req.Result.Chart, req.Style), req.Width, limit, d)
+			return progressRingView(applyRingFillOverride(req.Result.Chart, req.Style), req.Width, limit, d)
 		},
-		fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-			return progressRingView(c, applyRingFillOverride(req.Result.Chart, req.Style), req.Width, 0, 84)
+		fullFn: func(req ComponentRenderReq) ui.Element {
+			return progressRingView(applyRingFillOverride(req.Result.Chart, req.Style), req.Width, 0, 84)
 		},
-		tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
-			return a.kindTiles(c, res.Chart)
+		tilesFn: func(a *app, res engine.Result) bool {
+			return a.kindTiles(res.Chart)
 		},
 	})
 
 	// calendar component.
 	registerComponent(componentAdapter{
 		typ: "calendar",
-		cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-			return Chart(c, ChartProps{Data: req.Result.Chart, Height: req.Height, Now: req.Now})
+		cardFn: func(req ComponentRenderReq) ui.Element {
+			return Chart(ChartProps{Data: req.Result.Chart, Height: req.Height, Now: req.Now})
 		},
-		fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-			return Chart(c, ChartProps{Data: req.Result.Chart, Height: req.Height, Selected: req.Selected, Full: true, Now: req.Now})
+		fullFn: func(req ComponentRenderReq) ui.Element {
+			return Chart(ChartProps{Data: req.Result.Chart, Height: req.Height, Selected: req.Selected, Full: true, Now: req.Now})
 		},
-		tilesFn: func(a *app, c *ui.Context, res engine.Result) bool { return true },
+		tilesFn: func(a *app, res engine.Result) bool { return true },
 	})
 
 	// Non-plot rich widgets.
 	registerWidget := func(typ string) {
 		registerComponent(componentAdapter{
 			typ: typ,
-			cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-				return widgetViewWith(c, req.App, req.Script.ID, req.Result.Chart, req.Style, req.Width, req.Height, req.Selected, false, req.Now, req.Limit)
+			cardFn: func(req ComponentRenderReq) ui.Element {
+				return widgetViewWith(req.App, req.Script.ID, req.Result.Chart, req.Style, req.Width, req.Height, req.Selected, false, req.Now, req.Limit)
 			},
-			fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
-				return widgetViewWith(c, req.App, req.Script.ID, req.Result.Chart, req.Style, req.Width, req.Height, req.Selected, true, req.Now, 0)
+			fullFn: func(req ComponentRenderReq) ui.Element {
+				return widgetViewWith(req.App, req.Script.ID, req.Result.Chart, req.Style, req.Width, req.Height, req.Selected, true, req.Now, 0)
 			},
-			tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
-				return a.widgetTiles(c, res.Chart)
+			tilesFn: func(a *app, res engine.Result) bool {
+				return a.widgetTiles(res.Chart)
 			},
 		})
 	}
@@ -553,19 +554,19 @@ func init() {
 	// Native interactive data table component.
 	registerComponent(componentAdapter{
 		typ: "table",
-		cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		cardFn: func(req ComponentRenderReq) ui.Element {
 			if req.Result.Chart == nil || req.Result.Chart.Table == nil {
-				return ui.Text(c, tr("暂无数据")).FontSize(fsSmall).TextColor(pal(c).muted)
+				return ui.Text(tr("暂无数据")).Style(style.FontSize(fsSmall), style.TextColor(pal().muted))
 			}
-			return req.App.tableWidgetViewWidth(c, "card:"+req.Script.ID, req.Result.Chart.Table, req.Width, false, req.Limit)
+			return req.App.tableWidgetViewWidth("card:"+req.Script.ID, req.Result.Chart.Table, req.Width, false, req.Limit)
 		},
-		fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		fullFn: func(req ComponentRenderReq) ui.Element {
 			if req.Result.Chart == nil || req.Result.Chart.Table == nil {
-				return ui.Text(c, tr("暂无数据")).FontSize(fsSmall).TextColor(pal(c).muted)
+				return ui.Text(tr("暂无数据")).Style(style.FontSize(fsSmall), style.TextColor(pal().muted))
 			}
-			return req.App.tableWidgetView(c, "full:"+req.Script.ID, req.Result.Chart.Table, true, 0)
+			return req.App.tableWidgetView("full:"+req.Script.ID, req.Result.Chart.Table, true, 0)
 		},
-		tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
+		tilesFn: func(a *app, res engine.Result) bool {
 			return true
 		},
 	})
@@ -573,19 +574,19 @@ func init() {
 	// Nested Bento dashboard component.
 	registerComponent(componentAdapter{
 		typ: "bento",
-		cardFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		cardFn: func(req ComponentRenderReq) ui.Element {
 			if req.Result.Chart == nil || req.Result.Chart.Bento == nil {
-				return ui.Text(c, tr("暂无看板数据")).FontSize(fsSmall).TextColor(pal(c).muted)
+				return ui.Text(tr("暂无看板数据")).Style(style.FontSize(fsSmall), style.TextColor(pal().muted))
 			}
-			return req.App.bentoWidgetView(c, "card:"+req.Script.ID, req.Result.Chart.Bento, req.Width, req.Size, false)
+			return req.App.bentoWidgetView("card:"+req.Script.ID, req.Result.Chart.Bento, req.Width, req.Size, false)
 		},
-		fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		fullFn: func(req ComponentRenderReq) ui.Element {
 			if req.Result.Chart == nil || req.Result.Chart.Bento == nil {
-				return ui.Text(c, tr("暂无看板数据")).FontSize(fsSmall).TextColor(pal(c).muted)
+				return ui.Text(tr("暂无看板数据")).Style(style.FontSize(fsSmall), style.TextColor(pal().muted))
 			}
-			return req.App.bentoWidgetView(c, "full:"+req.Script.ID, req.Result.Chart.Bento, req.Width, req.Size, true)
+			return req.App.bentoWidgetView("full:"+req.Script.ID, req.Result.Chart.Bento, req.Width, req.Size, true)
 		},
-		tilesFn: func(a *app, c *ui.Context, res engine.Result) bool {
+		tilesFn: func(a *app, res engine.Result) bool {
 			return true
 		},
 	})

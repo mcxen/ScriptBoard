@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -266,33 +267,33 @@ func (a *app) filteredComponents() []store.Script {
 // componentListPage is /edit: a dedicated multi-row, multi-section directory of
 // every script, data table, and .bar widget. Clicking any item opens its
 // dedicated detail settings screen (/edit/{id}).
-func (a *app) componentListPage(c *ui.Context, compact bool) {
+func (a *app) componentListPage(compact bool) {
 	if compact {
-		a.phoneList(c)
+		a.phoneList()
 		return
 	}
-	p := pal(c)
+	p := pal()
 	filtered := a.filteredComponents()
 	groups := a.categorizeScripts(filtered)
 
-	pageFull(c, false, func() {
+	pageFull(false, func() {
 		// On desktop, the fused traffic-light top control bar owns the page title,
 		// component count, + Script / + Table / + .bar / Import actions, and (on
 		// wide windows) kind filter tabs.
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
-			textInput(c, &a.editorSearch, tr("搜索组件…")).Width(280)
-			ui.Text(c, tr("点击任意组件打开详情设置")).FontSize(fsSmall).TextColor(p.muted).NoWrap()
-			ui.Spacer(c)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+			textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
+			ui.Text(tr("点击任意组件打开详情设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
+			ui.Spacer()
 			if a.width < 1120 {
-				choose(c, &a.editorKind, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+				choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
 			}
 		})
 
-		a.transferPanel(c)
+		a.transferPanel()
 
 		if len(groups) == 0 {
-			card(c).Children(func() {
-				empty(c, "search", tr("没有匹配的组件"), tr("点击任意组件打开详情设置"))
+			card().Children(func() {
+				empty("search", tr("没有匹配的组件"), tr("点击任意组件打开详情设置"))
 			})
 			return
 		}
@@ -306,7 +307,7 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 			cols = 1
 		}
 
-		ui.Column(c).FillWidth().Gap(14).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 			for _, g := range groups {
 				g := g
 				openPtr := catOpenPtr(&a.editorCatOpen, g.key, true)
@@ -314,35 +315,33 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 					always := true
 					openPtr = &always
 				}
-				disc := ui.CollapsibleBase(c.Key("ecat:"+g.key), openPtr)
-				hdr := disc.Trigger.
-					FillWidth().
-					Padding(5, 8).
-					Radius(radControl).
-					BorderWidth(0, 0, 1, 0).
-					BorderColor(p.hairline).
-					AlignItems(ui.Center).
-					Gap(8).
-					Cursor(ui.CursorPointer)
-				if hdr.Hovered() {
-					hdr = hdr.Background(p.hover)
-				}
-				hdr.Children(func() {
-					ui.Icon(c, icon("chevron-right")).FontSize(12).TextColor(p.muted).Rotate(90 * disc.Progress())
-					ui.Text(c, tr(g.label)).FontSize(fsSmall).FontWeight(650).TextColor(p.text)
-					ui.Text(c, fmt.Sprintf("%d", len(g.scripts))).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.faint)
-					ui.Spacer(c)
+				openSig := bindBoolSig(openPtr, func() { a.bump() })
+				disc := ui.CollapsibleBase(openSig)
+				disc.Trigger.Key("ecat:" + g.key).Style(
+					s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
+					s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
+					s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(p.hover)),
+				).Children(func() {
+					deg := float32(0)
+					if openSig.Peek() {
+						deg = 90
+					}
+					ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.muted), s.Rotate(deg))
+					ui.Text(tr(g.label)).Style(s.FontSize(fsSmall), s.FontWeight(650), s.TextColor(p.text))
+					ui.Textf("%d", len(g.scripts)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
+					ui.Spacer()
 				})
-				disc.Panel(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(8, 0, 0, 0).Children(func() {
+				disc.Panel(func(panel ui.Element) {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
 						for i := 0; i < len(g.scripts); i += cols {
 							i := i
-							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Stretch).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
 								for j := 0; j < cols; j++ {
 									if i+j < len(g.scripts) {
-										a.componentGridCard(c, p, g.scripts[i+j])
+										a.componentGridCard(p, g.scripts[i+j])
 									} else {
-										ui.Box(c).Grow(1).Shrink(1).Basis(0).MinWidth(0)
+										ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
 									}
 								}
 							})
@@ -354,7 +353,7 @@ func (a *app) componentListPage(c *ui.Context, compact bool) {
 	})
 }
 
-func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
+func (a *app) componentGridCard(p palette, sc store.Script) {
 	meta, _ := a.metaOf(sc)
 	iconName := meta.Icon
 	if iconName == "" {
@@ -378,89 +377,93 @@ func (a *app) componentGridCard(c *ui.Context, p palette, sc store.Script) {
 	if isMac() {
 		cardRad = 0
 	}
-	b := ui.ButtonBase(c.Key("ecard:"+sc.ID)).
-		Grow(1).
-		Shrink(1).
-		Basis(0).
-		MinWidth(0).
-		Padding(12, 14).
-		Radius(cardRad).
-		Background(p.card).
-		BorderWidth(1).
-		BorderColor(p.hairline).
-		AlignItems(ui.Stretch).
-		Cursor(ui.CursorPointer)
-	if isMac() {
-		b = macBevel(b.Background(macPanel), false)
-	} else if b.Hovered() {
-		b = b.Background(p.hover).BorderColor(p.border)
+	cardAttrs := []s.Attr{
+		s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0),
+		s.Padding(12, 14), s.Radius(cardRad), s.Background(p.card),
+		s.BorderWidth(1), s.BorderColor(p.hairline), s.Align(s.Stretch), s.Cursor(s.CursorPointer),
 	}
-	if b.Clicked() {
+	if isMac() {
+		cardAttrs = append(cardAttrs, s.Background(macPanel))
+	} else {
+		cardAttrs = append(cardAttrs, s.Hover(s.Background(p.hover), s.BorderColor(p.border)))
+	}
+	b := ui.ButtonBase().Key("ecard:" + sc.ID).Style(cardAttrs...)
+	if isMac() {
+		b = macBevel(b, false)
+	}
+	b.OnClick(func() {
 		a.openEditor(sc.ID)
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
-	}
+		a.bump()
+	})
 	el := b.Children(func() {
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Icon(c, icon(iconName)).FontSize(16).TextColor(p.accent).Shrink(0)
-				title := ui.Text(c, a.scriptDisplayName(sc)).FontSize(fsBody).FontWeight(600).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Icon(icon(iconName)).Style(s.FontSize(16), s.TextColor(p.accent), s.NoShrink(true))
+				titleAttrs := []s.Attr{s.FontSize(fsBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)}
 				if !a.supported(sc) {
-					title.TextColor(p.warn)
+					titleAttrs = append(titleAttrs, s.TextColor(p.warn))
 				}
-				ui.Icon(c, icon("chevron-right")).FontSize(14).TextColor(p.faint).Shrink(0)
+				ui.Text(a.scriptDisplayName(sc)).Style(titleAttrs...)
+				ui.Icon(icon("chevron-right")).Style(s.FontSize(14), s.TextColor(p.faint), s.NoShrink(true))
 			})
-			ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…").MinWidth(0)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-				ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			ui.Text(sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 				if sc.Home {
-					chip(c, tr("首页"), p.down, p.down.Alpha(0.11))
+					chip(tr("首页"), p.down, p.down.Alpha(0.11))
 				}
 				if sc.IsBar() {
-					chip(c, ".bar", p.accent, p.accentSoft)
+					chip(".bar", p.accent, p.accentSoft)
 					pl := a.barPlacement(sc.ID)
 					if pl.Enabled && pl.MenuBar {
-						chip(c, tr("菜单栏"), p.accent, p.accentSoft)
+						chip(tr("菜单栏"), p.accent, p.accentSoft)
 					}
 				} else if meta.Menubar {
 					fg, bg := p.muted, p.chip
 					if a.menuBarOn(sc.ID) {
 						fg, bg = p.accent, p.accentSoft
 					}
-					chip(c, tr("菜单栏"), fg, bg)
+					chip(tr("菜单栏"), fg, bg)
 				} else if sc.IsTable() {
-					chip(c, tr("数据表"), p.muted, p.chip)
+					chip(tr("数据表"), p.muted, p.chip)
 				}
 			})
 		})
 	})
-	a.editorCardContextMenu(c, sc, meta, el)
+	a.editorCardContextMenu(sc, meta, el)
 }
 
-func (a *app) editorCardContextMenu(c *ui.Context, sc store.Script, meta engine.Meta, el ui.Element) {
-	p := pal(c)
+func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Element) {
+	c := ui.Current()
+	p := pal()
 	open := a.cardMenuOpen("edit:" + sc.ID)
-	item := func(label string, checked bool) bool {
+	openSig := bindBoolSig(open, func() { a.bump() })
+	item := func(label string, checked bool, onClick func()) {
+		var row ui.Element
 		if isMac() {
-			return btn(c, label).Clicked()
+			row = btn(label)
+		} else {
+			row = popoverMenuRow(label, checked, false)
 		}
-		return popoverMenuRow(c, label, checked, false).Clicked()
+		row.OnClick(func() {
+			*open = false
+			openSig.Set(false)
+			onClick()
+			a.bump()
+		})
 	}
-	ui.ContextMenuBase(c, el, open).Popup(func(panel ui.Element) {
-		pop := panel.MinWidth(176).Padding(6).Gap(2).Background(p.card).Radius(12).BorderWidth(1).BorderColor(p.border)
-		if !isMac() {
-			pop = pop.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.24))
-		}
+	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
+		pop := paperPopoverPanel(p, panel, 176)
 		pop.Children(func() {
-			if item(tr("编辑"), false) {
-				*open = false
+			item(tr("编辑"), false, func() {
 				a.openEditor(sc.ID)
 				a.editorRouteID = sc.ID
 				a.router.Push("/edit/" + sc.ID)
-			}
+			})
 			if !sc.IsTable() {
-				if item(tr("编辑源码"), false) {
-					*open = false
+				item(tr("编辑源码"), false, func() {
 					a.openEditor(sc.ID)
 					if sc.IsBar() {
 						a.barDetailTab = 1
@@ -469,18 +472,16 @@ func (a *app) editorCardContextMenu(c *ui.Context, sc store.Script, meta engine.
 					}
 					a.editorRouteID = sc.ID
 					a.router.Push("/edit/" + sc.ID)
-				}
+				})
 			}
-			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-			if item(tr("显示在首页"), sc.Home) {
-				*open = false
+			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
+			item(tr("显示在首页"), sc.Home, func() {
 				sc.Home = !sc.Home
 				_ = a.store.SaveScript(sc)
-			}
+			})
 			if sc.IsBar() || meta.Menubar {
 				inBar := a.menuItemActive(sc)
-				if item(tr("菜单栏显示"), inBar) {
-					*open = false
+				item(tr("菜单栏显示"), inBar, func() {
 					if sc.IsBar() {
 						pl := a.barPlacement(sc.ID)
 						pl.Enabled = !inBar
@@ -489,46 +490,41 @@ func (a *app) editorCardContextMenu(c *ui.Context, sc store.Script, meta engine.
 					} else {
 						a.toggleMenuBar(sc.ID)
 					}
-				}
-				if item(tr("在菜单管理中配置"), false) {
-					*open = false
+				})
+				item(tr("在菜单管理中配置"), false, func() {
 					a.router.Push("/bar/" + sc.ID)
-				}
+				})
 			}
-			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-			if item(tr("复制"), false) {
-				*open = false
+			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
+			item(tr("复制"), false, func() {
 				a.openEditor(sc.ID)
 				a.duplicateDraft()
 				c.Toast(tr("已复制"))
-			}
-			if item(tr("导出"), false) {
-				*open = false
+			})
+			item(tr("导出"), false, func() {
 				a.panel, a.transferErr = "export", ""
 				if sc.IsBar() {
 					a.transferText = sc.Source
 				} else {
 					a.transferText = exportScript(sc)
 				}
-			}
+			})
 			if a.originOf(sc) == store.OriginBuiltin && !sc.IsBar() && !sc.IsTable() {
-				if item(tr("还原"), false) {
-					*open = false
+				item(tr("还原"), false, func() {
 					a.openEditor(sc.ID)
 					a.restoreDraft()
 					c.Toast(tr("已还原"))
-				}
+				})
 			}
 			if a.canDelete(sc) {
-				if item(tr("删除"), false) {
-					*open = false
+				item(tr("删除"), false, func() {
 					if sc.IsBar() {
 						_ = a.deleteBarComponent(sc.ID)
 					} else {
 						_ = a.store.DeleteScript(sc.ID)
 					}
 					c.Toast(tr("已删除"))
-				}
+				})
 			}
 		})
 	})
@@ -536,17 +532,18 @@ func (a *app) editorCardContextMenu(c *ui.Context, sc store.Script, meta engine.
 
 // componentDetailPage is /edit/{id}: a dedicated settings and live preview
 // workspace for a single script, data table, or .bar component.
-func (a *app) componentDetailPage(c *ui.Context, compact bool) {
-	p := pal(c)
+func (a *app) componentDetailPage(compact bool) {
+	p := pal()
 	if a.draft.ID == "" {
-		page(c, compact, func() {
-			header(c, tr("组件设置"), "", nil)
-			card(c).Children(func() {
-				empty(c, "pencil-line", tr("找不到组件"), tr("点击任意组件打开详情设置"))
-				ui.Row(c).Center().Padding(8, 0, 0, 0).Children(func() {
-					if primaryBtn(c, tr("返回组件管理")).Clicked() {
+		page(compact, func() {
+			header(tr("组件设置"), "", nil)
+			card().Children(func() {
+				empty("pencil-line", tr("找不到组件"), tr("点击任意组件打开详情设置"))
+				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
+					primaryBtn(tr("返回组件管理")).OnClick(func() {
 						a.router.Replace("/edit")
-					}
+						a.bump()
+					})
 				})
 			})
 		})
@@ -568,58 +565,59 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			a.barDetailTab = 0
 		}
 		if useTopBar {
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				sectionTitle(c, tr("编辑组件"))
-				ui.Spacer(c)
-				choose(c, &a.barDetailTab, tabs...)
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				sectionTitle(tr("编辑组件"))
+				ui.Spacer()
+				choose(&a.barDetailTab, func() { a.bump() }, tabs...)
 			})
 		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-				sectionTitle(c, tr("组件设置"))
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				sectionTitle(tr("组件设置"))
 				if a.draftDirty() {
-					chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
+					chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
 				}
-				ui.Spacer(c)
-				a.editorTopBarActions(c, p)
+				ui.Spacer()
+				a.editorTopBarActions(p)
 			})
 			if a.status != "" {
-				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(a.status).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 			}
-			choose(c, &a.barDetailTab, tabs...)
+			choose(&a.barDetailTab, func() { a.bump() }, tabs...)
 		}
-		a.transferPanel(c)
+		a.transferPanel()
 		if instErr != nil {
-			ui.Text(c, instErr.Error()).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(instErr.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
 		}
-		a.specInfoAlerts(c, a.draft)
+		a.specInfoAlerts(a.draft)
 
 		switch a.barDetailTab {
 		case 1:
-			field(c, tr("源码"), tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本"), func() {
-				textArea(c, &a.draft.Source, "", codeRows).Font("monospace").FontSize(fsSmall)
+			field(tr("源码"), tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本"), func() {
+				textArea(&a.draft.Source, "", codeRows).Style(s.Font("monospace"), s.FontSize(fsSmall))
 			})
 		case 2:
 			if compact {
-				a.barPreviewStage(c, p, sc, sp, snap, pl, true)
+				a.barPreviewStage(p, sc, sp, snap, pl, true)
 			}
 		default:
 			if desc := strings.TrimSpace(sp.Description); desc != "" {
-				hint(c, desc)
+				hint(desc)
 			}
-			field(c, tr("名称"), "", func() {
-				textInput(c, &a.draft.Name, tr("组件名称"))
+			field(tr("名称"), "", func() {
+				textInput(&a.draft.Name, tr("组件名称"))
 			})
-			homeSwitch(c, &a.draft.Home)
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Text(c, tr("启用菜单栏与停靠能力")).FontSize(fsBody).Grow(1)
+			homeSwitch(&a.draft.Home, func() { a.bump() })
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Text(tr("启用菜单栏与停靠能力")).Style(s.FontSize(fsBody), s.Grow(1))
 				enabled := pl.Enabled
-				if sw(c, &enabled).Changed() {
+				sw(&enabled, func() {
 					pl.Enabled = enabled
 					a.setBarPlacement(sc.ID, pl)
-				}
+					a.bump()
+				})
 			})
 			if instErr == nil {
-				a.barInspectorSections(c, p, sc, sp, pl)
+				a.barInspectorSections(p, sc, sp, pl)
 			}
 		}
 	}
@@ -629,7 +627,7 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 	var barSnap bar.Snapshot
 	var barPl store.BarPlacement
 	if a.draft.IsBar() {
-		barSpec, _, barSnap, barInstErr = a.barSnapshotForTheme(c, a.draft, a.barPreviewTheme)
+		barSpec, _, barSnap, barInstErr = a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
 		barPl = a.barPlacement(a.draft.ID)
 	}
 
@@ -640,67 +638,69 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		}
 		draftMeta, draftMetaErr := a.metaOf(a.draft)
 		if useTopBar {
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				sectionTitle(c, tr("编辑脚本"))
-				ui.Spacer(c)
-				if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				sectionTitle(tr("编辑脚本"))
+				ui.Spacer()
+				choose(&a.editMode, func() {
 					a.invalidate(draftKey)
-				}
+					a.bump()
+				}, tr("可视化"), tr("源码"))
 			})
 		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-				sectionTitle(c, tr("编辑脚本"))
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				sectionTitle(tr("编辑脚本"))
 				if a.draftDirty() {
-					chip(c, tr("未保存"), p.warn, p.warn.Alpha(0.14))
+					chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
 				}
-				ui.Spacer(c)
-				a.editorTopBarActions(c, p)
+				ui.Spacer()
+				a.editorTopBarActions(p)
 			})
 			if a.status != "" {
-				ui.Text(c, a.status).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(a.status).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 			}
-			if choose(c, &a.editMode, tr("可视化"), tr("源码")) {
+			choose(&a.editMode, func() {
 				a.invalidate(draftKey)
-			}
+				a.bump()
+			}, tr("可视化"), tr("源码"))
 		}
-		a.transferPanel(c)
-		a.specInfoAlerts(c, a.draft)
+		a.transferPanel()
+		a.specInfoAlerts(a.draft)
 		if a.editMode == 0 {
-			a.specSummaryCaption(c, a.draft)
-			a.visualScriptEditor(c, compact, draftMeta, draftMetaErr)
+			a.specSummaryCaption(a.draft)
+			a.visualScriptEditor(compact, draftMeta, draftMetaErr)
 		} else {
-			field(c, tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
-				textArea(c, &a.draft.Source, "", codeRows).Font("monospace").FontSize(fsSmall)
+			field(tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
+				textArea(&a.draft.Source, "", codeRows).Style(s.Font("monospace"), s.FontSize(fsSmall))
 			})
 		}
 	}
 
 	preview := func() {
 		if a.draft.IsBar() {
-			a.barPreviewStage(c, p, a.draft, barSpec, barSnap, barPl, compact)
+			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
 			return
 		}
 		meta, err := a.metaOf(a.draft)
 		if a.visual.previewSize >= 2 && (err != nil || !meta.Menubar) {
 			a.visual.previewSize = 0
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			sectionTitle(c, tr("预览"))
-			ui.Spacer(c)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			sectionTitle(tr("预览"))
+			ui.Spacer()
 			if err == nil && meta.Menubar {
-				choose(c, &a.visual.previewSize, tr("中卡"), tr("大卡"), tr("菜单面板"), tr("双览"))
+				choose(&a.visual.previewSize, func() { a.bump() }, tr("中卡"), tr("大卡"), tr("菜单面板"), tr("双览"))
 			} else {
-				choose(c, &a.visual.previewSize, tr("中卡"), tr("大卡"))
+				choose(&a.visual.previewSize, func() { a.bump() }, tr("中卡"), tr("大卡"))
 			}
 		})
 		if err != nil {
-			ui.Text(c, err.Error()).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(err.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
 			return
 		}
 		idx, vals := a.viewOf(draftKey, meta.Dims)
 		st := a.ensure(a.runKeyOf(draftKey, a.draft, meta, vals), a.draft, vals)
-		a.dimRow(c, idx, meta.Dims)
-		a.varRow(c, a.draft, meta)
+		a.dimRow(idx, meta.Dims)
+		a.varRow(a.draft, meta)
 
 		renderMenuPreview := func(showEntries bool) {
 			sum := a.resolveScriptMenuBar(a.draft, meta, st)
@@ -708,74 +708,74 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			if st.res.Icon != "" {
 				iconName = st.res.Icon
 			}
-			renderTrayPreviewBar(c, p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Spacer(c)
-				a.barThemeSwitcher(c, p)
+			renderTrayPreviewBar(p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Spacer()
+				a.barThemeSwitcher(p)
 			})
-			ui.Row(c).FillWidth().Center().Padding(4, 0).Children(func() {
-				a.renderScriptMenuCard(c, a.draft, st, meta, barThemeFor(c, a.barPreviewTheme), false)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(4, 0)).Children(func() {
+				a.renderScriptMenuCard(a.draft, st, meta, barThemeFor(a.barPreviewTheme), false)
 			})
 			if showEntries {
-				renderMenuEntriesPreview(c, p, sum.Entries)
+				renderMenuEntriesPreview(p, sum.Entries)
 			}
 		}
 
 		renderCardPreview := func(pSize int, pHeight float32, pLimit int) {
 			switch {
 			case st.loading:
-				ui.Text(c, tr("运行中…")).TextColor(p.muted)
+				ui.Text(tr("运行中…")).Style(s.TextColor(p.muted))
 			case st.err != nil:
-				ui.Text(c, st.err.Error()).FontSize(fsSmall).TextColor(p.up)
+				ui.Text(st.err.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
 			default:
 				_, hasPB := progressBarOf(st.res)
 				if isCalendar(st.res.Chart) {
-					a.calendarPreview(c, a.selOf(draftKey), 280)
+					a.calendarPreview(a.selOf(draftKey), 280)
 				} else {
 					selfHero := isSelfHeroResult(nil, st.res, pSize)
 					if st.res.Title != "" && !selfHero {
-						ui.Text(c, st.res.Title).FontSize(fsSmall).TextColor(p.muted)
+						ui.Text(st.res.Title).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 					}
 					if !selfHero && (st.res.Big != "" || (!hasPB && isPlotChart(st.res.Chart))) {
-						ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 							if st.res.Big != "" {
-								ui.Text(c, st.res.Big).FontSize(36).FontWeight(300).LetterSpacing(-1.5).FontFeatures("tnum").SingleLine().Ellipsis("…")
+								ui.Text(st.res.Big).Style(s.FontSize(36), s.FontWeight(300), s.LetterSpacing(-1.5), s.FontFeatures("tnum"), s.SingleLine(true), s.Ellipsis("…"))
 							}
 							if !hasPB && isPlotChart(st.res.Chart) {
 								if cs := summarize(st.res.Chart); cs.ok {
-									deltaChip(c, cs.pct)
+									deltaChip(cs.pct)
 								}
 							}
 						})
 					}
 					if st.res.Sub != "" && !selfHero {
-						ui.Text(c, st.res.Sub).FontSize(fsSmall).TextColor(p.muted)
+						ui.Text(st.res.Sub).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 					}
 					comp, viewRes, subStyle := resolveComponent(st.res, "")
 					if comp != nil {
-						comp.RenderCard(c, ComponentRenderReq{
+						comp.RenderCard(ComponentRenderReq{
 							App: a, Script: a.draft, Result: viewRes, Style: subStyle,
 							Size: pSize, Width: 332, Height: pHeight, Limit: pLimit, Selected: a.selOf(draftKey), Now: a.now(),
 						})
 						if pSize >= 2 && comp.Spec().Capabilities.HasDetail {
-							Detail(c, viewRes.Chart, a.selOf(draftKey))
+							Detail(viewRes.Chart, a.selOf(draftKey))
 						}
 					}
 					if len(st.res.Stats) > 0 {
-						cardStats(c, st.res.Stats)
+						cardStats(st.res.Stats)
 					}
 					if st.res.Pager != nil {
-						a.renderCardPager(c, p, a.draft, *st.res.Pager)
+						a.renderCardPager(p, a.draft, *st.res.Pager)
 					}
 					if len(st.res.Actions) > 0 {
-						a.renderCardActions(c, p, a.draft, st.res.Actions, nil, st.res.Pager)
+						a.renderCardActions(p, a.draft, st.res.Actions, nil, st.res.Pager)
 					}
 				}
 				for _, line := range st.res.Lines {
-					ui.Text(c, line).FontSize(fsTiny).TextColor(p.muted)
+					ui.Text(line).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 				}
 				for _, l := range st.res.Logs {
-					ui.Text(c, "log: "+l).FontSize(fsTiny).TextColor(p.muted)
+					ui.Text("log: "+l).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 				}
 			}
 		}
@@ -785,10 +785,10 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			return
 		}
 		if a.visual.previewSize == 3 && meta.Menubar {
-			ui.Text(c, tr("首页卡片样式")).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
+			ui.Text(tr("首页卡片样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
 			renderCardPreview(1, 110, 3)
-			ui.Box(c).FillWidth().Height(1).Background(p.hairline)
-			ui.Text(c, tr("菜单栏样式")).FontSize(fsTiny).FontWeight(600).TextColor(p.muted)
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+			ui.Text(tr("菜单栏样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
 			renderMenuPreview(false)
 			return
 		}
@@ -810,20 +810,20 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 		if compact {
 			gridW = a.width - 32 - 32 - 32
 		}
-		form = func() { a.tableForm(c, compact, gridW) }
+		form = func() { a.tableForm(compact, gridW) }
 	}
 
 	if compact {
 		if a.draft.IsBar() {
-			page(c, true, func() {
-				subheader(c, a, tr(a.draft.Name), a.scriptNote(a.draft), nil)
-				card(c).Padding(14).Gap(gapItem).Children(func() {
+			page(true, func() {
+				subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), nil)
+				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
 					renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
 				})
 			})
 			return
 		}
-		a.phoneEditor(c, preview)
+		a.phoneEditor(preview)
 		return
 	}
 
@@ -832,35 +832,36 @@ func (a *app) componentDetailPage(c *ui.Context, compact bool) {
 			preview()
 			return
 		}
-		card(c).FillWidth().Padding(16).Gap(10).Children(preview)
+		card().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(preview)
 	}
 
+	splitSig := bindFloat32Sig(&a.editorFormPercent, nil)
 	if isMac() {
 		formPane := func() {
-			ui.Scroll(c).Fill().Children(func() {
-				card(c).Padding(20).Gap(gapItem).Children(form)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				card().Style(s.Padding(20), s.Gap(gapItem)).Children(form)
 			})
 		}
 		previewPane := func() {
-			ui.Scroll(c).Fill().Children(func() {
-				ui.Column(c).Gap(16).Children(previewCard)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Gap(16)).Children(previewCard)
 			})
 		}
-		ui.Column(c).Grow(1).MinHeight(0).Padding(16).Children(func() {
-			ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Fill()
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(16)).Children(func() {
+			ui.SplitPercent(splitSig, formPane, previewPane).Reset(64).Style(s.Width(s.Fill), s.Height(s.Fill))
 		})
 		return
 	}
 
 	formPane := func() {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).FillWidth().Padding(20, 24).Gap(gapItem).Children(form)
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(gapItem)).Children(form)
 		})
 	}
 	previewPane := func() {
-		ui.Scroll(c).Fill().Background(p.sidebar).BorderWidth(0, 0, 0, 1).BorderColor(p.hairline).Children(func() {
-			ui.Column(c).FillWidth().Padding(18, 16).Gap(12).Children(previewCard)
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.sidebar), s.BorderColor(p.hairline), s.BorderWidth(0, 0, 0, 1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(12)).Children(previewCard)
 		})
 	}
-	ui.SplitPercent(c, &a.editorFormPercent, formPane, previewPane).SplitReset(64).Grow(1).MinHeight(0)
+	ui.SplitPercent(splitSig, formPane, previewPane).Reset(64).Style(s.Grow(1), s.MinHeight(0))
 }

@@ -163,7 +163,7 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	}
 
 	// Measure filter chip row Y position before installing (must NOT shift down after install!).
-	filterBefore, ok := tt.Access("全部分类")
+	filterBefore, ok := tt.AccessNamed("全部分类")
 	if !ok {
 		t.Fatalf("missing 全部分类 filter chip on /community")
 	}
@@ -216,7 +216,7 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 	settle(tt)
 	click(t, tt, "全部")
 	settle(tt)
-	filterAfter, ok := tt.Access("全部分类")
+	filterAfter, ok := tt.AccessNamed("全部分类")
 	if !ok {
 		t.Fatalf("missing 全部分类 filter chip after returning to /community")
 	}

@@ -12,13 +12,17 @@ import (
 func TestTickTextMovesThenSettles(t *testing.T) {
 	ticks = map[string]*tickState{}
 	t.Cleanup(func() { ticks = map[string]*tickState{} })
-	val := "10.00 kg"
-	view := func(c *ui.Context) { ui.Text(c, tickText(c, "tick-test", val)) }
+	val := ui.NewSignal("10.00 kg")
+	view := func() {
+		ui.Dynamic(func() {
+			ui.Text(tickText("tick-test", val.Get()))
+		})
+	}
 	tt := ui.NewTester(view, 240, 60)
 	settle(tt)
 	requireText(t, tt, "10.00 kg")
 
-	val = "20.00 kg"
+	val.Set("20.00 kg")
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	tt.Frame()
@@ -33,7 +37,7 @@ func TestTickTextMovesThenSettles(t *testing.T) {
 func TestTickTextWithoutFigure(t *testing.T) {
 	ticks = map[string]*tickState{}
 	t.Cleanup(func() { ticks = map[string]*tickState{} })
-	view := func(c *ui.Context) { ui.Text(c, tickText(c, "no-figure", "未填写")) }
+	view := func() { ui.Text(tickText("no-figure", "未填写")) }
 	tt := ui.NewTester(view, 240, 60)
 	settle(tt)
 	requireText(t, tt, "未填写")

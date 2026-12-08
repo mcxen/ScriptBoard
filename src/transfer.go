@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -145,23 +146,24 @@ func (a *app) importScript(text, origin, communityID string) error {
 
 // transferPanel shows the import or export form under the editor's header,
 // when one is open.
-func (a *app) transferPanel(c *ui.Context) {
-	p := pal(c)
+func (a *app) transferPanel() {
+	p := pal()
 	if a.panel == "" {
 		return
 	}
-	ui.Column(c).Padding(14).Gap(10).Radius(radControl + 2).Background(p.chip).Children(func() {
+	ui.Column().Style(style.Padding(14), style.Gap(10), style.Radius(radControl+2), style.Background(p.chip)).Children(func() {
 		if a.panel == "import" {
-			ui.Text(c, tr("导入脚本")).Bold()
-			hint(c, tr("粘贴脚本：JSON（导出的格式）或 ES 模块源码"))
-			textArea(c, &a.transferText, "", 8).Font("monospace").FontSize(fsSmall).
+			ui.Text(tr("导入脚本")).Style(style.FontWeight(style.Bold))
+			hint(tr("粘贴脚本：JSON（导出的格式）或 ES 模块源码"))
+			textArea(&a.transferText, "", 8).
 				Capitalize(ui.CapitalizeNone).
-				Autocorrect(false)
+				Autocorrect(false).
+				Style(style.Font("monospace"), style.FontSize(fsSmall))
 			if a.transferErr != "" {
-				ui.Text(c, a.transferErr).FontSize(fsSmall).TextColor(p.up)
+				ui.Text(a.transferErr).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				if primaryBtn(c, tr("导入")).Clicked() {
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				primaryBtn(tr("导入")).OnClick(func() {
 					if err := a.importText(a.transferText); err != nil {
 						a.transferErr = err.Error()
 					} else {
@@ -169,26 +171,32 @@ func (a *app) transferPanel(c *ui.Context) {
 						a.transferText = ""
 						a.panel = ""
 					}
-				}
-				if btn(c, tr("关闭")).Clicked() {
+					a.bump()
+				})
+				btn(tr("关闭")).OnClick(func() {
 					a.panel = ""
 					a.transferErr = ""
-				}
+					a.bump()
+				})
 			})
 			return
 		}
-		ui.Text(c, tr("导出脚本")).Bold()
-		hint(c, tr("复制后发给别人，或粘贴到「导入」里"))
-		textArea(c, &a.transferText, "", 8).Font("monospace").FontSize(fsSmall).
+		ui.Text(tr("导出脚本")).Style(style.FontWeight(style.Bold))
+		hint(tr("复制后发给别人，或粘贴到「导入」里"))
+		textArea(&a.transferText, "", 8).
 			Capitalize(ui.CapitalizeNone).
-			Autocorrect(false)
-		ui.Row(c).Gap(8).Children(func() {
-			if isMobile() && btn(c, tr("分享")).Clicked() {
-				a.shareContent(mygo.ShareOptions{Text: a.transferText}, "")
+			Autocorrect(false).
+			Style(style.Font("monospace"), style.FontSize(fsSmall))
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			if isMobile() {
+				btn(tr("分享")).OnClick(func() {
+					a.shareContent(mygo.ShareOptions{Text: a.transferText}, "")
+				})
 			}
-			if btn(c, tr("关闭")).Clicked() {
+			btn(tr("关闭")).OnClick(func() {
 				a.panel = ""
-			}
+				a.bump()
+			})
 		})
 	})
 }

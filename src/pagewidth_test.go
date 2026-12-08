@@ -41,8 +41,8 @@ func TestContentWidthDecidesTheDetailPage(t *testing.T) {
 		a.router.Push("/full/weight")
 		settle(tt)
 		settle(tt)
-		first, ok1 := tt.Access("最新")
-		last, ok2 := tt.Access("振幅")
+		first, ok1 := tt.AccessNamed("最新")
+		last, ok2 := tt.AccessNamed("振幅")
 		if !ok1 || !ok2 {
 			t.Fatalf("mode %q: missing the tiles", mode)
 		}

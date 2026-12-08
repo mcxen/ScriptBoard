@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 
@@ -21,29 +22,29 @@ import (
 type Theme struct {
 	Dark            bool
 	Vibrancy        bool
-	Surface         ui.Color
-	SurfaceCard     ui.Color
-	SurfaceElevated ui.Color
-	SurfaceSubtle   ui.Color
-	SurfaceHover    ui.Color
-	SurfacePressed  ui.Color
-	Text            ui.Color
-	TextMuted       ui.Color
-	TextFaint       ui.Color
-	Accent          ui.Color
-	AccentSurface   ui.Color
-	Success         ui.Color
-	SuccessSurface  ui.Color
-	Warning         ui.Color
-	WarningSurface  ui.Color
-	Danger          ui.Color
-	DangerSurface   ui.Color
-	Purple          ui.Color
-	PurpleSurface   ui.Color
-	Cyan            ui.Color
-	CyanSurface     ui.Color
-	Border          ui.Color
-	BorderStrong    ui.Color
+	Surface         mygostyle.Color
+	SurfaceCard     mygostyle.Color
+	SurfaceElevated mygostyle.Color
+	SurfaceSubtle   mygostyle.Color
+	SurfaceHover    mygostyle.Color
+	SurfacePressed  mygostyle.Color
+	Text            mygostyle.Color
+	TextMuted       mygostyle.Color
+	TextFaint       mygostyle.Color
+	Accent          mygostyle.Color
+	AccentSurface   mygostyle.Color
+	Success         mygostyle.Color
+	SuccessSurface  mygostyle.Color
+	Warning         mygostyle.Color
+	WarningSurface  mygostyle.Color
+	Danger          mygostyle.Color
+	DangerSurface   mygostyle.Color
+	Purple          mygostyle.Color
+	PurpleSurface   mygostyle.Color
+	Cyan            mygostyle.Color
+	CyanSurface     mygostyle.Color
+	Border          mygostyle.Color
+	BorderStrong    mygostyle.Color
 }
 
 // ThemeFor constructs the default light or dark Paper & Ink Theme.
@@ -53,79 +54,79 @@ func ThemeFor(dark, vibrancy bool) Theme {
 		th := Theme{
 			Dark:            true,
 			Vibrancy:        vibrancy,
-			Surface:         ui.Hex("#1C1C1F"),
-			SurfaceCard:     ui.RGBA(255, 255, 255, 0.055),
-			SurfaceElevated: ui.RGBA(255, 255, 255, 0.10),
-			SurfaceSubtle:   ui.RGBA(255, 255, 255, 0.042),
-			SurfaceHover:    ui.Hex("#27272B"),
-			SurfacePressed:  ui.Hex("#323238"),
-			Text:            ui.Hex("#F0EFEA"),
-			TextMuted:       ui.Hex("#9D9A93"),
-			TextFaint:       ui.Hex("#6E6B65"),
-			Accent:          ui.Hex("#3F76AD"),
-			AccentSurface:   ui.RGBA(63, 118, 173, 0.17),
-			Success:         ui.Hex("#4AA884"),
-			SuccessSurface:  ui.RGBA(74, 168, 132, 0.17),
-			Warning:         ui.Hex("#D99B43"),
-			WarningSurface:  ui.RGBA(217, 155, 67, 0.17),
-			Danger:          ui.Hex("#DC6B6B"),
-			DangerSurface:   ui.RGBA(220, 107, 107, 0.17),
-			Purple:          ui.Hex("#8B8EC4"),
-			PurpleSurface:   ui.RGBA(139, 142, 196, 0.17),
-			Cyan:            ui.Hex("#5EA3AA"),
-			CyanSurface:     ui.RGBA(94, 163, 170, 0.17),
-			Border:          ui.RGBA(255, 255, 255, 0.085),
-			BorderStrong:    ui.RGBA(255, 255, 255, 0.16),
+			Surface:         mygostyle.Hex("#1C1C1F"),
+			SurfaceCard:     mygostyle.RGBA(255, 255, 255, 0.055),
+			SurfaceElevated: mygostyle.RGBA(255, 255, 255, 0.10),
+			SurfaceSubtle:   mygostyle.RGBA(255, 255, 255, 0.042),
+			SurfaceHover:    mygostyle.Hex("#27272B"),
+			SurfacePressed:  mygostyle.Hex("#323238"),
+			Text:            mygostyle.Hex("#F0EFEA"),
+			TextMuted:       mygostyle.Hex("#9D9A93"),
+			TextFaint:       mygostyle.Hex("#6E6B65"),
+			Accent:          mygostyle.Hex("#3F76AD"),
+			AccentSurface:   mygostyle.RGBA(63, 118, 173, 0.17),
+			Success:         mygostyle.Hex("#4AA884"),
+			SuccessSurface:  mygostyle.RGBA(74, 168, 132, 0.17),
+			Warning:         mygostyle.Hex("#D99B43"),
+			WarningSurface:  mygostyle.RGBA(217, 155, 67, 0.17),
+			Danger:          mygostyle.Hex("#DC6B6B"),
+			DangerSurface:   mygostyle.RGBA(220, 107, 107, 0.17),
+			Purple:          mygostyle.Hex("#8B8EC4"),
+			PurpleSurface:   mygostyle.RGBA(139, 142, 196, 0.17),
+			Cyan:            mygostyle.Hex("#5EA3AA"),
+			CyanSurface:     mygostyle.RGBA(94, 163, 170, 0.17),
+			Border:          mygostyle.RGBA(255, 255, 255, 0.085),
+			BorderStrong:    mygostyle.RGBA(255, 255, 255, 0.16),
 		}
 		if vibrancy {
-			th.SurfaceCard = ui.RGBA(255, 255, 255, 0.05)
-			th.SurfaceSubtle = ui.RGBA(255, 255, 255, 0.045)
-			th.SurfaceHover = ui.RGBA(255, 255, 255, 0.09)
-			th.SurfacePressed = ui.RGBA(255, 255, 255, 0.14)
-			th.Border = ui.RGBA(255, 255, 255, 0.10)
+			th.SurfaceCard = mygostyle.RGBA(255, 255, 255, 0.05)
+			th.SurfaceSubtle = mygostyle.RGBA(255, 255, 255, 0.045)
+			th.SurfaceHover = mygostyle.RGBA(255, 255, 255, 0.09)
+			th.SurfacePressed = mygostyle.RGBA(255, 255, 255, 0.14)
+			th.Border = mygostyle.RGBA(255, 255, 255, 0.10)
 		}
 		return th
 	}
 	th := Theme{
 		Dark:            false,
 		Vibrancy:        vibrancy,
-		Surface:         ui.Hex("#FFFFFF"),
-		SurfaceCard:     ui.RGBA(28, 25, 23, 0.032),
-		SurfaceElevated: ui.Hex("#FFFFFF"),
-		SurfaceSubtle:   ui.RGBA(28, 25, 23, 0.048),
-		SurfaceHover:    ui.Hex("#ECEAE4"),
-		SurfacePressed:  ui.Hex("#E0DDD5"),
-		Text:            ui.Hex("#181715"),
-		TextMuted:       ui.Hex("#625F59"),
-		TextFaint:       ui.Hex("#8F8B82"),
-		Accent:          ui.Hex("#23537A"),
-		AccentSurface:   ui.RGBA(35, 83, 122, 0.11),
-		Success:         ui.Hex("#1F7A5A"),
-		SuccessSurface:  ui.RGBA(31, 122, 90, 0.12),
-		Warning:         ui.Hex("#B46914"),
-		WarningSurface:  ui.RGBA(180, 105, 20, 0.12),
-		Danger:          ui.Hex("#C53D3D"),
-		DangerSurface:   ui.RGBA(197, 61, 61, 0.11),
-		Purple:          ui.Hex("#5B5F97"),
-		PurpleSurface:   ui.RGBA(91, 95, 151, 0.11),
-		Cyan:            ui.Hex("#3D7A80"),
-		CyanSurface:     ui.RGBA(61, 122, 128, 0.11),
-		Border:          ui.RGBA(28, 25, 23, 0.085),
-		BorderStrong:    ui.RGBA(28, 25, 23, 0.16),
+		Surface:         mygostyle.Hex("#FFFFFF"),
+		SurfaceCard:     mygostyle.RGBA(28, 25, 23, 0.032),
+		SurfaceElevated: mygostyle.Hex("#FFFFFF"),
+		SurfaceSubtle:   mygostyle.RGBA(28, 25, 23, 0.048),
+		SurfaceHover:    mygostyle.Hex("#ECEAE4"),
+		SurfacePressed:  mygostyle.Hex("#E0DDD5"),
+		Text:            mygostyle.Hex("#181715"),
+		TextMuted:       mygostyle.Hex("#625F59"),
+		TextFaint:       mygostyle.Hex("#8F8B82"),
+		Accent:          mygostyle.Hex("#23537A"),
+		AccentSurface:   mygostyle.RGBA(35, 83, 122, 0.11),
+		Success:         mygostyle.Hex("#1F7A5A"),
+		SuccessSurface:  mygostyle.RGBA(31, 122, 90, 0.12),
+		Warning:         mygostyle.Hex("#B46914"),
+		WarningSurface:  mygostyle.RGBA(180, 105, 20, 0.12),
+		Danger:          mygostyle.Hex("#C53D3D"),
+		DangerSurface:   mygostyle.RGBA(197, 61, 61, 0.11),
+		Purple:          mygostyle.Hex("#5B5F97"),
+		PurpleSurface:   mygostyle.RGBA(91, 95, 151, 0.11),
+		Cyan:            mygostyle.Hex("#3D7A80"),
+		CyanSurface:     mygostyle.RGBA(61, 122, 128, 0.11),
+		Border:          mygostyle.RGBA(28, 25, 23, 0.085),
+		BorderStrong:    mygostyle.RGBA(28, 25, 23, 0.16),
 	}
 	if vibrancy {
-		th.SurfaceCard = ui.RGBA(255, 255, 255, 0.56)
-		th.SurfaceSubtle = ui.RGBA(28, 25, 23, 0.04)
-		th.SurfaceHover = ui.RGBA(28, 25, 23, 0.07)
-		th.SurfacePressed = ui.RGBA(28, 25, 23, 0.12)
-		th.Border = ui.RGBA(28, 25, 23, 0.085)
+		th.SurfaceCard = mygostyle.RGBA(255, 255, 255, 0.56)
+		th.SurfaceSubtle = mygostyle.RGBA(28, 25, 23, 0.04)
+		th.SurfaceHover = mygostyle.RGBA(28, 25, 23, 0.07)
+		th.SurfacePressed = mygostyle.RGBA(28, 25, 23, 0.12)
+		th.Border = mygostyle.RGBA(28, 25, 23, 0.085)
 	}
 	return th
 }
 
 // Color resolves a semantic color token, #RGB/#RGBA/#RRGGBB/#RRGGBBAA hex,
 // rgb()/rgba(), or CSS named color literal into a raw ui.Color.
-func (th Theme) Color(name string, fallback ui.Color) ui.Color {
+func (th Theme) Color(name string, fallback mygostyle.Color) mygostyle.Color {
 	s := strings.TrimSpace(name)
 	if s == "" {
 		return fallback
@@ -139,7 +140,7 @@ func (th Theme) Color(name string, fallback ui.Color) ui.Color {
 	return fallback
 }
 
-func (th Theme) semanticColor(s string) (ui.Color, bool) {
+func (th Theme) semanticColor(s string) (mygostyle.Color, bool) {
 	switch s {
 	case "surface":
 		return th.Surface, true
@@ -192,9 +193,9 @@ func (th Theme) semanticColor(s string) (ui.Color, bool) {
 	case "neutralSurface":
 		return th.SurfaceSubtle, true
 	case "transparent":
-		return ui.Color{}, true
+		return mygostyle.Color{}, true
 	}
-	return ui.Color{}, false
+	return mygostyle.Color{}, false
 }
 
 // Palette returns the base colortheme.Palette corresponding to th.
@@ -216,7 +217,7 @@ func (th Theme) Palette() colortheme.Palette {
 // Resolve maps semantic tokens directly (respecting surface polarity overrides)
 // and adapts literal CSS colors according to role and surface context unless
 // rawColor is true.
-func (th Theme) Resolve(name string, role colortheme.Role, pal colortheme.Palette, rawColor bool, fallback ui.Color) ui.Color {
+func (th Theme) Resolve(name string, role colortheme.Role, pal colortheme.Palette, rawColor bool, fallback mygostyle.Color) mygostyle.Color {
 	s := strings.TrimSpace(name)
 	if s == "" {
 		return fallback
@@ -246,7 +247,7 @@ func (th Theme) Resolve(name string, role colortheme.Role, pal colortheme.Palett
 	return colortheme.Adapt(col, role, pal)
 }
 
-func (th Theme) lookupTone(tone string) (fg, surface ui.Color, ok bool) {
+func (th Theme) lookupTone(tone string) (fg, surface mygostyle.Color, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(tone)) {
 	case "success":
 		return th.Success, th.SuccessSurface, true
@@ -263,11 +264,11 @@ func (th Theme) lookupTone(tone string) (fg, surface ui.Color, ok bool) {
 	case "accent", "primary":
 		return th.Accent, th.AccentSurface, true
 	default:
-		return ui.Color{}, ui.Color{}, false
+		return mygostyle.Color{}, mygostyle.Color{}, false
 	}
 }
 
-func (th Theme) toneColors(tone string) (fg, surface ui.Color) {
+func (th Theme) toneColors(tone string) (fg, surface mygostyle.Color) {
 	if fg, surface, ok := th.lookupTone(tone); ok {
 		return fg, surface
 	}
@@ -372,7 +373,7 @@ func (o RenderOptions) fireActionArg(actionID string, arg any) {
 
 // RenderPanel renders snap.Panel (or snap.Error / loading placeholder) inside
 // a rounded menubar panel card.
-func RenderPanel(c *ui.Context, snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
+func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 	width := opts.Width
 	if width <= 0 {
 		width = 300
@@ -393,58 +394,61 @@ func RenderPanel(c *ui.Context, snap bar.Snapshot, th Theme, opts RenderOptions)
 			surface = th.Surface
 		default:
 			if th.Dark {
-				surface = ui.RGBA(24, 27, 34, 0.72)
+				surface = mygostyle.RGBA(24, 27, 34, 0.72)
 			} else {
-				surface = ui.RGBA(255, 255, 255, 0.78)
+				surface = mygostyle.RGBA(255, 255, 255, 0.78)
 			}
 		}
 	}
-	cardEl := ui.Themed(c, barUITheme(th)).
-		Width(width).
-		Background(surface).
-		Radius(14).
-		BorderWidth(1).
-		BorderColor(th.Border).
-		Clip()
-	if prefH > 0 {
-		cardEl = cardEl.Height(prefH)
+	cardAttrs := []mygostyle.Attr{
+		mygostyle.Width(width),
+		mygostyle.Background(surface),
+		mygostyle.Radius(14),
+		mygostyle.BorderWidth(1),
+		mygostyle.BorderColor(th.Border),
+		mygostyle.Overflow(mygostyle.Clip),
 	}
+	if prefH > 0 {
+		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
+	}
+	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
 	st := renderState{pal: th.Palette()}
 	return cardEl.Children(func() {
 		if snap.Panel != nil {
-			renderNodeWith(c, snap.Panel, th, opts, st)
+			renderNodeWith(snap.Panel, th, opts, st)
 		} else if snap.Error != "" {
-			ui.Column(c).Padding(16).Gap(8).Children(func() {
-				ui.Text(c, snap.Error).FontSize(12).TextColor(th.Danger)
+			ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
+				ui.Text(snap.Error).Style(mygostyle.FontSize(12), mygostyle.TextColor(th.Danger))
 			})
 		} else {
 			loading := opts.LoadingText
 			if loading == "" {
 				loading = "Loading..."
 			}
-			ui.Column(c).Padding(16).Gap(8).Children(func() {
-				ui.Text(c, loading).FontSize(12).TextColor(th.TextMuted)
+			ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
+				ui.Text(loading).Style(mygostyle.FontSize(12), mygostyle.TextColor(th.TextMuted))
 			})
 		}
 	})
 }
 
 // RenderNode renders one bar.Node subtree.
-func RenderNode(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions) {
+func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
+	c := ui.Current()
 	if n == nil {
 		return
 	}
 	st := renderState{pal: th.Palette()}
 	if c != nil && c.Theme().Dark != th.Dark {
-		ui.Themed(c, barUITheme(th)).Children(func() {
-			renderNodeWith(c, n, th, opts, st)
+		ui.Themed(barUITheme(th)).Children(func() {
+			renderNodeWith(n, th, opts, st)
 		})
 		return
 	}
-	renderNodeWith(c, n, th, opts, st)
+	renderNodeWith(n, th, opts, st)
 }
 
-func renderNodeWith(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if n == nil {
 		return
 	}
@@ -453,101 +457,105 @@ func renderNodeWith(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 
 	switch n.Type {
 	case "Spacer":
-		ui.Spacer(c)
+		ui.Spacer()
 		return
 	case "Divider":
 		col := st.pal.Border
 		if cs, ok := PropString(props, "color"); ok {
 			col = th.Resolve(cs, colortheme.RoleBorder, st.pal, st.rawColor, col)
 		}
-		ui.Box(c).FillWidth().Height(1).Background(col)
+		ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(1), mygostyle.Background(col))
 		return
 	case "Text":
-		renderText(c, n, th, st)
+		renderText(n, th, st)
 		return
 	case "Icon":
-		renderIcon(c, n, th, opts, st)
+		renderIcon(n, th, opts, st)
 		return
 	case "Button":
-		renderButton(c, n, th, opts, st)
+		renderButton(n, th, opts, st)
 		return
 	case "Badge":
-		renderBadge(c, n, th, st)
+		renderBadge(n, th, st)
 		return
 	case "Progress":
-		renderProgress(c, n, th, st)
+		renderProgress(n, th, st)
 		return
 	case "Ring":
-		renderRing(c, n, th, st)
+		renderRing(n, th, st)
 		return
 	case "StatusDot":
-		renderStatusDot(c, n, th, st)
+		renderStatusDot(n, th, st)
 		return
 	case "Segmented":
-		renderSegmented(c, n, th, opts, st)
+		renderSegmented(n, th, opts, st)
 		return
 	case "Switch":
-		renderSwitch(c, n, th, opts, st)
+		renderSwitch(n, th, opts, st)
 		return
 	case "ListRow":
-		renderListRow(c, n, th, opts, st)
+		renderListRow(n, th, opts, st)
 		return
 	case "Image":
-		renderImage(c, n, th)
+		renderImage(n, th)
 		return
 	case "Input":
-		renderInput(c, n, th, opts, st)
+		renderInput(n, th, opts, st)
 		return
 	case "Chart":
-		renderChart(c, n, th, st)
+		renderChart(n, th, st)
 		return
 	case "WorldMap":
-		renderWorldMap(c, n, th, opts, st)
+		renderWorldMap(n, th, opts, st)
 		return
 	case "QRCode":
-		renderQRCode(c, n, th, opts, st)
+		renderQRCode(n, th, opts, st)
 		return
 	case "StampCard":
-		renderStampCard(c, n, th, opts, st)
+		renderStampCard(n, th, opts, st)
 		return
 	}
 
 	var el ui.Element
 	switch n.Type {
 	case "Row":
-		el = ui.Row(c)
+		el = ui.Row()
 	case "Scroll":
-		el = ui.Scroll(c)
+		el = ui.ScrollView()
 	case "Box":
-		el = ui.Box(c)
+		el = ui.Box()
 	default:
-		el = ui.Column(c)
+		el = ui.Column()
 	}
 
-	el, childPal := applyBoxProps(c, el, props, th, st, n.OnClickID != "")
+	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
 	childState := renderState{pal: childPal, rawColor: st.rawColor}
 
 	for keySpec, aid := range n.Shortcuts {
+		aid := aid
 		if mod, key, ok := parseShortcutSpec(keySpec); ok {
-			if el.OverlayShortcut(mod, key) {
+			el = el.OverlayShortcut(mod, key, func() {
 				opts.fireAction(aid)
-			}
+			})
 		}
 	}
 
 	if n.OnClickID != "" {
-		el = el.Cursor(ui.CursorPointer)
+		el = el.Style(mygostyle.Cursor(mygostyle.CursorPointer))
 	}
-	if el.Children(func() {
+	res := el.Children(func() {
 		for _, ch := range n.Children {
-			renderNodeWith(c, ch, th, opts, childState)
+			renderNodeWith(ch, th, opts, childState)
 		}
-	}).Clicked() && n.OnClickID != "" {
-		opts.fireAction(n.OnClickID)
+	})
+	if n.OnClickID != "" {
+		res.OnClick(func() {
+			opts.fireAction(n.OnClickID)
+		})
 	}
 }
 
-func renderText(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderText(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	txt := n.Text
 	if txt == "" && len(n.Children) > 0 {
@@ -559,38 +567,38 @@ func renderText(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		}
 		txt = strings.Join(parts, "")
 	}
-	el := ui.Text(c, txt)
+	var attrs []mygostyle.Attr
 	if fs, ok := PropFloat(props, "fontSize"); ok && fs > 0 {
-		el = el.FontSize(fs)
+		attrs = append(attrs, mygostyle.FontSize(fs))
 	} else {
-		el = el.FontSize(13)
+		attrs = append(attrs, mygostyle.FontSize(13))
 	}
 	if fw, ok := PropFloat(props, "fontWeight"); ok && fw > 0 {
-		el = el.FontWeight(int(fw))
+		attrs = append(attrs, mygostyle.FontWeight(mygostyle.Weight(int(fw))))
 	}
 	if ls, ok := PropFloat(props, "letterSpacing"); ok {
-		el = el.LetterSpacing(ls)
+		attrs = append(attrs, mygostyle.LetterSpacing(ls))
 	}
 	if ff, ok := PropString(props, "font"); ok && ff != "" {
 		switch strings.ToLower(strings.TrimSpace(ff)) {
 		case "mono", "monospace":
-			el = el.Font("monospace")
+			attrs = append(attrs, mygostyle.Font("monospace"))
 		case "sans", "system":
 		default:
-			el = el.Font(ff)
+			attrs = append(attrs, mygostyle.Font(ff))
 		}
 	}
 	if feats := propStringSlice(props, "fontFeatures"); len(feats) > 0 {
-		el = el.FontFeatures(feats...)
+		attrs = append(attrs, mygostyle.FontFeatures(strings.Join(feats, ",")))
 	}
 	col := st.pal.Text
 	if tc, ok := PropString(props, "textColor"); ok {
 		col = th.Resolve(tc, colortheme.RoleText, st.pal, st.rawColor, st.pal.Text)
 	}
-	el = el.TextColor(col)
+	attrs = append(attrs, mygostyle.TextColor(col))
 
 	if op, ok := PropFloat(props, "opacity"); ok {
-		el = el.Opacity(op)
+		attrs = append(attrs, mygostyle.Opacity(op))
 	}
 	if ts, ok := props["textShadow"].(map[string]any); ok {
 		x, _ := PropFloat(ts, "x")
@@ -599,37 +607,38 @@ func renderText(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		if !okB {
 			blur = 3
 		}
-		sc := ui.RGBA(0, 0, 0, 0.45)
+		sc := mygostyle.RGBA(0, 0, 0, 0.45)
 		if cs, ok := PropString(ts, "color"); ok {
 			sc = th.Color(cs, sc)
 		}
-		el = el.TextShadow(x, y, blur, sc)
+		attrs = append(attrs, ui.TextShadow(x, y, blur, sc))
 	}
 	if ta, ok := PropString(props, "textAlign"); ok {
 		switch ta {
 		case "center":
-			el = el.TextAlign(ui.Center)
+			attrs = append(attrs, mygostyle.TextAlign(mygostyle.Center))
 		case "end", "right":
-			el = el.TextAlign(ui.End)
+			attrs = append(attrs, mygostyle.TextAlign(mygostyle.End))
 		case "start", "left":
-			el = el.TextAlign(ui.Start)
+			attrs = append(attrs, mygostyle.TextAlign(mygostyle.Start))
 		}
 	}
 	if propBool(props, "singleLine", false) {
-		el = el.SingleLine().Ellipsis("…")
+		attrs = append(attrs, mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
 	} else if w, ok := props["wrap"].(bool); ok && !w {
-		el = el.NoWrap()
-	}
-	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
-		el = el.ContentTransition(*ct)
+		attrs = append(attrs, mygostyle.NoWrap(true))
 	}
 	if pad, ok := PropFloatSlice(props, "padding"); ok && len(pad) > 0 {
-		el = el.Padding(pad...)
+		attrs = append(attrs, mygostyle.Padding(pad[0], pad[1:]...))
+	}
+	el := ui.Text(txt).Style(attrs...)
+	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
+		el = el.ContentTransition(*ct)
 	}
 	applySizeProps(el, props)
 }
 
-func renderIcon(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	svgStr, _ := PropString(props, "svg")
 	svg := ParseSVG(svgStr)
@@ -651,12 +660,7 @@ func renderIcon(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st ren
 	if tc, ok := PropString(props, "textColor"); ok {
 		col = th.Resolve(tc, colortheme.RoleText, st.pal, st.rawColor, st.pal.Text)
 	}
-	el := ui.Icon(c, svg).FontSize(size).TextColor(col)
-	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
-		el = el.ContentTransition(*ct)
-	}
-	applySizeProps(el, props)
-
+	attrs := []mygostyle.Attr{mygostyle.FontSize(size), mygostyle.TextColor(col)}
 	if kf, ok := props["keyframes"].(map[string]any); ok {
 		durMs := float32(900)
 		if d, ok := PropFloat(kf, "duration"); ok && d > 0 {
@@ -670,15 +674,20 @@ func renderIcon(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st ren
 				rep = int(r)
 			}
 		}
-		deg := el.Keyframes("spin", []ui.Keyframe{
+		deg := ui.Keyframes([]ui.Keyframe{
 			{At: 0, Value: 0},
 			{At: time.Duration(durMs) * time.Millisecond, Value: 360},
 		}, ui.KeyframeOptions{Repeat: rep})
-		el.Rotate(deg)
+		attrs = append(attrs, mygostyle.Rotate(deg.Get))
 	}
+	el := ui.Icon(svg).Style(attrs...)
+	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
+		el = el.ContentTransition(*ct)
+	}
+	applySizeProps(el, props)
 }
 
-func renderButton(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	lbl := n.Text
 	if lbl == "" && len(n.Children) > 0 {
@@ -698,7 +707,7 @@ func renderButton(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 		baseBG = baseTh.DangerSurface
 		fg = baseTh.Danger
 	case "ghost":
-		baseBG = ui.Color{}
+		baseBG = mygostyle.Transparent
 		fg = st.pal.TextMuted
 	case "soft":
 		baseBG = baseTh.SurfaceSubtle
@@ -719,54 +728,45 @@ func renderButton(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 		fg = th.Resolve(tc, colortheme.RoleText, btnPal, st.rawColor, fg)
 	}
 
-	b := ui.Row(c).
-		Padding(6, 12).
-		Radius(8).
-		Gap(5).
-		AlignItems(ui.Center).
-		Justify(ui.Center)
-	if !disabled {
-		b = b.Cursor(ui.CursorPointer)
+	attrs := []mygostyle.Attr{
+		mygostyle.Padding(6, 12), mygostyle.Radius(8), mygostyle.Gap(5),
+		mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+		mygostyle.Background(baseBG),
 	}
-	bg := baseBG
 	solidFill := variant == "primary" || (hasBG && !colortheme.IsNeutral(baseBG) && baseBG.A >= 180)
 	if !disabled {
-		if b.Pressed() {
-			if solidFill {
-				bg = baseBG.Alpha(0.82)
-			} else {
-				bg = baseTh.SurfacePressed
-			}
-		} else if b.Hovered() {
-			if solidFill {
-				bg = baseBG.Alpha(0.90)
-			} else {
-				bg = baseTh.SurfaceHover
-			}
+		attrs = append(attrs, mygostyle.Cursor(mygostyle.CursorPointer))
+		hoverBG, pressBG := baseTh.SurfaceHover, baseTh.SurfacePressed
+		if solidFill {
+			hoverBG = baseBG.Alpha(0.90)
+			pressBG = baseBG.Alpha(0.82)
 		}
+		attrs = append(attrs, mygostyle.Hover(mygostyle.Background(hoverBG)), mygostyle.Pressed(mygostyle.Background(pressBG)))
 	} else {
-		b = b.Opacity(0.5)
+		attrs = append(attrs, mygostyle.Opacity(0.5))
 	}
-	b = b.Background(bg)
-	applySizeProps(b, props)
+	b := applySizeProps(ui.Row().Style(attrs...), props)
 
 	var iconSVG *ui.SVG
 	if ic, ok := PropString(props, "icon"); ok && ic != "" {
 		iconSVG = opts.lookupIcon(ic)
 	}
-	if b.Children(func() {
+	res := b.Children(func() {
 		if iconSVG != nil {
-			ui.Icon(c, iconSVG).FontSize(13).TextColor(fg)
+			ui.Icon(iconSVG).Style(mygostyle.FontSize(13), mygostyle.TextColor(fg))
 		}
 		if lbl != "" {
-			ui.Text(c, lbl).FontSize(12).FontWeight(600).TextColor(fg).NoWrap()
+			ui.Text(lbl).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.NoWrap(true))
 		}
-	}).Clicked() && !disabled && n.OnClickID != "" {
-		opts.fireAction(n.OnClickID)
+	})
+	if !disabled && n.OnClickID != "" {
+		res.OnClick(func() {
+			opts.fireAction(n.OnClickID)
+		})
 	}
 }
 
-func renderBadge(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderBadge(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	txt := n.Text
 	if txt == "" && len(n.Children) > 0 {
@@ -824,24 +824,24 @@ func renderBadge(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 	if cv, ok := PropFloat(props, "dotCount"); ok && cv > 0 {
 		dotCnt = int(cv)
 	}
-	b := ui.Row(c).Padding(2, 8).Radius(999).Gap(5).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
+	b := ui.Row().Style(mygostyle.Padding(2, 8), mygostyle.Radius(999), mygostyle.Gap(5), mygostyle.Background(bg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center))
 	b = applySizeProps(b, props)
 	b.Children(func() {
 		if showDot {
 			if effDotAnim != "none" {
 				dw, dh := DotAnimationBoxSize(effDotAnim, 5, dotCnt)
-				ui.Box(c).Size(dw, dh).Draw(func(pt *ui.Painter, r ui.Rect) {
+				ui.Box().Style(mygostyle.Width(dw), mygostyle.Height(dh)).Draw(func(pt *ui.Painter, r ui.Rect) {
 					PaintDotAnimation(pt, r, effDotAnim, fg, 5, dotCnt, dotSpeed, true)
 				})
 			} else {
-				ui.Box(c).Size(5, 5).Radius(2.5).Background(fg)
+				ui.Box().Style(mygostyle.Width(5), mygostyle.Height(5), mygostyle.Radius(2.5), mygostyle.Background(fg))
 			}
 		}
-		ui.Text(c, txt).FontSize(fs).FontWeight(600).TextColor(fg).NoWrap()
+		ui.Text(txt).Style(mygostyle.FontSize(fs), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.NoWrap(true))
 	})
 }
 
-func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderProgress(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	val, _ := PropFloat(props, "value")
 	maxVal, hasMax := PropFloat(props, "max")
@@ -880,7 +880,7 @@ func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 	if fc, ok := PropString(props, "color"); ok {
 		fillCol = th.Resolve(fc, colortheme.RoleAccent, effPal, st.rawColor, fillCol)
 	}
-	toCol := fillCol.Mix(ui.Hex("#FFFFFF"), 0.25)
+	toCol := fillCol.Mix(mygostyle.Hex("#FFFFFF"), 0.25)
 	if tc, ok := PropString(props, "toColor"); ok {
 		toCol = th.Resolve(tc, colortheme.RoleAccent, effPal, st.rawColor, toCol)
 	} else if style == "gradient" {
@@ -902,18 +902,18 @@ func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 			}
 		}
 		lit := int(math.Round(float64(frac) * float64(segs)))
-		row := ui.Row(c).Height(h).Gap(3).AlignItems(ui.Stretch)
+		rowAttrs := []mygostyle.Attr{mygostyle.Height(h), mygostyle.Gap(3), mygostyle.Align(mygostyle.Stretch)}
 		if propBool(props, "fillWidth", true) {
-			row = row.FillWidth()
+			rowAttrs = append(rowAttrs, mygostyle.Width(mygostyle.Fill))
 		}
-		row = applySizeProps(row, props)
+		row := applySizeProps(ui.Row().Style(rowAttrs...), props)
 		row.Children(func() {
 			for i := 0; i < segs; i++ {
 				col := trackCol
 				if i < lit {
 					col = fillCol
 				}
-				ui.Box(c.Key(fmt.Sprintf("pseg-%d", i))).Grow(1).Shrink(1).Basis(0).MinWidth(0).FillHeight().Radius(rad).Background(col)
+				ui.Box().Key(fmt.Sprintf("pseg-%d", i)).Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Height(mygostyle.Fill), mygostyle.Radius(rad), mygostyle.Background(col))
 			}
 		})
 		return
@@ -921,11 +921,14 @@ func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 
 	if style == "matrix" || style == "neon" {
 		animate := propBool(props, "animate", false)
-		box := ui.Box(c).Height(h).Radius(6).Background(ui.Hex("#070A10")).BorderWidth(1).BorderColor(ui.RGBA(255, 255, 255, 0.08)).Clip()
-		if propBool(props, "fillWidth", true) {
-			box = box.FillWidth()
+		boxAttrs := []mygostyle.Attr{
+			mygostyle.Height(h), mygostyle.Radius(6), mygostyle.Background(mygostyle.Hex("#070A10")),
+			mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.RGBA(255, 255, 255, 0.08)), mygostyle.Overflow(mygostyle.Clip),
 		}
-		box = applySizeProps(box, props)
+		if propBool(props, "fillWidth", true) {
+			boxAttrs = append(boxAttrs, mygostyle.Width(mygostyle.Fill))
+		}
+		box := applySizeProps(ui.Box().Style(boxAttrs...), props)
 		box.Draw(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 12 || r.H <= 6 {
 				return
@@ -970,7 +973,7 @@ func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 						}
 						paintLED(pt, cx, cy, dotR, fillCol, intensity, whiteMix)
 					} else {
-						pt.Fill(ui.Rect{X: cx - dotR*0.8, Y: cy - dotR*0.8, W: dotR * 1.6, H: dotR * 1.6}, ui.RGBA(255, 255, 255, 0.08), dotR*0.8)
+						pt.Fill(ui.Rect{X: cx - dotR*0.8, Y: cy - dotR*0.8, W: dotR * 1.6, H: dotR * 1.6}, mygostyle.RGBA(255, 255, 255, 0.08), dotR*0.8)
 					}
 				}
 			}
@@ -978,29 +981,33 @@ func renderProgress(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		return
 	}
 
-	track := ui.Box(c).Height(h).Radius(rad).Background(trackCol).Clip()
+	trackAttrs := []mygostyle.Attr{mygostyle.Height(h), mygostyle.Radius(rad), mygostyle.Background(trackCol), mygostyle.Overflow(mygostyle.Clip)}
 	if propBool(props, "fillWidth", true) {
-		track = track.FillWidth()
+		trackAttrs = append(trackAttrs, mygostyle.Width(mygostyle.Fill))
 	}
-	track = applySizeProps(track, props)
+	track := applySizeProps(ui.Box().Style(trackAttrs...), props)
 	track.Children(func() {
 		if pct > 0 {
-			barEl := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).WidthPercent(pct).Radius(rad)
+			barAttrs := []mygostyle.Attr{
+				mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0), mygostyle.Left(0),
+				mygostyle.Width(mygostyle.Percent(pct)), mygostyle.Radius(rad),
+			}
 			if style == "gradient" {
-				barEl = barEl.LinearGradient(ui.LinearGradient{
+				barAttrs = append(barAttrs, ui.GradientFill(ui.LinearGradient{
 					From:  fillCol,
 					To:    toCol,
 					Angle: 90,
 					Oklab: true,
-				})
+				}))
 			} else {
-				barEl = barEl.Background(fillCol)
+				barAttrs = append(barAttrs, mygostyle.Background(fillCol))
 			}
+			ui.Box().Style(barAttrs...)
 		}
 	})
 }
 
-func renderRing(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderRing(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	val, _ := PropFloat(props, "value")
 	maxVal, hasMax := PropFloat(props, "max")
@@ -1048,8 +1055,7 @@ func renderRing(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 	label, _ := PropString(props, "label")
 	sublabel, _ := PropString(props, "sublabel")
 
-	wrap := ui.Box(c).Size(size, size)
-	wrap = applySizeProps(wrap, props)
+	wrap := applySizeProps(ui.Box().Style(mygostyle.Width(size), mygostyle.Height(size)), props)
 	wrap.Draw(func(pt *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W/2
 		cy := r.Y + r.H/2
@@ -1059,8 +1065,8 @@ func renderRing(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		}
 		if style == "matrix" {
 			discR := min(r.W, r.H) / 2
-			pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, ui.Hex("#070A10"), discR)
-			pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, ui.RGBA(255, 255, 255, 0.08))
+			pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, mygostyle.Hex("#070A10"), discR)
+			pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, mygostyle.RGBA(255, 255, 255, 0.08))
 			rings := 2
 			dotsPerRing := 22
 			band := clampF(discR*0.24, 6, 12)
@@ -1076,7 +1082,7 @@ func renderRing(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 					if lit {
 						paintLED(pt, px, py, dotR, col, 0.92, 0.35)
 					} else {
-						pt.Fill(ui.Rect{X: px - dotR*0.8, Y: py - dotR*0.8, W: dotR * 1.6, H: dotR * 1.6}, ui.RGBA(255, 255, 255, 0.09), dotR*0.8)
+						pt.Fill(ui.Rect{X: px - dotR*0.8, Y: py - dotR*0.8, W: dotR * 1.6, H: dotR * 1.6}, mygostyle.RGBA(255, 255, 255, 0.09), dotR*0.8)
 					}
 				}
 			}
@@ -1115,26 +1121,26 @@ func renderRing(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		if label != "" || sublabel != "" {
 			txtCol := st.pal.Text
 			if style == "matrix" {
-				txtCol = ui.Hex("#F1F4F9")
+				txtCol = mygostyle.Hex("#F1F4F9")
 			}
 			mutedCol := st.pal.TextMuted
 			if style == "matrix" {
-				mutedCol = ui.Hex("#9AA3B5")
+				mutedCol = mygostyle.Hex("#9AA3B5")
 			}
-			ui.Column(c).Fill().Center().Gap(1).Children(func() {
+			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(1)).Children(func() {
 				if label != "" {
 					fs := clampF(size*0.22, 12, 22)
-					ui.Text(c, label).FontSize(fs).FontWeight(700).FontFeatures("tnum").TextColor(txtCol).NoWrap()
+					ui.Text(label).Style(mygostyle.FontSize(fs), mygostyle.FontWeight(700), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(txtCol), mygostyle.NoWrap(true))
 				}
 				if sublabel != "" {
-					ui.Text(c, sublabel).FontSize(9).FontWeight(600).LetterSpacing(0.4).TextColor(mutedCol).NoWrap()
+					ui.Text(sublabel).Style(mygostyle.FontSize(9), mygostyle.FontWeight(600), mygostyle.LetterSpacing(0.4), mygostyle.TextColor(mutedCol), mygostyle.NoWrap(true))
 				}
 			})
 		}
 	})
 }
 
-func renderStatusDot(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderStatusDot(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	colName, _ := PropString(props, "color")
 	col := th.Resolve(colName, colortheme.RoleAccent, st.pal, st.rawColor, st.themeFor(th).Success)
@@ -1156,13 +1162,13 @@ func renderStatusDot(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 	animate := propBool(props, "animate", true)
 
 	bw, bh := DotAnimationBoxSize(effAnim, size, count)
-	box := applySizeProps(ui.Box(c).Size(bw, bh), props)
+	box := applySizeProps(ui.Box().Style(mygostyle.Width(bw), mygostyle.Height(bh)), props)
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		PaintDotAnimation(pt, r, effAnim, col, size, count, speed, animate)
 	})
 }
 
-func renderSegmented(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	curVal, _ := PropString(props, "value")
 	rawOpts, _ := props["options"].([]any)
@@ -1190,43 +1196,50 @@ func renderSegmented(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, s
 	}
 
 	baseTh := st.themeFor(th)
-	tray := ui.Row(c).Padding(2).Radius(9).Gap(2).Background(baseTh.SurfaceSubtle)
+	trayAttrs := []mygostyle.Attr{mygostyle.Padding(2), mygostyle.Radius(9), mygostyle.Gap(2), mygostyle.Background(baseTh.SurfaceSubtle)}
 	if !baseTh.Vibrancy {
-		tray = tray.BorderWidth(1).BorderColor(st.pal.Border)
+		trayAttrs = append(trayAttrs, mygostyle.BorderWidth(1), mygostyle.BorderColor(st.pal.Border))
 	}
 	if propBool(props, "fillWidth", true) {
-		tray = tray.FillWidth()
+		trayAttrs = append(trayAttrs, mygostyle.Width(mygostyle.Fill))
 	}
-	tray = applySizeProps(tray, props)
+	tray := applySizeProps(ui.Row().Style(trayAttrs...), props)
 	tray.Children(func() {
 		for idx, it := range items {
 			it := it
 			active := it.val == curVal
-			btn := ui.Row(c.Key(fmt.Sprintf("seg-%d-%s", idx, it.val))).
-				Grow(1).Shrink(1).Basis(0).MinWidth(0).
-				Padding(5, 8).Radius(7).Center().Cursor(ui.CursorPointer)
+			btnAttrs := []mygostyle.Attr{
+				mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
+				mygostyle.Padding(5, 8), mygostyle.Radius(7),
+				mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Cursor(mygostyle.CursorPointer),
+			}
 			fg := st.pal.TextMuted
 			if active {
-				btn = btn.Background(baseTh.SurfaceElevated).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.14))
+				btnAttrs = append(btnAttrs,
+					mygostyle.Background(baseTh.SurfaceElevated),
+					mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 3, Color: mygostyle.RGBA(0, 0, 0, 0.14)}),
+				)
 				fg = st.pal.Text
-			} else if btn.Hovered() {
-				btn = btn.Background(baseTh.SurfaceHover)
-				fg = st.pal.Text
+			} else {
+				btnAttrs = append(btnAttrs, mygostyle.Hover(mygostyle.Background(baseTh.SurfaceHover)))
 			}
-			if btn.Children(func() {
-				ui.Text(c, it.lbl).FontSize(11).FontWeight(600).TextColor(fg).SingleLine().Ellipsis("…")
-			}).Clicked() && !active {
-				if n.OnChangeID != "" {
-					opts.fireActionArg(n.OnChangeID, it.val)
-				} else if n.OnClickID != "" {
-					opts.fireActionArg(n.OnClickID, it.val)
-				}
+			btn := ui.Row().Key(fmt.Sprintf("seg-%d-%s", idx, it.val)).Style(btnAttrs...).Children(func() {
+				ui.Text(it.lbl).Style(mygostyle.FontSize(11), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
+			})
+			if !active {
+				btn.OnClick(func() {
+					if n.OnChangeID != "" {
+						opts.fireActionArg(n.OnChangeID, it.val)
+					} else if n.OnClickID != "" {
+						opts.fireActionArg(n.OnClickID, it.val)
+					}
+				})
 			}
 		}
 	})
 }
 
-func renderSwitch(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderSwitch(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	checked := propBool(props, "checked", false)
 	disabled := propBool(props, "disabled", false)
@@ -1236,41 +1249,49 @@ func renderSwitch(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 		onCol = th.Resolve(cs, colortheme.RoleAccent, st.pal, st.rawColor, onCol)
 	}
 	trackCol := baseTh.SurfaceHover
+	borderCol := st.pal.Border
 	if checked {
 		trackCol = onCol
+		borderCol = trackCol
 	}
 
-	el := ui.Box(c).Size(36, 20).Radius(10).Background(trackCol).BorderWidth(1).BorderColor(st.pal.Border)
-	if checked {
-		el = el.BorderColor(trackCol)
+	attrs := []mygostyle.Attr{
+		mygostyle.Width(36), mygostyle.Height(20), mygostyle.Radius(10),
+		mygostyle.Background(trackCol), mygostyle.BorderWidth(1), mygostyle.BorderColor(borderCol),
 	}
 	if !disabled {
-		el = el.Cursor(ui.CursorPointer)
+		attrs = append(attrs, mygostyle.Cursor(mygostyle.CursorPointer))
 	} else {
-		el = el.Opacity(0.5)
+		attrs = append(attrs, mygostyle.Opacity(0.5))
 	}
-	el = applySizeProps(el, props)
+	el := applySizeProps(ui.Box().Style(attrs...), props)
 	el.Children(func() {
-		thumb := ui.Box(c).Absolute().Top(2).Size(14, 14).Radius(7).
-			Background(ui.Hex("#FFFFFF")).
-			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.28))
+		thumbAttrs := []mygostyle.Attr{
+			mygostyle.Position(mygostyle.Absolute), mygostyle.Top(2),
+			mygostyle.Width(14), mygostyle.Height(14), mygostyle.Radius(7),
+			mygostyle.Background(mygostyle.Hex("#FFFFFF")),
+			mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 2, Color: mygostyle.RGBA(0, 0, 0, 0.28)}),
+		}
 		if checked {
-			thumb.Right(2)
+			thumbAttrs = append(thumbAttrs, mygostyle.Right(2))
 		} else {
-			thumb.Left(2)
+			thumbAttrs = append(thumbAttrs, mygostyle.Left(2))
 		}
+		ui.Box().Style(thumbAttrs...)
 	})
-	if el.Clicked() && !disabled {
-		next := !checked
-		if n.OnChangeID != "" {
-			opts.fireActionArg(n.OnChangeID, next)
-		} else if n.OnClickID != "" {
-			opts.fireActionArg(n.OnClickID, next)
-		}
+	if !disabled {
+		el.OnClick(func() {
+			next := !checked
+			if n.OnChangeID != "" {
+				opts.fireActionArg(n.OnChangeID, next)
+			} else if n.OnClickID != "" {
+				opts.fireActionArg(n.OnClickID, next)
+			}
+		})
 	}
 }
 
-func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 	title, _ := PropString(props, "title")
@@ -1300,25 +1321,25 @@ func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st 
 	}
 
 	clickable := !disabled && n.OnClickID != ""
-	row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(9).Padding(7, 9).Radius(9)
+	rowAttrs := []mygostyle.Attr{
+		mygostyle.Width(mygostyle.Fill), mygostyle.Align(mygostyle.Center),
+		mygostyle.Gap(9), mygostyle.Padding(7, 9), mygostyle.Radius(9),
+	}
 	if clickable {
-		row = row.Cursor(ui.CursorPointer)
+		rowAttrs = append(rowAttrs, mygostyle.Cursor(mygostyle.CursorPointer))
 	}
-	bg := ui.Color{}
 	if active {
-		bg = baseTh.AccentSurface
-	} else if clickable && row.Pressed() {
-		bg = baseTh.SurfacePressed
-	} else if clickable && row.Hovered() {
-		bg = baseTh.SurfaceHover
-	}
-	if bg != (ui.Color{}) {
-		row = row.Background(bg)
+		rowAttrs = append(rowAttrs, mygostyle.Background(baseTh.AccentSurface))
+	} else if clickable {
+		rowAttrs = append(rowAttrs,
+			mygostyle.Hover(mygostyle.Background(baseTh.SurfaceHover)),
+			mygostyle.Pressed(mygostyle.Background(baseTh.SurfacePressed)),
+		)
 	}
 	if disabled {
-		row = row.Opacity(0.5)
+		rowAttrs = append(rowAttrs, mygostyle.Opacity(0.5))
 	}
-	row = applySizeProps(row, props)
+	row := applySizeProps(ui.Row().Style(rowAttrs...), props)
 
 	valCol := st.pal.TextMuted
 	if vc, ok := PropString(props, "valueColor"); ok {
@@ -1327,12 +1348,11 @@ func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st 
 	iconSVG := opts.lookupIcon(iconName)
 	chevSVG := opts.lookupIcon("chevron-right")
 
-	var childrenRes ui.Element
-	childrenRes = row.Children(func() {
+	childrenRes := row.Children(func() {
 		if hasDot && dotName != "" {
 			dotCol := th.Resolve(dotName, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Success)
 			dw, dh := DotAnimationBoxSize(effDotAnim, 7, dotCnt)
-			ui.Box(c).Size(dw, dh).Draw(func(pt *ui.Painter, r ui.Rect) {
+			ui.Box().Style(mygostyle.Width(dw), mygostyle.Height(dh)).Draw(func(pt *ui.Painter, r ui.Rect) {
 				PaintDotAnimation(pt, r, effDotAnim, dotCol, 7, dotCnt, dotSpeed, true)
 			})
 		}
@@ -1351,8 +1371,8 @@ func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st 
 						icFg = th.Resolve(icTone, colortheme.RoleAccent, st.pal, st.rawColor, st.pal.TextMuted)
 					}
 				}
-				ui.Box(c).Size(18, 18).Center().Children(func() {
-					ui.Icon(c, iconSVG).FontSize(15).TextColor(icFg)
+				ui.Box().Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+					ui.Icon(iconSVG).Style(mygostyle.FontSize(15), mygostyle.TextColor(icFg))
 				})
 			} else {
 				icFg, icBg := baseTh.toneColors(icTone)
@@ -1368,15 +1388,15 @@ func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st 
 						icFg = colortheme.OnColor(st.pal.WithSurface(icBg).Surface)
 					}
 				}
-				ui.Box(c).Size(24, 24).Radius(7).Background(icBg).Center().Children(func() {
-					ui.Icon(c, iconSVG).FontSize(13).TextColor(icFg)
+				ui.Box().Style(mygostyle.Width(24), mygostyle.Height(24), mygostyle.Radius(7), mygostyle.Background(icBg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+					ui.Icon(iconSVG).Style(mygostyle.FontSize(13), mygostyle.TextColor(icFg))
 				})
 			}
 		}
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, title).FontSize(12.5).FontWeight(550).TextColor(st.pal.Text).SingleLine().Ellipsis("…")
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(1)).Children(func() {
+			ui.Text(title).Style(mygostyle.FontSize(12.5), mygostyle.FontWeight(550), mygostyle.TextColor(st.pal.Text), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
 			if subtitle != "" {
-				ui.Text(c, subtitle).FontSize(10.5).TextColor(st.pal.TextMuted).SingleLine().Ellipsis("…")
+				ui.Text(subtitle).Style(mygostyle.FontSize(10.5), mygostyle.TextColor(st.pal.TextMuted), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
 			}
 		})
 		if badge != "" {
@@ -1385,24 +1405,26 @@ func renderListRow(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st 
 				bt = "accent"
 			}
 			bfg, bbg := baseTh.toneColors(bt)
-			ui.Row(c).Padding(2, 6).Radius(999).Background(bbg).Center().Children(func() {
-				ui.Text(c, badge).FontSize(10).FontWeight(600).TextColor(bfg).NoWrap()
+			ui.Row().Style(mygostyle.Padding(2, 6), mygostyle.Radius(999), mygostyle.Background(bbg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+				ui.Text(badge).Style(mygostyle.FontSize(10), mygostyle.FontWeight(600), mygostyle.TextColor(bfg), mygostyle.NoWrap(true))
 			})
 		}
 		if value != "" {
-			ui.Text(c, value).FontSize(11.5).FontWeight(600).FontFeatures("tnum").TextColor(valCol).NoWrap()
+			ui.Text(value).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(600), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(valCol), mygostyle.NoWrap(true))
 		}
 		if shortcut != "" {
-			ui.Row(c).Padding(2, 5).Radius(5).Background(baseTh.SurfaceSubtle).BorderWidth(1).BorderColor(st.pal.Border).Center().Children(func() {
-				ui.Text(c, shortcut).FontSize(10).Font("monospace").TextColor(st.pal.TextMuted).NoWrap()
+			ui.Row().Style(mygostyle.Padding(2, 5), mygostyle.Radius(5), mygostyle.Background(baseTh.SurfaceSubtle), mygostyle.BorderWidth(1), mygostyle.BorderColor(st.pal.Border), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+				ui.Text(shortcut).Style(mygostyle.FontSize(10), mygostyle.Font("monospace"), mygostyle.TextColor(st.pal.TextMuted), mygostyle.NoWrap(true))
 			})
 		}
 		if chevron && chevSVG != nil {
-			ui.Icon(c, chevSVG).FontSize(13).TextColor(baseTh.TextFaint)
+			ui.Icon(chevSVG).Style(mygostyle.FontSize(13), mygostyle.TextColor(baseTh.TextFaint))
 		}
 	})
-	if clickable && childrenRes.Clicked() {
-		opts.fireAction(n.OnClickID)
+	if clickable {
+		childrenRes.OnClick(func() {
+			opts.fireAction(n.OnClickID)
+		})
 	}
 }
 
@@ -1443,7 +1465,7 @@ func decodeDataURLImage(src string) ui.ImageSource {
 	return decoded
 }
 
-func renderImage(c *ui.Context, n *bar.Node, th Theme) {
+func renderImage(n *bar.Node, th Theme) {
 	props := n.Props
 	srcStr, _ := PropString(props, "src")
 	img := decodeDataURLImage(srcStr)
@@ -1460,16 +1482,19 @@ func renderImage(c *ui.Context, n *bar.Node, th Theme) {
 		if rv, ok := PropFloat(props, "radius"); ok && rv >= 0 {
 			rad = rv
 		}
-		ui.Box(c).Size(w, h).Radius(rad).Background(th.SurfaceSubtle)
+		ui.Box().Style(mygostyle.Width(w), mygostyle.Height(h), mygostyle.Radius(rad), mygostyle.Background(th.SurfaceSubtle))
 		return
 	}
 	fit := ui.Contain
 	if fs, ok := PropString(props, "fit"); ok && strings.EqualFold(fs, "cover") {
 		fit = ui.Cover
 	}
-	el := ui.Image(c, img).Fit(fit)
+	imgEl := ui.Image(func() ui.ImageSource { return img }).Fit(fit)
+	var el ui.Element
 	if rad, ok := PropFloatSlice(props, "radius"); ok && len(rad) > 0 {
-		el = el.Radius(rad...)
+		el = imgEl.Style(mygostyle.Radius(rad[0], rad[1:]...))
+	} else {
+		el = imgEl.Style()
 	}
 	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
 		el = el.ContentTransition(*ct)
@@ -1477,44 +1502,44 @@ func renderImage(c *ui.Context, n *bar.Node, th Theme) {
 	applySizeProps(el, props)
 }
 
-func renderInput(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderInput(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 	val, _ := PropString(props, "value")
 	ph, _ := PropString(props, "placeholder")
 	keyHint := n.OnChangeID + ":" + n.OnSubmitID + ":" + ph
 
-	wrap := ui.Row(c.Key("in-wrap:"+keyHint)).
-		Padding(6, 10).
-		Radius(8).
-		Background(baseTh.SurfaceSubtle).
-		BorderWidth(1).
-		BorderColor(st.pal.Border).
-		AlignItems(ui.Center)
-	if propBool(props, "fillWidth", true) {
-		wrap = wrap.FillWidth()
+	wrapAttrs := []mygostyle.Attr{
+		mygostyle.Padding(6, 10), mygostyle.Radius(8),
+		mygostyle.Background(baseTh.SurfaceSubtle), mygostyle.BorderWidth(1), mygostyle.BorderColor(st.pal.Border),
+		mygostyle.Align(mygostyle.Center),
 	}
-	wrap = applySizeProps(wrap, props)
+	if propBool(props, "fillWidth", true) {
+		wrapAttrs = append(wrapAttrs, mygostyle.Width(mygostyle.Fill))
+	}
+	wrap := applySizeProps(ui.Row().Key("in-wrap:"+keyHint).Style(wrapAttrs...), props)
 
-	cur := val
+	curSig := ui.NewSignal(val)
 	wrap.Children(func() {
-		ti := ui.TextInput(c.Key("in:"+keyHint), &cur).
-			FillWidth().
-			FontSize(12.5).
-			TextColor(st.pal.Text)
+		ti := ui.TextInput(curSig)
 		if ph != "" {
 			ti = ti.Placeholder(ph)
 		}
-		if ti.Changed() && n.OnChangeID != "" {
-			opts.fireActionArg(n.OnChangeID, cur)
+		if n.OnChangeID != "" {
+			ti = ti.OnChange(func() {
+				opts.fireActionArg(n.OnChangeID, curSig.Peek())
+			})
 		}
-		if ti.Submitted() && n.OnSubmitID != "" {
-			opts.fireActionArg(n.OnSubmitID, cur)
+		if n.OnSubmitID != "" {
+			ti = ti.OnSubmit(func() {
+				opts.fireActionArg(n.OnSubmitID, curSig.Peek())
+			})
 		}
+		ti.Key("in:"+keyHint).Style(mygostyle.Width(mygostyle.Fill), mygostyle.FontSize(12.5), mygostyle.TextColor(st.pal.Text))
 	})
 }
 
-func renderChart(c *ui.Context, n *bar.Node, th Theme, st renderState) {
+func renderChart(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 	h := float32(40)
@@ -1528,7 +1553,7 @@ func renderChart(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 
 	type chartPt struct{ x, y float64 }
 	type chartSeries struct {
-		col      ui.Color
+		col      mygostyle.Color
 		fillFrom float32
 		fillTo   float32
 		hasFill  bool
@@ -1589,11 +1614,11 @@ func renderChart(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 		curveKind = chart.CurveMonotone
 	}
 
-	box := ui.Box(c).Height(h)
+	boxAttrs := []mygostyle.Attr{mygostyle.Height(h)}
 	if propBool(props, "fillWidth", true) {
-		box = box.FillWidth()
+		boxAttrs = append(boxAttrs, mygostyle.Width(mygostyle.Fill))
 	}
-	applySizeProps(box, props)
+	box := applySizeProps(ui.Box().Style(boxAttrs...), props)
 
 	if len(allSeries) == 0 {
 		return
@@ -1680,7 +1705,7 @@ func renderChart(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 				by := r.Y + r.H - bh
 				col := s.col
 				if i == nPts-1 {
-					col = col.Mix(ui.Hex("#FFFFFF"), 0.12)
+					col = col.Mix(mygostyle.Hex("#FFFFFF"), 0.12)
 				}
 				p.Fill(ui.Rect{X: bx, Y: by, W: barW, H: bh}, col, clampF(barW/3, 2, 5))
 			}
@@ -1713,8 +1738,8 @@ func renderChart(c *ui.Context, n *bar.Node, th Theme, st renderState) {
 	})
 }
 
-func paintLED(pt *ui.Painter, cx, cy, dotR float32, col ui.Color, intensity, whiteMix float32) {
-	white := ui.Hex("#FFFFFF")
+func paintLED(pt *ui.Painter, cx, cy, dotR float32, col mygostyle.Color, intensity, whiteMix float32) {
+	white := mygostyle.Hex("#FFFFFF")
 	rOuter := dotR * 1.65
 	pt.Fill(ui.Rect{X: cx - rOuter, Y: cy - rOuter, W: rOuter * 2, H: rOuter * 2}, col.Alpha(0.22*intensity), rOuter)
 	body := col.Mix(white, whiteMix*0.75).Alpha(min(intensity, 1))
@@ -1725,15 +1750,17 @@ func paintLED(pt *ui.Painter, cx, cy, dotR float32, col ui.Color, intensity, whi
 	}
 }
 
-func applyBoxProps(c *ui.Context, el ui.Element, props map[string]any, th Theme, st renderState, clickable bool) (ui.Element, colortheme.Palette) {
+func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState, clickable bool) (ui.Element, colortheme.Palette) {
+	c := ui.Current()
 	childPal := st.pal
 	if props == nil {
 		return el, childPal
 	}
 	el = applySizeProps(el, props)
+	var attrs []mygostyle.Attr
 
 	if gap, ok := PropFloat(props, "gap"); ok {
-		el = el.Gap(gap)
+		attrs = append(attrs, mygostyle.Gap(gap))
 	}
 	var padTop, padRight, padBottom, padLeft float32
 	hasPad := false
@@ -1751,75 +1778,72 @@ func applyBoxProps(c *ui.Context, el ui.Element, props map[string]any, th Theme,
 		}
 	}
 	if c != nil && propBool(props, "safeArea", false) {
-		saT, saR, saB, saL := c.SafeArea()
-		if saT != 0 || saR != 0 || saB != 0 || saL != 0 {
-			padTop += saT
-			padRight += saR
-			padBottom += saB
-			padLeft += saL
-			hasPad = true
-		}
-	}
-	if hasPad {
-		el = el.Padding(padTop, padRight, padBottom, padLeft)
+		safe := c.SafeArea()
+		bt, br, bb, bl := padTop, padRight, padBottom, padLeft
+		attrs = append(attrs, mygostyle.Dynamic(func() mygostyle.Attr {
+			in := safe.Get()
+			return mygostyle.Padding(bt+in.Top, br+in.Right, bb+in.Bottom, bl+in.Left)
+		}))
+	} else if hasPad {
+		attrs = append(attrs, mygostyle.Padding(padTop, padRight, padBottom, padLeft))
 	}
 	if rad, ok := PropFloatSlice(props, "radius"); ok && len(rad) > 0 {
-		el = el.Radius(rad...)
+		attrs = append(attrs, mygostyle.Radius(rad[0], rad[1:]...))
 	}
 	if ai, ok := PropString(props, "alignItems"); ok {
 		if a, ok := parseAlign(ai); ok {
-			el = el.AlignItems(a)
+			attrs = append(attrs, mygostyle.Align(a))
 		}
 	}
 	if j, ok := PropString(props, "justify"); ok {
 		if a, ok := parseAlign(j); ok {
-			el = el.Justify(a)
+			attrs = append(attrs, mygostyle.Justify(a))
 		}
 	}
 	if propBool(props, "wrap", false) {
-		el = el.Wrap()
+		attrs = append(attrs, mygostyle.Wrap(true))
 	}
 	if propBool(props, "clip", false) {
-		el = el.Clip()
+		attrs = append(attrs, mygostyle.Overflow(mygostyle.Clip))
 	}
 	if op, ok := PropFloat(props, "opacity"); ok {
-		el = el.Opacity(op)
+		attrs = append(attrs, mygostyle.Opacity(op))
 	}
 	if propBool(props, "absolute", false) {
-		el = el.Absolute()
+		attrs = append(attrs, mygostyle.Position(mygostyle.Absolute))
 	}
 	if v, ok := PropFloat(props, "top"); ok {
-		el = el.Top(v)
+		attrs = append(attrs, mygostyle.Top(v))
 	}
 	if v, ok := PropFloat(props, "right"); ok {
-		el = el.Right(v)
+		attrs = append(attrs, mygostyle.Right(v))
 	}
 	if v, ok := PropFloat(props, "bottom"); ok {
-		el = el.Bottom(v)
+		attrs = append(attrs, mygostyle.Bottom(v))
 	}
 	if v, ok := PropFloat(props, "left"); ok {
-		el = el.Left(v)
+		attrs = append(attrs, mygostyle.Left(v))
 	}
 	if v, ok := PropFloat(props, "leftPercent"); ok {
-		el = el.LeftPercent(v)
+		attrs = append(attrs, mygostyle.Left(mygostyle.Percent(v)))
 	}
 	if v, ok := PropFloat(props, "widthPercent"); ok {
-		el = el.WidthPercent(v)
+		attrs = append(attrs, mygostyle.Width(mygostyle.Percent(v)))
 	}
 	if v, ok := PropFloat(props, "topPercent"); ok {
-		el = el.TopPercent(v)
+		attrs = append(attrs, mygostyle.Top(mygostyle.Percent(v)))
 	}
 	if v, ok := PropFloat(props, "heightPercent"); ok {
-		el = el.HeightPercent(v)
+		attrs = append(attrs, mygostyle.Height(mygostyle.Percent(v)))
 	}
 	if bw, ok := PropFloatSlice(props, "borderWidth"); ok && len(bw) > 0 {
-		el = el.BorderWidth(bw...)
+		attrs = append(attrs, mygostyle.BorderWidth(bw[0], bw[1:]...))
 	}
 	if bs, ok := PropString(props, "borderStyle"); ok && strings.EqualFold(bs, "dashed") {
-		el = el.BorderStyle(ui.BorderDashed)
+		attrs = append(attrs, mygostyle.BorderStyle(mygostyle.Dashed))
 	}
 	if bc, ok := PropString(props, "borderColor"); ok {
-		el = el.BorderColor(th.Resolve(bc, colortheme.RoleBorder, st.pal, st.rawColor, st.pal.Border))
+		attrs = append(attrs, mygostyle.BorderColor(th.Resolve(bc, colortheme.RoleBorder, st.pal, st.rawColor, st.pal.Border)))
 	}
 	if tip, ok := PropString(props, "tooltip"); ok && tip != "" {
 		el = el.Tooltip(tip)
@@ -1828,9 +1852,9 @@ func applyBoxProps(c *ui.Context, el ui.Element, props map[string]any, th Theme,
 	if shStr, ok := PropString(props, "shadow"); ok {
 		switch strings.ToLower(strings.TrimSpace(shStr)) {
 		case "sm":
-			el = el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.14))
+			attrs = append(attrs, mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 4, Color: mygostyle.RGBA(0, 0, 0, 0.14)}))
 		case "md":
-			el = el.Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.22))
+			attrs = append(attrs, mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 4, Blur: 12, Color: mygostyle.RGBA(0, 0, 0, 0.22)}))
 		}
 	} else if sm, ok := props["shadow"].(map[string]any); ok {
 		x, _ := PropFloat(sm, "x")
@@ -1840,11 +1864,11 @@ func applyBoxProps(c *ui.Context, el ui.Element, props map[string]any, th Theme,
 			blur = 8
 		}
 		spread, _ := PropFloat(sm, "spread")
-		sc := ui.RGBA(0, 0, 0, 0.20)
+		sc := mygostyle.RGBA(0, 0, 0, 0.20)
 		if cs, ok := PropString(sm, "color"); ok {
 			sc = th.Color(cs, sc)
 		}
-		el = el.Shadow(x, y, blur, spread, sc)
+		attrs = append(attrs, mygostyle.Shadow(mygostyle.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: sc}))
 	}
 
 	if gm, ok := props["gradient"].(map[string]any); ok {
@@ -1880,38 +1904,38 @@ func applyBoxProps(c *ui.Context, el ui.Element, props map[string]any, th Theme,
 			}
 		}
 		childPal = st.pal.WithSurface(fromCol.Mix(toCol, 0.5))
-		el = el.LinearGradient(lg)
-		return el, childPal
+		attrs = append(attrs, ui.GradientFill(lg))
+		return el.Style(attrs...), childPal
 	}
 
-	var bg ui.Color
+	var bg mygostyle.Color
 	hasBG := false
 	if bs, ok := PropString(props, "background"); ok {
-		bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, ui.Color{})
+		bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, mygostyle.Transparent)
 		hasBG = true
 	}
-	if clickable || props["hover"] != nil || props["pressed"] != nil {
-		if el.Pressed() {
-			if pm, ok := props["pressed"].(map[string]any); ok {
-				if bs, ok := PropString(pm, "background"); ok {
-					bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
-					hasBG = true
-				}
-			}
-		} else if el.Hovered() {
-			if hm, ok := props["hover"].(map[string]any); ok {
-				if bs, ok := PropString(hm, "background"); ok {
-					bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
-					hasBG = true
-				}
-			}
-		}
-	}
 	if hasBG {
-		el = el.Background(bg)
+		attrs = append(attrs, mygostyle.Background(bg))
 		if bg.A > 0 {
 			childPal = st.pal.WithSurface(bg)
 		}
+	}
+	if clickable || props["hover"] != nil || props["pressed"] != nil {
+		if hm, ok := props["hover"].(map[string]any); ok {
+			if bs, ok := PropString(hm, "background"); ok {
+				hbg := th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
+				attrs = append(attrs, mygostyle.Hover(mygostyle.Background(hbg)))
+			}
+		}
+		if pm, ok := props["pressed"].(map[string]any); ok {
+			if bs, ok := PropString(pm, "background"); ok {
+				pbg := th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
+				attrs = append(attrs, mygostyle.Pressed(mygostyle.Background(pbg)))
+			}
+		}
+	}
+	if len(attrs) > 0 {
+		el = el.Style(attrs...)
 	}
 	return el, childPal
 }
@@ -1920,57 +1944,61 @@ func applySizeProps(el ui.Element, props map[string]any) ui.Element {
 	if props == nil {
 		return el
 	}
+	var attrs []mygostyle.Attr
 	if propBool(props, "fill", false) {
-		el = el.Fill()
+		attrs = append(attrs, mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
 	}
 	if propBool(props, "fillWidth", false) {
-		el = el.FillWidth()
+		attrs = append(attrs, mygostyle.Width(mygostyle.Fill))
 	}
 	if propBool(props, "fillHeight", false) {
-		el = el.FillHeight()
+		attrs = append(attrs, mygostyle.Height(mygostyle.Fill))
 	}
 	if w, ok := PropFloat(props, "width"); ok {
-		el = el.Width(w)
+		attrs = append(attrs, mygostyle.Width(w))
 	}
 	if h, ok := PropFloat(props, "height"); ok {
-		el = el.Height(h)
+		attrs = append(attrs, mygostyle.Height(h))
 	}
 	if v, ok := PropFloat(props, "minWidth"); ok {
-		el = el.MinWidth(v)
+		attrs = append(attrs, mygostyle.MinWidth(v))
 	}
 	if v, ok := PropFloat(props, "minHeight"); ok {
-		el = el.MinHeight(v)
+		attrs = append(attrs, mygostyle.MinHeight(v))
 	}
 	if v, ok := PropFloat(props, "maxWidth"); ok {
-		el = el.MaxWidth(v)
+		attrs = append(attrs, mygostyle.MaxWidth(v))
 	}
 	if v, ok := PropFloat(props, "maxHeight"); ok {
-		el = el.MaxHeight(v)
+		attrs = append(attrs, mygostyle.MaxHeight(v))
 	}
 	if v, ok := PropFloat(props, "grow"); ok {
-		el = el.Grow(v)
+		attrs = append(attrs, mygostyle.Grow(v))
 	}
 	if v, ok := PropFloat(props, "shrink"); ok {
-		el = el.Shrink(v)
+		attrs = append(attrs, mygostyle.Shrink(v))
 	}
 	if v, ok := PropFloat(props, "basis"); ok {
-		el = el.Basis(v)
+		attrs = append(attrs, mygostyle.Basis(v))
+	}
+	if len(attrs) > 0 {
+		el = el.Style(attrs...)
 	}
 	return el
 }
 
-func parseAlign(s string) (ui.Align, bool) {
+func parseAlign(s string) (mygostyle.Alignment, bool) {
 	switch s {
 	case "start", "flex-start":
-		return ui.Start, true
+		return mygostyle.Start, true
 	case "center":
-		return ui.Center, true
+		return mygostyle.Center, true
 	case "end", "flex-end":
-		return ui.End, true
+		return mygostyle.End, true
 	case "stretch":
-		return ui.Stretch, true
+		return mygostyle.Stretch, true
 	case "spaceBetween", "space-between":
-		return ui.SpaceBetween, true
+		return mygostyle.SpaceBetween, true
 	default:
 		return 0, false
 	}
@@ -2090,7 +2118,6 @@ func parseContentTransition(v any) *ui.ContentTransition {
 	case map[string]any:
 		return &ui.ContentTransition{
 			Numeric: propBool(x, "numeric", false),
-			Down:    propBool(x, "down", false),
 			Morph:   propBool(x, "morph", false),
 		}
 	}

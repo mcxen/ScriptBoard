@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 
 	"scriptboard/src/internal/colortheme"
 	"scriptboard/src/internal/engine"
@@ -9,7 +9,7 @@ import (
 
 func paletteToColorTheme(p palette) colortheme.Palette {
 	surf := p.card
-	if surf.A == 0 || surf == ui.Transparent {
+	if surf.A == 0 || surf == s.Transparent {
 		surf = colortheme.DefaultPalette(p.dark).Surface
 	} else if surf.A < 255 {
 		surf = colortheme.CompositeOver(surf, colortheme.DefaultPalette(p.dark).Surface)
@@ -24,27 +24,27 @@ func paletteToColorTheme(p palette) colortheme.Palette {
 	}
 }
 
-func adaptColor(col ui.Color, role colortheme.Role, p palette) ui.Color {
+func adaptColor(col s.Color, role colortheme.Role, p palette) s.Color {
 	return colortheme.Adapt(col, role, paletteToColorTheme(p))
 }
 
-func adaptTextColor(col ui.Color, dark bool) ui.Color {
+func adaptTextColor(col s.Color, dark bool) s.Color {
 	return colortheme.Adapt(col, colortheme.RoleText, colortheme.DefaultPalette(dark))
 }
 
-func adaptAccentColor(col ui.Color, dark bool) ui.Color {
+func adaptAccentColor(col s.Color, dark bool) s.Color {
 	return colortheme.Adapt(col, colortheme.RoleAccent, colortheme.DefaultPalette(dark))
 }
 
-func parseCustomColor(raw string) (ui.Color, bool) {
+func parseCustomColor(raw string) (s.Color, bool) {
 	col, ok := colortheme.Parse(raw)
 	if !ok || col.A == 0 {
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	return col, true
 }
 
-func parseColorRole(raw string, role colortheme.Role, p palette, fallback ui.Color) ui.Color {
+func parseColorRole(raw string, role colortheme.Role, p palette, fallback s.Color) s.Color {
 	col, ok := parseCustomColor(raw)
 	if !ok {
 		return fallback
@@ -52,10 +52,10 @@ func parseColorRole(raw string, role colortheme.Role, p palette, fallback ui.Col
 	return adaptColor(col, role, p)
 }
 
-func onColor(bg ui.Color) ui.Color {
+func onColor(bg s.Color) s.Color {
 	return colortheme.OnColor(bg)
 }
 
-func accentFor(res engine.Result, fallback ui.Color, dark bool) ui.Color {
+func accentFor(res engine.Result, fallback s.Color, dark bool) s.Color {
 	return adaptAccentColor(accentOf(res, fallback), dark)
 }

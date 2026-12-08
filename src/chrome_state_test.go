@@ -16,9 +16,9 @@ func TestThemeModeForcesTheAppearance(t *testing.T) {
 	}{{themeDark, true}, {themeLight, false}} {
 		setThemeMode(tc.mode)
 		var got bool
-		view := func(c *ui.Context) {
-			applySkin(c)
-			got = pal(c).dark
+		view := func() {
+			applySkin()
+			got = pal().dark
 		}
 		tt := ui.NewTester(view, 200, 80)
 		settle(tt)

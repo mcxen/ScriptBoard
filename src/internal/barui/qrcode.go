@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"scriptboard/src/internal/bar"
 )
@@ -30,13 +31,13 @@ const (
 )
 
 type qrVersionSpec struct {
-	version   int
-	ecPerBlk  int
-	g1Blocks  int
-	g1DataCW  int
-	g2Blocks  int
-	g2DataCW  int
-	alignPos  []int
+	version  int
+	ecPerBlk int
+	g1Blocks int
+	g1DataCW int
+	g2Blocks int
+	g2DataCW int
+	alignPos []int
 }
 
 func (s qrVersionSpec) totalDataCW() int {
@@ -541,7 +542,7 @@ func qrPenaltyScore(mods []bool, size int) int {
 	return score
 }
 
-func renderQRCode(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderQRCode(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 
@@ -569,11 +570,11 @@ func renderQRCode(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 		level = qrECM
 	}
 
-	fg := ui.Hex("#141312")
-	bg := ui.Hex("#FFFFFF")
+	fg := style.Hex("#141312")
+	bg := style.Hex("#FFFFFF")
 	if invert {
-		fg = ui.Hex("#F5F4F0")
-		bg = ui.Hex("#141312")
+		fg = style.Hex("#F5F4F0")
+		bg = style.Hex("#141312")
 	}
 	if fgStr, ok := PropString(props, "fg"); ok && strings.TrimSpace(fgStr) != "" {
 		fg = baseTh.Color(fgStr, fg)
@@ -587,13 +588,14 @@ func renderQRCode(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 		return
 	}
 
-	box := ui.Box(c).Size(size, size).Shrink(0)
+	attrs := []style.Attr{style.Width(size), style.Height(size), style.NoShrink(true)}
 	if radius > 0 {
-		box = box.Radius(radius).Clip()
+		attrs = append(attrs, style.Radius(radius), style.Overflow(style.Clip))
 	}
 	if n.OnClickID != "" {
-		box = box.Cursor(ui.CursorPointer)
+		attrs = append(attrs, style.Cursor(style.CursorPointer))
 	}
+	box := ui.Box().Style(attrs...)
 
 	res := box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		if r.W < 24 || r.H < 24 {
@@ -629,7 +631,9 @@ func renderQRCode(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st r
 			}
 		}
 	})
-	if n.OnClickID != "" && res.Clicked() {
-		opts.fireAction(n.OnClickID)
+	if n.OnClickID != "" {
+		res.OnClick(func() {
+			opts.fireAction(n.OnClickID)
+		})
 	}
 }

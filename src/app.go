@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,7 +37,8 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
-	win *mygo.Window // nil in tests, where runs happen inline
+	rev *ui.Signal[uint64] // reactive revision bumped on state changes
+	win *mygo.Window       // nil in tests, where runs happen inline
 	// bars are the icons of the cards in the menu bar, by script ID, and barSig
 	// what each shows, so that an unchanged icon is not drawn again.
 	bars   map[string]*mygo.Tray
@@ -90,6 +92,7 @@ type app struct {
 	// Editor.
 	editorID          string
 	editorRouteID     string
+	editorLastRoute   string
 	editorSearch      string
 	editorKind        int // 0: all, 1: script, 2: table, 3: .bar
 	editorCatOpen     map[string]*bool
@@ -164,9 +167,9 @@ type app struct {
 	apkErr     string
 	// The decoded pictures, by their copy's path, and the carousel's place per
 	// script (images_ui.go).
-	bitmaps       map[string]*ui.Bitmap
-	bitmapOrder   []string
-	bitmapLoading map[string]bool
+	bitmaps         map[string]*ui.Bitmap
+	bitmapOrder     []string
+	bitmapLoading   map[string]bool
 	carouselIdx     map[string]int
 	pagerDragX      map[string]float32
 	pagerDragSwiped map[string]bool
@@ -245,18 +248,24 @@ type app struct {
 	floatingBarFlyoutID   string
 
 	// Mobile-specific UI & device state.
-	homeRefresh    ui.RefreshState
-	fullRefresh    ui.RefreshState
+	homeRefresh    *ui.Signal[bool]
+	fullRefresh    *ui.Signal[bool]
 	fullRefreshID  string
-	commRefresh    ui.RefreshState
+	commRefresh    *ui.Signal[bool]
 	sheetOpen      bool
 	sheetScriptID  string
-	galleryZoom    mobile.ZoomState
+	galleryZoom    *ui.Signal[mobile.Zoom]
 	galleryZoomKey string
 	lastBarStyle   mygo.BarStyle
 	shareFn        func(mygo.ShareOptions) error
 	paused         atomic.Bool
+	headlessMu     sync.Mutex
+	headlessClosed bool
+	headlessPosts  []func()
+	revMounted     atomic.Bool
 }
+
+var onHeadlessMount func(*app)
 
 type runState struct {
 	loading bool
@@ -305,6 +314,11 @@ func newApp(dir string, offline bool) (*app, error) {
 		return nil, err
 	}
 	a := &app{
+		rev:               ui.NewSignal(uint64(0)),
+		homeRefresh:       ui.NewSignal(false),
+		fullRefresh:       ui.NewSignal(false),
+		commRefresh:       ui.NewSignal(false),
+		galleryZoom:       ui.NewSignal(mobile.Zoom{Scale: 1}),
 		router:            ui.NewRouter("/"),
 		store:             st,
 		client:            &http.Client{Timeout: 10 * time.Second},
@@ -556,11 +570,68 @@ func (a *app) syncAppearanceState(updateNative bool) {
 // post runs fn on the main thread.
 func (a *app) post(fn func()) {
 	if a.win == nil {
+		a.headlessMu.Lock()
+		if a.headlessClosed {
+			a.headlessMu.Unlock()
+			return
+		}
+		if a.revMounted.Load() && (isHeadlessMainGoroutine == nil || !isHeadlessMainGoroutine(a)) {
+			a.headlessPosts = append(a.headlessPosts, fn)
+			a.headlessMu.Unlock()
+			return
+		}
+		a.headlessMu.Unlock()
 		fn()
+		if a.revMounted.Load() {
+			a.bump()
+		}
 		return
 	}
-	a.win.Update(fn)
+	a.win.Update(func() {
+		fn()
+		a.bump()
+	})
 }
+
+var isHeadlessMainGoroutine func(*app) bool
+
+// drainHeadlessPosts runs queued background UI callbacks on the test/UI thread.
+func (a *app) drainHeadlessPosts() {
+	if a == nil || a.win != nil {
+		return
+	}
+	for {
+		a.headlessMu.Lock()
+		if a.headlessClosed || len(a.headlessPosts) == 0 {
+			a.headlessMu.Unlock()
+			return
+		}
+		posts := a.headlessPosts
+		a.headlessPosts = nil
+		a.headlessMu.Unlock()
+		for _, fn := range posts {
+			fn()
+		}
+		a.bump()
+	}
+}
+
+// closeHeadless marks a headless test app closed so lingering background workers
+// drop late UI callbacks without touching global reactive state.
+func (a *app) closeHeadless() {
+	if a == nil {
+		return
+	}
+	a.headlessMu.Lock()
+	a.headlessClosed = true
+	a.headlessPosts = nil
+	a.headlessMu.Unlock()
+	if onHeadlessUnregister != nil {
+		onHeadlessUnregister(a)
+	}
+}
+
+var onHeadlessUnregister func(*app)
 
 // metaOf returns the meta of sc, compiled once per (id, lang, source) without
 // concatenating the multi-KB source string on every frame.
@@ -759,6 +830,7 @@ func (a *app) invalidate(key string) {
 			delete(a.runs, k)
 		}
 	}
+	a.bump()
 }
 
 // keepShown remembers the result a run shows, before the run is dropped to run
@@ -826,6 +898,7 @@ func (a *app) invalidateAll() {
 		a.keepShown(k, st)
 	}
 	a.runs = map[string]*runState{}
+	a.bump()
 }
 
 // execute compiles sc, fetches its sources and renders it with the values

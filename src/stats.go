@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -97,8 +98,8 @@ func precision(v float64) int {
 
 // statTiles shows the statistics as a grid of tiles of equal width: two
 // across on a phone, six on a wide window.
-func (a *app) statTiles(c *ui.Context, st stats) {
-	p := pal(c)
+func (a *app) statTiles(st stats) {
+	p := pal()
 	if !st.ok {
 		return
 	}
@@ -113,7 +114,7 @@ func (a *app) statTiles(c *ui.Context, st stats) {
 	} else if st.change < 0 {
 		trend = p.down
 	}
-	a.tileRow(c, cols, []tileData{
+	a.tileRow(cols, []tileData{
 		{tr("最新"), fmt.Sprintf("%.*f", prec, st.last), st.lastLabel, p.text},
 		{tr("涨跌"), fmt.Sprintf("%+.*f", prec, st.change), fmt.Sprintf(tr("%+.2f%% · 自 %s"), st.pct, st.firstLabel), trend},
 		{tr("最高"), fmt.Sprintf("%.*f", prec, st.max), st.maxLabel, p.text},
@@ -127,21 +128,21 @@ func (a *app) statTiles(c *ui.Context, st stats) {
 // it, and the color of the value.
 type tileData struct {
 	name, value, sub string
-	color            ui.Color
+	color            s.Color
 }
 
 // tileRow draws tiles of equal width, cols across, wrapping to more rows. The
 // statistics of a line chart and those of a gauge or bars are drawn by it.
-func (a *app) tileRow(c *ui.Context, cols int, tiles []tileData) {
-	p := pal(c)
+func (a *app) tileRow(cols int, tiles []tileData) {
+	p := pal()
 	const gap = 12
 	w := (a.contentW() - gap*float32(cols-1)) / float32(cols)
-	ui.Row(c).Wrap().Gap(gap).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Gap(gap)).Children(func() {
 		for _, t := range tiles {
-			card(c).Width(w).Clip().Padding(14).Gap(3).Children(func() {
-				ui.Text(c, t.name).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
-				ui.Text(c, t.value).FontSize(fsCount).FontWeight(500).LetterSpacing(-0.5).FontFeatures("tnum").TextColor(t.color).SingleLine().Ellipsis("…")
-				ui.Text(c, t.sub).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+			card().Style(s.Width(w), s.Overflow(s.Clip), s.Padding(14), s.Gap(3)).Children(func() {
+				ui.Text(t.name).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(t.value).Style(s.FontSize(fsCount), s.FontWeight(500), s.LetterSpacing(-0.5), s.FontFeatures("tnum"), s.TextColor(t.color), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(t.sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 			})
 		}
 	})
@@ -150,18 +151,18 @@ func (a *app) tileRow(c *ui.Context, cols int, tiles []tileData) {
 // statStrip is a result's figures in a row under its headline: each a small
 // name over a bold value, with its line under that. A card shows the strip;
 // the full view shows the same figures as tiles (statsTiles).
-func statStrip(c *ui.Context, stats []engine.Stat) {
+func statStrip(stats []engine.Stat) {
 	if len(stats) == 0 {
 		return
 	}
-	p := pal(c)
-	ui.Row(c).Wrap().Gap(18).AlignItems(ui.Start).Children(func() {
+	p := pal()
+	ui.Row().Style(s.Wrap(true), s.Gap(18), s.Align(s.Start)).Children(func() {
 		for _, st := range stats {
-			ui.Column(c).Gap(1).MinWidth(0).Children(func() {
-				ui.Text(c, st.Label).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
-				ui.Text(c, st.Value).FontSize(fsBody).FontWeight(600).FontFeatures("tnum").SingleLine().Ellipsis("…")
+			ui.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
+				ui.Text(st.Label).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(st.Value).Style(s.FontSize(fsBody), s.FontWeight(600), s.FontFeatures("tnum"), s.SingleLine(true), s.Ellipsis("…"))
 				if st.Sub != "" {
-					ui.Text(c, st.Sub).FontSize(fsTiny).TextColor(p.faint).SingleLine().Ellipsis("…")
+					ui.Text(st.Sub).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"))
 				}
 			})
 		}
@@ -170,15 +171,15 @@ func statStrip(c *ui.Context, stats []engine.Stat) {
 
 // statsTiles is a result's figures as tiles of equal width, two across on a
 // phone and four on a window: the full view's statistics for a live result.
-func (a *app) statsTiles(c *ui.Context, stats []engine.Stat) {
+func (a *app) statsTiles(stats []engine.Stat) {
 	cols := 4
 	if a.compact {
 		cols = 2
 	}
 	tiles := make([]tileData, 0, len(stats))
-	p := pal(c)
+	p := pal()
 	for _, st := range stats {
 		tiles = append(tiles, tileData{name: st.Label, value: st.Value, sub: st.Sub, color: p.text})
 	}
-	a.tileRow(c, cols, tiles)
+	a.tileRow(cols, tiles)
 }

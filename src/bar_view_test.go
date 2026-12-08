@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -202,6 +203,7 @@ func TestMenuManageRegularScripts(t *testing.T) {
 	requireText(t, tt, "来源")
 	absent(t, tt, "在组件管理中编辑")
 	a.barSourceOpen = true
+	a.bump()
 	settle(tt)
 	requireText(t, tt, "在组件管理中编辑")
 
@@ -258,16 +260,16 @@ func TestComponentManagerCategoriesAndCollapse(t *testing.T) {
 	}
 }
 
-func blendOverColor(bg, fg ui.Color) ui.Color {
+func blendOverColor(bg, fg s.Color) s.Color {
 	a := float64(fg.A) / 255.0
-	return ui.RGB(
+	return s.RGB(
 		uint8(float64(bg.R)*(1-a)+float64(fg.R)*a+0.5),
 		uint8(float64(bg.G)*(1-a)+float64(fg.G)*a+0.5),
 		uint8(float64(bg.B)*(1-a)+float64(fg.B)*a+0.5),
 	)
 }
 
-func colorNear(c color.NRGBA, want ui.Color, tol int) bool {
+func colorNear(c color.NRGBA, want s.Color, tol int) bool {
 	dr := int(c.R) - int(want.R)
 	dg := int(c.G) - int(want.G)
 	db := int(c.B) - int(want.B)
@@ -283,7 +285,7 @@ func colorNear(c color.NRGBA, want ui.Color, tol int) bool {
 	return dr <= tol && dg <= tol && db <= tol
 }
 
-func countRGBNearInBounds(img image.Image, box image.Rectangle, want ui.Color, tol int) int {
+func countRGBNearInBounds(img image.Image, box image.Rectangle, want s.Color, tol int) int {
 	n := 0
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		for x := box.Min.X; x < box.Max.X; x++ {
@@ -296,11 +298,11 @@ func countRGBNearInBounds(img image.Image, box image.Rectangle, want ui.Color, t
 	return n
 }
 
-func countRGBInBounds(img image.Image, box image.Rectangle, want ui.Color) int {
+func countRGBInBounds(img image.Image, box image.Rectangle, want s.Color) int {
 	return countRGBNearInBounds(img, box, want, 0)
 }
 
-func boundingBoxOfRGB(img image.Image, search image.Rectangle, want ui.Color) (image.Rectangle, bool) {
+func boundingBoxOfRGB(img image.Image, search image.Rectangle, want s.Color) (image.Rectangle, bool) {
 	var minX, minY, maxX, maxY int
 	found := false
 	for y := search.Min.Y; y < search.Max.Y; y++ {
@@ -404,8 +406,8 @@ export function render() {
 	requireText(t, tt, "复制美元汇率")
 	requireText(t, tt, "打开设置")
 
-	lightTk := brandDefault.Tokens(false)
-	darkTk := brandDefault.Tokens(true)
+	lightTk := brandDefault.tokens(false)
+	darkTk := brandDefault.tokens(true)
 	lightCard := lightTk.BgContainer
 	darkCard := darkTk.BgContainer
 	lightHdr := blendOverColor(lightCard, lightTk.FillTertiary)
@@ -415,7 +417,7 @@ export function render() {
 	b := imgLight.Bounds()
 	sy := float32(b.Dy()) / 860
 	tableHdrBand := func(box image.Rectangle) image.Rectangle {
-		info, ok := tt.Access("币种")
+		info, ok := tt.AccessNamed("币种")
 		if !ok {
 			t.Fatalf("missing table header text 币种")
 		}
@@ -446,6 +448,7 @@ export function render() {
 	// Case B: Light app window + Dark menu card preview override.
 	setThemeMode(themeLight)
 	a.barPreviewTheme = barThemeDark
+	a.bump()
 	settle(tt)
 	settle(tt)
 
@@ -577,6 +580,7 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 1400)
 	a.router.Push("/bar")
 	a.barImportOpen = true
+	a.bump()
 	settle(tt)
 
 	requireText(t, tt, "参考样式模板")

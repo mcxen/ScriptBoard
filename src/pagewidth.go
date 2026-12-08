@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -70,23 +71,23 @@ func pageCap(mode string, data bool) float32 {
 // pageIn is the scrolling body of a page, padded, with its blocks a section
 // apart, no wider than the chosen width allows and in the middle of the window
 // when it is narrower. data says the page is data rather than text.
-func pageIn(c *ui.Context, compact, data bool, body func()) ui.Element {
+func pageIn(compact, data bool, body func()) ui.Element {
 	limit := pageCap(widthMode.Load().(string), data)
 	gap := float32(gapSection)
 	if compact {
 		gap = 12
 	}
-	sc := ui.Scroll(c).Grow(1).Padding(pad(compact))
+	sc := ui.ScrollView().Style(s.Grow(1), s.Padding(pad(compact)))
 	if isMobile() {
 		sc = sc.Scrollbars(false)
 	}
 	return sc.Children(func() {
 		if limit == 0 {
-			ui.Column(c).Gap(gap).Children(body)
+			ui.Column().Style(s.Gap(gap)).Children(body)
 			return
 		}
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MaxWidth(limit).Gap(gap).Children(body)
+		ui.Row().Style(s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MaxWidth(limit), s.Gap(gap)).Children(body)
 		})
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -136,7 +137,7 @@ func parseWorldArcs(raw any) []worldArc {
 	return out
 }
 
-func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderWorldMap(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 
@@ -169,31 +170,31 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 	arcs := parseWorldArcs(props["arcs"])
 
 	// Theme-aware cartographic palette (Paper & Ink light / Charcoal Ink dark).
-	var oceanBg, landFill, landStroke, gridCol, nightShade, twilightCol ui.Color
-	var dotDay, dotNight, dotTwilight ui.Color
+	var oceanBg, landFill, landStroke, gridCol, nightShade, twilightCol s.Color
+	var dotDay, dotNight, dotTwilight s.Color
 	if th.Dark {
-		oceanBg = ui.RGBA(18, 22, 30, 0.36)
-		landFill = ui.RGBA(185, 200, 220, 0.22)
-		landStroke = ui.RGBA(210, 224, 242, 0.28)
-		gridCol = ui.RGBA(255, 255, 255, 0.05)
-		nightShade = ui.RGBA(4, 7, 15, 0.36)
-		twilightCol = ui.RGBA(217, 155, 67, 0.36)
-		dotDay = ui.RGBA(218, 226, 238, 0.56)
-		dotNight = ui.RGBA(140, 154, 178, 0.20)
-		dotTwilight = ui.RGBA(225, 170, 92, 0.54)
+		oceanBg = s.RGBA(18, 22, 30, 0.36)
+		landFill = s.RGBA(185, 200, 220, 0.22)
+		landStroke = s.RGBA(210, 224, 242, 0.28)
+		gridCol = s.RGBA(255, 255, 255, 0.05)
+		nightShade = s.RGBA(4, 7, 15, 0.36)
+		twilightCol = s.RGBA(217, 155, 67, 0.36)
+		dotDay = s.RGBA(218, 226, 238, 0.56)
+		dotNight = s.RGBA(140, 154, 178, 0.20)
+		dotTwilight = s.RGBA(225, 170, 92, 0.54)
 	} else {
-		oceanBg = ui.RGBA(35, 83, 122, 0.035)
-		landFill = ui.RGBA(35, 83, 122, 0.16)
-		landStroke = ui.RGBA(35, 83, 122, 0.28)
-		gridCol = ui.RGBA(28, 25, 23, 0.055)
-		nightShade = ui.RGBA(18, 28, 46, 0.14)
-		twilightCol = ui.RGBA(180, 105, 20, 0.36)
-		dotDay = ui.RGBA(35, 83, 122, 0.50)
-		dotNight = ui.RGBA(35, 62, 92, 0.18)
-		dotTwilight = ui.RGBA(190, 118, 32, 0.52)
+		oceanBg = s.RGBA(35, 83, 122, 0.035)
+		landFill = s.RGBA(35, 83, 122, 0.16)
+		landStroke = s.RGBA(35, 83, 122, 0.28)
+		gridCol = s.RGBA(28, 25, 23, 0.055)
+		nightShade = s.RGBA(18, 28, 46, 0.14)
+		twilightCol = s.RGBA(180, 105, 20, 0.36)
+		dotDay = s.RGBA(35, 83, 122, 0.50)
+		dotNight = s.RGBA(35, 62, 92, 0.18)
+		dotTwilight = s.RGBA(190, 118, 32, 0.52)
 	}
 	if frameless {
-		oceanBg = ui.Transparent
+		oceanBg = s.Transparent
 	}
 	if bgStr, ok := PropString(props, "background"); ok {
 		oceanBg = th.Resolve(bgStr, colortheme.RoleSurface, st.pal, st.rawColor, oceanBg)
@@ -204,12 +205,11 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 		dotDay = cCustom
 	}
 
-	box := ui.Box(c).FillWidth().Height(height).Radius(radius).
-		Background(oceanBg).
-		Clip()
+	boxAttrs := []s.Attr{s.Width(s.Fill), s.Height(height), s.Radius(radius), s.Background(oceanBg), s.Overflow(s.Clip)}
 	if !frameless {
-		box = box.BorderWidth(1).BorderColor(baseTh.Border)
+		boxAttrs = append(boxAttrs, s.BorderWidth(1), s.BorderColor(baseTh.Border))
 	}
+	box := ui.Box().Style(boxAttrs...)
 	box = applySizeProps(box, props)
 
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -422,13 +422,8 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 				pt.FillPath((&ui.Path{}).Circle(mx, my, 3.1), mc)
 
 				if m.Label != "" {
-					span := ui.Span{
-						Text:   m.Label,
-						Size:   10,
-						Weight: 600,
-						Color:  baseTh.Text,
-					}
-					tw, thTxt := pt.MeasureText(140, span)
+					lblLayout := pt.ShapeText(m.Label, s.Of(s.FontSize(10), s.FontWeight(600)), 140)
+					tw, thTxt := lblLayout.Width, lblLayout.Height
 					pw, ph := tw+10, thTxt+4
 					lx := mx + 8
 					ly := my - ph*0.5
@@ -447,7 +442,7 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 					pillBg := baseTh.SurfaceElevated.Alpha(0.92)
 					pt.Fill(ui.Rect{X: lx, Y: ly, W: pw, H: ph}, pillBg, ph*0.5)
 					pt.StrokePath(roundRectPath(lx, ly, pw, ph, ph*0.5), 0.75, mc.Alpha(0.45))
-					pt.RichText(lx+5, ly+2, tw+2, span)
+					pt.Text(lblLayout, lx+5, ly+2, baseTh.Text)
 				}
 			}
 		})
@@ -455,16 +450,14 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 
 	// Optional interactive hit targets for clicking markers on the map.
 	if n.OnChangeID != "" && len(markers) > 0 {
-		mapW := box.Bounds().W
-		if mapW <= 0 {
-			if pw, ok := PropFloat(props, "width"); ok && pw > 0 {
-				mapW = pw
-			} else {
-				mapW = 280
-			}
+		fallbackW := float32(280)
+		if pw, ok := PropFloat(props, "width"); ok && pw > 0 {
+			fallbackW = pw
 		}
+		mapSize := box.Size()
 		box.Children(func() {
 			for i, m := range markers {
+				m := m
 				if m.ID == "" {
 					continue
 				}
@@ -477,16 +470,24 @@ func renderWorldMap(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st
 				if key == "wm-pin-" {
 					key = "wm-pin-" + string(rune('a'+i%26))
 				}
-				hit := ui.ButtonBase(c.Key(key)).
-					Absolute().
-					Left(float32(u)*mapW - 10).
-					Top(float32(v)*height - 10).
-					Size(20, 20).
-					Cursor(ui.CursorPointer).
+				hit := ui.ButtonBase().Key(key).
+					Style(
+						s.Position(s.Absolute),
+						s.Dynamic(func() s.Attr {
+							mw := mapSize.Get().Width
+							if mw <= 0 {
+								mw = fallbackW
+							}
+							return s.Left(float32(u)*mw - 10)
+						}),
+						s.Top(float32(v)*height-10),
+						s.Width(20), s.Height(20),
+						s.Cursor(s.CursorPointer),
+					).
 					Label(m.Label)
-				if hit.Clicked() {
+				hit.OnClick(func() {
 					opts.fireActionArg(n.OnChangeID, m.ID)
-				}
+				})
 			}
 		})
 	}

@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -287,15 +288,20 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 		return
 	}
 	pl := a.scriptDockPlacement(id)
-	a.barFlyouts[id] = a.openTrayPanelWindow(id, t, pl.Display, 300, 320, func(c *ui.Context) {
-		applySkin(c)
-		c.Root().Background(ui.Transparent)
-		sc, st, ok := a.menuBarCard(id)
-		if !ok {
-			return
-		}
-		meta, _ := a.metaOf(sc)
-		a.renderScriptMenuCard(c, sc, st, meta, barThemeFor(c, barThemeAuto), c.Vibrancy())
+	a.barFlyouts[id] = a.openTrayPanelWindow(id, t, pl.Display, 300, 320, func() {
+		c := ui.Current()
+		vib := c.Vibrancy()
+		c.Root().Style(style.Background(style.Transparent))
+		ui.Dynamic(func() {
+			a.trackUI()
+			applySkin()
+			sc, st, ok := a.menuBarCard(id)
+			if !ok {
+				return
+			}
+			meta, _ := a.metaOf(sc)
+			a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), vib.Get())
+		})
 	})
 }
 

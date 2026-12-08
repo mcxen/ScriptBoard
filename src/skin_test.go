@@ -40,10 +40,10 @@ func TestSkinIsSaved(t *testing.T) {
 
 // The Mac OS 9 skin is square and light; the default keeps its rounded look.
 func TestSkinTokens(t *testing.T) {
-	def := brandFor(skinDefault).Tokens(false)
-	mac := brandFor(skinMac9).Tokens(false)
-	if mac.BorderRadius != 0 || mac.BorderRadiusLG != 0 {
-		t.Errorf("mac9 radius %v/%v, want 0", mac.BorderRadius, mac.BorderRadiusLG)
+	def := brandFor(skinDefault).tokens(false)
+	mac := brandFor(skinMac9).tokens(false)
+	if mac.BorderRadius != 0 {
+		t.Errorf("mac9 radius %v, want 0", mac.BorderRadius)
 	}
 	if def.BorderRadius == 0 {
 		t.Errorf("the default skin lost its rounded corners")
@@ -51,7 +51,7 @@ func TestSkinTokens(t *testing.T) {
 	if mac.Primary == def.Primary {
 		t.Errorf("mac9 keeps the default primary color")
 	}
-	if brandFor(skinMac9).Tokens(true).BgLayout != mac.BgLayout {
+	if brandFor(skinMac9).tokens(true).BgLayout != mac.BgLayout {
 		t.Errorf("mac9 dark differs from its light: it should stay light")
 	}
 }
@@ -99,8 +99,8 @@ func TestRetroChartStyles(t *testing.T) {
 	for _, skinName := range []string{skinDefault, skinMac9} {
 		setSkin(skinName)
 		for _, style := range []string{"stripe", "pixel", "grid"} {
-			view := func(c *ui.Context) {
-				Chart(c, ChartProps{Data: ch, Style: style, Height: 220, Full: true})
+			view := func() {
+				Chart(ChartProps{Data: ch, Style: style, Height: 220, Full: true})
 			}
 			tt := ui.NewTester(view, 520, 280)
 			settle(tt)

@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -302,35 +303,45 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	}
 
 	pl := a.barPlacement(id)
-	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, panelW, panelH, material, func(c *ui.Context) {
-		applySkin(c)
-		c.Root().Background(ui.Transparent)
-		sc, ok := a.store.Script(id)
-		if !ok {
-			return
-		}
-		inst, sp, err := a.ensureBarInstance(sc)
-		if err != nil {
-			return
-		}
-		th := barThemeFor(c, barThemeAuto)
-		if c.Vibrancy() && strings.EqualFold(strings.TrimSpace(sp.Material), "hud") {
-			th = barThemeFor(c, barThemeDark)
-		}
-		themeStr := "dark"
-		if !th.dark {
-			themeStr = "light"
-		}
-		inst.SetAppearance(themeStr, c.Vibrancy())
-		snap := inst.Snapshot()
-		onAct := func(aid string) { a.invokeBarAction(id, aid) }
-		onActArg := func(aid string, arg any) { a.invokeBarActionWithArg(id, aid, arg) }
-		if c.Vibrancy() && snap.Panel != nil && !strings.EqualFold(sp.Material, "solid") {
-			ui.Themed(c, brandDefault.Theme(th.dark)).Background(ui.Transparent).Fill().Children(func() {
-				renderBarNodeInteractive(c, snap.Panel, th, true, onAct, onActArg)
-			})
-			return
-		}
-		renderBarPanelInteractive(c, snap, th, float32(panelW), sp.Material, onAct, onActArg)
+	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, panelW, panelH, material, func() {
+		c := ui.Current()
+		vib := c.Vibrancy()
+		c.Root().Style(s.Background(s.Transparent))
+		ui.Dynamic(func() {
+			a.trackUI()
+			applySkin()
+			sc, ok := a.store.Script(id)
+			if !ok {
+				return
+			}
+			inst, sp, err := a.ensureBarInstance(sc)
+			if err != nil {
+				return
+			}
+			hasVib := vib.Get()
+			th := barThemeFor(barThemeAuto)
+			if hasVib && strings.EqualFold(strings.TrimSpace(sp.Material), "hud") {
+				th = barThemeFor(barThemeDark)
+			}
+			themeStr := "dark"
+			if !th.dark {
+				themeStr = "light"
+			}
+			inst.SetAppearance(themeStr, hasVib)
+			snap := inst.Snapshot()
+			onAct := func(aid string) { a.invokeBarAction(id, aid) }
+			onActArg := func(aid string, arg any) { a.invokeBarActionWithArg(id, aid, arg) }
+			if hasVib && snap.Panel != nil && !strings.EqualFold(sp.Material, "solid") {
+				uiTh := ui.LightTheme()
+				if th.dark {
+					uiTh = ui.DarkTheme()
+				}
+				ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					renderBarNodeInteractive(snap.Panel, th, true, onAct, onActArg)
+				})
+				return
+			}
+			renderBarPanelInteractive(snap, th, float32(panelW), sp.Material, onAct, onActArg)
+		})
 	})
 }

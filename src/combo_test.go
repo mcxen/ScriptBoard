@@ -45,9 +45,9 @@ export function render(ctx) {
 // percents are on the page, and the card and the full view both draw it.
 func TestComboCardAndFullView(t *testing.T) {
 	ch := comboSample(t)
-	card := func(c *ui.Context) {
-		applySkin(c)
-		Spark(c, ch, 96)
+	card := func() {
+		applySkin()
+		Spark(ch, 96)
 	}
 	tt := ui.NewTester(card, 520, 150)
 	settle(tt)
@@ -55,9 +55,9 @@ func TestComboCardAndFullView(t *testing.T) {
 	requireText(t, tt, "额外积分")
 	savePNG(t, tt, "18-combo-card")
 
-	full := func(c *ui.Context) {
-		applySkin(c)
-		Chart(c, ChartProps{Data: ch, Height: 260, Full: true})
+	full := func() {
+		applySkin()
+		Chart(ChartProps{Data: ch, Height: 260, Full: true})
 	}
 	tf := ui.NewTester(full, 720, 320)
 	settle(tf)
@@ -70,9 +70,9 @@ func TestComboCardAndFullView(t *testing.T) {
 func TestComboWithoutRings(t *testing.T) {
 	ch := comboSample(t)
 	ch.Rings = nil
-	view := func(c *ui.Context) {
-		applySkin(c)
-		Spark(c, ch, 80)
+	view := func() {
+		applySkin()
+		Spark(ch, 80)
 	}
 	tt := ui.NewTester(view, 400, 110)
 	settle(tt)
@@ -107,9 +107,9 @@ func TestCandleStyles(t *testing.T) {
 	}
 	for _, style := range []string{"candle", "hollow", "ohlc"} {
 		style := style
-		view := func(c *ui.Context) {
-			applySkin(c)
-			Chart(c, ChartProps{Data: ch, Style: style, Height: 200, Full: true})
+		view := func() {
+			applySkin()
+			Chart(ChartProps{Data: ch, Style: style, Height: 200, Full: true})
 		}
 		tt := ui.NewTester(view, 480, 260)
 		settle(tt)

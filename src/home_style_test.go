@@ -11,9 +11,9 @@ import (
 func TestHomeCardFollowsChosenStyle(t *testing.T) {
 	a := newTestApp(t)
 	a.styles["fx"] = "bar"
-	tt := ui.NewTester(func(c *ui.Context) {
-		applySkin(c)
-		a.home(c, false)
+	tt := ui.NewTester(func() {
+		applySkin()
+		a.home(false)
 	}, 960, 640)
 	settle(tt)
 	requireText(t, tt, "USD / CNY · 近 30 天")

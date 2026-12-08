@@ -4,7 +4,9 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +34,67 @@ func shotDir() string {
 	return "../screenshots"
 }
 
+var (
+	activeHeadlessMu sync.Mutex
+	activeHeadless   []*app
+	activeHeadlessG  = map[*app]string{}
+)
+
+func currentGID() string {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	s := strings.TrimPrefix(string(buf[:n]), "goroutine ")
+	if i := strings.IndexByte(s, ' '); i > 0 {
+		return s[:i]
+	}
+	return ""
+}
+
+func init() {
+	onHeadlessMount = registerHeadlessApp
+	onHeadlessUnregister = unregisterHeadlessApp
+	isHeadlessMainGoroutine = func(a *app) bool {
+		activeHeadlessMu.Lock()
+		gid := activeHeadlessG[a]
+		activeHeadlessMu.Unlock()
+		return gid != "" && gid == currentGID()
+	}
+}
+
+func registerHeadlessApp(a *app) {
+	gid := currentGID()
+	activeHeadlessMu.Lock()
+	activeHeadlessG[a] = gid
+	for _, cur := range activeHeadless {
+		if cur == a {
+			activeHeadlessMu.Unlock()
+			return
+		}
+	}
+	activeHeadless = append(activeHeadless, a)
+	activeHeadlessMu.Unlock()
+}
+
+func unregisterHeadlessApp(a *app) {
+	activeHeadlessMu.Lock()
+	delete(activeHeadlessG, a)
+	for i := len(activeHeadless) - 1; i >= 0; i-- {
+		if activeHeadless[i] == a {
+			activeHeadless = append(activeHeadless[:i], activeHeadless[i+1:]...)
+		}
+	}
+	activeHeadlessMu.Unlock()
+}
+
+func drainActiveHeadless() {
+	activeHeadlessMu.Lock()
+	apps := append([]*app(nil), activeHeadless...)
+	activeHeadlessMu.Unlock()
+	for _, a := range apps {
+		a.drainHeadlessPosts()
+	}
+}
+
 // newTestApp opens a fresh store in a temporary folder, offline, so the pages
 // show their sample data without any network request.
 func newTestApp(t *testing.T) *app {
@@ -40,7 +103,12 @@ func newTestApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(a.closeBarInstances)
+	registerHeadlessApp(a)
+	t.Cleanup(func() {
+		unregisterHeadlessApp(a)
+		a.closeHeadless()
+		a.closeBarInstances()
+	})
 	return a
 }
 
@@ -70,9 +138,11 @@ func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 // settle draws frames until page transitions and animations are done, as a
 // user would see the page once it is still.
 func settle(tt *ui.Tester) {
+	drainActiveHeadless()
 	tt.Frame()
-	for i := 0; i < 60 && tt.FramePending(); i++ {
+	for i := 0; i < 60 && tt.FrameRequested(); i++ {
 		tt.Advance(50 * time.Millisecond)
+		drainActiveHeadless()
 		tt.Frame()
 	}
 }
@@ -158,7 +228,7 @@ func TestEditorPage(t *testing.T) {
 	savePNG(t, tt, "2-editor")
 
 	// A script is edited as a script: no table of values beside its source.
-	if _, ok := tt.Access("录入数据"); ok {
+	if _, ok := tt.AccessNamed("录入数据"); ok {
 		t.Error("the script editor still has the data-entry panel")
 	}
 

@@ -3,7 +3,6 @@ package main
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	"github.com/egoist/mygo/ui"
 )
 
 // updateChoices are the update sources, in the order of the settings row:
@@ -36,27 +35,29 @@ func updateLine() string {
 
 // updateGroup is the settings group for updates: the version, a check now,
 // where updates come from, and the daily check.
-func (a *app) updateGroup(c *ui.Context, compact bool) {
+func (a *app) updateGroup(compact bool) {
 	if isAndroid() {
 		// A phone has no updater of its own: it finds the newest APK, and the
 		// user installs it.
-		group(c, tr("更新"), compact, row{title: tr("检查更新"),
+		group(tr("更新"), compact, row{title: tr("检查更新"),
 			note: a.androidUpdateLine() + " · " + tr("当前版本 ") + versionString(),
 			control: func() {
-				if btn(c, tr("立即检查")).Clicked() {
+				btn(tr("立即检查")).OnClick(func() {
 					a.checkAPK()
-				}
-				if a.apkNewer() != nil && primaryBtn(c, tr("下载 APK")).Clicked() {
-					a.androidRelease()
+				})
+				if a.apkNewer() != nil {
+					primaryBtn(tr("下载 APK")).OnClick(func() {
+						a.androidRelease()
+					})
 				}
 			}})
 		return
 	}
 	rows := []row{
 		{title: tr("检查更新"), note: updateLine() + " · " + tr("当前版本 ") + versionString(), control: func() {
-			if btn(c, tr("立即检查")).Clicked() {
+			btn(tr("立即检查")).OnClick(func() {
 				updater.CheckForUpdates()
-			}
+			})
 		}},
 	}
 	if mygo.Updater.Enabled() {
@@ -72,19 +73,20 @@ func (a *app) updateGroup(c *ui.Context, compact bool) {
 							cur = i
 						}
 					}
-					if choose(c, &cur, names...) {
+					choose(&cur, func() {
 						a.set.UpdateSource = updateChoices[cur]
 						a.persistSettings()
 						applyUpdateSource(a.set.UpdateSource)
-					}
+					}, names...)
 				}},
 			row{title: tr("自动检查更新"), note: tr("每天看一次，装之前会先问你。"), control: func() {
 				on := updater.AutomaticChecks()
-				if toggle(c, &on) {
+				toggle(&on, func() {
 					updater.SetAutomaticChecks(on)
-				}
+					a.bump()
+				})
 			}},
 		)
 	}
-	group(c, tr("更新"), compact, rows...)
+	group(tr("更新"), compact, rows...)
 }

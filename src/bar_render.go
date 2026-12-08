@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -14,16 +15,16 @@ import (
 // Auto, Light, or Dark preview/display mode.
 type barTheme struct {
 	dark           bool
-	surface        ui.Color
-	surfaceHover   ui.Color
-	surfacePressed ui.Color
-	text           ui.Color
-	textMuted      ui.Color
-	accent         ui.Color
-	warning        ui.Color
-	danger         ui.Color
-	success        ui.Color
-	border         ui.Color
+	surface        style.Color
+	surfaceHover   style.Color
+	surfacePressed style.Color
+	text           style.Color
+	textMuted      style.Color
+	accent         style.Color
+	warning        style.Color
+	danger         style.Color
+	success        style.Color
+	border         style.Color
 }
 
 const (
@@ -32,8 +33,8 @@ const (
 	barThemeDark  = 2
 )
 
-func barThemeFor(c *ui.Context, mode int) barTheme {
-	dark := pal(c).dark
+func barThemeFor(mode int) barTheme {
+	dark := pal().dark
 	switch mode {
 	case barThemeLight:
 		dark = false
@@ -73,22 +74,22 @@ func (th barTheme) toBarUI(vibrancy bool) barui.Theme {
 	return out
 }
 
-func (th barTheme) color(name string, fallback ui.Color) ui.Color {
+func (th barTheme) color(name string, fallback style.Color) style.Color {
 	return th.toBarUI(false).Color(name, fallback)
 }
 
 // renderBarPanel paints a .bar Snapshot panel inside a rounded card matching
 // the Metrix.Bar floating panel / preview appearance.
-func renderBarPanel(c *ui.Context, snap bar.Snapshot, th barTheme, width float32, onAction func(string)) ui.Element {
-	return renderBarPanelInteractive(c, snap, th, width, "", onAction, nil)
+func renderBarPanel(snap bar.Snapshot, th barTheme, width float32, onAction func(string)) ui.Element {
+	return renderBarPanelInteractive(snap, th, width, "", onAction, nil)
 }
 
-func renderBarPanelInteractive(c *ui.Context, snap bar.Snapshot, th barTheme, width float32, material string, onAction func(string), onActionArg func(string, any)) ui.Element {
+func renderBarPanelInteractive(snap bar.Snapshot, th barTheme, width float32, material string, onAction func(string), onActionArg func(string, any)) ui.Element {
 	reqW := float32(0)
 	if width != 300 && width > 0 {
 		reqW = width
 	}
-	return barui.RenderPanel(c, snap, th.toBarUI(false), barui.RenderOptions{
+	return barui.RenderPanel(snap, th.toBarUI(false), barui.RenderOptions{
 		Width:       reqW,
 		Material:    material,
 		LoadingText: tr("加载中…"),
@@ -98,12 +99,12 @@ func renderBarPanelInteractive(c *ui.Context, snap bar.Snapshot, th barTheme, wi
 	})
 }
 
-func renderBarNode(c *ui.Context, n *bar.Node, th barTheme, onAction func(string)) {
-	renderBarNodeInteractive(c, n, th, false, onAction, nil)
+func renderBarNode(n *bar.Node, th barTheme, onAction func(string)) {
+	renderBarNodeInteractive(n, th, false, onAction, nil)
 }
 
-func renderBarNodeInteractive(c *ui.Context, n *bar.Node, th barTheme, vibrancy bool, onAction func(string), onActionArg func(string, any)) {
-	barui.RenderNode(c, n, th.toBarUI(vibrancy), barui.RenderOptions{
+func renderBarNodeInteractive(n *bar.Node, th barTheme, vibrancy bool, onAction func(string), onActionArg func(string, any)) {
+	barui.RenderNode(n, th.toBarUI(vibrancy), barui.RenderOptions{
 		LoadingText: tr("加载中…"),
 		IconLookup:  icon,
 		OnAction:    onAction,

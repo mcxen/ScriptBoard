@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // Role identifies the visual purpose of a color so dark/light adaptation
@@ -25,11 +25,11 @@ const (
 // literal colors and semantic fallbacks.
 type Palette struct {
 	Dark       bool
-	Surface    ui.Color
-	SurfaceAlt ui.Color
-	Text       ui.Color
-	TextMuted  ui.Color
-	Border     ui.Color
+	Surface    style.Color
+	SurfaceAlt style.Color
+	Text       style.Color
+	TextMuted  style.Color
+	Border     style.Color
 }
 
 // DefaultPalette returns the base ScriptBoard dark or light Paper & Ink palette.
@@ -37,20 +37,20 @@ func DefaultPalette(dark bool) Palette {
 	if dark {
 		return Palette{
 			Dark:       true,
-			Surface:    ui.Hex("#1C1C1F"),
-			SurfaceAlt: ui.Hex("#242428"),
-			Text:       ui.Hex("#F0EFEA"),
-			TextMuted:  ui.Hex("#9D9A93"),
-			Border:     ui.RGBA(255, 255, 255, 0.10),
+			Surface:    style.Hex("#1C1C1F"),
+			SurfaceAlt: style.Hex("#242428"),
+			Text:       style.Hex("#F0EFEA"),
+			TextMuted:  style.Hex("#9D9A93"),
+			Border:     style.RGBA(255, 255, 255, 0.10),
 		}
 	}
 	return Palette{
 		Dark:       false,
-		Surface:    ui.Hex("#FFFFFF"),
-		SurfaceAlt: ui.Hex("#F5F4F0"),
-		Text:       ui.Hex("#181715"),
-		TextMuted:  ui.Hex("#625F59"),
-		Border:     ui.RGBA(28, 25, 23, 0.10),
+		Surface:    style.Hex("#FFFFFF"),
+		SurfaceAlt: style.Hex("#F5F4F0"),
+		Text:       style.Hex("#181715"),
+		TextMuted:  style.Hex("#625F59"),
+		Border:     style.RGBA(28, 25, 23, 0.10),
 	}
 }
 
@@ -59,7 +59,7 @@ func DefaultPalette(dark bool) Palette {
 // example a saturated #2563EB or #0F172A container inside light mode, or an
 // amber #F59E0B badge inside dark mode), Text, TextMuted, Border, and
 // SurfaceAlt follow the effective surface polarity.
-func (p Palette) WithSurface(bg ui.Color) Palette {
+func (p Palette) WithSurface(bg style.Color) Palette {
 	if bg.A == 0 {
 		return p
 	}
@@ -81,60 +81,60 @@ func (p Palette) WithSurface(bg ui.Color) Palette {
 	return p
 }
 
-var namedColors = map[string]ui.Color{
-	"black":       ui.RGB(0, 0, 0),
-	"white":       ui.RGB(255, 255, 255),
-	"gray":        ui.RGB(128, 128, 128),
-	"grey":        ui.RGB(128, 128, 128),
-	"darkgray":    ui.RGB(169, 169, 169),
-	"darkgrey":    ui.RGB(169, 169, 169),
-	"lightgray":   ui.RGB(211, 211, 211),
-	"lightgrey":   ui.RGB(211, 211, 211),
-	"dimgray":     ui.RGB(105, 105, 105),
-	"dimgrey":     ui.RGB(105, 105, 105),
-	"silver":      ui.RGB(192, 192, 192),
-	"slategray":   ui.RGB(112, 128, 144),
-	"slategrey":   ui.RGB(112, 128, 144),
-	"whitesmoke":  ui.RGB(245, 245, 245),
-	"gainsboro":   ui.RGB(220, 220, 220),
-	"snow":        ui.RGB(255, 250, 250),
-	"ivory":       ui.RGB(255, 255, 240),
-	"red":         ui.RGB(239, 68, 68),
-	"green":       ui.RGB(16, 185, 129),
-	"blue":        ui.RGB(37, 99, 235),
-	"yellow":      ui.RGB(234, 179, 8),
-	"orange":      ui.RGB(249, 115, 22),
-	"purple":      ui.RGB(139, 92, 246),
-	"pink":        ui.RGB(236, 72, 153),
-	"cyan":        ui.RGB(6, 182, 212),
-	"aqua":        ui.RGB(0, 255, 255),
-	"teal":        ui.RGB(20, 184, 166),
-	"indigo":      ui.RGB(99, 102, 241),
-	"violet":      ui.RGB(139, 92, 246),
-	"navy":        ui.RGB(0, 0, 128),
-	"maroon":      ui.RGB(128, 0, 0),
-	"olive":       ui.RGB(128, 128, 0),
-	"lime":        ui.RGB(34, 197, 94),
-	"gold":        ui.RGB(245, 158, 11),
-	"coral":       ui.RGB(255, 127, 80),
-	"crimson":     ui.RGB(220, 20, 60),
-	"brown":       ui.RGB(165, 42, 42),
-	"amber":       ui.RGB(245, 158, 11),
-	"emerald":     ui.RGB(16, 185, 129),
-	"rose":        ui.RGB(244, 63, 94),
-	"slate":       ui.RGB(100, 116, 139),
+var namedColors = map[string]style.Color{
+	"black":      style.RGB(0, 0, 0),
+	"white":      style.RGB(255, 255, 255),
+	"gray":       style.RGB(128, 128, 128),
+	"grey":       style.RGB(128, 128, 128),
+	"darkgray":   style.RGB(169, 169, 169),
+	"darkgrey":   style.RGB(169, 169, 169),
+	"lightgray":  style.RGB(211, 211, 211),
+	"lightgrey":  style.RGB(211, 211, 211),
+	"dimgray":    style.RGB(105, 105, 105),
+	"dimgrey":    style.RGB(105, 105, 105),
+	"silver":     style.RGB(192, 192, 192),
+	"slategray":  style.RGB(112, 128, 144),
+	"slategrey":  style.RGB(112, 128, 144),
+	"whitesmoke": style.RGB(245, 245, 245),
+	"gainsboro":  style.RGB(220, 220, 220),
+	"snow":       style.RGB(255, 250, 250),
+	"ivory":      style.RGB(255, 255, 240),
+	"red":        style.RGB(239, 68, 68),
+	"green":      style.RGB(16, 185, 129),
+	"blue":       style.RGB(37, 99, 235),
+	"yellow":     style.RGB(234, 179, 8),
+	"orange":     style.RGB(249, 115, 22),
+	"purple":     style.RGB(139, 92, 246),
+	"pink":       style.RGB(236, 72, 153),
+	"cyan":       style.RGB(6, 182, 212),
+	"aqua":       style.RGB(0, 255, 255),
+	"teal":       style.RGB(20, 184, 166),
+	"indigo":     style.RGB(99, 102, 241),
+	"violet":     style.RGB(139, 92, 246),
+	"navy":       style.RGB(0, 0, 128),
+	"maroon":     style.RGB(128, 0, 0),
+	"olive":      style.RGB(128, 128, 0),
+	"lime":       style.RGB(34, 197, 94),
+	"gold":       style.RGB(245, 158, 11),
+	"coral":      style.RGB(255, 127, 80),
+	"crimson":    style.RGB(220, 20, 60),
+	"brown":      style.RGB(165, 42, 42),
+	"amber":      style.RGB(245, 158, 11),
+	"emerald":    style.RGB(16, 185, 129),
+	"rose":       style.RGB(244, 63, 94),
+	"slate":      style.RGB(100, 116, 139),
 }
 
 // Parse parses a CSS hex (#RGB, #RGBA, #RRGGBB, #RRGGBBAA), rgb()/rgba(),
 // transparent, or CSS named color literal into a ui.Color without panicking.
-func Parse(raw string) (ui.Color, bool) {
+func Parse(raw string) (style.Color, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	low := strings.ToLower(s)
 	if low == "transparent" {
-		return ui.Color{}, true
+		return style.Color{}, true
 	}
 	if strings.HasPrefix(s, "#") {
 		return parseHexColor(s)
@@ -145,10 +145,10 @@ func Parse(raw string) (ui.Color, bool) {
 	if c, ok := namedColors[low]; ok {
 		return c, true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
-func parseHexColor(s string) (ui.Color, bool) {
+func parseHexColor(s string) (style.Color, bool) {
 	h := strings.TrimPrefix(s, "#")
 	switch len(h) {
 	case 3:
@@ -156,7 +156,7 @@ func parseHexColor(s string) (ui.Color, bool) {
 		g, ok2 := parseHexByte(h[1:2] + h[1:2])
 		b, ok3 := parseHexByte(h[2:3] + h[2:3])
 		if ok1 && ok2 && ok3 {
-			return ui.RGB(r, g, b), true
+			return style.RGB(r, g, b), true
 		}
 	case 4:
 		r, ok1 := parseHexByte(h[0:1] + h[0:1])
@@ -164,14 +164,14 @@ func parseHexColor(s string) (ui.Color, bool) {
 		b, ok3 := parseHexByte(h[2:3] + h[2:3])
 		a, ok4 := parseHexByte(h[3:4] + h[3:4])
 		if ok1 && ok2 && ok3 && ok4 {
-			return ui.RGBA(r, g, b, float32(a)/255), true
+			return style.RGBA(r, g, b, float32(a)/255), true
 		}
 	case 6:
 		r, ok1 := parseHexByte(h[0:2])
 		g, ok2 := parseHexByte(h[2:4])
 		b, ok3 := parseHexByte(h[4:6])
 		if ok1 && ok2 && ok3 {
-			return ui.RGB(r, g, b), true
+			return style.RGB(r, g, b), true
 		}
 	case 8:
 		r, ok1 := parseHexByte(h[0:2])
@@ -179,10 +179,10 @@ func parseHexColor(s string) (ui.Color, bool) {
 		b, ok3 := parseHexByte(h[4:6])
 		a, ok4 := parseHexByte(h[6:8])
 		if ok1 && ok2 && ok3 && ok4 {
-			return ui.RGBA(r, g, b, float32(a)/255), true
+			return style.RGBA(r, g, b, float32(a)/255), true
 		}
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 func parseHexByte(s string) (uint8, bool) {
@@ -190,7 +190,7 @@ func parseHexByte(s string) (uint8, bool) {
 	return uint8(v), err == nil
 }
 
-func parseRGBFunc(s string) (ui.Color, bool) {
+func parseRGBFunc(s string) (style.Color, bool) {
 	low := strings.ToLower(s)
 	inner := ""
 	isRGBA := false
@@ -201,17 +201,17 @@ func parseRGBFunc(s string) (ui.Color, bool) {
 	case strings.HasPrefix(low, "rgb(") && strings.HasSuffix(low, ")"):
 		inner = s[4 : len(s)-1]
 	default:
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	parts := strings.Split(inner, ",")
 	if len(parts) < 3 {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	r, err1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
 	g, err2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 	b, err3 := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
 	if err1 != nil || err2 != nil || err3 != nil {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	clampByte := func(v float64) uint8 {
 		if v < 0 {
@@ -225,16 +225,16 @@ func parseRGBFunc(s string) (ui.Color, bool) {
 	if isRGBA && len(parts) >= 4 {
 		a, err4 := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
 		if err4 != nil {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		a = clamp01(a)
-		return ui.RGBA(clampByte(r), clampByte(g), clampByte(b), float32(a)), true
+		return style.RGBA(clampByte(r), clampByte(g), clampByte(b), float32(a)), true
 	}
-	return ui.RGB(clampByte(r), clampByte(g), clampByte(b)), true
+	return style.RGB(clampByte(r), clampByte(g), clampByte(b)), true
 }
 
 // RelativeLuminance computes the WCAG 2.1 relative luminance (0..1) of an sRGB color.
-func RelativeLuminance(c ui.Color) float64 {
+func RelativeLuminance(c style.Color) float64 {
 	linear := func(channel uint8) float64 {
 		v := float64(channel) / 255.0
 		if v <= 0.04045 {
@@ -246,7 +246,7 @@ func RelativeLuminance(c ui.Color) float64 {
 }
 
 // CompositeOver blends straight-alpha fg over bg using Porter-Duff source-over.
-func CompositeOver(fg, bg ui.Color) ui.Color {
+func CompositeOver(fg, bg style.Color) style.Color {
 	fa := float64(fg.A) / 255.0
 	if fa >= 1 {
 		return fg
@@ -257,28 +257,28 @@ func CompositeOver(fg, bg ui.Color) ui.Color {
 	ba := float64(bg.A) / 255.0
 	outA := fa + ba*(1-fa)
 	if outA <= 0 {
-		return ui.Color{}
+		return style.Color{}
 	}
 	blend := func(fc, bc uint8) uint8 {
 		v := (float64(fc)*fa + float64(bc)*ba*(1-fa)) / outA
 		return floatToByte(v / 255.0)
 	}
-	return ui.Color{
-		R: blend(fg.R, bg.R),
-		G: blend(fg.G, bg.G),
-		B: blend(fg.B, bg.B),
-		A: floatToByte(outA),
-	}
+	return style.RGBA(
+		blend(fg.R, bg.R),
+		blend(fg.G, bg.G),
+		blend(fg.B, bg.B),
+		float32(floatToByte(outA))/255,
+	)
 }
 
 // ContrastRatio returns the WCAG 2.1 contrast ratio between fg composited over
 // bg and bg itself (1.0 .. 21.0).
-func ContrastRatio(fg, bg ui.Color) float64 {
+func ContrastRatio(fg, bg style.Color) float64 {
 	effBG := bg
 	if effBG.A == 0 {
-		effBG = ui.RGB(bg.R, bg.G, bg.B)
+		effBG = style.RGB(bg.R, bg.G, bg.B)
 	} else if effBG.A < 255 {
-		effBG = ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 255}
+		effBG = style.RGB(bg.R, bg.G, bg.B)
 	}
 	comp := CompositeOver(fg, effBG)
 	l1 := RelativeLuminance(comp)
@@ -290,7 +290,7 @@ func ContrastRatio(fg, bg ui.Color) float64 {
 }
 
 // ToHSL converts sRGB bytes to HSL where h is degrees [0..360) and s, l are [0..1].
-func ToHSL(c ui.Color) (h, s, l float64) {
+func ToHSL(c style.Color) (h, s, l float64) {
 	r := float64(c.R) / 255.0
 	g := float64(c.G) / 255.0
 	b := float64(c.B) / 255.0
@@ -323,12 +323,12 @@ func ToHSL(c ui.Color) (h, s, l float64) {
 }
 
 // FromHSL converts HSL (h in degrees, s, l in [0..1]) and byte alpha into ui.Color.
-func FromHSL(h, s, l float64, a uint8) ui.Color {
+func FromHSL(h, s, l float64, a uint8) style.Color {
 	s = clamp01(s)
 	l = clamp01(l)
 	if s == 0 {
 		v := floatToByte(l)
-		return ui.Color{R: v, G: v, B: v, A: a}
+		return style.RGBA(v, v, v, float32(a)/255)
 	}
 	hue := math.Mod(h, 360)
 	if hue < 0 {
@@ -360,27 +360,27 @@ func FromHSL(h, s, l float64, a uint8) ui.Color {
 		}
 		return p
 	}
-	return ui.Color{
-		R: floatToByte(hue2rgb(hNorm + 1.0/3.0)),
-		G: floatToByte(hue2rgb(hNorm)),
-		B: floatToByte(hue2rgb(hNorm - 1.0/3.0)),
-		A: a,
-	}
+	return style.RGBA(
+		floatToByte(hue2rgb(hNorm+1.0/3.0)),
+		floatToByte(hue2rgb(hNorm)),
+		floatToByte(hue2rgb(hNorm-1.0/3.0)),
+		float32(a)/255,
+	)
 }
 
 // IsNeutral reports whether c is achromatic or cool/warm neutral (low RGB
 // chroma <= 0.16), distinguishing grayscale/slate inks and surfaces from
 // saturated chromatic hues.
-func IsNeutral(c ui.Color) bool {
+func IsNeutral(c style.Color) bool {
 	maxC := max(c.R, max(c.G, c.B))
 	minC := min(c.R, min(c.G, c.B))
 	return float64(maxC-minC)/255.0 <= 0.16
 }
 
 // OnColor returns high-contrast foreground ink (#FFFFFF or #141821) for bg.
-func OnColor(bg ui.Color) ui.Color {
-	white := ui.Hex("#FFFFFF")
-	darkInk := ui.Hex("#141821")
+func OnColor(bg style.Color) style.Color {
+	white := style.Hex("#FFFFFF")
+	darkInk := style.Hex("#141821")
 	if ContrastRatio(white, bg) >= ContrastRatio(darkInk, bg) {
 		return white
 	}
@@ -389,7 +389,7 @@ func OnColor(bg ui.Color) ui.Color {
 
 // EnsureContrast adapts fg when needed so ContrastRatio(result, bg) >= minCR.
 // Colors that already meet minCR are returned untouched.
-func EnsureContrast(fg, bg ui.Color, minCR float64) ui.Color {
+func EnsureContrast(fg, bg style.Color, minCR float64) style.Color {
 	if fg.A == 0 || ContrastRatio(fg, bg) >= minCR {
 		return fg
 	}
@@ -397,7 +397,7 @@ func EnsureContrast(fg, bg ui.Color, minCR float64) ui.Color {
 	h, s, l := ToHSL(fg)
 	neutral := IsNeutral(fg)
 
-	var cand ui.Color
+	var cand style.Color
 	if neutral {
 		if bgDark {
 			invL := clampRange(1.0-l, 0.62, 0.96)
@@ -488,20 +488,20 @@ func EnsureContrast(fg, bg ui.Color, minCR float64) ui.Color {
 		loA, hiA := int(cand.A), 255
 		for loA < hiA {
 			midA := (loA + hiA) / 2
-			testCol := ui.Color{R: cand.R, G: cand.G, B: cand.B, A: uint8(midA)}
+			testCol := style.RGBA(cand.R, cand.G, cand.B, float32(midA)/255)
 			if ContrastRatio(testCol, bg) >= minCR {
 				hiA = midA
 			} else {
 				loA = midA + 1
 			}
 		}
-		cand.A = uint8(hiA)
+		cand = style.RGBA(cand.R, cand.G, cand.B, float32(hiA)/255)
 	}
 	return cand
 }
 
 // Adapt converts col for the given visual Role and target Palette.
-func Adapt(col ui.Color, role Role, pal Palette) ui.Color {
+func Adapt(col style.Color, role Role, pal Palette) style.Color {
 	if col.A == 0 {
 		return col
 	}
@@ -525,7 +525,7 @@ func Adapt(col ui.Color, role Role, pal Palette) ui.Color {
 	}
 }
 
-func adaptSurface(col ui.Color, pal Palette) ui.Color {
+func adaptSurface(col style.Color, pal Palette) style.Color {
 	h, s, l := ToHSL(col)
 	a := float64(col.A) / 255.0
 	neutral := IsNeutral(col)
@@ -537,7 +537,7 @@ func adaptSurface(col ui.Color, pal Palette) ui.Color {
 			return FromHSL(222, 0.16, darkL, col.A)
 		}
 		if neutral && l <= 0.35 && a < 0.75 {
-			return ui.RGBA(255, 255, 255, float32(clampRange(a*1.35, 0.05, 0.24)))
+			return style.RGBA(255, 255, 255, float32(clampRange(a*1.35, 0.05, 0.24)))
 		}
 		if !neutral && l >= 0.80 && a >= 0.75 {
 			base := pal.Surface
@@ -553,22 +553,22 @@ func adaptSurface(col ui.Color, pal Palette) ui.Color {
 	}
 
 	if neutral && l >= 0.85 && a > 0 && a <= 0.25 {
-		return ui.RGBA(15, 23, 42, float32(clampRange(a*0.85, 0.035, 0.14)))
+		return style.RGBA(15, 23, 42, float32(clampRange(a*0.85, 0.035, 0.14)))
 	}
 	return col
 }
 
-func adaptBorder(col ui.Color, pal Palette) ui.Color {
+func adaptBorder(col style.Color, pal Palette) style.Color {
 	_, _, l := ToHSL(col)
 	a := float64(col.A) / 255.0
 	neutral := IsNeutral(col)
 
 	if pal.Dark {
 		if neutral && l >= 0.65 && a >= 0.45 {
-			return ui.RGBA(255, 255, 255, float32(clampRange(0.10+(1.0-l)*0.25, 0.09, 0.22)))
+			return style.RGBA(255, 255, 255, float32(clampRange(0.10+(1.0-l)*0.25, 0.09, 0.22)))
 		}
 		if neutral && l <= 0.35 {
-			return ui.RGBA(255, 255, 255, float32(clampRange(math.Max(a*1.2, 0.10), 0.08, 0.26)))
+			return style.RGBA(255, 255, 255, float32(clampRange(math.Max(a*1.2, 0.10), 0.08, 0.26)))
 		}
 		surface := pal.Surface
 		if surface.A == 0 {
@@ -578,7 +578,7 @@ func adaptBorder(col ui.Color, pal Palette) ui.Color {
 	}
 
 	if neutral && l >= 0.85 && a <= 0.35 {
-		return ui.RGBA(15, 23, 42, float32(clampRange(a*0.85, 0.07, 0.20)))
+		return style.RGBA(15, 23, 42, float32(clampRange(a*0.85, 0.07, 0.20)))
 	}
 	return col
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/store"
@@ -285,21 +286,106 @@ func (a *app) gridGap() float32 {
 	return cardGap
 }
 
-// homeGrid draws the cards in a single wrapping row whose widths are computed
-// by packRows so each row fills the full content width. Keeping every card as a
-// keyed direct child of one row preserves element identity (and active corner
-// resize drags) even when a card wraps onto another line while being resized.
-func (a *app) homeGrid(c *ui.Context, items []placed) {
+// homeGrid draws the cards in a single wrapping row using keyed ui.For rows so
+// active corner resize drags and drag-reorder preserve handle identity across
+// reactive updates and row wrapping.
+func (a *app) homeGrid(c *ui.Context) {
+	p := pal()
+	_ = p
+	ui.Row().Style(
+		s.Wrap(true),
+		s.Dynamic(func() s.Attr {
+			_ = skinSig.Get()
+			return s.Gap(a.gridGap())
+		}),
+		s.Align(s.Start),
+	).Children(func() {
+		ui.For(func() []string {
+			a.trackUI()
+			_, ids := a.homeLayoutItems(c)
+			return ids
+		}, func(id string) string { return id }, func(id string) {
+			a.homeCardSlot(c, id)
+		})
+	})
+}
+
+func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
+	if c != nil {
+		if sz := c.Size().Get(); sz.Width > 0 {
+			a.width, a.height = sz.Width, sz.Height
+		}
+	}
+	scripts := a.activeHomeScripts()
+	cols := colsFor(a.contentW(), a.compact)
 	gap := a.gridGap()
-	rawUnit := (a.contentW() - gap*float32(a.cols-1)) / float32(a.cols)
-	a.unit = float32(math.Floor(float64(rawUnit)*100)) / 100
-	ui.Row(c).Wrap().Gap(gap).AlignItems(ui.Start).Children(func() {
-		for _, row := range packRows(items, a.cols) {
-			for _, it := range row {
+	rawUnit := (a.contentW() - gap*float32(cols-1)) / float32(cols)
+	unit := float32(math.Floor(float64(rawUnit)*100)) / 100
+	a.cols = cols
+	a.unit = unit
+	items := make([]placed, 0, len(scripts))
+	ids := make([]string, 0, len(scripts))
+	for _, sc := range scripts {
+		ids = append(ids, sc.ID)
+		items = append(items, placed{sc: sc, box: a.boxOf(sc.ID)})
+	}
+	a.homeIDs = ids
+	return packRows(items, cols), ids
+}
+
+func (a *app) homeCardGeometry(c *ui.Context, id string) (store.Script, store.CardBox, int, float32, bool) {
+	rows, _ := a.homeLayoutItems(c)
+	gap := a.gridGap()
+	for _, row := range rows {
+		for _, it := range row {
+			if it.sc.ID == id {
 				w := a.unit*float32(it.span) + gap*float32(it.span-1)
-				a.card(c.Key("card:"+it.sc.ID), it.sc, it.box, it.span, w)
+				return it.sc, it.box, it.span, w, true
 			}
 		}
+	}
+	return store.Script{}, store.CardBox{}, 0, 0, false
+}
+
+func (a *app) homeCardSlot(c *ui.Context, id string) {
+	slot := ui.Box().Style(
+		s.NoShrink(true),
+		s.Dynamic(func() s.Attr {
+			a.trackUI()
+			_, _, _, w, ok := a.homeCardGeometry(c, id)
+			if !ok {
+				return s.Width(0)
+			}
+			return s.Width(w)
+		}),
+		s.Dynamic(func() s.Attr {
+			a.trackUI()
+			_, b, _, _, ok := a.homeCardGeometry(c, id)
+			if !ok {
+				return s.MinHeight(0)
+			}
+			return s.MinHeight(b.Height * a.scale())
+		}),
+	)
+	slot.Children(func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			sc, b, span, w, ok := a.homeCardGeometry(c, id)
+			if !ok {
+				return
+			}
+			a.card(sc, b, span, w)
+		})
+		ui.DynamicOn(func() bool {
+			a.trackUI()
+			sc, _, _, _, ok := a.homeCardGeometry(c, id)
+			return ok && a.editing && !a.compact && sc.Home
+		}, func(show bool) {
+			if !show {
+				return
+			}
+			a.resizeHandle(c, id)
+		})
 	})
 }
 
@@ -309,10 +395,11 @@ type cardRef struct{ id string }
 // resize is a card being resized by its corner: where it was when the drag
 // began, and how far the corner has moved since.
 type resize struct {
-	id     string
-	span   int
-	height float32
-	dx, dy float32
+	id             string
+	span           int
+	height         float32
+	startX, startY float32
+	dx, dy         float32
 }
 
 func (a *app) recordCardRenderedH(id string, h float32) {
@@ -330,53 +417,74 @@ var resizeGripSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/s
 
 func applyEditCardBorder(el ui.Element, p palette, resizing bool) {
 	if resizing {
-		el.Border(2, p.accent).BorderStyle(ui.BorderDashed)
+		el.Style(s.BorderWidth(2), s.BorderColor(p.accent), s.BorderStyle(s.Dashed))
 		return
 	}
-	if el.Hovered() {
-		el.Border(1, p.accent.Alpha(0.85)).BorderStyle(ui.BorderDashed)
-		return
-	}
-	el.Border(1, p.muted.Alpha(0.6)).BorderStyle(ui.BorderDashed)
+	el.Style(
+		s.BorderWidth(1), s.BorderColor(p.muted.Alpha(0.6)), s.BorderStyle(s.Dashed),
+		s.Hover(s.BorderColor(p.accent.Alpha(0.85))),
+	)
 }
 
-// resizeHandle is the corner a card is resized by in edit mode. It renders as
-// a subtle corner grip tucked inside the bottom-right corner without an ugly
-// boxed arrow button, while keeping a stable key across size classes.
-func (a *app) resizeHandle(c *ui.Context, id string, span int, b store.CardBox, actualH float32) {
-	p := pal(c)
-	active := a.rz != nil && a.rz.id == id
-	h := ui.Row(c.Key("resize:"+id)).
-		Absolute().Right(3).Bottom(3).
-		Size(18, 18).
-		AlignItems(ui.End).Justify(ui.End).
-		Padding(0, 2, 2, 0).
-		Cursor(ui.CursorResizeNWSE).
-		Label("resize:" + id)
-	fg := p.muted.Alpha(0.75)
-	if active || h.Hovered() {
-		fg = p.accent
-	}
+// resizeHandle is the corner a card is resized by in edit mode.
+func (a *app) resizeHandle(c *ui.Context, id string) {
+	p := pal()
+	h := ui.Row().Key("resize:"+id).
+		Style(
+			s.Position(s.Absolute), s.Right(3), s.Bottom(3),
+			s.Width(18), s.Height(18),
+			s.Align(s.End), s.Justify(s.End), s.Padding(0, 2, 2, 0),
+			s.Cursor(s.CursorResizeNWSE),
+		).
+		Label("resize:" + id).Group()
 	h.Children(func() {
-		ui.Icon(c, resizeGripSVG).FontSize(12).TextColor(fg).PassThrough()
+		ui.Icon(resizeGripSVG).Style(
+			s.FontSize(12),
+			s.Dynamic(func() s.Attr {
+				a.trackUI()
+				if a.rz != nil && a.rz.id == id {
+					return s.TextColor(p.accent)
+				}
+				return s.TextColor(p.muted.Alpha(0.75))
+			}),
+			s.GroupHover(s.TextColor(p.accent)),
+		).PassThrough(true)
 	})
-	dx, dy, ok := h.Dragged()
-	switch {
-	case ok:
-		if a.rz == nil || a.rz.id != id {
-			startH := actualH
+	h.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			sc, b, span, _, ok := a.homeCardGeometry(c, id)
+			if !ok || !sc.Home {
+				return
+			}
+			startH := a.cardRenderedH[id]
 			if startH <= 0 {
 				startH = b.Height
 			}
-			a.rz = &resize{id: id, span: span, height: startH}
+			a.rz = &resize{
+				id:     id,
+				span:   span,
+				height: startH,
+				startX: ev.Window.X,
+				startY: ev.Window.Y,
+			}
+			a.bump()
+		case ui.PointerMove:
+			if a.rz == nil || a.rz.id != id {
+				return
+			}
+			a.rz.dx = ev.Window.X - a.rz.startX
+			a.rz.dy = ev.Window.Y - a.rz.startY
+			a.applyResize()
+			a.bump()
+		case ui.PointerRelease, ui.PointerCancel:
+			if a.rz != nil && a.rz.id == id {
+				a.rz = nil
+				a.persistSettings()
+				a.bump()
+			}
 		}
-		a.rz.dx += dx
-		a.rz.dy += dy
-		a.applyResize()
-	case a.rz != nil && a.rz.id == id:
-		a.rz = nil
-		a.persistSettings()
-	}
+	})
 }
 
 func snapCardHeight(rawH float32, selfID string, rendered map[string]float32) float32 {

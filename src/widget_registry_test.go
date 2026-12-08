@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -31,16 +32,16 @@ func TestComponentRegistryCanSwapAndReplaceRenderer(t *testing.T) {
 	called := false
 	registerComponent(componentAdapter{
 		typ: "kv",
-		fullFn: func(c *ui.Context, req ComponentRenderReq) ui.Element {
+		fullFn: func(req ComponentRenderReq) ui.Element {
 			called = true
-			return ui.Text(c, "custom-kv-renderer")
+			return ui.Text("custom-kv-renderer")
 		},
 	})
 	a := newTestApp(t)
 	res := engine.Result{Chart: &engine.Chart{Type: "kv", KV: []engine.KVItem{{Label: "k", Value: "v"}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		v, adapted, sub := resolveComponent(res, "")
-		v.RenderFull(c, ComponentRenderReq{App: a, Result: adapted, Style: sub, Full: true})
+		v.RenderFull(ComponentRenderReq{App: a, Result: adapted, Style: sub, Full: true})
 	}, 400, 200)
 	settle(tt)
 	if !called || !tt.HasText("custom-kv-renderer") {
@@ -105,10 +106,10 @@ func TestTableWidgetSortFilterAndCopy(t *testing.T) {
 			{"SOL", "210", "+5.10%", "ok"},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		applySkin(c)
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			a.tableWidgetView(c, "test-tb", spec, true, 0)
+	tt := ui.NewTester(func() {
+		applySkin()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() {
+			a.tableWidgetView("test-tb", spec, true, 0)
 		})
 	}, 700, 420)
 	settle(tt)

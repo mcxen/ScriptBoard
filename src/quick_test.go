@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -14,15 +15,15 @@ func TestQuickEntryFitsTheCard(t *testing.T) {
 	a := newTestApp(t)
 	in := engine.ManualInput{Metric: "gold", Label: "金价实时报价很长的名字", Unit: "元/克", Step: 0.1}
 	const cardW = 300
-	view := func(c *ui.Context) {
-		applySkin(c)
-		ui.Row(c).Width(cardW).Children(func() {
-			a.quickEntry(c, "quick-test", in)
+	view := func() {
+		applySkin()
+		ui.Row().Style(s.Width(cardW)).Children(func() {
+			a.quickEntry("quick-test", in)
 		})
 	}
 	tt := ui.NewTester(view, cardW+40, 80)
 	settle(tt)
-	info, ok := tt.Access("记录")
+	info, ok := tt.AccessNamed("记录")
 	if !ok {
 		t.Fatal("no record button on the card")
 	}
@@ -35,15 +36,15 @@ func TestQuickEntryFitsNarrowPhoneCard(t *testing.T) {
 	a := newTestApp(t)
 	in := engine.ManualInput{Metric: "weight", Label: "体重", Unit: "kg", Step: 0.1}
 	const cardW = 149
-	view := func(c *ui.Context) {
-		applySkin(c)
-		ui.Row(c).Width(cardW).Children(func() {
-			a.quickEntryWidth(c, "quick-phone-test", in, cardW)
+	view := func() {
+		applySkin()
+		ui.Row().Style(s.Width(cardW)).Children(func() {
+			a.quickEntryWidth("quick-phone-test", in, cardW)
 		})
 	}
 	tt := ui.NewTester(view, 220, 80)
 	settle(tt)
-	info, ok := tt.Access("记录")
+	info, ok := tt.AccessNamed("记录")
 	if !ok {
 		t.Fatal("no record button on narrow card")
 	}

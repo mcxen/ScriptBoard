@@ -70,7 +70,7 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	if got := a.router.Path(); got != "/edit/weight" {
 		t.Fatalf("router path after clicking Edit = %q, want /edit/weight", got)
 	}
-	if _, ok := tt.Access("全屏查看"); !ok {
+	if _, ok := tt.AccessNamed("全屏查看"); !ok {
 		t.Errorf("expected 全屏查看 button in /edit/{id} top bar")
 	}
 
@@ -122,10 +122,10 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	// 7. Settings (/settings): top bar shows active tab context and quick theme/offline toggles.
 	a.router.Push("/settings")
 	settle(tt)
-	if _, ok := tt.Access("切换为深色"); !ok {
+	if _, ok := tt.AccessNamed("切换为深色"); !ok {
 		t.Errorf("expected quick theme toggle in /settings top bar")
 	}
-	if _, ok := tt.Access("关闭离线模式"); !ok {
+	if _, ok := tt.AccessNamed("关闭离线模式"); !ok {
 		t.Errorf("expected quick offline toggle in /settings top bar")
 	}
 }
@@ -151,7 +151,7 @@ func TestTopBarNoDuplicateElements(t *testing.T) {
 	// (Y < titleRow) and is not duplicated inside the page body (Y >= titleRow).
 	assertOnlyInTopBar := func(label string) {
 		t.Helper()
-		info, ok := tt.Access(label)
+		info, ok := tt.AccessNamed(label)
 		if !ok {
 			t.Fatalf("missing %q on screen", label)
 		}

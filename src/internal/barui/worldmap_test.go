@@ -54,19 +54,27 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 		t.Fatal("WaitIdle timed out")
 	}
 
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
 	renderWithTheme := func(dark bool) *ui.Tester {
 		th := ThemeFor(dark, false)
-		return ui.NewTester(func(c *ui.Context) {
-			snap := inst.Snapshot()
-			RenderPanel(c, snap, th, RenderOptions{
-				Width:    320,
-				Material: "glass",
-				OnAction: func(aid string) {
-					_, _ = inst.InvokeActionSync(aid, 3*time.Second)
-				},
-				OnActionArg: func(aid string, arg any) {
-					_, _ = inst.InvokeActionSyncWithArg(aid, arg, 3*time.Second)
-				},
+		return ui.NewTester(func() {
+			ui.Dynamic(func() {
+				_ = rev.Get()
+				snap := inst.Snapshot()
+				RenderPanel(snap, th, RenderOptions{
+					Width:    320,
+					Material: "glass",
+					OnAction: func(aid string) {
+						_, _ = inst.InvokeActionSync(aid, 3*time.Second)
+						bump()
+					},
+					OnActionArg: func(aid string, arg any) {
+						_, _ = inst.InvokeActionSyncWithArg(aid, arg, 3*time.Second)
+						bump()
+					},
+				})
 			})
 		}, 340, 480)
 	}
@@ -145,6 +153,7 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 	if _, ok := inst.InvokeActionSync(styleActID, 3*time.Second); !ok {
 		t.Fatalf("invoke style toggle failed")
 	}
+	bump()
 	ttDark.Frame()
 	ttDark.Frame()
 	saveBarTestPNG(t, ttDark, "27-bar-worldclock-map-vector-dark")
@@ -167,6 +176,7 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 	if _, ok := inst.InvokeActionSyncWithArg(mapActionID, "london", 3*time.Second); !ok {
 		t.Fatal("failed to invoke WorldMap onSelect(london)")
 	}
+	bump()
 	ttDark.Frame()
 	ttDark.Frame()
 	foundLondon := false

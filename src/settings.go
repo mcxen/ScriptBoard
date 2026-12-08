@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/feed"
@@ -45,97 +46,90 @@ func settingsTabByKey(key string) settingsTabItem {
 // groups of rows (or a horizontal tab strip on phones). On desktop the fused
 // traffic-light top bar already renders "设置", so only compact shows an
 // in-page heading.
-func (a *app) settings(c *ui.Context, compact bool) { a.settingsBody(c, compact, compact) }
+func (a *app) settings(compact bool) { a.settingsBody(compact, compact) }
 
 // settingsBody builds the settings UI; titled says whether it renders its own
 // page heading (the standalone settings window puts "设置" in its title row).
-func (a *app) settingsBody(c *ui.Context, compact, titled bool) {
-	p := pal(c)
+func (a *app) settingsBody(compact, titled bool) {
+	c := ui.Current()
+	p := pal()
 	tab := settingsTabByKey(a.settingsTab)
 	a.settingsTab = tab.key
 
-	winW, _ := c.Size()
+	winW := c.Size().Get().Width
 	sideNav := !compact && (winW == 0 || winW >= 540)
 
 	if sideNav {
 		// Inside the main window (tests/fallback), the main sidebar already
 		// uses sidebarWidth, so estimate the pane width from what remains.
-		availW := float32(winW)
+		availW := winW
 		if titled && availW > sidebarWidth {
 			availW -= sidebarWidth
 		}
 		paneCompact := availW > 0 && (availW-settingsNavWidth) < 520
 
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.settingsNav(c, p, tab.key)
-			skinSurface(c, ui.Column(c).Grow(1).MinWidth(0)).Children(func() {
-				page(c.Key("settings-pane:"+tab.key), paneCompact, func() {
+		ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
+			a.settingsNav(p, tab.key)
+			skinSurface(ui.Column().Style(s.Grow(1), s.MinWidth(0))).Children(func() {
+				page(paneCompact, func() {
 					if titled {
-						header(c, tr("设置"), "", nil)
+						header(tr("设置"), "", nil)
 					}
-					a.settingsTabContent(c, tab, paneCompact)
-				})
+					a.settingsTabContent(tab, paneCompact)
+				}).Key("settings-pane:" + tab.key)
 			})
 		})
 		return
 	}
 
 	// Narrow window or phone: horizontal scrollable tab bar over the active tab.
-	skinSurface(c, ui.Column(c).Grow(1)).Children(func() {
+	skinSurface(ui.Column().Style(s.Grow(1))).Children(func() {
 		if titled {
-			ui.Column(c).Padding(padPhone, padPhone, 6, padPhone).Children(func() {
-				header(c, tr("设置"), "", nil)
+			ui.Column().Style(s.Padding(padPhone, padPhone, 6, padPhone)).Children(func() {
+				header(tr("设置"), "", nil)
 			})
 		}
-		a.settingsTabStrip(c, p, tab.key)
-		page(c.Key("settings-pane:"+tab.key), true, func() {
-			a.settingsTabContent(c, tab, true)
-		})
+		a.settingsTabStrip(p, tab.key)
+		page(true, func() {
+			a.settingsTabContent(tab, true)
+		}).Key("settings-pane:" + tab.key)
 	})
 }
 
 // settingsNav is the left tab sidebar of Settings on desktop.
-func (a *app) settingsNav(c *ui.Context, p palette, activeKey string) {
+func (a *app) settingsNav(p palette, activeKey string) {
 	borderColor := p.hairline
 	if isMac() {
 		borderColor = macBlack
 	}
-	ui.Column(c).
-		Width(settingsNavWidth).
-		Shrink(0).
-		Background(p.sidebar).
-		BorderWidth(0, 1, 0, 0).
-		BorderColor(borderColor).
-		Padding(14, 10).
-		Gap(2).
+	ui.Column().
+		Style(s.Width(settingsNavWidth), s.NoShrink(true), s.Background(p.sidebar), s.BorderColor(borderColor), s.Padding(14, 10), s.Gap(2), s.BorderWidth(0, 1, 0, 0)).
 		Children(func() {
 			if isMac() {
 				for _, t := range settingsTabs {
-					if macSidebarItem(c, tr(t.label), t.icon, t.key == activeKey, settingsNavWidth-20, nil) {
+					t := t
+					macSidebarItem(tr(t.label), t.icon, t.key == activeKey, settingsNavWidth-20, nil, func() {
 						a.settingsTab = t.key
-					}
+						a.bump()
+					})
 				}
 				return
 			}
 			for _, t := range settingsTabs {
 				t := t
-				if navRow(c, "stab:"+t.key, t.icon, tr(t.label), t.key == activeKey, settingsNavWidth-20, nil) {
+				navRow("stab:"+t.key, t.icon, tr(t.label), t.key == activeKey, settingsNavWidth-20, nil, func() {
 					a.settingsTab = t.key
-				}
+					a.bump()
+				})
 			}
 		})
 }
 
 // settingsTabStrip is the horizontal tab bar used on phones and narrow windows.
-func (a *app) settingsTabStrip(c *ui.Context, p palette, activeKey string) {
-	ui.ScrollHorizontal(c).
-		Scrollbars(false).
-		Shrink(0).
-		BorderWidth(0, 0, 1, 0).
-		BorderColor(p.hairline).
-		Padding(6, padPhone, 8, padPhone).
+func (a *app) settingsTabStrip(p palette, activeKey string) {
+	ui.ScrollView().Scrollbars(false).Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.NoShrink(true), s.BorderColor(p.hairline), s.Padding(6, padPhone, 8, padPhone), s.BorderWidth(0, 0, 1, 0)).
 		Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				for _, t := range settingsTabs {
 					t := t
 					chosen := t.key == activeKey
@@ -143,46 +137,47 @@ func (a *app) settingsTabStrip(c *ui.Context, p palette, activeKey string) {
 					if chosen {
 						fg, icFg = p.text, p.accent
 					}
-					el := ui.ButtonBase(c.Key("stab:"+t.key)).
-						Padding(6, 11).
-						Radius(radControl).
-						Gap(6).
-						AlignItems(ui.Center).
-						Shrink(0)
+					attrs := []s.Attr{s.Padding(6, 11), s.Radius(radControl), s.Gap(6), s.Align(s.Center), s.NoShrink(true)}
 					if chosen {
-						el = el.Background(p.rowSel)
+						attrs = append(attrs, s.Background(p.rowSel))
 						if !p.dark {
-							el = el.BorderWidth(1).BorderColor(p.hairline)
+							attrs = append(attrs, s.BorderWidth(1), s.BorderColor(p.hairline))
 						}
-					} else if el.Hovered() {
-						el = el.Background(p.hover)
+					} else {
+						attrs = append(attrs, s.Hover(s.Background(p.hover)))
 					}
-					if el.Children(func() {
-						ui.Icon(c, icon(t.icon)).FontSize(14).TextColor(icFg)
-						txt := ui.Text(c, tr(t.label)).FontSize(fsSmall).TextColor(fg).NoWrap()
+					el := ui.ButtonBase().Key("stab:" + t.key).Style(attrs...)
+					el.Children(func() {
+						ui.Icon(icon(t.icon)).Style(s.FontSize(14), s.TextColor(icFg))
+						txtAttrs := []s.Attr{s.FontSize(fsSmall), s.TextColor(fg), s.NoWrap(true)}
 						if chosen {
-							txt.FontWeight(600)
+							txtAttrs = append(txtAttrs, s.FontWeight(600))
 						}
-					}).Clicked() {
+						ui.Text(tr(t.label)).Style(txtAttrs...)
+					}).OnClick(func() {
 						if a.settingsTab != t.key {
 							a.hapticSelection()
 						}
 						a.settingsTab = t.key
-					}
+						a.bump()
+					})
 				}
 			})
 		})
 }
 
 // settingsTabContent renders the groups belonging to tab.
-func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact bool) {
-	p := pal(c)
+func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
+	c := ui.Current()
+	p := pal()
 	inputW := float32(260)
 	if compact {
 		inputW = 180
 	}
 	muted := func(text string) func() {
-		return func() { ui.Text(c, text).FontSize(fsCaption).TextColor(p.muted) }
+		return func() {
+			ui.Text(text).Style(s.FontSize(fsCaption), s.TextColor(p.muted))
+		}
 	}
 
 	// Default skin shows a crisp tab heading once at the top of the right pane
@@ -190,7 +185,7 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 	// Mac OS 9 keeps its classic category bar on every group.
 	groupTitled := isMac()
 	if !isMac() {
-		ui.Text(c, tr(tab.label)).FontSize(18).FontWeight(650).LetterSpacing(-0.3).Padding(0, 4)
+		ui.Text(tr(tab.label)).Style(s.FontSize(18), s.FontWeight(650), s.LetterSpacing(-0.3), s.Padding(0, 4))
 	}
 	singleTitle := func(name string) string {
 		if groupTitled {
@@ -201,25 +196,25 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 
 	switch tab.key {
 	case "appearance":
-		group(c, singleTitle("外观"), compact,
+		group(singleTitle("外观"), compact,
 			row{stack: true, title: tr("风格"), note: tr("切换后所有页面立即换成所选的风格。"), control: func() {
-				if choose(c, &a.skinIdx, tr("默认"), "Mac OS 9") {
+				choose(&a.skinIdx, func() {
 					a.set.Skin = skinNames[a.skinIdx]
 					setSkin(a.set.Skin)
 					a.saveSettings()
 					a.syncAppearance()
-				}
+				}, tr("默认"), "Mac OS 9")
 			}},
 			row{stack: true, title: tr("明暗"), note: tr("跟随系统，或固定为浅色或深色。"), control: func() {
-				if choose(c, &a.themeIdx, tr("跟随系统"), tr("浅色"), tr("深色")) {
+				choose(&a.themeIdx, func() {
 					a.set.ThemeMode = themeModes[a.themeIdx]
 					setThemeMode(a.set.ThemeMode)
 					a.saveSettings()
 					a.syncAppearance()
-				}
+				}, tr("跟随系统"), tr("浅色"), tr("深色"))
 			}},
 			row{stack: true, title: tr("语言"), control: func() {
-				if choose(c, &a.langIdx, tr("自动"), "中文", "English") {
+				choose(&a.langIdx, func() {
 					a.set.Lang = []string{"", langZH, langEN}[a.langIdx]
 					setLang(a.set.Lang)
 					for _, inst := range a.barInsts {
@@ -233,39 +228,39 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 					if a.settingsWin != nil {
 						a.settingsWin.SetTitle(tr("设置"))
 					}
-				}
+				}, tr("自动"), "中文", "English")
 			}},
 			row{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {
 				idx := widthIndex(a.set.ContentWidth)
-				if choose(c, &idx, tr("自动"), tr("舒适"), tr("宽"), tr("铺满")) {
+				choose(&idx, func() {
 					a.set.ContentWidth = widthModes[idx]
 					a.persistSettings()
-				}
+				}, tr("自动"), tr("舒适"), tr("宽"), tr("铺满"))
 			}},
 			row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows 默认开启，macOS / Linux 也可启用）"), control: func() {
 				on := a.floatingBarEnabled()
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					if on && a.set.FloatingBarHasXY {
-						if btn(c, tr("重置位置")).Clicked() {
+						btn(tr("重置位置")).OnClick(func() {
 							a.resetFloatingBarPosition()
-						}
+						})
 					}
-					if toggle(c, &on) {
+					toggle(&on, func() {
 						a.setFloatingBarEnabled(on)
-					}
+					})
 				})
 			}},
 		)
 
 	case "data":
-		group(c, singleTitle("数据"), compact,
+		group(singleTitle("数据"), compact,
 			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), control: func() {
-				if toggle(c, &a.set.Offline) {
+				toggle(&a.set.Offline, func() {
 					a.saveSettings()
-				}
+				})
 			}},
 			row{title: tr("本地缓存"), note: fmt.Sprintf(tr("脚本请求过的数据、历史和上次的结果，保存在本机，离线时也能打开；占用 %s"), a.cacheSize()), control: func() {
-				if btn(c, tr("清除缓存")).Clicked() {
+				btn(tr("清除缓存")).OnClick(func() {
 					if err := a.clearCache(); err != nil {
 						a.status = err.Error()
 						c.Toast(a.status)
@@ -273,65 +268,66 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 						a.status = tr("已清除")
 						c.Toast(tr("已清除"))
 					}
-				}
+					a.bump()
+				})
 			}},
 		)
 
 	case "feeds":
-		group(c, singleTitle("数据源"), compact,
+		group(singleTitle("数据源"), compact,
 			row{title: tr("允许 exec 协议"), note: tr("数据源可以运行本机程序取数（exec:）。只在你信任的数据源上开启"), control: func() {
-				if toggle(c, &a.set.AllowExec) {
+				toggle(&a.set.AllowExec, func() {
 					a.saveSettings()
-				}
+				})
 			}},
 			row{title: tr("curl 数据源"), note: tr("每隔一段时间请求接口，存下数字，画按小时或按天的曲线") + " · " + tr("支持的协议：") + strings.Join(feed.Schemes(), " "), control: func() {
-				if btn(c, tr("管理")).Clicked() {
+				btn(tr("管理")).OnClick(func() {
 					a.openFeeds()
-				}
+				})
 			}},
 			row{title: tr("命令任务"), note: tr("配置 macOS / Linux Shell 或 PSH 命令，提取字段并支持手动或定时运行"), control: func() {
-				if btn(c, tr("管理")).Clicked() {
+				btn(tr("管理")).OnClick(func() {
 					a.openCommands()
-				}
+				})
 			}},
 			row{title: tr("凭据管理"), note: tr("统一管理登录态、Cookie 与 Token，使用系统钥匙串加密并支持 401/403 自动登录刷新"), control: func() {
-				if btn(c, tr("管理")).Clicked() {
+				btn(tr("管理")).OnClick(func() {
 					a.openCredentials()
-				}
+				})
 			}},
 		)
 
 	case "mcp":
-		a.mcpGroups(c, compact, groupTitled)
+		a.mcpGroups(compact, groupTitled)
 
 	case "community":
-		group(c, singleTitle("社区"), compact,
+		group(singleTitle("社区"), compact,
 			row{title: tr("社区地址"), note: tr("留空默认连接官方开放 GitHub 市场；也可填写自建网关或 GitHub 仓库地址"), control: func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					if textInput(c, &a.set.CommunityURL, "https://scriptboard.pages.dev").Width(inputW).
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					textInput(&a.set.CommunityURL, "https://scriptboard.pages.dev", func() {
+						a.comm.loaded = false
+						a.saveSettings()
+					}).
 						Keyboard(ui.KeyboardURL).
 						Capitalize(ui.CapitalizeNone).
 						Autocorrect(false).
 						ReturnKey(ui.ReturnDone).
-						Changed() {
-						a.comm.loaded = false
-						a.saveSettings()
-					}
+						Style(s.Width(inputW))
 					if a.set.CommunityURL != "" {
-						if btn(c, tr("恢复默认")).Clicked() {
+						btn(tr("恢复默认")).OnClick(func() {
 							a.set.CommunityURL = ""
 							a.comm.loaded = false
 							a.saveSettings()
-						}
+						})
 					}
 				})
 			}},
 			row{title: tr("默认发布署名"), note: tr("免登录发布组件时默认显示的作者昵称（可选）"), control: func() {
-				if textInput(c, &a.set.Username, tr("匿名开发者")).Width(inputW).
-					ReturnKey(ui.ReturnDone).
-					Changed() {
+				textInput(&a.set.Username, tr("匿名开发者"), func() {
 					a.persistSettings()
-				}
+				}).
+					ReturnKey(ui.ReturnDone).
+					Style(s.Width(inputW))
 			}},
 		)
 
@@ -345,21 +341,21 @@ func (a *app) settingsTabContent(c *ui.Context, tab settingsTabItem, compact boo
 			{title: tr("数据文件"), note: a.store.Path()},
 			{title: tr("插件目录"), note: plugins.PluginDir(a.dataDir)},
 			{title: tr("崩溃日志"), note: crashLogPath, control: func() {
-				if btn(c, tr("复制路径")).Clicked() {
+				btn(tr("复制路径")).OnClick(func() {
 					copyText(crashLogPath)
 					c.Toast(tr("已复制崩溃日志路径"))
-				}
+				})
 			}},
 		}
 		if a.pluginNote != "" {
 			aboutRows = append(aboutRows, row{title: tr("有插件没能加载"), note: a.pluginNote})
 		}
 		aboutRows = append(aboutRows, row{title: tr("退出"), note: tr("关闭窗口只是最小化，应用继续在后台运行；从这里、菜单栏的「退出」或快捷键才会真的退出。"), control: func() {
-			if btn(c, tr("退出应用")).Clicked() {
+			btn(tr("退出应用")).OnClick(func() {
 				quitApp()
-			}
+			})
 		}})
-		group(c, singleTitle("关于"), compact, aboutRows...)
-		a.updateGroup(c, compact)
+		group(singleTitle("关于"), compact, aboutRows...)
+		a.updateGroup(compact)
 	}
 }

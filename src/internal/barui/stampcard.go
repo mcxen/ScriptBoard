@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"scriptboard/src/internal/bar"
 )
@@ -11,7 +12,7 @@ import (
 // renderStampCard draws an archival postage-stamp / passport-entry-permission
 // card container with serrated zigzag outer edges, subtle monochrome guilloché
 // concentric contour security lines, and an optional crisp inner frame.
-func renderStampCard(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderStampCard(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
 
@@ -33,17 +34,17 @@ func renderStampCard(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, s
 	}
 
 	// Paper & Ink monochrome tokens (adapts cleanly to Light & Dark modes).
-	var paperCol, edgeCol, lineCol, frameCol ui.Color
+	var paperCol, edgeCol, lineCol, frameCol s.Color
 	if th.Dark {
-		paperCol = ui.Hex("#1A1A1D")
-		edgeCol = ui.RGBA(255, 255, 255, 0.22)
-		lineCol = ui.RGBA(240, 239, 234, 0.085)
-		frameCol = ui.RGBA(240, 239, 234, 0.72)
+		paperCol = s.Hex("#1A1A1D")
+		edgeCol = s.RGBA(255, 255, 255, 0.22)
+		lineCol = s.RGBA(240, 239, 234, 0.085)
+		frameCol = s.RGBA(240, 239, 234, 0.72)
 	} else {
-		paperCol = ui.Hex("#FAFAF7")
-		edgeCol = ui.RGBA(24, 23, 21, 0.24)
-		lineCol = ui.RGBA(24, 23, 21, 0.085)
-		frameCol = ui.RGBA(24, 23, 21, 0.88)
+		paperCol = s.Hex("#FAFAF7")
+		edgeCol = s.RGBA(24, 23, 21, 0.24)
+		lineCol = s.RGBA(24, 23, 21, 0.085)
+		frameCol = s.RGBA(24, 23, 21, 0.88)
 	}
 	if pStr, ok := PropString(props, "paper"); ok && strings.TrimSpace(pStr) != "" {
 		paperCol = baseTh.Color(pStr, paperCol)
@@ -52,17 +53,22 @@ func renderStampCard(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, s
 		lineCol = baseTh.Color(lStr, lineCol)
 	}
 
-	el := ui.Column(c).FillWidth()
+	var attrs []s.Attr
+	attrs = append(attrs, s.Width(s.Fill))
 	if gap, ok := PropFloat(props, "gap"); ok {
-		el = el.Gap(gap)
+		attrs = append(attrs, s.Gap(gap))
 	} else {
-		el = el.Gap(6)
+		attrs = append(attrs, s.Gap(6))
 	}
 	if pad, ok := PropFloatSlice(props, "padding"); ok && len(pad) > 0 {
-		el = el.Padding(pad...)
+		attrs = append(attrs, s.Padding(pad[0], pad[1:]...))
 	} else {
-		el = el.Padding(10)
+		attrs = append(attrs, s.Padding(10))
 	}
+	if n.OnClickID != "" {
+		attrs = append(attrs, s.Cursor(s.CursorPointer))
+	}
+	el := ui.Column().Style(attrs...)
 	el = applySizeProps(el, props)
 
 	el = el.Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -110,15 +116,14 @@ func renderStampCard(c *ui.Context, n *bar.Node, th Theme, opts RenderOptions, s
 
 	childState := renderState{pal: st.pal, rawColor: st.rawColor}
 	if n.OnClickID != "" {
-		el = el.Cursor(ui.CursorPointer)
+		clickID := n.OnClickID
+		el = el.OnClick(func() { opts.fireAction(clickID) })
 	}
-	if el.Children(func() {
+	el.Children(func() {
 		for _, ch := range n.Children {
-			renderNodeWith(c, ch, th, opts, childState)
+			renderNodeWith(ch, th, opts, childState)
 		}
-	}).Clicked() && n.OnClickID != "" {
-		opts.fireAction(n.OnClickID)
-	}
+	})
 }
 
 // buildZigzagStampPath builds a crisp serrated postage-stamp perimeter around r.
@@ -198,7 +203,7 @@ func buildZigzagStampPath(p *ui.Path, r ui.Rect, pitch, depth float32) {
 
 // drawGuillochePattern draws two interlocking families of concentric hexagonal
 // contour rings reminiscent of passport visa / banknote engraving security lines.
-func drawGuillochePattern(pt *ui.Painter, r ui.Rect, col ui.Color) {
+func drawGuillochePattern(pt *ui.Painter, r ui.Rect, col s.Color) {
 	centers := [][2]float32{
 		{r.X + r.W*0.74, r.Y + r.H*0.44},
 		{r.X + r.W*0.18, r.Y + r.H*0.28},

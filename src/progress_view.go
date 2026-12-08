@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 
@@ -12,8 +13,8 @@ import (
 
 // progressView draws a "progress" chart: one bar per item, each with its name,
 // its value out of its maximum, and how full it is.
-func progressView(c *ui.Context, items []engine.Progress, limit int) ui.Element {
-	return progressBarView(c, &engine.ProgressBar{Items: items}, limit)
+func progressView(items []engine.Progress, limit int) ui.Element {
+	return progressBarView(&engine.ProgressBar{Items: items}, limit)
 }
 
 // progressBarOf extracts a ProgressBar from res: either its standalone
@@ -35,30 +36,30 @@ func progressBarOf(res engine.Result) (*engine.ProgressBar, bool) {
 
 // neonPalette are vivid colors suited for neon progress bars when an item
 // leaves its color unset.
-var neonPalette = []ui.Color{
-	ui.Hex("#00F5D4"), ui.Hex("#38BDF8"), ui.Hex("#FF2A85"), ui.Hex("#A855F7"), ui.Hex("#22C55E"), ui.Hex("#FB923C"),
+var neonPalette = []s.Color{
+	s.Hex("#00F5D4"), s.Hex("#38BDF8"), s.Hex("#FF2A85"), s.Hex("#A855F7"), s.Hex("#22C55E"), s.Hex("#FB923C"),
 }
 
 // matrixPalette are vibrant LED segment colors matching classic multi-zone LED
 // dot matrices (blue -> green -> cyan -> orange -> violet -> rose).
-var matrixPalette = []ui.Color{
-	ui.Hex("#3B82F6"), ui.Hex("#22C55E"), ui.Hex("#06B6D4"), ui.Hex("#F97316"), ui.Hex("#A855F7"), ui.Hex("#F43F5E"),
+var matrixPalette = []s.Color{
+	s.Hex("#3B82F6"), s.Hex("#22C55E"), s.Hex("#06B6D4"), s.Hex("#F97316"), s.Hex("#A855F7"), s.Hex("#F43F5E"),
 }
 
 // progressBarView draws a standalone progressBar component: solid, gradient,
 // neon (glowing neon tube), segmented blocks, or matrix (glowing LED dot matrix).
 // It needs no chart wrapper or chart detail controls.
-func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Element {
-	p := pal(c)
+func progressBarView(pb *engine.ProgressBar, limit int) ui.Element {
+	p := pal()
 	if pb == nil {
-		return ui.Text(c, tr("暂无进度")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无进度")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 	}
 	style := pb.Style
 	if style == "" {
 		style = "solid"
 	}
 	if style == "matrix" {
-		return matrixProgressView(c, p, pb, limit)
+		return matrixProgressView(p, pb, limit)
 	}
 	items := pb.Items
 	shown, more := items, 0
@@ -96,9 +97,9 @@ func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Elemen
 	if compactCard {
 		gap = 7
 	}
-	return ui.Column(c).Gap(gap).Children(func() {
+	return ui.Column().Style(s.Gap(gap)).Children(func() {
 		if len(items) == 0 {
-			ui.Text(c, tr("暂无进度")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Text(tr("暂无进度")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 		}
 		for i, it := range shown {
 			i, it := i, it
@@ -114,19 +115,20 @@ func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Elemen
 			if toCol, ok := parseCustomColor(it.To); ok {
 				to = adaptAccentColor(toCol, effDark)
 			} else if isNeon || style == "gradient" {
-				to = from.Mix(ui.Hex("#FFFFFF"), 0.28)
+				to = from.Mix(s.Hex("#FFFFFF"), 0.28)
 			}
 			trackColor, hasTrack := barTrackColor(p, pb.Track, from, isNeon)
 
-			ui.Column(c).Gap(4).Children(func() {
+			ui.Column().Style(s.Gap(4)).Children(func() {
 				if it.Name != "" || !pb.HideLabel {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, it.Name).FontSize(fsSmall).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+						ui.Text(it.Name).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						if !pb.HideLabel {
-							lbl := ui.Text(c, progressLabel(it, pct)).FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").NoWrap().Shrink(0)
+							lblAttrs := []s.Attr{s.FontSize(fsSmall), s.FontWeight(600), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true)}
 							if isNeon && p.dark {
-								lbl.TextColor(adaptTextColor(from, p.dark))
+								lblAttrs = append(lblAttrs, s.TextColor(adaptTextColor(from, p.dark)))
 							}
+							ui.Text(progressLabel(it, pct)).Style(lblAttrs...)
 						}
 					})
 				}
@@ -142,7 +144,7 @@ func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Elemen
 				if macMode && drawH < 10 {
 					drawH = 10
 				}
-				ui.Box(c).Height(drawH + padY*2).Draw(func(pt *ui.Painter, r ui.Rect) {
+				ui.Box().Style(s.Height(drawH + padY*2)).Draw(func(pt *ui.Painter, r ui.Rect) {
 					track := ui.Rect{X: r.X, Y: r.Y + padY, W: r.W, H: drawH}
 					if macMode {
 						paintMacProgressBar(pt, track, frac, from)
@@ -163,17 +165,17 @@ func progressBarView(c *ui.Context, pb *engine.ProgressBar, limit int) ui.Elemen
 			})
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("另外 %d 项"), more).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 	})
 }
 
-func barTrackColor(p palette, track string, accent ui.Color, neon bool) (ui.Color, bool) {
+func barTrackColor(p palette, track string, accent s.Color, neon bool) (s.Color, bool) {
 	switch track {
 	case "none":
-		return ui.Color{}, false
+		return s.Color{}, false
 	case "dark":
-		return ui.Hex("#0F172A").Alpha(0.9), true
+		return s.Hex("#0F172A").Alpha(0.9), true
 	case "tint":
 		return accent.Alpha(0.16), true
 	case "neutral":
@@ -181,9 +183,9 @@ func barTrackColor(p palette, track string, accent ui.Color, neon bool) (ui.Colo
 	}
 	if neon {
 		if p.dark {
-			return ui.Hex("#0B1120").Alpha(0.95), true
+			return s.Hex("#0B1120").Alpha(0.95), true
 		}
-		return ui.Hex("#0F172A").Alpha(0.86), true
+		return s.Hex("#0F172A").Alpha(0.86), true
 	}
 	return p.chip, true
 }
@@ -211,7 +213,7 @@ func roundedRectPath(r ui.Rect, rad float32) *ui.Path {
 
 // paintMacProgressBar draws a classic Mac OS 9 Platinum recessed progress track
 // with a square 1px black outline and crisp segmented Platinum fill.
-func paintMacProgressBar(pt *ui.Painter, track ui.Rect, frac float32, color ui.Color) {
+func paintMacProgressBar(pt *ui.Painter, track ui.Rect, frac float32, color s.Color) {
 	if track.W <= 2 || track.H <= 2 {
 		return
 	}
@@ -225,7 +227,7 @@ func paintMacProgressBar(pt *ui.Painter, track ui.Rect, frac float32, color ui.C
 		return
 	}
 	fillCol := color
-	if fillCol == (ui.Color{}) {
+	if fillCol == (s.Color{}) {
 		fillCol = macAccent
 	}
 	fillW := inner.W * clampF(frac, 0, 1)
@@ -235,13 +237,13 @@ func paintMacProgressBar(pt *ui.Painter, track ui.Rect, frac float32, color ui.C
 	fillR := ui.Rect{X: inner.X, Y: inner.Y, W: fillW, H: inner.H}
 	pt.Fill(fillR, fillCol, 0)
 	// Subtle classic Mac OS 9 highlight strip along top & vertical ticks.
-	pt.Fill(ui.Rect{X: fillR.X, Y: fillR.Y, W: fillR.W, H: 1}, ui.RGBA(255, 255, 255, 0.35), 0)
+	pt.Fill(ui.Rect{X: fillR.X, Y: fillR.Y, W: fillR.W, H: 1}, s.RGBA(255, 255, 255, 0.35), 0)
 	for x := fillR.X + 6; x < fillR.X+fillR.W-2; x += 6 {
-		pt.Fill(ui.Rect{X: x, Y: fillR.Y + 1, W: 1, H: fillR.H - 2}, ui.RGBA(255, 255, 255, 0.22), 0)
+		pt.Fill(ui.Rect{X: x, Y: fillR.Y + 1, W: 1, H: fillR.H - 2}, s.RGBA(255, 255, 255, 0.22), 0)
 	}
 }
 
-func paintSolidBar(pt *ui.Painter, track ui.Rect, rad, frac float32, color, trackCol ui.Color, hasTrack bool) {
+func paintSolidBar(pt *ui.Painter, track ui.Rect, rad, frac float32, color, trackCol s.Color, hasTrack bool) {
 	if hasTrack {
 		pt.Fill(track, trackCol, rad)
 	}
@@ -252,7 +254,7 @@ func paintSolidBar(pt *ui.Painter, track ui.Rect, rad, frac float32, color, trac
 	pt.Fill(ui.Rect{X: track.X, Y: track.Y, W: w, H: track.H}, color, rad)
 }
 
-func paintGradientBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, trackCol ui.Color, hasTrack bool) {
+func paintGradientBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, trackCol s.Color, hasTrack bool) {
 	if hasTrack {
 		pt.Fill(track, trackCol, rad)
 	}
@@ -267,7 +269,7 @@ func paintGradientBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to
 // paintNeonBar draws a luminous neon progress tube: a deep housing track,
 // multi-layered outer neon halo, gradient tube body, bright inner core
 // filament, and a leading hotspot spark.
-func paintNeonBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, trackCol ui.Color, hasTrack bool, glow float32) {
+func paintNeonBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, trackCol s.Color, hasTrack bool, glow float32) {
 	if hasTrack {
 		pt.Fill(track, trackCol, rad)
 		pt.StrokePath(roundedRectPath(track, rad), 1, from.Alpha(0.24))
@@ -311,7 +313,7 @@ func paintNeonBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, tr
 			W: bar.W - coreInset*2,
 			H: coreH,
 		}
-		pt.Fill(core, ui.Hex("#FFFFFF").Alpha(0.72), coreH/2)
+		pt.Fill(core, s.Hex("#FFFFFF").Alpha(0.72), coreH/2)
 	}
 
 	// Leading tip flare when in progress.
@@ -320,11 +322,11 @@ func paintNeonBar(pt *ui.Painter, track ui.Rect, rad, frac float32, from, to, tr
 		tipY := bar.Y + bar.H/2
 		tipR := rad * 0.9
 		pt.Fill(ui.Rect{X: tipX - tipR*1.6, Y: tipY - tipR*1.6, W: tipR * 3.2, H: tipR * 3.2}, to.Alpha(0.45*glow), tipR*1.6)
-		pt.Fill(ui.Rect{X: tipX - tipR*0.55, Y: tipY - tipR*0.55, W: tipR * 1.1, H: tipR * 1.1}, ui.Hex("#FFFFFF").Alpha(0.92), tipR*0.55)
+		pt.Fill(ui.Rect{X: tipX - tipR*0.55, Y: tipY - tipR*0.55, W: tipR * 1.1, H: tipR * 1.1}, s.Hex("#FFFFFF").Alpha(0.92), tipR*0.55)
 	}
 }
 
-func paintSegmentedBar(pt *ui.Painter, track ui.Rect, segs int, frac float32, from, to, trackCol ui.Color, hasTrack bool, glow float32) {
+func paintSegmentedBar(pt *ui.Painter, track ui.Rect, segs int, frac float32, from, to, trackCol s.Color, hasTrack bool, glow float32) {
 	gap := float32(3)
 	if segs > 18 {
 		gap = 2
@@ -355,7 +357,7 @@ func paintSegmentedBar(pt *ui.Painter, track ui.Rect, segs int, frac float32, fr
 }
 
 type matrixSegment struct {
-	color     ui.Color
+	color     s.Color
 	startFrac float32
 	endFrac   float32
 }
@@ -435,23 +437,23 @@ func matrixTotal(pb *engine.ProgressBar, items []engine.Progress) float64 {
 	return sum
 }
 
-func matrixTrackStyle(p palette, track string, first ui.Color) (bg ui.Color, hasBg bool, darkBg bool) {
+func matrixTrackStyle(p palette, track string, first s.Color) (bg s.Color, hasBg bool, darkBg bool) {
 	switch track {
 	case "none":
-		return ui.Color{}, false, p.dark
+		return s.Color{}, false, p.dark
 	case "neutral":
 		return p.chip, true, p.dark
 	case "tint":
 		return first.Alpha(0.10), true, p.dark
 	default: // "dark" or ""
-		return ui.Hex("#05070B"), true, true
+		return s.Hex("#05070B"), true, true
 	}
 }
 
-func matrixProgressView(c *ui.Context, p palette, pb *engine.ProgressBar, limit int) ui.Element {
+func matrixProgressView(p palette, pb *engine.ProgressBar, limit int) ui.Element {
 	items := pb.Items
 	if len(items) == 0 {
-		return ui.Text(c, tr("暂无进度")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无进度")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 	}
 	glow := pb.Glow
 	if glow <= 0 {
@@ -504,28 +506,28 @@ func matrixProgressView(c *ui.Context, p palette, pb *engine.ProgressBar, limit 
 			shown, more = items[:limit], len(items)-limit
 		}
 
-		return ui.Column(c).Gap(8).Children(func() {
-			ui.Box(c).Height(barH).Draw(func(pt *ui.Painter, r ui.Rect) {
+		return ui.Column().Style(s.Gap(8)).Children(func() {
+			ui.Box().Style(s.Height(barH)).Draw(func(pt *ui.Painter, r ui.Rect) {
 				paintMatrixBar(pt, r, rows, cols, segs, bg, hasBg, darkBg, glow, animate, p.muted)
 			})
 			if !pb.HideLabel {
-				ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 					for i, it := range shown {
 						col := adaptAccentColor(parseColor(it.Color, matrixPalette[i%len(matrixPalette)]), p.dark)
 						valText := trimNum(it.Value) + it.Unit
 						if it.Unit == "" && total == 100 && it.Max <= 0 {
 							valText = fmt.Sprintf("%.0f%%", math.Round(it.Value))
 						}
-						ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-							ui.Box(c).Size(7, 7).Radius(3.5).Background(col).Shrink(0)
+						ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(col), s.NoShrink(true))
 							if it.Name != "" {
-								ui.Text(c, it.Name).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+								ui.Text(it.Name).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.NoWrap(true))
 							}
-							ui.Text(c, valText).FontSize(fsTiny).FontWeight(600).NoWrap()
+							ui.Text(valText).Style(s.FontSize(fsTiny), s.FontWeight(600), s.NoWrap(true))
 						})
 					}
 					if more > 0 {
-						ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+						ui.Textf(tr("另外 %d 项"), more).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 					}
 				})
 			}
@@ -556,7 +558,7 @@ func matrixProgressView(c *ui.Context, p palette, pb *engine.ProgressBar, limit 
 	}
 	barH = clampF(barH, 28, 120)
 
-	return ui.Column(c).Gap(10).Children(func() {
+	return ui.Column().Style(s.Gap(10)).Children(func() {
 		for i, it := range shown {
 			i, it := i, it
 			pct := it.Percent()
@@ -567,25 +569,26 @@ func matrixProgressView(c *ui.Context, p palette, pb *engine.ProgressBar, limit 
 			if frac > 0 {
 				segs = []matrixSegment{{color: col, startFrac: 0, endFrac: frac}}
 			}
-			ui.Column(c).Gap(4).Children(func() {
+			ui.Column().Style(s.Gap(4)).Children(func() {
 				if it.Name != "" || !pb.HideLabel {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, it.Name).FontSize(fsSmall).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+						ui.Text(it.Name).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						if !pb.HideLabel {
-							lbl := ui.Text(c, progressLabel(it, pct)).FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").NoWrap().Shrink(0)
+							lblAttrs := []s.Attr{s.FontSize(fsSmall), s.FontWeight(600), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true)}
 							if p.dark {
-								lbl.TextColor(adaptTextColor(col, p.dark))
+								lblAttrs = append(lblAttrs, s.TextColor(adaptTextColor(col, p.dark)))
 							}
+							ui.Text(progressLabel(it, pct)).Style(lblAttrs...)
 						}
 					})
 				}
-				ui.Box(c).Height(barH).Draw(func(pt *ui.Painter, r ui.Rect) {
+				ui.Box().Style(s.Height(barH)).Draw(func(pt *ui.Painter, r ui.Rect) {
 					paintMatrixBar(pt, r, rows, cols, segs, bg, hasBg, darkBg, glow, animate, p.muted)
 				})
 			})
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("另外 %d 项"), more).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 	})
 }
@@ -607,7 +610,7 @@ func matrixDotPhase(col, row int) float64 {
 // paintMatrixBar draws a luminous LED dot-matrix panel with multi-tier dot
 // brightness, white-hot sparkle cores, unlit hardware grid dots, and optional
 // subtle breathing + flowing shimmer animation.
-func paintMatrixBar(pt *ui.Painter, r ui.Rect, rows, wantCols int, segs []matrixSegment, bg ui.Color, hasBg, darkBg bool, glow float32, animate bool, muted ui.Color) {
+func paintMatrixBar(pt *ui.Painter, r ui.Rect, rows, wantCols int, segs []matrixSegment, bg s.Color, hasBg, darkBg bool, glow float32, animate bool, muted s.Color) {
 	if r.W <= 4 || r.H <= 4 || rows <= 0 {
 		return
 	}
@@ -615,7 +618,7 @@ func paintMatrixBar(pt *ui.Painter, r ui.Rect, rows, wantCols int, segs []matrix
 	if hasBg {
 		pt.Fill(r, bg, panelRad)
 		if darkBg {
-			pt.StrokePath(roundedRectPath(r, panelRad), 1, ui.Hex("#FFFFFF").Alpha(0.07))
+			pt.StrokePath(roundedRectPath(r, panelRad), 1, s.Hex("#FFFFFF").Alpha(0.07))
 		}
 	}
 
@@ -651,9 +654,9 @@ func paintMatrixBar(pt *ui.Painter, r ui.Rect, rows, wantCols int, segs []matrix
 
 	unlit := muted.Alpha(0.18)
 	if darkBg {
-		unlit = ui.Hex("#FFFFFF").Alpha(0.055)
+		unlit = s.Hex("#FFFFFF").Alpha(0.055)
 	}
-	white := ui.Hex("#FFFFFF")
+	white := s.Hex("#FFFFFF")
 
 	for col := 0; col < cols; col++ {
 		colFrac := (float32(col) + 0.5) / float32(cols)
@@ -744,14 +747,14 @@ func isProgress(ch *engine.Chart) bool {
 
 // ringPalette is the colors of the rings of a concentric chart, one each:
 // distinct, bright hues, as Apple's activity rings have.
-var ringPalette = []ui.Color{
-	ui.Hex("#F43F5E"), ui.Hex("#84CC16"), ui.Hex("#22D3EE"), ui.Hex("#F59E0B"), ui.Hex("#8B5CF6"),
+var ringPalette = []s.Color{
+	s.Hex("#F43F5E"), s.Hex("#84CC16"), s.Hex("#22D3EE"), s.Hex("#F59E0B"), s.Hex("#8B5CF6"),
 }
 
 // ringAligns are the ways the rings can sit across the card.
-var ringAligns = map[string]ui.Align{
-	"left": ui.Start, "center": ui.Center, "right": ui.End,
-	"between": ui.SpaceBetween, "around": ui.SpaceAround, "evenly": ui.SpaceEvenly,
+var ringAligns = map[string]s.Alignment{
+	"left": s.Start, "center": s.Center, "right": s.End,
+	"between": s.SpaceBetween, "around": s.SpaceAround, "evenly": s.SpaceEvenly,
 }
 
 // ringStyle is a chart's ring options, with the defaults and the limits applied.
@@ -762,7 +765,7 @@ type ringStyle struct {
 	butt, solid, matrix bool
 	track               string // tint, neutral or none
 	center              string // percent, value or none
-	align               ui.Align
+	align               s.Alignment
 }
 
 func ringStyleOf(ch *engine.Chart) ringStyle {
@@ -806,7 +809,7 @@ func ringVAlign(ch *engine.Chart) string {
 // ringColors are the colors an item's arc goes from and to. A concentric ring
 // has a hue of its own, a done ring is green, and a script's color or its "to"
 // wins over both. The arc deepens along its length, unless the fill is solid.
-func ringColors(p palette, st ringStyle, it engine.Progress, i int) (from, to ui.Color) {
+func ringColors(p palette, st ringStyle, it engine.Progress, i int) (from, to s.Color) {
 	base := p.accent
 	switch {
 	case st.concentric:
@@ -827,10 +830,10 @@ func ringColors(p palette, st ringStyle, it engine.Progress, i int) (from, to ui
 
 // ringTrack is the ring under an arc: the arc's color, faint, as Apple's rings
 // have it; or neutral gray; or none.
-func ringTrack(st ringStyle, tint, neutral ui.Color) (ui.Color, bool) {
+func ringTrack(st ringStyle, tint, neutral s.Color) (s.Color, bool) {
 	switch st.track {
 	case "none":
-		return ui.Color{}, false
+		return s.Color{}, false
 	case "neutral":
 		return neutral, true
 	}
@@ -853,8 +856,8 @@ func ringCenter(st ringStyle, it engine.Progress) string {
 // ring layout "concentric", the rings nested in one, with a legend. d is the
 // ring's size, unless the chart sets one; limit is how many items show (0 is
 // all), the rest counted.
-func progressRingView(c *ui.Context, ch *engine.Chart, width float32, limit int, d float32) ui.Element {
-	p := pal(c)
+func progressRingView(ch *engine.Chart, width float32, limit int, d float32) ui.Element {
+	p := pal()
 	st := ringStyleOf(ch)
 	items := ch.Progress
 	narrow := width > 0 && width < 210
@@ -876,7 +879,7 @@ func progressRingView(c *ui.Context, ch *engine.Chart, width float32, limit int,
 		if narrow {
 			d = min(d, 68)
 		}
-		return progressConcentricView(c, p, st, shown, more, d, narrow)
+		return progressConcentricView(p, st, shown, more, d, narrow)
 	}
 	if st.size > 0 {
 		d = st.size
@@ -888,16 +891,16 @@ func progressRingView(c *ui.Context, ch *engine.Chart, width float32, limit int,
 	if narrow {
 		gap = 10
 	}
-	return ui.Row(c).Wrap().Gap(gap).Justify(st.align).Children(func() {
+	return ui.Row().Style(s.Wrap(true), s.Gap(gap), s.Justify(st.align)).Children(func() {
 		if len(items) == 0 {
-			ui.Text(c, tr("暂无进度")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Text(tr("暂无进度")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 		}
 		for i, it := range shown {
 			i := i
 			from, to := ringColors(p, st, it, i)
 			track, hasTrack := ringTrack(st, to, p.chip)
-			ui.Column(c).Gap(5).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Size(d, d).AlignItems(ui.Center).Justify(ui.Center).
+			ui.Column().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Width(d), s.Height(d), s.Align(s.Center), s.Justify(s.Center)).
 					Draw(func(pt *ui.Painter, r ui.Rect) {
 						cx, cy := r.X+r.W/2, r.Y+r.H/2
 						if st.matrix {
@@ -911,20 +914,21 @@ func progressRingView(c *ui.Context, ch *engine.Chart, width float32, limit int,
 						ringArc(pt, cx, cy, (min(r.W, r.H)-w)/2, w, it.Raw(), from, to, track, hasTrack, st)
 					}).Children(func() {
 					if text := ringCenter(st, it); text != "" {
-						t := ui.Text(c, text).FontSize(clampF(d*0.24, 10, 20)).FontWeight(650).NoWrap()
+						tAttrs := []s.Attr{s.FontSize(clampF(d*0.24, 10, 20)), s.FontWeight(650), s.NoWrap(true)}
 						if st.matrix {
-							t.TextColor(ui.Hex("#F8FAFC"))
+							tAttrs = append(tAttrs, s.TextColor(s.Hex("#F8FAFC")))
 						}
+						ui.Text(text).Style(tAttrs...)
 					}
 				})
-				ui.Text(c, it.Name).FontSize(fsCaption).FontWeight(500).SingleLine().Ellipsis("…")
+				ui.Text(it.Name).Style(s.FontSize(fsCaption), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"))
 				if it.Max > 0 {
-					ui.Text(c, progressCount(it)).FontSize(fsTiny).TextColor(p.muted).SingleLine().Ellipsis("…")
+					ui.Text(progressCount(it)).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 				}
 			})
 		}
 		if more > 0 {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+			ui.Textf(tr("另外 %d 项"), more).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 	})
 }
@@ -932,13 +936,13 @@ func progressRingView(c *ui.Context, ch *engine.Chart, width float32, limit int,
 // progressConcentricView nests the items' rings in one, the first outermost, as
 // Apple's activity rings are, with each item's name and figure beside it in the
 // ring's color.
-func progressConcentricView(c *ui.Context, p palette, st ringStyle, shown []engine.Progress, more int, d float32, narrow bool) ui.Element {
+func progressConcentricView(p palette, st ringStyle, shown []engine.Progress, more int, d float32, narrow bool) ui.Element {
 	gap := float32(18)
 	if narrow {
 		gap = 10
 	}
-	return ui.Row(c).AlignItems(ui.Center).Gap(gap).Justify(st.align).Children(func() {
-		ui.Box(c).Size(d, d).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+	return ui.Row().Style(s.Align(s.Center), s.Gap(gap), s.Justify(st.align)).Children(func() {
+		ui.Box().Style(s.Width(d), s.Height(d), s.NoShrink(true)).Draw(func(pt *ui.Painter, r ui.Rect) {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			big := min(r.W, r.H) / 2
 			if st.matrix {
@@ -959,9 +963,9 @@ func progressConcentricView(c *ui.Context, p palette, st ringStyle, shown []engi
 				ringArc(pt, cx, cy, big-w/2-float32(i)*(w+gap), w, it.Raw(), from, to, track, hasTrack, st)
 			}
 		})
-		ui.Column(c).Gap(6).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+		ui.Column().Style(s.Gap(6), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 			if len(shown) == 0 {
-				ui.Text(c, tr("暂无进度")).FontSize(fsSmall).TextColor(p.muted)
+				ui.Text(tr("暂无进度")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			}
 			for i, it := range shown {
 				_, to := ringColors(p, st, it, i)
@@ -969,13 +973,13 @@ func progressConcentricView(c *ui.Context, p palette, st ringStyle, shown []engi
 				if it.Max > 0 {
 					figure = progressCount(it)
 				}
-				ui.Column(c).Gap(1).MinWidth(0).Children(func() {
-					ui.Text(c, it.Name).FontSize(fsTiny).FontWeight(650).TextColor(adaptTextColor(to, p.dark)).SingleLine().Ellipsis("…")
-					ui.Text(c, figure).FontSize(fsBody).FontWeight(650).SingleLine().Ellipsis("…")
+				ui.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
+					ui.Text(it.Name).Style(s.FontSize(fsTiny), s.FontWeight(650), s.TextColor(adaptTextColor(to, p.dark)), s.SingleLine(true), s.Ellipsis("…"))
+					ui.Text(figure).Style(s.FontSize(fsBody), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
 				})
 			}
 			if more > 0 {
-				ui.Text(c, fmt.Sprintf(tr("另外 %d 项"), more)).FontSize(fsTiny).TextColor(p.muted)
+				ui.Textf(tr("另外 %d 项"), more).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 			}
 		})
 	})
@@ -985,7 +989,7 @@ func progressConcentricView(c *ui.Context, p palette, st ringStyle, shown []engi
 // it an arc from twelve o'clock as long as raw percent of the circle. Past 100
 // the ring goes round a second time, with a soft shadow behind the head so that
 // it reads over the first lap, as Apple's rings do.
-func ringArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, from, to, track ui.Color, hasTrack bool, st ringStyle) {
+func ringArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, from, to, track s.Color, hasTrack bool, st ringStyle) {
 	if hasTrack {
 		pt.StrokePath((&ui.Path{}).Circle(cx, cy, rad), w, track)
 	}
@@ -1000,7 +1004,7 @@ func ringArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, from, to, trac
 
 // ringLap paints one lap of an arc, f of the circle; shadow puts a soft dark
 // patch behind its head.
-func ringLap(pt *ui.Painter, cx, cy, rad, w, f float32, from, to ui.Color, st ringStyle, shadow bool) {
+func ringLap(pt *ui.Painter, cx, cy, rad, w, f float32, from, to s.Color, st ringStyle, shadow bool) {
 	if f <= 0 {
 		return
 	}
@@ -1010,7 +1014,7 @@ func ringLap(pt *ui.Painter, cx, cy, rad, w, f float32, from, to ui.Color, st ri
 	}
 	ring := func() *ui.Path { return circleFromTop(cx, cy, rad).Cap(cap) }
 	if shadow {
-		pt.StrokePath(ring().Trim(max(f-0.06, 0), f), w*1.12, ui.Hex("#000000").Alpha(0.2))
+		pt.StrokePath(ring().Trim(max(f-0.06, 0), f), w*1.12, s.Hex("#000000").Alpha(0.2))
 	}
 	if f >= 0.999 {
 		pt.StrokePath((&ui.Path{}).Circle(cx, cy, rad), w, to)
@@ -1066,20 +1070,20 @@ func trimNum(v float64) string {
 
 // legendRow names a multi-series chart's lines, each with its color: the
 // legend. A chart with one series needs none; its readout already names it.
-func legendRow(c *ui.Context, ch *engine.Chart) {
+func legendRow(ch *engine.Chart) {
 	if ch == nil || len(ch.Series) < 2 {
 		return
 	}
-	p := pal(c)
-	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+	p := pal()
+	ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 		for i, sr := range ch.Series {
 			if sr.Name == "" {
 				continue
 			}
 			color := adaptAccentColor(parseColor(sr.Color, seriesPalette[i%len(seriesPalette)]), p.dark)
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Box(c).Size(8, 8).Radius(4).Background(color).Shrink(0)
-				ui.Text(c, sr.Name).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(color), s.NoShrink(true))
+				ui.Text(sr.Name).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.NoWrap(true))
 			})
 		}
 	})

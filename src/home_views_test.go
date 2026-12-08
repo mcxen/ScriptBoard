@@ -15,13 +15,13 @@ func TestFusedTopBarAndTrafficLightClearance(t *testing.T) {
 	for _, width := range []int{1280, 960} {
 		t.Run(fmt.Sprintf("w%d", width), func(t *testing.T) {
 			a := newTestApp(t)
-			tt := ui.NewTester(a.view, width, 760)
+			tt := ui.NewTester(a.view, float32(width), 760)
 			settle(tt)
 			settle(tt)
 
 			topLabels := []string{"总览", "网络排查", "小", "中", "大", "编辑布局", "收起侧栏"}
 			for _, lbl := range topLabels {
-				info, ok := tt.Access(lbl)
+				info, ok := tt.AccessNamed(lbl)
 				if !ok {
 					t.Fatalf("missing top bar control %q at width %d", lbl, width)
 				}
@@ -37,7 +37,7 @@ func TestFusedTopBarAndTrafficLightClearance(t *testing.T) {
 			}
 
 			// Brand title sits right of macOS traffic lights inside the fused sidebar header.
-			brand, ok := tt.Access("盯盯板")
+			brand, ok := tt.AccessNamed("盯盯板")
 			if !ok {
 				t.Fatal("missing brand text 盯盯板")
 			}
@@ -50,7 +50,7 @@ func TestFusedTopBarAndTrafficLightClearance(t *testing.T) {
 
 			// Collapse sidebar into rail and ensure expand button remains inside fused bar clear of traffic lights.
 			click(t, tt, "收起侧栏")
-			exp, ok := tt.Access("展开侧栏")
+			exp, ok := tt.AccessNamed("展开侧栏")
 			if !ok {
 				t.Fatal("missing 展开侧栏 in fused bar after collapse")
 			}
@@ -238,18 +238,18 @@ func TestSubViewSMLSizeMemoryAndPersistence(t *testing.T) {
 
 	// Edit mode drag-resize on sb-ping .bar card updates active preset height/span cleanly.
 	click(t, tt, "编辑布局")
-	h, ok := tt.Access("resize:sb-ping")
+	h, ok := tt.AccessNamed("resize:sb-ping")
 	if !ok {
 		t.Fatal("missing corner resize handle on sb-ping .bar card")
 	}
 	x, y := h.Bounds.X+h.Bounds.W/2, h.Bounds.Y+h.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt)
 	for i := 1; i <= 6; i++ {
-		tt.Move(x+float32(i)*24, y+float32(i)*12)
+		tt.MoveTo(ui.Point{X: x + float32(i)*24, Y: y + float32(i)*12})
 		settle(tt)
 	}
-	tt.Release(x+144, y+72)
+	tt.Release(ui.Point{X: x + 144, Y: y + 72})
 	settle(tt)
 	settle(tt)
 	if got := a.boxOf("sb-ping"); got.Height <= 256 {

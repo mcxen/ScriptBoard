@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -11,12 +12,12 @@ import (
 // quickEntry is the row on a home card for a value the user types in by hand,
 // a weight or a price: a number field that starts at the latest value, and a
 // button that records it. A script declares such values in meta().inputs.
-func (a *app) quickEntry(c *ui.Context, scriptID string, in engine.ManualInput) {
-	a.quickEntryWidth(c, scriptID, in, 0)
+func (a *app) quickEntry(scriptID string, in engine.ManualInput) {
+	a.quickEntryWidth(scriptID, in, 0)
 }
 
-func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualInput, width float32) {
-	p := pal(c)
+func (a *app) quickEntryWidth(scriptID string, in engine.ManualInput, width float32) {
+	p := pal()
 	key := scriptID + "|" + in.Metric
 	v, ok := a.quick[key]
 	if !ok {
@@ -36,7 +37,7 @@ func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualIn
 	}
 	narrow := width > 0 && width < 210
 	recordBtn := func() {
-		if btn(c, tr("记录")).Shrink(0).Clicked() {
+		btn(tr("记录")).Style(s.NoShrink(true)).OnClick(func() {
 			if err := a.recordMetric(in.Metric, *v); err != nil {
 				msg := tr("记录失败：") + err.Error()
 				a.quickNote = msg
@@ -48,25 +49,26 @@ func (a *app) quickEntryWidth(c *ui.Context, scriptID string, in engine.ManualIn
 				a.pushToast(msg, "", "success", "", nil)
 				a.hapticSuccess()
 			}
-		}
+			a.bump()
+		})
 	}
 	if narrow {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-				numberInputCompact(c, v, 0, 1e6, step).FillWidth()
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Overflow(s.ClipX)).Children(func() {
+				numberInputCompact(v, 0, 1e6, step).Style(s.Width(s.Fill))
 			})
 			recordBtn()
 		})
 		return
 	}
 	// The label gives way first, so the field and the button stay on the card.
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		// A text keeps its width, so the label sits in a box that can shrink.
-		ui.Row(c).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-			ui.Text(c, in.Label+"（"+unit+"）").FontSize(fsSmall).TextColor(p.muted).Ellipsis("…").Shrink(1).MinWidth(0)
+		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Overflow(s.ClipX)).Children(func() {
+			ui.Text(in.Label+"（"+unit+"）").Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
 		})
-		ui.Row(c).Shrink(0).Width(104).ClipX().Children(func() {
-			numberInput(c, v, 0, 1e6, step).FillWidth()
+		ui.Row().Style(s.NoShrink(true), s.Width(104), s.Overflow(s.ClipX)).Children(func() {
+			numberInput(v, 0, 1e6, step).Style(s.Width(s.Fill))
 		})
 		recordBtn()
 	})

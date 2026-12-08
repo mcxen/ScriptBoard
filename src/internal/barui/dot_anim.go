@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -78,7 +79,7 @@ func PaintDotAnimation(
 	pt *ui.Painter,
 	r ui.Rect,
 	anim string,
-	col ui.Color,
+	col style.Color,
 	dotSize float32,
 	dotCount int,
 	speed float64,
@@ -204,7 +205,7 @@ func PaintDotAnimation(
 			pt.Fill(ui.Rect{X: cx - rad*1.75, Y: cy - rad*1.75, W: rad * 3.5, H: rad * 3.5}, col.Alpha(0.28), rad*1.75)
 			pt.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, col, rad)
 			coreR := rad * 0.42
-			pt.Fill(ui.Rect{X: cx - coreR, Y: cy - coreR, W: coreR * 2, H: coreR * 2}, ui.Hex("#FFFFFF").Alpha(0.65), coreR)
+			pt.Fill(ui.Rect{X: cx - coreR, Y: cy - coreR, W: coreR * 2, H: coreR * 2}, style.Hex("#FFFFFF").Alpha(0.65), coreR)
 		} else {
 			pt.Fill(ui.Rect{X: cx - rad*0.9, Y: cy - rad*0.9, W: rad * 1.8, H: rad * 1.8}, col.Alpha(0.26), rad*0.9)
 		}
@@ -214,8 +215,8 @@ func PaintDotAnimation(
 		rows := 2
 		padX, padY := float32(3), float32(2.5)
 		radBox := min(r.H/2, 6)
-		pt.Fill(r, ui.RGBA(12, 16, 24, 0.82), radBox)
-		pt.Stroke(r, ui.RGBA(255, 255, 255, 0.09), radBox, 1)
+		pt.Fill(r, style.RGBA(12, 16, 24, 0.82), radBox)
+		pt.Border(r, style.RGBA(255, 255, 255, 0.09), 1, radBox)
 		iw := r.W - padX*2
 		ih := r.H - padY*2
 		if iw <= 2 || ih <= 2 {

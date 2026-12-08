@@ -65,7 +65,7 @@ func TestFullViewHoverReadout(t *testing.T) {
 	if !ok {
 		t.Fatal("no style row")
 	}
-	tt.Move(row.X+200, row.Y+160)
+	tt.MoveTo(ui.Point{X: row.X + 200, Y: row.Y + 160})
 	settle(tt)
 	if hasHint() {
 		t.Error("the hover hint is still there after the pointer moved over the chart")

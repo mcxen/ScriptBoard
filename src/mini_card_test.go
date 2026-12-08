@@ -18,11 +18,11 @@ export function render(ctx) { return { title: "迷你", big: "42.5", sub: "subli
 	tt := ui.NewTester(a.view, 1200, 900)
 	settle(tt)
 	settle(tt)
-	info, ok := tt.Access("42.5")
+	info, ok := tt.AccessNamed("42.5")
 	if !ok {
 		t.Fatal("the number of the mini card is not on the page")
 	}
-	if _, ok := tt.Access("subline-zz"); ok {
+	if _, ok := tt.AccessNamed("subline-zz"); ok {
 		t.Error("the mini card shows its sub-line")
 	}
 	if info.Bounds.H > 120 {

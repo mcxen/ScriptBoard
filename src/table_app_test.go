@@ -173,7 +173,7 @@ func TestEditorSplitsScriptsFromTables(t *testing.T) {
 	requireText(t, tt, "导入 Excel / CSV")
 	requireText(t, tt, "+ 添加一行")
 	for _, no := range []string{"源码", "录入数据", "运行"} {
-		if _, ok := tt.Access(no); ok {
+		if _, ok := tt.AccessNamed(no); ok {
 			t.Errorf("the table editor shows %q", no)
 		}
 	}
@@ -183,7 +183,7 @@ func TestEditorSplitsScriptsFromTables(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "源码")
 	for _, no := range []string{"编辑数据表", "导入 Excel / CSV", "+ 添加一行"} {
-		if _, ok := tt.Access(no); ok {
+		if _, ok := tt.AccessNamed(no); ok {
 			t.Errorf("the script editor shows %q", no)
 		}
 	}
@@ -236,10 +236,12 @@ func TestTableEditorFilterSummaryAndJSON(t *testing.T) {
 
 	// Filter to a single matching row without losing underlying rows.
 	a.tableFilter = "书籍"
+	a.bump()
 	settle(tt)
 	requireText(t, tt, "匹配 1 / 共 3 行")
 	requireText(t, tt, "合计 250")
 	a.tableFilter = ""
+	a.bump()
 	settle(tt)
 
 	// Copy JSON produces a valid array of objects.

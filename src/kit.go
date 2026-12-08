@@ -4,14 +4,8 @@ import (
 	"math"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/choice"
-	"github.com/lobehub/lobe-mygo/pkg/display"
-	"github.com/lobehub/lobe-mygo/pkg/feedback"
-	lfield "github.com/lobehub/lobe-mygo/pkg/field"
-	"github.com/lobehub/lobe-mygo/pkg/layout"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
@@ -40,40 +34,53 @@ var (
 	fsBodyLarge, fsCount                        float32
 )
 
-// The look of the app is Lobe UI's (github.com/lobehub/lobe-mygo): its tokens
-// for color, radius and type, and its components, which take their inputs as
-// a Props struct: component(c, value, Props{Variant, Size, …}). brand is Lobe's
-// token set with a blue primary; there is no purple anywhere.
+// Semantic tag colors and alert kinds (replacing lobe-mygo/pkg/display & feedback).
+type tagColor uint8
+
+const (
+	tagDefault tagColor = iota
+	tagSuccess
+	tagWarning
+	tagError
+)
+
+type alertKind uint8
+
+const (
+	alertInfo alertKind = iota
+	alertWarning
+)
 
 // palette is the handful of colors the building blocks use, read from the
-// tokens of the theme being built.
+// active skin tokens.
 type palette struct {
 	dark                         bool
-	canvas, sidebar, card, hover ui.Color
-	border, hairline             ui.Color
-	text, muted, faint           ui.Color
-	chip                         ui.Color // soft panels and tags
-	rowSel, rowSelBorder         ui.Color // the chosen row of a list
-	accent, accentSoft           ui.Color
-	up, down, warn               ui.Color
-	shadow, shadow2              ui.Color
+	canvas, sidebar, card, hover s.Color
+	border, hairline             s.Color
+	text, muted, faint           s.Color
+	chip                         s.Color // soft panels and tags
+	rowSel, rowSelBorder         s.Color // the chosen row of a list
+	accent, accentSoft           s.Color
+	up, down, warn               s.Color
+	shadow, shadow2              s.Color
 }
 
-func pal(c *ui.Context) palette {
-	tk := theme.TokensOf(c)
-	sidebar := ui.Hex("#ECEAE4")
+func pal() palette {
+	c := ui.Current()
+	tk := activeTokens()
+	sidebar := s.Hex("#ECEAE4")
 	if tk.Dark {
-		sidebar = ui.Hex("#18181A")
+		sidebar = s.Hex("#18181A")
 	}
-	if c.Vibrancy() && !isMac() {
-		sidebar = ui.Transparent
+	if c != nil && c.Vibrancy().Peek() && !isMac() {
+		sidebar = s.Transparent
 	}
-	rowSel := ui.RGBA(255, 255, 255, 0.90)
+	rowSel := s.RGBA(255, 255, 255, 0.90)
 	if tk.Dark {
-		rowSel = ui.RGBA(255, 255, 255, 0.085)
+		rowSel = s.RGBA(255, 255, 255, 0.085)
 	}
 	if isMac() {
-		sidebar = ui.Hex("#E4E4E4")
+		sidebar = s.Hex("#E4E4E4")
 		rowSel = macAccent
 	}
 	return palette{
@@ -98,102 +105,262 @@ func pal(c *ui.Context) palette {
 	}
 }
 
-// Wrappers that give Lobe's components this app's usual props, so that a page
-// reads as before: btn(c, "保存").Clicked().
-func btn(c *ui.Context, text string) ui.Element {
+// btn renders a compact Paper & Ink secondary button (or Mac OS 9 button).
+func btn(text string) ui.Element {
 	if isMac() {
-		return macButton(c, text, false)
+		return macButton(text, false)
 	}
-	return action.Button(c, text, action.ButtonProps{Size: theme.Small})
+	p := pal()
+	return ui.ButtonBase().Style(
+		s.Height(28), s.Padding(0, 11), s.Radius(radControl),
+		s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(p.hover)),
+		s.Pressed(s.Background(p.chip)),
+	).Label(text).Children(func() {
+		ui.Text(text).Style(s.FontSize(12.5), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
+	})
 }
 
-func primaryBtn(c *ui.Context, text string) ui.Element {
+// primaryBtn renders a compact Paper & Ink primary button.
+func primaryBtn(text string) ui.Element {
 	if isMac() {
-		return macButton(c, text, true)
+		return macButton(text, true)
 	}
-	return action.Button(c, text, action.ButtonProps{Variant: action.Primary, Size: theme.Small})
+	tk := activeTokens()
+	return ui.ButtonBase().Style(
+		s.Height(28), s.Padding(0, 12), s.Radius(radControl),
+		s.Background(tk.Primary),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(tk.PrimaryHover)),
+		s.Pressed(s.Background(tk.PrimaryActive)),
+	).Label(text).Children(func() {
+		ui.Text(text).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(tk.PrimaryFG), s.NoWrap(true))
+	})
 }
 
-func segmented(c *ui.Context, sel *int, labels ...string) ui.Element {
+// actionIcon renders a compact square icon button (replacing lobe action.ActionIcon).
+func actionIcon(svg *ui.SVG, tip string, active bool) ui.Element {
+	p := pal()
 	if isMac() {
-		return macSegmented(c, sel, labels...)
+		bg, fg := macFace, macBlack
+		if active {
+			bg, fg = macAccent, macWhite
+		}
+		b := macBevel(ui.ButtonBase().Style(
+			s.Width(24), s.Height(24), s.Radius(0),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Background(bg),
+		).Label(tip).Tooltip(tip), active)
+		return b.Children(func() {
+			ui.Icon(svg).Style(s.FontSize(13), s.TextColor(fg))
+		})
 	}
-	return action.Segmented(c, sel, labels, action.SegmentedProps{Size: theme.Small})
+	fg := p.muted
+	attrs := []s.Attr{
+		s.Width(28), s.Height(28), s.Radius(radControl),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	}
+	if active {
+		attrs = append(attrs, s.Background(p.accentSoft), s.BorderWidth(1), s.BorderColor(p.accent.Alpha(0.45)))
+		fg = p.accent
+	} else {
+		attrs = append(attrs, s.Hover(s.Background(p.hover)))
+	}
+	return ui.ButtonBase().Style(attrs...).Label(tip).Tooltip(tip).Children(func() {
+		ui.Icon(svg).Style(s.FontSize(14), s.TextColor(fg))
+	})
 }
 
-func sw(c *ui.Context, on *bool) ui.Element {
-	if isMac() {
-		return macCheck(c, on)
+// tagBadge renders a small status pill (replacing lobe display.Tag).
+func tagBadge(text string, color tagColor) ui.Element {
+	p := pal()
+	fg, bg := p.muted, p.chip
+	switch color {
+	case tagSuccess:
+		fg, bg = p.down, p.down.Alpha(0.12)
+	case tagWarning:
+		fg, bg = p.warn, p.warn.Alpha(0.14)
+	case tagError:
+		fg, bg = p.up, p.up.Alpha(0.12)
 	}
-	return choice.Switch(c, on, choice.SwitchProps{})
+	return chip(text, fg, bg)
+}
+
+func segmented(sel *int, onChange func(), labels ...string) ui.Element {
+	if isMac() {
+		return macSegmented(sel, onChange, labels...)
+	}
+	initVal := 0
+	if sel != nil {
+		initVal = *sel
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.Segmented(sig, labels...).OnChange(func() {
+		if sel != nil {
+			*sel = sig.Peek()
+		}
+		if onChange != nil {
+			onChange()
+		}
+	}).Style(s.Height(28))
+}
+
+func sw(on *bool, onChange ...func()) ui.Element {
+	if isMac() {
+		return macCheck(on, onChange...)
+	}
+	initVal := false
+	if on != nil {
+		initVal = *on
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.Switch(sig, "").OnChange(func() {
+		if on != nil {
+			*on = sig.Peek()
+		}
+		callAll(onChange)
+	})
 }
 
 // dropdown is a select that shows the chosen label and opens the others below
 // it: for a long list of choices, which a row of segments cannot hold on a
-// phone. It reports whether the choice changed.
-func dropdown(c *ui.Context, sel *int, labels ...string) bool {
+// phone.
+func dropdown(sel *int, onChange func(), labels ...string) ui.Element {
 	if isMac() {
-		return choose(c, sel, labels...)
+		return macSegmented(sel, onChange, labels...)
 	}
-	opts := make([]lfield.SelectOption, len(labels))
-	for i, l := range labels {
-		opts[i] = lfield.SelectOption{Value: strconv.Itoa(i), Label: l}
+	idx := 0
+	if sel != nil && *sel >= 0 && *sel < len(labels) {
+		idx = *sel
 	}
-	v := strconv.Itoa(*sel)
-	lfield.Select(c, &v, lfield.SelectProps{Options: opts, Size: theme.Small})
-	n, err := strconv.Atoi(v)
-	if err != nil || n == *sel {
-		return false
+	initLabel := ""
+	if idx < len(labels) {
+		initLabel = labels[idx]
 	}
-	*sel = n
-	return true
+	sig := ui.NewSignal(initLabel)
+	return ui.Select(sig, labels).OnChange(func() {
+		picked := sig.Peek()
+		for i, lbl := range labels {
+			if lbl == picked {
+				if sel != nil && *sel != i {
+					*sel = i
+					if onChange != nil {
+						onChange()
+					}
+				}
+				break
+			}
+		}
+	}).Style(s.Height(28))
 }
 
-func slider(c *ui.Context, v *float64, lo, hi float64) ui.Element {
-	return choice.Slider(c, v, choice.SliderProps{Min: lo, Max: hi})
+func slider(v *float64, lo, hi float64, onChange ...func()) ui.Element {
+	initVal := lo
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.Slider(sig, lo, hi).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	})
 }
 
-func textInput(c *ui.Context, v *string, placeholder string) ui.Element {
+func textInput(v *string, placeholder string, onChange ...func()) *ui.TextInputElement {
 	if isMac() {
-		return macTextInput(c, v, placeholder)
+		return macTextInput(v, placeholder, onChange...)
 	}
-	return lfield.Input(c, v, lfield.InputProps{Placeholder: placeholder})
+	initVal := ""
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	inp := ui.TextInput(sig).Placeholder(placeholder).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	})
+	return inp
 }
 
-func passwordInput(c *ui.Context, v *string, placeholder string) ui.Element {
-	return lfield.InputPassword(c, v, lfield.InputProps{Placeholder: placeholder})
+func passwordInput(v *string, placeholder string, onChange ...func()) *ui.TextInputElement {
+	initVal := ""
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.TextInput(sig).Password(true).Placeholder(placeholder).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	})
 }
 
-func textArea(c *ui.Context, v *string, placeholder string, rows int) ui.Element {
-	return lfield.TextArea(c, v, lfield.TextAreaProps{Placeholder: placeholder, MinRows: rows, MaxRows: rows})
+func textArea(v *string, placeholder string, rows int, onChange ...func()) *ui.TextAreaElement {
+	initVal := ""
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.TextArea(sig).Placeholder(placeholder).Lines(rows, rows).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	})
 }
 
-func numberInput(c *ui.Context, v *float64, lo, hi, step float64) ui.Element {
-	return lfield.InputNumber(c, v, lfield.InputNumberProps{Min: lo, Max: hi, Step: step, Precision: 2}).
-		Keyboard(ui.KeyboardDecimal).
-		ReturnKey(ui.ReturnDone)
+func numberInput(v *float64, lo, hi, step float64, onChange ...func()) ui.Element {
+	initVal := lo
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.NumberInput(sig, lo, hi, step).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	})
 }
 
-func numberInputCompact(c *ui.Context, v *float64, lo, hi, step float64) ui.Element {
-	return lfield.InputNumber(c, v, lfield.InputNumberProps{
-		Min:        lo,
-		Max:        hi,
-		Step:       step,
-		Precision:  2,
-		NoControls: true,
-		Size:       theme.Small,
-	}).
-		Keyboard(ui.KeyboardDecimal).
-		ReturnKey(ui.ReturnDone)
+func numberInputCompact(v *float64, lo, hi, step float64, onChange ...func()) ui.Element {
+	initVal := lo
+	if v != nil {
+		initVal = *v
+	}
+	sig := ui.NewSignal(initVal)
+	return ui.NumberInput(sig, lo, hi, step).OnChange(func() {
+		if v != nil {
+			*v = sig.Peek()
+		}
+		callAll(onChange)
+	}).Style(s.Height(28))
 }
 
-// notice shows a line of feedback as a Lobe alert.
-func notice(c *ui.Context, text string, kind feedback.AlertType) ui.Element {
-	return feedback.Alert(c, text, feedback.AlertProps{Type: kind})
+// notice shows a line of feedback as a restrained Paper & Ink alert strip.
+func notice(text string, kind alertKind) ui.Element {
+	p := pal()
+	fg, bg, bdr := p.accent, p.accent.Alpha(0.08), p.accent.Alpha(0.22)
+	if kind == alertWarning {
+		fg, bg, bdr = p.warn, p.warn.Alpha(0.10), p.warn.Alpha(0.28)
+	}
+	return ui.Row().Style(
+		s.Padding(9, 12), s.Radius(radControl+1), s.Gap(8),
+		s.Background(bg), s.BorderWidth(1), s.BorderColor(bdr),
+		s.Align(s.Center),
+	).Children(func() {
+		ui.Text(text).Style(s.FontSize(fsSmall), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
+	})
 }
 
-// card is Lobe's Block: an outlined rounded surface with a soft shadow.
-func card(c *ui.Context) ui.Element { return skinCard(c) }
+// card is an outlined rounded surface with a soft paper shadow (or Mac OS 9 bevel).
+func card() ui.Element { return skinCard() }
 
 // pad is the padding around a page.
 func pad(compact bool) float32 {
@@ -206,91 +373,91 @@ func pad(compact bool) float32 {
 // page is the scrolling body of a page of text or forms: padded, with its
 // blocks a section apart, and no wider than a line of text stays readable,
 // unless the user chose otherwise (pagewidth.go).
-func page(c *ui.Context, compact bool, body func()) ui.Element {
-	return pageIn(c, compact, false, body)
+func page(compact bool, body func()) ui.Element {
+	return pageIn(compact, false, body)
 }
 
 // pageFull is the body of a page of data, the home page's grid and the detail
 // page: it fills the window, unless the user chose a width.
-func pageFull(c *ui.Context, compact bool, body func()) ui.Element {
-	return pageIn(c, compact, true, body)
+func pageFull(compact bool, body func()) ui.Element {
+	return pageIn(compact, true, body)
 }
 
 // header is the top of a page: a title with a line of context under it, and
 // the page's actions at the right.
-func header(c *ui.Context, title, subtitle string, actions func()) {
-	pageHead(c, nil, fsTitle, title, subtitle, actions)
+func header(title, subtitle string, actions func()) {
+	pageHead(nil, fsTitle, title, subtitle, actions)
 }
 
 // subheader is a page header with a back button, for pages inside a page.
-func subheader(c *ui.Context, a *app, title, subtitle string, actions func()) {
-	pageHead(c, a, fsSubtitle, title, subtitle, actions)
+func subheader(a *app, title, subtitle string, actions func()) {
+	pageHead(a, fsSubtitle, title, subtitle, actions)
 }
 
 // pageHead draws both: the back button when a is given, and the title in the
 // size it is passed.
-func pageHead(c *ui.Context, a *app, titleSize float32, title, subtitle string, actions func()) {
+func pageHead(a *app, titleSize float32, title, subtitle string, actions func()) {
 	if isMac() {
 		if a == nil {
-			macHeader(c, title, subtitle, actions)
+			macHeader(title, subtitle, actions)
 			return
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.BackButton(c, a.router)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				macHeader(c, title, subtitle, actions)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.BackButton(a.router)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				macHeader(title, subtitle, actions)
 			})
 		})
 		return
 	}
-	p := pal(c)
-	ui.Row(c).AlignItems(ui.Center).Gap(gapItem).Wrap().Children(func() {
+	p := pal()
+	ui.Row().Style(s.Align(s.Center), s.Gap(gapItem), s.Wrap(true)).Children(func() {
 		if a != nil {
-			ui.BackButton(c, a.router)
+			ui.BackButton(a.router)
 		}
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(titleSize).FontWeight(650).LetterSpacing(-0.4)
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(titleSize), s.FontWeight(650), s.LetterSpacing(-0.4))
 			if subtitle != "" {
-				ui.Text(c, subtitle).FontSize(fsCaption).FontFeatures("tnum").TextColor(p.muted)
+				ui.Text(subtitle).Style(s.FontSize(fsCaption), s.FontFeatures("tnum"), s.TextColor(p.muted))
 			}
 		})
-		ui.Spacer(c)
+		ui.Spacer()
 		if actions != nil {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(actions)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(actions)
 		}
 	})
 }
 
 // sectionTitle is the heading of a block on a page, such as "预览".
-func sectionTitle(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(fsHeading).FontWeight(650)
+func sectionTitle(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(fsHeading), s.FontWeight(650))
 }
 
 // homeSwitch is the switch that puts a script or table on the home page.
-func homeSwitch(c *ui.Context, on *bool) {
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Text(c, tr("显示在首页")).FontSize(fsBody).Grow(1)
-		sw(c, on)
+func homeSwitch(on *bool, onChange ...func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Text(tr("显示在首页")).Style(s.FontSize(fsBody), s.Grow(1))
+		sw(on, onChange...)
 	})
 }
 
 // label is the small heading over a group or a field.
-func label(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(fsSmall).FontWeight(600).TextColor(pal(c).muted)
+func label(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(fsSmall), s.FontWeight(600), s.TextColor(pal().muted))
 }
 
 // hint is a line of explanation in muted type.
-func hint(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(fsSmall).TextColor(pal(c).muted)
+func hint(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(fsSmall), s.TextColor(pal().muted))
 }
 
 // field puts a visible label over a control, and an explanation under it.
-func field(c *ui.Context, name, note string, control func()) {
-	ui.Column(c).Gap(6).Children(func() {
-		label(c, name)
+func field(name, note string, control func()) {
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		label(name)
 		control()
 		if note != "" {
-			ui.Text(c, note).FontSize(fsTiny).TextColor(pal(c).muted)
+			ui.Text(note).Style(s.FontSize(fsTiny), s.TextColor(pal().muted))
 		}
 	})
 }
@@ -306,68 +473,68 @@ type row struct {
 }
 
 // group draws a small heading and a soft panel of rows with hairlines between
-// them, as Kero's settings do.
-func group(c *ui.Context, title string, compact bool, rows ...row) {
-	p := pal(c)
-	ui.Column(c).Gap(8).Children(func() {
+// them.
+func group(title string, compact bool, rows ...row) {
+	p := pal()
+	ui.Column().Style(s.Gap(8)).Children(func() {
 		if title != "" && isMac() {
-			macCategory(c, title)
+			macCategory(title)
 		} else if title != "" {
-			ui.Text(c, title).FontSize(fsTiny).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted).Padding(0, 4)
+			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted), s.Padding(0, 4))
 		}
 		var panel ui.Element
 		if isMac() {
-			panel = macBevel(layout.Block(c, layout.BlockProps{Variant: layout.BlockFilled}).Radius(0).Background(macPanel).Padding(2, 16), false)
+			panel = macBevel(ui.Column().Style(s.Radius(0), s.Background(macPanel), s.Padding(2, 16)), false)
 		} else {
-			panel = ui.Column(c).Radius(12).Background(p.card).BorderWidth(1).BorderColor(p.border).Padding(2, 16)
+			panel = ui.Column().Style(s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(2, 16))
 		}
 		panel.Children(func() {
 			for i, r := range rows {
 				r := r
 				if i > 0 {
-					ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
+					ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
 				}
 				body := func() {
-					ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, r.title).FontSize(fsBody).FontWeight(500)
+					ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(r.title).Style(s.FontSize(fsBody), s.FontWeight(500))
 						if r.note != "" {
-							ui.Text(c, r.note).FontSize(fsSmall).TextColor(p.muted).LineHeight(1.4)
+							ui.Text(r.note).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.LineHeight(1.4))
 						}
 					})
 					if r.control != nil && !(compact && r.stack) {
-						ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(r.control)
+						ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(r.control)
 					}
 				}
 				if compact && r.stack && r.control != nil {
-					ui.Column(c).Gap(10).Padding(12, 0).Children(func() {
-						ui.Row(c).Children(body)
-						ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(r.control)
+					ui.Column().Style(s.Gap(10), s.Padding(12, 0)).Children(func() {
+						ui.Row().Children(body)
+						ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(r.control)
 					})
 					continue
 				}
-				ui.Row(c).AlignItems(ui.Center).Gap(16).Padding(12, 0).Children(body)
+				ui.Row().Style(s.Align(s.Center), s.Gap(16), s.Padding(12, 0)).Children(body)
 			}
 		})
 	})
 }
 
 // chip is a small rounded tag (square bordered tag in Mac OS 9).
-func chip(c *ui.Context, text string, fg, bg ui.Color) ui.Element {
+func chip(text string, fg, bg s.Color) ui.Element {
 	if isMac() {
-		return ui.Row(c).Padding(2, 7).Radius(0).Background(bg).BorderWidth(1).BorderColor(macShade).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, text).FontSize(fsTiny).FontWeight(600).TextColor(fg).NoWrap()
+		return ui.Row().Style(s.Padding(2, 7), s.Radius(0), s.Background(bg), s.BorderWidth(1), s.BorderColor(macShade), s.Align(s.Center)).Children(func() {
+			ui.Text(text).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(fg), s.NoWrap(true))
 		})
 	}
-	return ui.Row(c).Padding(3, 9).Radius(99).Background(bg).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, text).FontSize(fsTiny).FontWeight(600).TextColor(fg).NoWrap()
+	return ui.Row().Style(s.Padding(3, 9), s.Radius(99), s.Background(bg), s.Align(s.Center)).Children(func() {
+		ui.Text(text).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(fg), s.NoWrap(true))
 	})
 }
 
 // deltaChip shows a percentage change as a restrained typographic pill.
-func deltaChip(c *ui.Context, pct float64) ui.Element {
-	p := pal(c)
+func deltaChip(pct float64) ui.Element {
+	p := pal()
 	var txt string
-	var fg, bg ui.Color
+	var fg, bg s.Color
 	switch {
 	case math.Abs(pct) < 0.005:
 		txt = "— 0.00%"
@@ -383,12 +550,12 @@ func deltaChip(c *ui.Context, pct float64) ui.Element {
 		bg = p.down.Alpha(0.09)
 	}
 	if isMac() {
-		return ui.Row(c).Padding(1, 6).Radius(0).Background(macWhite).BorderWidth(1).BorderColor(fg.Alpha(0.55)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, txt).FontSize(fsTiny).FontWeight(600).FontFeatures("tnum").TextColor(fg).NoWrap()
+		return ui.Row().Style(s.Padding(1, 6), s.Radius(0), s.Background(macWhite), s.BorderWidth(1), s.BorderColor(fg.Alpha(0.55)), s.Align(s.Center)).Children(func() {
+			ui.Text(txt).Style(s.FontSize(fsTiny), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(fg), s.NoWrap(true))
 		})
 	}
-	return ui.Row(c).Padding(2, 7).Radius(6).Background(bg).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, txt).FontSize(fsTiny).FontWeight(550).FontFeatures("tnum").TextColor(fg).NoWrap()
+	return ui.Row().Style(s.Padding(2, 7), s.Radius(6), s.Background(bg), s.Align(s.Center)).Children(func() {
+		ui.Text(txt).Style(s.FontSize(fsTiny), s.FontWeight(550), s.FontFeatures("tnum"), s.TextColor(fg), s.NoWrap(true))
 	})
 }
 
@@ -398,155 +565,134 @@ func sign(pct float64) string {
 
 // paperSegmented draws a calm Paper & Ink segmented selector inside a warm
 // recessed capsule, falling back to Mac OS 9 styling when active.
-func paperSegmented(c *ui.Context, sel *int, labels ...string) bool {
+func paperSegmented(sel *int, onChange func(), labels ...string) {
 	if isMac() {
-		return choose(c, sel, labels...)
+		macSegmented(sel, onChange, labels...)
+		return
 	}
-	p := pal(c)
-	changed := false
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(2).Height(28).Radius(radControl + 1).Background(p.chip).Children(func() {
+	p := pal()
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.Height(28), s.Radius(radControl+1), s.Background(p.chip)).Children(func() {
 		for i, lbl := range labels {
 			i, lbl := i, lbl
 			active := sel != nil && *sel == i
-			item := ui.ButtonBase(c).
-				Height(24).
-				Padding(0, 10).
-				Radius(radControl - 1).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Cursor(ui.CursorPointer).
-				Label(lbl)
-			fg, weight := p.muted, 500
+			attrs := []s.Attr{
+				s.Height(24), s.Padding(0, 10), s.Radius(radControl - 1),
+				s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			}
+			fg, weight := p.muted, s.Weight(500)
 			if active {
 				activeBG := p.card
 				if p.dark {
-					activeBG = ui.Hex("#2C2C30")
+					activeBG = s.Hex("#2C2C30")
 				}
-				item = item.Background(activeBG).BorderWidth(1).BorderColor(p.border)
+				attrs = append(attrs, s.Background(activeBG), s.BorderWidth(1), s.BorderColor(p.border))
 				if !p.dark {
-					item = item.Shadow(0, 1, 2, 0, ui.RGBA(28, 25, 23, 0.05))
+					attrs = append(attrs, s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(28, 25, 23, 0.05)}))
 				}
-				fg, weight = p.text, 600
-			} else if item.Hovered() {
-				item = item.Background(p.hover)
-				fg = p.text
+				fg, weight = p.text, s.Weight(600)
+			} else {
+				attrs = append(attrs, s.Hover(s.Background(p.hover)))
 			}
-			if item.Children(func() {
-				ui.Text(c, lbl).FontSize(12).FontWeight(weight).TextColor(fg).NoWrap()
-			}).Clicked() && sel != nil && *sel != i {
-				*sel = i
-				changed = true
-			}
+			ui.ButtonBase().Style(attrs...).Label(lbl).OnClick(func() {
+				if sel != nil && *sel != i {
+					*sel = i
+					if onChange != nil {
+						onChange()
+					}
+				}
+			}).Children(func() {
+				ui.Text(lbl).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
+			})
 		}
 	})
-	return changed
 }
 
 // paperOutlineBtn draws a restrained outline button (or solid-ink button when
 // solidInk is true), falling back to Mac OS 9 styling when active.
-func paperOutlineBtn(c *ui.Context, text string, solidInk bool) ui.Element {
+func paperOutlineBtn(text string, solidInk bool) ui.Element {
 	if isMac() {
-		return macButton(c, text, solidInk)
+		return macButton(text, solidInk)
 	}
-	p := pal(c)
-	b := ui.ButtonBase(c).
-		Height(30).
-		Padding(0, 12).
-		Radius(radControl + 1).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Cursor(ui.CursorPointer).
-		Label(text)
-	fg, weight := p.text, 500
+	p := pal()
+	attrs := []s.Attr{
+		s.Height(30), s.Padding(0, 12), s.Radius(radControl + 1),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	}
+	fg, weight := p.text, s.Weight(500)
 	if solidInk {
-		fg, weight = p.card, 600
-		bg := p.text
-		if b.Hovered() {
-			bg = p.text.Alpha(0.88)
-		}
-		b = b.Background(bg)
+		fg, weight = p.card, s.Weight(600)
+		attrs = append(attrs, s.Background(p.text), s.Hover(s.Background(p.text.Alpha(0.88))))
 	} else {
-		bg := p.card
-		if b.Hovered() {
-			bg = p.hover
-		}
-		b = b.Background(bg).BorderWidth(1).BorderColor(p.border)
+		attrs = append(attrs, s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Hover(s.Background(p.hover)))
 	}
-	return b.Children(func() {
-		ui.Text(c, text).FontSize(12.5).FontWeight(weight).TextColor(fg).NoWrap()
+	return ui.ButtonBase().Style(attrs...).Label(text).Children(func() {
+		ui.Text(text).Style(s.FontSize(12.5), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
 	})
 }
 
 // iconBadge is an icon on a tinted rounded square.
-func iconBadge(c *ui.Context, name string, color ui.Color, size float32) ui.Element {
+func iconBadge(name string, color s.Color, size float32) ui.Element {
 	if isMac() {
-		return macBevel(ui.Row(c).Size(size, size).Background(macWhite), false).
-			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Icon(c, icon(name)).FontSize(size * 0.56).TextColor(macBlack)
+		return macBevel(ui.Row().Style(s.Width(size), s.Height(size), s.Background(macWhite), s.Align(s.Center), s.Justify(s.Center)), false).Children(func() {
+			ui.Icon(icon(name)).Style(s.FontSize(size*0.56), s.TextColor(macBlack))
 		})
 	}
-	return ui.Row(c).Size(size, size).Radius(size * 0.26).Background(color.Alpha(0.11)).
-		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Icon(c, icon(name)).FontSize(size * 0.52).TextColor(color)
+	return ui.Row().Style(s.Width(size), s.Height(size), s.Radius(size*0.26), s.Background(color.Alpha(0.11)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Icon(icon(name)).Style(s.FontSize(size*0.52), s.TextColor(color))
 	})
 }
 
 // navRow draws one Apple-native sidebar / settings navigation item.
-func navRow(c *ui.Context, key, iconName, label string, active bool, width float32, trailing func()) bool {
-	p := pal(c)
-	icCol, txtCol, weight := p.muted, p.text.Alpha(0.82), 500
-	if active {
-		icCol, txtCol, weight = p.text, p.text, 600
+func navRow(key, iconName, label string, active bool, width float32, trailing func(), onClick func()) {
+	p := pal()
+	icCol, txtCol, weight := p.muted, p.text.Alpha(0.82), s.Weight(500)
+	attrs := []s.Attr{
+		s.Width(width), s.Height(32), s.Padding(0, 10), s.Radius(radControl),
+		s.Gap(9), s.Align(s.Center), s.Cursor(s.CursorPointer),
 	}
-	b := ui.ButtonBase(c.Key(key)).
-		Width(width).
-		Height(32).
-		Padding(0, 10).
-		Radius(radControl).
-		Gap(9).
-		AlignItems(ui.Center).
-		Label(label)
 	if active {
-		b = b.Background(p.rowSel)
+		icCol, txtCol, weight = p.text, p.text, s.Weight(600)
+		attrs = append(attrs, s.Background(p.rowSel))
 		if !p.dark {
-			b = b.BorderWidth(1).BorderColor(p.hairline)
+			attrs = append(attrs, s.BorderWidth(1), s.BorderColor(p.hairline))
 		}
-	} else if b.Hovered() {
-		b = b.Background(p.hover)
+	} else {
+		attrs = append(attrs, s.Hover(s.Background(p.hover)))
 	}
-	return b.Children(func() {
-		ui.Icon(c, icon(iconName)).FontSize(15).TextColor(icCol)
-		ui.Text(c, label).FontSize(fsBody).FontWeight(weight).TextColor(txtCol).SingleLine()
-		ui.Spacer(c)
+	b := ui.ButtonBase().Key(key).Style(attrs...).Label(label)
+	if onClick != nil {
+		b = b.OnClick(onClick)
+	}
+	b.Children(func() {
+		ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(icCol))
+		ui.Text(label).Style(s.FontSize(fsBody), s.FontWeight(weight), s.TextColor(txtCol), s.SingleLine(true))
+		ui.Spacer()
 		if trailing != nil {
 			trailing()
 		}
-	}).Clicked()
+	})
 }
 
 // ghostIconBtn draws a 26x26 borderless hoverable action icon matching Weather Bar.
-func ghostIconBtn(c *ui.Context, svg *ui.SVG, tip string, active bool) ui.Element {
-	p := pal(c)
-	b := ui.ButtonBase(c).
-		Size(26, 26).
-		Radius(7).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Cursor(ui.CursorPointer).
-		Label(tip).
-		Tooltip(tip)
-	if active || b.Hovered() {
-		b = b.Background(p.hover)
+func ghostIconBtn(svg *ui.SVG, tip string, active bool) ui.Element {
+	p := pal()
+	attrs := []s.Attr{
+		s.Width(26), s.Height(26), s.Radius(7),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(p.hover)),
 	}
-	return b.Children(func() {
-		ui.Icon(c, svg).FontSize(14).TextColor(p.muted)
+	if active {
+		attrs = append(attrs, s.Background(p.hover))
+	}
+	return ui.ButtonBase().Style(attrs...).Label(tip).Tooltip(tip).Children(func() {
+		ui.Icon(svg).Style(s.FontSize(14), s.TextColor(p.muted))
 	})
 }
 
 // elevatedBG returns the Paper & Ink elevated surface color (#FFFFFF light, #242428 dark).
-func elevatedBG(p palette) ui.Color {
+func elevatedBG(p palette) s.Color {
 	if p.dark {
-		return ui.Hex("#242428")
+		return s.Hex("#242428")
 	}
 	return p.card
 }
@@ -554,70 +700,64 @@ func elevatedBG(p palette) ui.Color {
 // paperPopoverPanel styles a floating popover or context menu container.
 func paperPopoverPanel(p palette, panel ui.Element, minW float32) ui.Element {
 	if isMac() {
-		return macBevel(panel.MinWidth(minW).Padding(4).Gap(2).Radius(0).Background(macPanel), false)
+		return macBevel(panel.Style(s.MinWidth(minW), s.Padding(4), s.Gap(2), s.Radius(0), s.Background(macPanel)), false)
 	}
-	sh := ui.RGBA(28, 25, 23, 0.12)
+	sh := s.RGBA(28, 25, 23, 0.12)
 	if p.dark {
-		sh = ui.RGBA(0, 0, 0, 0.42)
+		sh = s.RGBA(0, 0, 0, 0.42)
 	}
-	return panel.MinWidth(minW).Padding(6).Gap(2).Background(elevatedBG(p)).
-		Radius(12).BorderWidth(1).BorderColor(p.border).Shadow(0, 10, 28, 0, sh)
+	return panel.Style(
+		s.MinWidth(minW), s.Padding(6), s.Gap(2), s.Background(elevatedBG(p)),
+		s.Radius(12), s.BorderWidth(1), s.BorderColor(p.border),
+		s.Shadow(s.BoxShadow{Y: 10, Blur: 28, Color: sh}),
+	)
 }
 
 // paperMenuDivider draws a 1px hairline separator inside floating menus.
-func paperMenuDivider(c *ui.Context, p palette) {
+func paperMenuDivider(p palette) {
 	col := p.hairline
 	if isMac() {
 		col = macShade
 	}
-	ui.Box(c).Height(1).Shrink(0).Margin(2, 4).Background(col)
+	ui.Box().Style(s.Height(1), s.NoShrink(true), s.Margin(2, 4), s.Background(col))
 }
 
 // paperMenuRow draws a unified menu row with an optional leading icon, checked state, and danger tint.
-func paperMenuRow(c *ui.Context, iconName string, svg *ui.SVG, label string, checked, danger bool) ui.Element {
-	p := pal(c)
+func paperMenuRow(iconName string, svg *ui.SVG, label string, checked, danger bool) ui.Element {
+	p := pal()
 	if isMac() {
-		b := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).Gap(6).Radius(0).
-			AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(label)
 		fg := macBlack
 		if danger {
 			fg = p.up
 		}
-		if b.Hovered() {
-			b = b.Background(macAccent)
-			fg = macWhite
-		}
+		b := ui.ButtonBase().Style(
+			s.Width(s.Fill), s.Height(24), s.Padding(0, 8), s.Gap(6), s.Radius(0),
+			s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(macAccent)),
+		).Label(label)
 		return b.Children(func() {
 			mark := "  "
 			if checked {
 				mark = "✓"
 			}
-			ui.Text(c, mark).FontSize(fsSmall).TextColor(fg).NoWrap()
-			ui.Text(c, label).FontSize(fsCaption).TextColor(fg).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			ui.Text(mark).Style(s.FontSize(fsSmall), s.TextColor(fg), s.NoWrap(true))
+			ui.Text(label).Style(s.FontSize(fsCaption), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 	}
-	b := ui.ButtonBase(c).
-		FillWidth().
-		Height(28).
-		Padding(0, 8).
-		Radius(7).
-		Gap(8).
-		AlignItems(ui.Center).
-		Justify(ui.Start).
-		Cursor(ui.CursorPointer).
-		Label(label)
-	if b.Hovered() {
-		if danger {
-			b = b.Background(p.up.Alpha(0.10))
-		} else {
-			b = b.Background(p.hover)
-		}
+	hoverBG := p.hover
+	if danger {
+		hoverBG = p.up.Alpha(0.10)
 	}
-	fg, icFg, weight := p.text, p.muted, 500
+	b := ui.ButtonBase().Style(
+		s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Radius(7), s.Gap(8),
+		s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(hoverBG)),
+	).Label(label)
+	fg, icFg, weight := p.text, p.muted, s.Weight(500)
 	if danger {
 		fg, icFg = p.up, p.up
 	} else if checked {
-		fg, icFg, weight = p.accent, p.accent, 600
+		fg, icFg, weight = p.accent, p.accent, s.Weight(600)
 	}
 	leadSVG := svg
 	if leadSVG == nil && iconName != "" {
@@ -626,91 +766,97 @@ func paperMenuRow(c *ui.Context, iconName string, svg *ui.SVG, label string, che
 	checkSVG := barui.DefaultIcon("check")
 	return b.Children(func() {
 		if leadSVG != nil {
-			ui.Icon(c, leadSVG).FontSize(13.5).TextColor(icFg).Shrink(0)
+			ui.Icon(leadSVG).Style(s.FontSize(13.5), s.TextColor(icFg), s.NoShrink(true))
 		} else if checked && checkSVG != nil {
-			ui.Icon(c, checkSVG).FontSize(13.5).TextColor(p.accent).Shrink(0)
+			ui.Icon(checkSVG).Style(s.FontSize(13.5), s.TextColor(p.accent), s.NoShrink(true))
 		} else {
-			ui.Box(c).Size(13.5, 13.5).Shrink(0)
+			ui.Box().Style(s.Width(13.5), s.Height(13.5), s.NoShrink(true))
 		}
-		ui.Text(c, label).FontSize(12.5).FontWeight(weight).TextColor(fg).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(weight), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		if leadSVG != nil && checked && checkSVG != nil {
-			ui.Icon(c, checkSVG).FontSize(12.5).TextColor(p.accent).Shrink(0)
+			ui.Icon(checkSVG).Style(s.FontSize(12.5), s.TextColor(p.accent), s.NoShrink(true))
 		}
 	})
 }
 
 // popoverMenuRow draws a compact Apple-style menu item inside context/floating popovers.
-func popoverMenuRow(c *ui.Context, label string, checked, danger bool) ui.Element {
-	return paperMenuRow(c, "", nil, label, checked, danger)
+func popoverMenuRow(label string, checked, danger bool) ui.Element {
+	return paperMenuRow("", nil, label, checked, danger)
 }
 
 // cardMiniIconBtn renders a unified 24x24 icon button inside card headers and hover capsules.
-func cardMiniIconBtn(c *ui.Context, key string, svg *ui.SVG, tip string, active bool) ui.Element {
-	p := pal(c)
+func cardMiniIconBtn(key string, svg *ui.SVG, tip string, active bool) ui.Element {
+	p := pal()
 	if isMac() {
-		b := ui.ButtonBase(c.Key(key)).Size(22, 22).Radius(0).Center().
-			Cursor(ui.CursorPointer).Tooltip(tip).Label(tip)
 		bg, fg := macFace, macBlack
 		if active {
 			bg, fg = macAccent, macWhite
-		} else if b.Hovered() {
-			bg = macWhite
 		}
-		return macBevel(b.Background(bg), active).Children(func() {
-			ui.Icon(c, svg).FontSize(12).TextColor(fg)
+		b := ui.ButtonBase().Key(key).Style(
+			s.Width(22), s.Height(22), s.Radius(0),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Background(bg), s.Hover(s.Background(macWhite)),
+		).Tooltip(tip).Label(tip)
+		return macBevel(b, active).Children(func() {
+			ui.Icon(svg).Style(s.FontSize(12), s.TextColor(fg))
 		})
 	}
-	b := ui.ButtonBase(c.Key(key)).
-		Size(24, 24).
-		Radius(6).
-		Center().
-		Cursor(ui.CursorPointer).
-		Tooltip(tip).
-		Label(tip)
 	fg := p.muted
-	if active {
-		b = b.Background(p.accentSoft).BorderWidth(1).BorderColor(p.accent.Alpha(0.5))
-		fg = p.accent
-	} else if b.Hovered() {
-		b = b.Background(p.hover)
-		fg = p.text
+	attrs := []s.Attr{
+		s.Width(24), s.Height(24), s.Radius(6),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 	}
-	return b.Children(func() {
-		ui.Icon(c, svg).FontSize(13).TextColor(fg)
+	if active {
+		attrs = append(attrs, s.Background(p.accentSoft), s.BorderWidth(1), s.BorderColor(p.accent.Alpha(0.5)))
+		fg = p.accent
+	} else {
+		attrs = append(attrs, s.Hover(s.Background(p.hover)))
+	}
+	return ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip).Children(func() {
+		ui.Icon(svg).Style(s.FontSize(13), s.TextColor(fg))
 	})
 }
 
 // paperModal renders a centered Paper & Ink floating dialog over a dimmed backdrop.
-// Escape or clicking outside the panel sets *open to false.
-func paperModal(c *ui.Context, open *bool, width, maxHeight float32, label string, compact bool, build func(panel ui.Element)) ui.Element {
-	p := pal(c)
-	return ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
+// Escape or clicking outside the panel sets *open to false and invokes onClose.
+func paperModal(open *bool, onClose func(), width, maxHeight float32, label string, compact bool, build func(panel ui.Element)) {
+	p := pal()
+	openSig := bindOpenSig(open, onClose)
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		padSide, padY := float32(28), float32(24)
 		if compact {
 			padSide, padY = 12, 16
 		}
-		dim := ui.RGBA(28, 25, 23, 0.36)
+		dim := s.RGBA(28, 25, 23, 0.36)
 		if p.dark {
-			dim = ui.RGBA(0, 0, 0, 0.56)
+			dim = s.RGBA(0, 0, 0, 0.56)
 		}
 		if isMac() {
-			dim = ui.RGBA(0, 0, 0, 0.34)
+			dim = s.RGBA(0, 0, 0, 0.34)
 		}
-		backdrop.Padding(padY, padSide).Background(dim)
+		backdrop.Style(s.Padding(padY, padSide), s.Background(dim))
 
-		panel = panel.Width(width).MaxWidthPercent(100)
-		if maxHeight > 0 {
-			panel = panel.MaxHeight(maxHeight)
+		pAttrs := []s.Attr{
+			s.Width(width), s.MaxWidth(s.Percent(100)),
+			s.MaxHeight(s.Percent(94)), s.Overflow(s.Clip),
 		}
-		panel = panel.MaxHeightPercent(94).Clip().Label(label)
+		if maxHeight > 0 {
+			pAttrs = append(pAttrs, s.MaxHeight(maxHeight))
+		}
 		if isMac() {
-			panel = macBevel(panel.Radius(0).Background(macPanel), false)
+			pAttrs = append(pAttrs, s.Radius(0), s.Background(macPanel))
+			panel = macBevel(panel.Style(pAttrs...).Label(label), false)
 		} else {
-			sh := ui.RGBA(28, 25, 23, 0.18)
+			sh := s.RGBA(28, 25, 23, 0.18)
 			if p.dark {
-				sh = ui.RGBA(0, 0, 0, 0.52)
+				sh = s.RGBA(0, 0, 0, 0.52)
 			}
-			panel = panel.Radius(radCard).Background(elevatedBG(p)).BorderWidth(1).BorderColor(p.border).Shadow(0, 18, 48, 0, sh)
+			pAttrs = append(pAttrs,
+				s.Radius(radCard), s.Background(elevatedBG(p)),
+				s.BorderWidth(1), s.BorderColor(p.border),
+				s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: sh}),
+			)
+			panel = panel.Style(pAttrs...).Label(label)
 		}
 		panel.Children(func() {
 			build(panel)
@@ -720,7 +866,7 @@ func paperModal(c *ui.Context, open *bool, width, maxHeight float32, label strin
 
 // accentOf is the color a card takes: the first item's or line's color when
 // the script gave one, else the app's accent.
-func accentOf(res engine.Result, fallback ui.Color) ui.Color {
+func accentOf(res engine.Result, fallback s.Color) s.Color {
 	if pb, ok := progressBarOf(res); ok && len(pb.Items) > 0 {
 		if pb.Style == "neon" && !hexColor.MatchString(pb.Items[0].Color) {
 			return neonPalette[0]
@@ -743,7 +889,7 @@ func accentOf(res engine.Result, fallback ui.Color) ui.Color {
 			}
 		case "contrib":
 			if res.Chart.Contrib != nil {
-				return parseColor(res.Chart.Contrib.Color, ui.Hex("#2A7B62"))
+				return parseColor(res.Chart.Contrib.Color, s.Hex("#2A7B62"))
 			}
 		case "candle":
 		default:
@@ -755,9 +901,21 @@ func accentOf(res engine.Result, fallback ui.Color) ui.Color {
 	return fallback
 }
 
-// empty is Lobe's Empty: an icon, a title and a line of explanation.
-func empty(c *ui.Context, iconName, title, note string) {
-	display.Empty(c, display.EmptyProps{Icon: icon(iconName), Title: title, Description: note})
+// empty renders a centered empty-state block with icon, title, and description.
+func empty(iconName, title, note string) {
+	p := pal()
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(36, 20), s.Gap(8),
+		s.Align(s.Center), s.Justify(s.Center),
+	).Children(func() {
+		ui.Icon(icon(iconName)).Style(s.FontSize(28), s.TextColor(p.faint))
+		if title != "" {
+			ui.Text(title).Style(s.FontSize(fsHeading), s.FontWeight(600), s.TextColor(p.text), s.TextAlign(s.Center))
+		}
+		if note != "" {
+			ui.Text(note).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.TextAlign(s.Center), s.MaxWidth(360), s.LineHeight(1.45))
+		}
+	})
 }
 
 func formatPct(v float64) string { return fmtFloat(v, 2) + "%" }

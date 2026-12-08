@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestResolveTargetDisplayBuiltInAndExternal(t *testing.T) {
@@ -71,7 +70,7 @@ func TestResolveTargetDisplayBuiltInAndExternal(t *testing.T) {
 }
 
 func TestTrayFlyoutOptionsNonActivating(t *testing.T) {
-	opts := trayFlyoutOptions(nil, 300, 420, mygo.VibrancyPopover, func(*ui.Context) {})
+	opts := trayFlyoutOptions(nil, 300, 420, mygo.VibrancyPopover, func() {})
 	if opts.Popover {
 		t.Fatalf("opts.Popover = true, want false so clicking menubar does not call activateIgnoringOtherApps and raise main window")
 	}
@@ -91,7 +90,7 @@ func TestTrayFlyoutOptionsNonActivating(t *testing.T) {
 		t.Fatalf("opts.BackgroundColor = %q, want empty for vibrancy popover", opts.BackgroundColor)
 	}
 
-	solidOpts := trayFlyoutOptions(nil, 300, 420, mygo.VibrancyNone, func(*ui.Context) {})
+	solidOpts := trayFlyoutOptions(nil, 300, 420, mygo.VibrancyNone, func() {})
 	if solidOpts.BackgroundColor == "" {
 		t.Fatalf("solid flyout BackgroundColor = empty, want opaque light-dark color")
 	}

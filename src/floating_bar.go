@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -297,124 +298,102 @@ func (a *app) showMain() {
 }
 
 // floatingBarView builds the translucent desktop status capsule UI.
-func (a *app) floatingBarView(c *ui.Context) {
-	applySkin(c)
-	p := pal(c)
-	items := a.floatingBarItems()
+func (a *app) floatingBarView() {
+	a.ensureRev()
+	ui.Dynamic(func() {
+		a.trackUI()
+		applySkin()
+		p := pal()
+		items := a.floatingBarItems()
 
-	bg := ui.RGBA(250, 249, 246, 0.92)
-	border := ui.RGBA(28, 25, 23, 0.14)
-	if p.dark {
-		bg = ui.RGBA(24, 24, 27, 0.90)
-		border = ui.RGBA(255, 255, 255, 0.14)
-	}
-
-	root := ui.Row(c).
-		Fill().
-		Padding(0, 8).
-		Gap(4).
-		Radius(19).
-		Background(bg).
-		BorderWidth(1).
-		BorderColor(border).
-		AlignItems(ui.Center).
-		DragWindow()
-
-	root.ContextMenu(func(m *ui.Menu) {
-		if m.Item(tr("打开主窗口")).Chosen() {
-			a.showMain()
+		bg := s.RGBA(250, 249, 246, 0.92)
+		border := s.RGBA(28, 25, 23, 0.14)
+		if p.dark {
+			bg = s.RGBA(24, 24, 27, 0.90)
+			border = s.RGBA(255, 255, 255, 0.14)
 		}
-		if m.Item(tr("菜单管理")).Chosen() {
-			a.showMain()
-			a.router.Push("/bar")
-		}
-		m.Separator()
-		if m.Item(tr("重置位置")).Chosen() {
-			a.resetFloatingBarPosition()
-		}
-		if m.Item(tr("隐藏悬浮条")).Chosen() {
-			a.setFloatingBarEnabled(false)
-		}
-	})
 
-	root.Children(func() {
-		// Subtle drag grip on the left.
-		ui.Column(c).Width(12).Center().Gap(2).Tooltip(tr("拖动悬浮条")).Children(func() {
-			for i := 0; i < 3; i++ {
-				ui.Box(c).Size(3, 3).Radius(1.5).Background(p.faint.Alpha(0.65))
-			}
-		})
+		root := ui.Row().
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8), s.Gap(4), s.Radius(19), s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center)).
+			DragWindow()
 
-		if len(items) == 0 {
-			emptyPill := ui.Row(c.Key("fb-empty")).
-				Grow(1).
-				Height(26).
-				Padding(0, 8).
-				Radius(13).
-				AlignItems(ui.Center).
-				Gap(6).
-				Cursor(ui.CursorPointer)
-			if emptyPill.Hovered() {
-				emptyPill.Background(p.hover)
-			}
-			if emptyPill.Children(func() {
-				ui.Icon(c, icon("gauge")).FontSize(13).TextColor(p.accent)
-				ui.Text(c, tr("点击配置菜单组件")).FontSize(12).TextColor(p.muted).SingleLine().Ellipsis("…")
-			}).Clicked() {
+		root.ContextMenu(func(m *ui.Menu) {
+			m.Item(tr("打开主窗口")).OnClick(func() {
+				a.showMain()
+			})
+			m.Item(tr("菜单管理")).OnClick(func() {
 				a.showMain()
 				a.router.Push("/bar")
-			}
-		} else {
-			for i, it := range items {
-				it := it
-				if i > 0 {
-					ui.Box(c).Size(1, 14).Background(p.hairline)
-				}
-				dotCol := p.accent
-				if it.Degraded {
-					dotCol = p.warn
-				}
-				pill := ui.Row(c.Key("fb-item:"+it.Script.ID)).
-					Height(26).
-					Padding(0, 8).
-					Radius(13).
-					AlignItems(ui.Center).
-					Gap(5).
-					Cursor(ui.CursorPointer).
-					Tooltip(it.Tooltip)
-				if a.floatingBarFlyoutID == it.Script.ID && a.floatingBarFlyout != nil {
-					pill.Background(p.rowSel)
-				} else if pill.Hovered() {
-					pill.Background(p.hover)
-				}
-				if pill.Children(func() {
-					ui.Box(c).Size(6, 6).Radius(3).Background(dotCol)
-					if it.Icon != "" {
-						ui.Icon(c, icon(it.Icon)).FontSize(12).TextColor(p.muted)
-					}
-					ui.Text(c, it.Title).FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(p.text).SingleLine().Ellipsis("…")
-				}).Clicked() {
-					a.toggleFloatingBarFlyout(it)
-				}
-			}
-			ui.Spacer(c)
-		}
+			})
+			m.Separator()
+			m.Item(tr("重置位置")).OnClick(func() {
+				a.resetFloatingBarPosition()
+			})
+			m.Item(tr("隐藏悬浮条")).OnClick(func() {
+				a.setFloatingBarEnabled(false)
+			})
+		})
 
-		// Compact button to open main window.
-		homeBtn := ui.Row(c.Key("fb-home")).
-			Size(22, 22).
-			Radius(11).
-			Center().
-			Cursor(ui.CursorPointer).
-			Tooltip(tr("打开主窗口"))
-		if homeBtn.Hovered() {
-			homeBtn.Background(p.hover)
-		}
-		if homeBtn.Children(func() {
-			ui.Icon(c, icon("layout-grid")).FontSize(12).TextColor(p.muted)
-		}).Clicked() {
-			a.showMain()
-		}
+		root.Children(func() {
+			// Subtle drag grip on the left.
+			ui.Column().Style(s.Width(12), s.Align(s.Center), s.Justify(s.Center), s.Gap(2)).Tooltip(tr("拖动悬浮条")).Children(func() {
+				for i := 0; i < 3; i++ {
+					ui.Box().Style(s.Width(3), s.Height(3), s.Radius(1.5), s.Background(p.faint.Alpha(0.65)))
+				}
+			})
+
+			if len(items) == 0 {
+				ui.Row().Key("fb-empty").
+					Style(s.Grow(1), s.Height(26), s.Padding(0, 8), s.Radius(13), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover))).
+					Children(func() {
+						ui.Icon(icon("gauge")).Style(s.FontSize(13), s.TextColor(p.accent))
+						ui.Text(tr("点击配置菜单组件")).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+					}).OnClick(func() {
+					a.showMain()
+					a.router.Push("/bar")
+				})
+			} else {
+				for i, it := range items {
+					it := it
+					if i > 0 {
+						ui.Box().Style(s.Width(1), s.Height(14), s.Background(p.hairline))
+					}
+					dotCol := p.accent
+					if it.Degraded {
+						dotCol = p.warn
+					}
+					pillAttrs := []s.Attr{s.Height(26), s.Padding(0, 8), s.Radius(13), s.Align(s.Center), s.Gap(5), s.Cursor(s.CursorPointer)}
+					if a.floatingBarFlyoutID == it.Script.ID && a.floatingBarFlyout != nil {
+						pillAttrs = append(pillAttrs, s.Background(p.rowSel))
+					} else {
+						pillAttrs = append(pillAttrs, s.Hover(s.Background(p.hover)))
+					}
+					ui.Row().Key("fb-item:"+it.Script.ID).
+						Style(pillAttrs...).
+						Tooltip(it.Tooltip).
+						Children(func() {
+							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dotCol))
+							if it.Icon != "" {
+								ui.Icon(icon(it.Icon)).Style(s.FontSize(12), s.TextColor(p.muted))
+							}
+							ui.Text(it.Title).Style(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
+						}).OnClick(func() {
+						a.toggleFloatingBarFlyout(it)
+					})
+				}
+				ui.Spacer()
+			}
+
+			// Compact button to open main window.
+			ui.Row().Key("fb-home").
+				Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover))).
+				Tooltip(tr("打开主窗口")).
+				Children(func() {
+					ui.Icon(icon("layout-grid")).Style(s.FontSize(12), s.TextColor(p.muted))
+				}).OnClick(func() {
+				a.showMain()
+			})
+		})
 	})
 }
 
@@ -458,50 +437,52 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 	id := it.Script.ID
 	vib := barMaterialVibrancy(it.Material)
 	var win *mygo.Window
-	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func(c *ui.Context) {
-		applySkin(c)
-		th := barThemeFor(c, barThemeAuto)
-		if it.IsBar {
+	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			if win != nil {
+				win.Close()
+			}
+		})
+		ui.Dynamic(func() {
+			a.trackUI()
+			applySkin()
+			th := barThemeFor(barThemeAuto)
+			if it.IsBar {
+				sc, ok := a.store.Script(id)
+				if !ok {
+					return
+				}
+				inst, sp, err := a.ensureBarInstance(sc)
+				var snap bar.Snapshot
+				if err == nil && inst != nil {
+					themeName := "dark"
+					if !th.dark {
+						themeName = "light"
+					}
+					inst.SetAppearance(themeName, false)
+					snap = inst.Snapshot()
+				} else if err != nil {
+					snap.Error = err.Error()
+				}
+				renderBarPanelInteractive(snap, th, panelW, sp.Material, func(aid string) {
+					a.invokeBarAction(id, aid)
+				}, func(aid string, arg any) {
+					a.invokeBarActionWithArg(id, aid, arg)
+				})
+				return
+			}
 			sc, ok := a.store.Script(id)
 			if !ok {
 				return
 			}
-			inst, sp, err := a.ensureBarInstance(sc)
-			var snap bar.Snapshot
-			if err == nil && inst != nil {
-				themeName := "dark"
-				if !th.dark {
-					themeName = "light"
-				}
-				inst.SetAppearance(themeName, false)
-				snap = inst.Snapshot()
-			} else if err != nil {
-				snap.Error = err.Error()
+			meta, err := a.metaOf(sc)
+			if err != nil {
+				return
 			}
-			renderBarPanelInteractive(c, snap, th, panelW, sp.Material, func(aid string) {
-				a.invokeBarAction(id, aid)
-			}, func(aid string, arg any) {
-				a.invokeBarActionWithArg(id, aid, arg)
-			})
-			if c.Shortcut(0, ui.KeyEscape) && win != nil {
-				win.Close()
-			}
-			return
-		}
-		sc, ok := a.store.Script(id)
-		if !ok {
-			return
-		}
-		meta, err := a.metaOf(sc)
-		if err != nil {
-			return
-		}
-		_, vals := a.viewOf(id, meta.Dims)
-		st := a.ensure(a.runKeyOf(id, sc, meta, vals), sc, vals)
-		a.renderScriptMenuCard(c, sc, st, meta, th, true)
-		if c.Shortcut(0, ui.KeyEscape) && win != nil {
-			win.Close()
-		}
+			_, vals := a.viewOf(id, meta.Dims)
+			st := a.ensure(a.runKeyOf(id, sc, meta, vals), sc, vals)
+			a.renderScriptMenuCard(sc, st, meta, th, true)
+		})
 	})))
 	win.OnBlur(func() {
 		win.Close()

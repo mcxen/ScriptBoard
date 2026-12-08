@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -306,59 +307,60 @@ func (a *app) runCommandInBackground(sp cmdrun.Spec, params map[string]string, t
 	go run()
 }
 
-func (a *app) commandsPage(c *ui.Context, compact bool) {
-	p := pal(c)
-	page(c, compact, func() {
+func (a *app) commandsPage(compact bool) {
+	p := pal()
+	page(compact, func() {
 		if compact {
-			subheader(c, a, tr("命令任务"), tr("执行 macOS / Linux Shell 或 PSH 命令，提取字段、定时追踪并保存历史记录"), nil)
+			subheader(a, tr("命令任务"), tr("执行 macOS / Linux Shell 或 PSH 命令，提取字段、定时追踪并保存历史记录"), nil)
 		}
-		hint(c, tr("配置有参或无参命令行任务，支持在页面、菜单栏组件和脚本卡片中按需触发或定时运行，并保留历史记录。"))
+		hint(tr("配置有参或无参命令行任务，支持在页面、菜单栏组件和脚本卡片中按需触发或定时运行，并保留历史记录。"))
 
 		if caps.Platform() == caps.Mobile {
-			chip(c, tr("本机命令执行仅支持桌面端"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("本机命令执行仅支持桌面端"), p.warn, p.warn.Alpha(0.14))
 		}
 		if compact && a.set.Offline {
-			chip(c, tr("现在是离线模式，定时命令不会自动执行"), p.warn, p.warn.Alpha(0.14))
+			chip(tr("现在是离线模式，定时命令不会自动执行"), p.warn, p.warn.Alpha(0.14))
 		}
 
 		// On desktop, the traffic-light top bar already holds the AllowExec toggle
 		// and + New Command action; keep the inline card and button on compact only.
 		if compact {
-			card(c).Padding(14).Gap(6).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, tr("允许执行自定义本机命令")).FontWeight(600)
-						ui.Text(c, tr("内置网络 Ping 始终可用；自定义 Shell / PSH 命令需开启此开关")).FontSize(fsTiny).TextColor(p.muted)
+			card().Style(style.Padding(14), style.Gap(6)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+						ui.Text(tr("允许执行自定义本机命令")).Style(style.FontWeight(600))
+						ui.Text(tr("内置网络 Ping 始终可用；自定义 Shell / PSH 命令需开启此开关")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 					})
-					if toggle(c, &a.set.AllowExec) {
+					toggle(&a.set.AllowExec, func() {
 						a.saveSettings()
-					}
+						a.bump()
+					})
 				})
 			})
 		}
 
 		cmds := a.store.Commands()
 		if len(cmds) == 0 {
-			card(c).Children(func() {
-				empty(c, "terminal", tr("还没有命令任务"), tr("点击下方「+ 新建命令」添加一条 Shell 或 PSH 命令。"))
+			card().Children(func() {
+				empty("terminal", tr("还没有命令任务"), tr("点击下方「+ 新建命令」添加一条 Shell 或 PSH 命令。"))
 			})
 		}
 		for _, sp := range cmds {
-			a.cmdCard(c, sp, compact)
+			a.cmdCard(sp, compact)
 		}
 
 		if a.cmdForm.note != "" {
-			chip(c, a.cmdForm.note, p.accent, p.accentSoft)
+			chip(a.cmdForm.note, p.accent, p.accentSoft)
 		}
 		if a.cmdForm.testResult != nil {
-			a.cmdTestPreview(c, a.cmdForm.testResult)
+			a.cmdTestPreview(a.cmdForm.testResult)
 		}
 
 		if a.cmdForm.open {
-			a.cmdAddForm(c, compact)
+			a.cmdAddForm(compact)
 		} else if compact {
-			ui.Row(c).Children(func() {
-				if primaryBtn(c, tr("+ 新建命令")).Clicked() {
+			ui.Row().Children(func() {
+				primaryBtn(tr("+ 新建命令")).OnClick(func() {
 					a.cmdForm.open = true
 					a.cmdForm.editing = ""
 					a.cmdForm.id = ""
@@ -373,74 +375,80 @@ func (a *app) commandsPage(c *ui.Context, compact bool) {
 					a.cmdForm.everyIdx = 0
 					a.cmdForm.timeoutText = "15"
 					a.cmdForm.testResult = nil
-				}
+					a.bump()
+				})
 			})
 		}
 	})
 }
 
-func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
-	p := pal(c)
+func (a *app) cmdCard(sp cmdrun.Spec, compact bool) {
+	p := pal()
 	refKey := "cmd:" + sp.ID
 	running := a.isRefreshing(refKey)
 
-	card(c.Key("cmd-card:"+sp.ID)).Padding(16).Gap(10).Children(func() {
+	card().Key("cmd:" + sp.ID).Style(style.Padding(16), style.Gap(10)).Children(func() {
 		// Header
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Wrap(true)).Children(func() {
 			iconName := "terminal"
 			if sp.ID == cmdrun.BuiltinPingID {
 				iconName = "activity"
 			} else if sp.ID == cmdrun.BuiltinWiFiID {
 				iconName = "wifi"
 			}
-			iconBadge(c, iconName, p.accent, 34)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-					ui.Text(c, tr(sp.Name)).Bold()
+			iconBadge(iconName, p.accent, 34)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
+					ui.Text(tr(sp.Name)).Style(style.FontWeight(style.Bold))
 					if sp.Builtin {
-						chip(c, tr("内置"), p.muted, p.chip)
+						chip(tr("内置"), p.muted, p.chip)
 					}
-					chip(c, sp.Shell, p.accent, p.accentSoft)
+					chip(sp.Shell, p.accent, p.accentSoft)
 					if lbl := cmdDisplaySummaryLabel(sp.Display); lbl != "" {
-						chip(c, tr("样式：")+lbl, p.accent, p.accentSoft)
+						chip(tr("样式：")+lbl, p.accent, p.accentSoft)
 					}
 					if sp.Every >= cmdrun.MinEvery {
-						chip(c, tr("每 ")+everyText(sp.Every), p.muted, p.chip)
+						chip(tr("每 ")+everyText(sp.Every), p.muted, p.chip)
 					} else {
-						chip(c, tr("仅手动"), p.muted, p.chip)
+						chip(tr("仅手动"), p.muted, p.chip)
 					}
 				})
 				sub := "id " + sp.ID
 				if sp.Description != "" {
 					sub += " · " + tr(sp.Description)
 				}
-				ui.Text(c, sub).FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 			})
 
-			a.refreshIconButton(c, "cmd-stat:"+sp.ID, refKey, tr("执行状态"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, nil)
+			a.refreshIconButton("cmd-stat:"+sp.ID, refKey, tr("执行状态"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, nil)
 			runLbl := tr("立即执行")
 			if running {
 				runLbl = tr("执行中…")
 			}
-			if primaryBtn(c, runLbl).Clicked() && !running {
-				params := a.collectCardRunParams(sp)
-				a.runCommandInBackground(sp, params, "manual")
-			}
-			if btn(c, tr("编辑")).Clicked() {
+			primaryBtn(runLbl).OnClick(func() {
+				if !running {
+					params := a.collectCardRunParams(sp)
+					a.runCommandInBackground(sp, params, "manual")
+					a.bump()
+				}
+			})
+			btn(tr("编辑")).OnClick(func() {
 				a.editCommand(sp)
-			}
+				a.bump()
+			})
 			if !sp.Builtin {
 				delLbl := tr("删除")
 				if a.cmdForm.confirm == sp.ID {
 					delLbl = tr("确认删除")
 				}
-				if btn(c, delLbl).Clicked() {
+				btn(delLbl).OnClick(func() {
 					if a.cmdForm.confirm == sp.ID {
 						a.deleteCommand(sp.ID)
 					} else {
 						a.cmdForm.confirm = sp.ID
 					}
-				}
+					a.bump()
+				})
 			}
 		})
 
@@ -450,22 +458,22 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 			if compact {
 				inW = 140
 			}
-			ui.Row(c).Gap(10).Wrap().AlignItems(ui.End).Children(func() {
+			ui.Row().Style(style.Gap(10), style.Wrap(true), style.Align(style.End)).Children(func() {
 				for _, pm := range sp.Params {
 					pm := pm
 					lbl := tr(pm.Label)
 					if lbl == "" {
 						lbl = pm.Key
 					}
-					ui.Column(c).Gap(3).Children(func() {
-						ui.Text(c, lbl).FontSize(fsTiny).TextColor(p.muted)
+					ui.Column().Style(style.Gap(3)).Children(func() {
+						ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 						switch {
 						case pm.Type == "select" && len(pm.Options) > 0:
-							segmented(c, a.cmdSelectIdxPtr(sp.ID, pm), pm.Options...)
+							segmented(a.cmdSelectIdxPtr(sp.ID, pm), func() { a.bump() }, pm.Options...)
 						case pm.Type == "password":
-							passwordInput(c, a.cmdRunParamPtr(sp.ID, pm), pm.Placeholder).Width(inW)
+							passwordInput(a.cmdRunParamPtr(sp.ID, pm), pm.Placeholder).Style(style.Width(inW))
 						default:
-							textInput(c, a.cmdRunParamPtr(sp.ID, pm), pm.Placeholder).Width(inW)
+							textInput(a.cmdRunParamPtr(sp.ID, pm), pm.Placeholder).Style(style.Width(inW))
 						}
 					})
 				}
@@ -476,7 +484,7 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 		latest, hasLatest, _ := a.cmdHistory.Latest(sp.ID)
 		histCount := a.cmdHistory.Count(sp.ID)
 		if !hasLatest {
-			hint(c, tr("还没有执行记录"))
+			hint(tr("还没有执行记录"))
 			return
 		}
 
@@ -486,66 +494,71 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 			statusTxt = fmt.Sprintf(tr("失败（exit %d）· %d ms"), latest.ExitCode, latest.DurationMs)
 			statusFg = p.up
 		}
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-			chip(c, statusTxt, statusFg, statusFg.Alpha(0.13))
-			chip(c, cmdTriggerText(latest.Trigger), p.muted, p.chip)
-			ui.Text(c, fmtTime(latest.T)).FontSize(fsTiny).TextColor(p.muted)
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
+			chip(statusTxt, statusFg, statusFg.Alpha(0.13))
+			chip(cmdTriggerText(latest.Trigger), p.muted, p.chip)
+			ui.Text(fmtTime(latest.T)).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 			if len(latest.Params) > 0 {
-				ui.Text(c, formatParamSummary(latest.Params)).FontSize(fsTiny).Font("monospace").TextColor(p.faint)
+				ui.Text(formatParamSummary(latest.Params)).Style(style.FontSize(fsTiny), style.Font("monospace"), style.TextColor(p.faint))
 			}
 		})
 
 		if len(latest.Extracted) > 0 {
-			a.renderCommandExtracted(c, p, sp, latest)
+			a.renderCommandExtracted(p, sp, latest)
 		}
 		if !latest.OK && latest.Error != "" {
-			ui.Text(c, latest.Error).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(latest.Error).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		}
 
 		// Expandable raw output & history controls
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 			rawLbl := tr("原始输出")
 			if a.cmdForm.expandedRaw != nil && a.cmdForm.expandedRaw[sp.ID] {
 				rawLbl = tr("收起输出")
 			}
-			if btn(c, rawLbl).Clicked() {
+			btn(rawLbl).OnClick(func() {
 				if a.cmdForm.expandedRaw == nil {
 					a.cmdForm.expandedRaw = map[string]bool{}
 				}
 				a.cmdForm.expandedRaw[sp.ID] = !a.cmdForm.expandedRaw[sp.ID]
-			}
+				a.bump()
+			})
 
 			histLbl := fmt.Sprintf(tr("历史记录 (%d)"), histCount)
 			if a.cmdForm.expandedHist != nil && a.cmdForm.expandedHist[sp.ID] {
 				histLbl = tr("收起历史")
 			}
-			if btn(c, histLbl).Clicked() {
+			btn(histLbl).OnClick(func() {
 				if a.cmdForm.expandedHist == nil {
 					a.cmdForm.expandedHist = map[string]bool{}
 				}
 				a.cmdForm.expandedHist[sp.ID] = !a.cmdForm.expandedHist[sp.ID]
-			}
+				a.bump()
+			})
 
-			if histCount > 0 && btn(c, tr("清空历史")).Clicked() {
-				if err := a.cmdHistory.Clear(sp.ID); err != nil {
-					a.cmdForm.note = err.Error()
-				} else {
-					a.cmdForm.note = tr("已清空历史记录")
-					a.refreshCommandConsumers(sp.ID)
-				}
+			if histCount > 0 {
+				btn(tr("清空历史")).OnClick(func() {
+					if err := a.cmdHistory.Clear(sp.ID); err != nil {
+						a.cmdForm.note = err.Error()
+					} else {
+						a.cmdForm.note = tr("已清空历史记录")
+						a.refreshCommandConsumers(sp.ID)
+					}
+					a.bump()
+				})
 			}
 		})
 
 		if a.cmdForm.expandedRaw != nil && a.cmdForm.expandedRaw[sp.ID] {
-			a.cmdRawOutputBlock(c, p, latest)
+			a.cmdRawOutputBlock(p, latest)
 		}
 
 		if a.cmdForm.expandedHist != nil && a.cmdForm.expandedHist[sp.ID] {
 			recs, _ := a.cmdHistory.Recent(sp.ID, 20)
 			if len(recs) == 0 {
-				hint(c, tr("暂无历史记录"))
+				hint(tr("暂无历史记录"))
 			} else {
-				ui.Column(c).FillWidth().Padding(8).Radius(8).Background(p.chip).Gap(4).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Radius(8), style.Background(p.chip), style.Gap(4)).Children(func() {
 					for i, rec := range recs {
 						stLbl := "OK"
 						stCol := p.down
@@ -557,12 +570,12 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 						if summary == "" && !rec.OK {
 							summary = rec.Error
 						}
-						ui.Row(c.Key(fmt.Sprintf("hist-%s-%d", sp.ID, i))).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, fmtTime(rec.T)).FontSize(fsTiny).Font("monospace").TextColor(p.muted).NoWrap()
-							ui.Text(c, stLbl).FontSize(fsTiny).FontWeight(600).TextColor(stCol).NoWrap()
-							ui.Text(c, fmt.Sprintf("%dms", rec.DurationMs)).FontSize(fsTiny).FontFeatures("tnum").TextColor(p.muted).NoWrap()
-							ui.Text(c, cmdTriggerText(rec.Trigger)).FontSize(fsTiny).TextColor(p.muted).NoWrap()
-							ui.Text(c, summary).FontSize(fsTiny).TextColor(p.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+						ui.Row().Key(fmt.Sprintf("hist-%s-%d", sp.ID, i)).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+							ui.Text(fmtTime(rec.T)).Style(style.FontSize(fsTiny), style.Font("monospace"), style.TextColor(p.muted), style.NoWrap(true))
+							ui.Text(stLbl).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(stCol), style.NoWrap(true))
+							ui.Textf("%dms", rec.DurationMs).Style(style.FontSize(fsTiny), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
+							ui.Text(cmdTriggerText(rec.Trigger)).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.NoWrap(true))
+							ui.Text(summary).Style(style.FontSize(fsTiny), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 						})
 					}
 				})
@@ -571,7 +584,7 @@ func (a *app) cmdCard(c *ui.Context, sp cmdrun.Spec, compact bool) {
 	})
 }
 
-func (a *app) cmdRawOutputBlock(c *ui.Context, p palette, rec cmdrun.Record) {
+func (a *app) cmdRawOutputBlock(p palette, rec cmdrun.Record) {
 	raw := rec.Stdout
 	if raw == "" && rec.Stderr != "" {
 		raw = rec.Stderr
@@ -584,26 +597,27 @@ func (a *app) cmdRawOutputBlock(c *ui.Context, p palette, rec cmdrun.Record) {
 	if len(raw) > 2400 {
 		raw = raw[:2400] + "\n…"
 	}
-	ui.Column(c).FillWidth().Padding(10).Radius(8).Background(p.chip).Children(func() {
-		ui.Text(c, raw).Font("monospace").FontSize(fsTiny).TextColor(p.text)
+	ui.Column().Style(style.Width(style.Fill), style.Padding(10), style.Radius(8), style.Background(p.chip)).Children(func() {
+		ui.Text(raw).Style(style.Font("monospace"), style.FontSize(fsTiny), style.TextColor(p.text))
 	})
 }
 
-func (a *app) cmdTestPreview(c *ui.Context, rec *cmdrun.Record) {
-	p := pal(c)
-	card(c).Padding(14).Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, tr("测试运行结果")).Bold()
+func (a *app) cmdTestPreview(rec *cmdrun.Record) {
+	p := pal()
+	card().Style(style.Padding(14), style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(tr("测试运行结果")).Style(style.FontWeight(style.Bold))
 			stCol := p.down
 			stLbl := fmt.Sprintf("exit %d · %d ms", rec.ExitCode, rec.DurationMs)
 			if !rec.OK {
 				stCol = p.up
 			}
-			chip(c, stLbl, stCol, stCol.Alpha(0.14))
-			ui.Spacer(c)
-			if btn(c, tr("关闭")).Clicked() {
+			chip(stLbl, stCol, stCol.Alpha(0.14))
+			ui.Spacer()
+			btn(tr("关闭")).OnClick(func() {
 				a.cmdForm.testResult = nil
-			}
+				a.bump()
+			})
 		})
 		if len(rec.Extracted) > 0 {
 			lookupID := rec.CommandID
@@ -611,24 +625,24 @@ func (a *app) cmdTestPreview(c *ui.Context, rec *cmdrun.Record) {
 				lookupID = a.cmdForm.editing
 			}
 			sp, _ := a.store.Command(lookupID)
-			a.renderCommandExtracted(c, p, sp, *rec)
+			a.renderCommandExtracted(p, sp, *rec)
 			b, _ := json.MarshalIndent(rec.Extracted, "", "  ")
-			ui.Text(c, tr("提取字段：")).FontSize(fsTiny).TextColor(p.muted)
-			ui.Text(c, string(b)).Font("monospace").FontSize(fsTiny)
+			ui.Text(tr("提取字段：")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+			ui.Text(string(b)).Style(style.Font("monospace"), style.FontSize(fsTiny))
 		}
 		if !rec.OK && rec.Error != "" {
-			ui.Text(c, rec.Error).FontSize(fsSmall).TextColor(p.up)
+			ui.Text(rec.Error).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		}
-		a.cmdRawOutputBlock(c, p, *rec)
+		a.cmdRawOutputBlock(p, *rec)
 	})
 }
 
-func (a *app) renderCommandExtracted(c *ui.Context, p palette, sp cmdrun.Spec, rec cmdrun.Record) {
+func (a *app) renderCommandExtracted(p palette, sp cmdrun.Spec, rec cmdrun.Record) {
 	resolved := sp.Display.ResolveRecord(rec)
 	if len(resolved.Order) == 0 {
 		return
 	}
-	ui.Row(c).Gap(18).Wrap().AlignItems(ui.End).Children(func() {
+	ui.Row().Style(style.Gap(18), style.Wrap(true), style.Align(style.End)).Children(func() {
 		for _, k := range resolved.Order {
 			res, exists := resolved.Fields[k]
 			if !exists || res.Hidden {
@@ -639,58 +653,58 @@ func (a *app) renderCommandExtracted(c *ui.Context, p palette, sp cmdrun.Spec, r
 			if lbl == "" {
 				lbl = k
 			}
-			ui.Column(c).Gap(3).Children(func() {
-				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, lbl).FontSize(fsTiny).TextColor(p.muted)
+			ui.Column().Style(style.Gap(3)).Children(func() {
+				ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+					ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 					if res.StatusLabel != "" {
 						stCol := cmdResolveColor(p, res.Color, p.accent)
-						chip(c, tr(res.StatusLabel), stCol, stCol.Alpha(0.14))
+						chip(tr(res.StatusLabel), stCol, stCol.Alpha(0.14))
 					}
 				})
 				switch res.Variant {
 				case cmdrun.StyleVariantBadge:
 					pillCol := cmdResolveColor(p, res.Color, p.accent)
-					ui.Row(c).Padding(4, 10).Radius(999).Background(pillCol.Alpha(0.14)).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Padding(4, 10), style.Radius(999), style.Background(pillCol.Alpha(0.14)), style.Gap(6), style.Align(style.Center)).Children(func() {
 						if res.Animation != "" && res.Animation != cmdrun.AnimNone {
 							dw, dh := barui.DotAnimationBoxSize(res.Animation, float32(res.DotSize), res.DotCount)
-							ui.Box(c).Size(dw, dh).Draw(func(pt *ui.Painter, r ui.Rect) {
+							ui.Box().Style(style.Width(dw), style.Height(dh)).Draw(func(pt *ui.Painter, r ui.Rect) {
 								barui.PaintDotAnimation(pt, r, res.Animation, pillCol, float32(res.DotSize), res.DotCount, res.Speed, true)
 							})
 						}
-						ui.Text(c, res.FormattedValue).FontSize(14).FontWeight(700).TextColor(pillCol).FontFeatures("tnum")
+						ui.Text(res.FormattedValue).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(pillCol), style.FontFeatures("tnum"))
 					})
 				case cmdrun.StyleVariantMatrix:
 					matCol := cmdResolveColor(p, res.Color, p.accent)
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						dw, dh := barui.DotAnimationBoxSize(cmdrun.AnimMatrix, float32(res.DotSize), res.DotCount)
-						ui.Box(c).Size(dw, dh).Draw(func(pt *ui.Painter, r ui.Rect) {
+						ui.Box().Style(style.Width(dw), style.Height(dh)).Draw(func(pt *ui.Painter, r ui.Rect) {
 							barui.PaintDotAnimation(pt, r, cmdrun.AnimMatrix, matCol, float32(res.DotSize), res.DotCount, res.Speed, true)
 						})
 						valCol := col
 						if res.Color != "" {
 							valCol = matCol
 						}
-						ui.Text(c, res.FormattedValue).FontSize(18).Bold().TextColor(valCol).FontFeatures("tnum")
+						ui.Text(res.FormattedValue).Style(style.FontSize(18), style.FontWeight(style.Bold), style.TextColor(valCol), style.FontFeatures("tnum"))
 					})
 				case cmdrun.StyleVariantBar:
 					barCol := cmdResolveColor(p, res.Color, p.accent)
-					ui.Column(c).Gap(4).Children(func() {
-						ui.Text(c, res.FormattedValue).FontSize(18).Bold().TextColor(barCol).FontFeatures("tnum")
+					ui.Column().Style(style.Gap(4)).Children(func() {
+						ui.Text(res.FormattedValue).Style(style.FontSize(18), style.FontWeight(style.Bold), style.TextColor(barCol), style.FontFeatures("tnum"))
 						pct := float32(res.FillFrac * 100)
-						ui.Box(c).Width(92).Height(5).Radius(2.5).Background(p.chip).Clip().Children(func() {
-							ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).WidthPercent(pct).Radius(2.5).Background(barCol)
+						ui.Box().Style(style.Width(92), style.Height(5), style.Radius(2.5), style.Background(p.chip), style.Overflow(style.Clip)).Children(func() {
+							ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(style.Percent(pct)), style.Radius(2.5), style.Background(barCol))
 						})
 					})
 				default:
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 						if res.Animation != "" && res.Animation != cmdrun.AnimNone {
 							dotCol := cmdResolveColor(p, res.Color, p.accent)
 							dw, dh := barui.DotAnimationBoxSize(res.Animation, float32(res.DotSize), res.DotCount)
-							ui.Box(c).Size(dw, dh).Draw(func(pt *ui.Painter, r ui.Rect) {
+							ui.Box().Style(style.Width(dw), style.Height(dh)).Draw(func(pt *ui.Painter, r ui.Rect) {
 								barui.PaintDotAnimation(pt, r, res.Animation, dotCol, float32(res.DotSize), res.DotCount, res.Speed, true)
 							})
 						}
-						ui.Text(c, res.FormattedValue).FontSize(18).Bold().TextColor(col).FontFeatures("tnum")
+						ui.Text(res.FormattedValue).Style(style.FontSize(18), style.FontWeight(style.Bold), style.TextColor(col), style.FontFeatures("tnum"))
 					})
 				}
 			})
@@ -698,7 +712,7 @@ func (a *app) renderCommandExtracted(c *ui.Context, p palette, sp cmdrun.Spec, r
 	})
 }
 
-func cmdResolveColor(p palette, name string, fallback ui.Color) ui.Color {
+func cmdResolveColor(p palette, name string, fallback style.Color) style.Color {
 	s := strings.ToLower(strings.TrimSpace(name))
 	if s == "" {
 		return fallback
@@ -755,7 +769,7 @@ func cmdDisplaySummaryLabel(d *cmdrun.DisplayStyle) string {
 	return ""
 }
 
-func (a *app) cmdAddForm(c *ui.Context, compact bool) {
+func (a *app) cmdAddForm(compact bool) {
 	f := &a.cmdForm
 	w := float32(400)
 	if compact {
@@ -765,61 +779,66 @@ func (a *app) cmdAddForm(c *ui.Context, compact bool) {
 	if f.editing != "" {
 		title = tr("编辑命令任务")
 	}
-	sectionTitle(c, title)
-	card(c).Padding(18).Gap(14).Children(func() {
-		field(c, tr("名称"), "", func() {
-			textInput(c, &f.name, tr("例如 数据库活动进度")).Width(w)
+	sectionTitle(title)
+	card().Style(style.Padding(18), style.Gap(14)).Children(func() {
+		field(tr("名称"), "", func() {
+			textInput(&f.name, tr("例如 数据库活动进度")).Style(style.Width(w))
 		})
 		if f.editing != "" {
-			field(c, "id", tr("id 创建后不能改，脚本或 .bar 组件用它引用命令"), func() {
-				ui.Text(c, f.editing).Font("monospace").FontSize(fsSmall)
+			field("id", tr("id 创建后不能改，脚本或 .bar 组件用它引用命令"), func() {
+				ui.Text(f.editing).Style(style.Font("monospace"), style.FontSize(fsSmall))
 			})
 		} else {
-			field(c, "id", tr("可选，留空自动生成；小写字母、数字和连字符"), func() {
-				textInput(c, &f.id, "db-activity").Width(w)
+			field("id", tr("可选，留空自动生成；小写字母、数字和连字符"), func() {
+				textInput(&f.id, "db-activity").Style(style.Width(w))
 			})
 		}
-		field(c, tr("说明（可选）"), "", func() {
-			textInput(c, &f.desc, tr("例如 查询活跃连接与事务进度")).Width(w)
+		field(tr("说明（可选）"), "", func() {
+			textInput(&f.desc, tr("例如 查询活跃连接与事务进度")).Style(style.Width(w))
 		})
-		field(c, tr("执行方式"), tr("macOS/Linux Shell、PowerShell (pwsh)、PSH 或直接 exec"), func() {
-			segmented(c, &f.shellIdx, cmdShells...)
+		field(tr("执行方式"), tr("macOS/Linux Shell、PowerShell (pwsh)、PSH 或直接 exec"), func() {
+			segmented(&f.shellIdx, func() { a.bump() }, cmdShells...)
 		})
-		field(c, tr("命令 / 脚本"), tr("参数会通过环境变量 SB_PARAM_<KEY> 安全传入，禁止直接拼接未校验变量"), func() {
-			textArea(c, &f.command, `printf '{"status":"ok","progress":85}'`, 5).Font("monospace").FontSize(fsSmall)
+		field(tr("命令 / 脚本"), tr("参数会通过环境变量 SB_PARAM_<KEY> 安全传入，禁止直接拼接未校验变量"), func() {
+			textArea(&f.command, `printf '{"status":"ok","progress":85}'`, 5).Style(style.Font("monospace"), style.FontSize(fsSmall))
 		})
-		field(c, tr("参数定义（可选）"), tr("每行一个：key | 标签 | string/select/number/password | 默认值 | 选项1,选项2"), func() {
-			textArea(c, &f.paramsText, tr("host | 目标主机 | string | 223.5.5.5\ncount | 发包数 | select | 3 | 1,3,5"), 3).Font("monospace").FontSize(fsSmall)
+		field(tr("参数定义（可选）"), tr("每行一个：key | 标签 | string/select/number/password | 默认值 | 选项1,选项2"), func() {
+			textArea(&f.paramsText, tr("host | 目标主机 | string | 223.5.5.5\ncount | 发包数 | select | 3 | 1,3,5"), 3).Style(style.Font("monospace"), style.FontSize(fsSmall))
 		})
-		field(c, tr("字段提取规则（可选）"), tr("每行一个：字段名 | json/regex/line/raw | 规则 | string/number/bool"), func() {
-			textArea(c, &f.extractText, "status | json | status | string\navgMs | regex | avg=([0-9.]+) | number", 3).Font("monospace").FontSize(fsSmall)
+		field(tr("字段提取规则（可选）"), tr("每行一个：字段名 | json/regex/line/raw | 规则 | string/number/bool"), func() {
+			textArea(&f.extractText, "status | json | status | string\navgMs | regex | avg=([0-9.]+) | number", 3).Style(style.Font("monospace"), style.FontSize(fsSmall))
 		})
-		ui.Row(c).Gap(gapSection).Wrap().Children(func() {
-			field(c, tr("定时触发"), "", func() {
-				segmented(c, &f.everyIdx, trAll(cmdEveryTxt)...)
+		ui.Row().Style(style.Gap(gapSection), style.Wrap(true)).Children(func() {
+			field(tr("定时触发"), "", func() {
+				segmented(&f.everyIdx, func() { a.bump() }, trAll(cmdEveryTxt)...)
 			})
-			field(c, tr("超时（秒）"), "", func() {
-				textInput(c, &f.timeoutText, "15").Width(96)
+			field(tr("超时（秒）"), "", func() {
+				textInput(&f.timeoutText, "15").Style(style.Width(96))
 			})
 		})
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			if primaryBtn(c, tr("保存")).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
+			primaryBtn(tr("保存")).OnClick(func() {
 				a.saveCommandForm()
-			}
+				a.bump()
+			})
 			testLbl := tr("测试运行")
 			if f.testing {
 				testLbl = tr("测试中…")
 			}
-			if btn(c, testLbl).Clicked() && !f.testing {
-				a.testCommandForm()
-			}
-			if btn(c, tr("取消")).Clicked() {
+			btn(testLbl).OnClick(func() {
+				if !f.testing {
+					a.testCommandForm()
+					a.bump()
+				}
+			})
+			btn(tr("取消")).OnClick(func() {
 				note := f.note
 				a.closeCommandForm()
 				a.cmdForm.note = note
-			}
+				a.bump()
+			})
 		})
-		hint(c, tr("「测试运行」只执行一次并展示提取字段和原始输出，不会保存或写入历史。"))
+		hint(tr("「测试运行」只执行一次并展示提取字段和原始输出，不会保存或写入历史。"))
 	})
 }
 

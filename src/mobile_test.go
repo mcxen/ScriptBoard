@@ -55,7 +55,7 @@ func TestMobileCardLongPressActionSheet(t *testing.T) {
 	found := false
 	for _, s := range tt.Texts() {
 		if len(s) >= 5 && s[:5] == "USD /" {
-			if info, ok := tt.Access(s); ok {
+			if info, ok := tt.AccessNamed(s); ok {
 				fxPos = info.Bounds
 				found = true
 				break
@@ -68,10 +68,10 @@ func TestMobileCardLongPressActionSheet(t *testing.T) {
 	cx := fxPos.X + fxPos.W/2
 	cy := fxPos.Y + fxPos.H/2
 
-	tt.FingerDown(cx, cy)
+	tt.FingerDown(ui.Point{X: cx, Y: cy})
 	tt.Advance(600 * time.Millisecond)
 	tt.Frame()
-	tt.FingerUp(cx, cy)
+	tt.FingerUp(ui.Point{X: cx, Y: cy})
 	settle(tt)
 
 	if !a.sheetOpen {
@@ -127,27 +127,31 @@ export function render(ctx) { return { title: "必应壁纸", big: "2", sub: "",
 	settle(tt)
 	settle(tt)
 
-	if a.galleryZoom.Scale != 1 {
-		t.Fatalf("initial zoom scale = %v, want 1", a.galleryZoom.Scale)
+	if a.galleryZoom.Peek().Scale != 1 {
+		t.Fatalf("initial zoom scale = %v, want 1", a.galleryZoom.Peek().Scale)
 	}
 	requireText(t, tt, "分享")
 
 	// Zoom in via double-click / state and reset via the floating scale pill.
-	a.galleryZoom.Scale = 2
+	z := a.galleryZoom.Peek()
+	z.Scale = 2
+	a.galleryZoom.Set(z)
 	settle(tt)
 	requireText(t, tt, "2.0×")
 	click(t, tt, "2.0×")
-	if a.galleryZoom.Scale != 1 {
-		t.Errorf("scale after tapping reset pill = %v, want 1", a.galleryZoom.Scale)
+	if a.galleryZoom.Peek().Scale != 1 {
+		t.Errorf("scale after tapping reset pill = %v, want 1", a.galleryZoom.Peek().Scale)
 	}
 
 	// Switching images also resets active zoom back to 1x.
-	a.galleryZoom.Scale = 2.5
+	z = a.galleryZoom.Peek()
+	z.Scale = 2.5
+	a.galleryZoom.Set(z)
 	settle(tt)
 	click(t, tt, "›")
 	requireText(t, tt, "2 / 2")
-	if a.galleryZoom.Scale != 1 {
-		t.Errorf("scale after switching photo = %v, want 1", a.galleryZoom.Scale)
+	if a.galleryZoom.Peek().Scale != 1 {
+		t.Errorf("scale after switching photo = %v, want 1", a.galleryZoom.Peek().Scale)
 	}
 
 	// Verify English localization on mobile gallery & ActionSheet labels.
@@ -165,6 +169,7 @@ export function render(ctx) { return { title: "必应壁纸", big: "2", sub: "",
 	settle(ttEn)
 	aEn.sheetScriptID = "fx"
 	aEn.sheetOpen = true
+	aEn.bump()
 	settle(ttEn)
 	requireText(t, ttEn, "Refresh data")
 	requireText(t, ttEn, "Share script")
@@ -249,25 +254,25 @@ func TestPullToRefreshStateLifecycle(t *testing.T) {
 
 	// Render Home, FullView, and Community with stale Refreshing=true and verify
 	// headless frames clear them cleanly instead of looping AnimationFrame.
-	a.homeRefresh.Refreshing = true
-	a.fullRefresh.Refreshing = true
-	a.commRefresh.Refreshing = true
+	a.homeRefresh.Set(true)
+	a.fullRefresh.Set(true)
+	a.commRefresh.Set(true)
 
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	if a.homeRefresh.Refreshing {
+	if a.homeRefresh.Peek() {
 		t.Errorf("homeRefresh.Refreshing did not clear after synchronous settle")
 	}
 
 	a.router.Push("/full/fx")
 	settle(tt)
-	if a.fullRefresh.Refreshing {
+	if a.fullRefresh.Peek() {
 		t.Errorf("fullRefresh.Refreshing did not clear after synchronous settle")
 	}
 
 	a.router.Push("/community")
 	settle(tt)
-	if a.commRefresh.Refreshing {
+	if a.commRefresh.Peek() {
 		t.Errorf("commRefresh.Refreshing did not clear after synchronous settle")
 	}
 

@@ -1,8 +1,8 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/lucide"
 
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -10,8 +10,7 @@ import (
 
 // A card with pictures is the picture, edge to edge, when its layout says so
 // (layout image: "cover", the default). Its text and buttons are over the
-// picture, in panels that show while the pointer is on the card. A script that
-// wants the picture among its other contents says layout image: "inline".
+// picture, in panels that show while the pointer is on the card.
 
 // cover is the picture a card is filled with: the one it is at, and the others.
 type cover struct {
@@ -20,8 +19,7 @@ type cover struct {
 	idx   int
 }
 
-// coverOf is the picture to fill a card with, or nil: not allowed, no picture,
-// or one that cannot be decoded (the card then shows it inline, with its note).
+// coverOf is the picture to fill a card with, or nil.
 func (a *app) coverOf(sc store.Script, res engine.Result, allowed bool) *cover {
 	if !allowed {
 		return nil
@@ -40,47 +38,61 @@ func (a *app) coverOf(sc store.Script, res engine.Result, allowed bool) *cover {
 // touchUI says whether the screen has no pointer to hover with: a phone.
 func (a *app) touchUI() bool { return isMobile() }
 
+// revealOnHover keeps el mounted (for accessibility) but hidden and transparent
+// to pointer input until hovered is true, unless alwaysShow is set.
+func revealOnHover(el ui.Element, alwaysShow bool, hovered *ui.Signal[bool]) ui.Element {
+	if alwaysShow || hovered == nil {
+		return el
+	}
+	return el.Style(s.Dynamic(func() s.Attr {
+		if hovered.Get() {
+			return s.Opacity(1)
+		}
+		return s.Opacity(0)
+	})).IgnoreInput(func() bool {
+		return !hovered.Get()
+	})
+}
+
 // coverCard fills the card with its picture, and puts its text and buttons over
-// it in two panels, the buttons at the top and the title, summary and the
-// picture's controls at the bottom. Hidden, the panels stay built, transparent
-// and out of the pointer's way, so a click is the card's own.
-func (a *app) coverCard(c *ui.Context, sc store.Script, cv *cover, res engine.Result, lay engine.Layout, title string, show bool, menuItems func(closeMenu func())) {
-	p := pal(c)
+// it in two panels.
+func (a *app) coverCard(sc store.Script, cv *cover, res engine.Result, lay engine.Layout, title string, alwaysShow bool, hovered *ui.Signal[bool], menuItems func(closeMenu func())) {
+	p := pal()
 	imgRad := float32(radCard)
 	ctrlRad := float32(radControl + 1)
 	panelRad := float32(radControl + 2)
 	if isMac() {
 		imgRad, ctrlRad, panelRad = 0, 0, 0
 	}
-	ui.Image(c, cv.bm).Fit(ui.Cover).Absolute().Fill().Radius(imgRad)
-	over := ui.Column(c).Absolute().Fill().Padding(10).Gap(6).PassThrough()
-	if !show {
-		over = over.Opacity(0).IgnoreInput(true)
-	}
+	ui.Image(cv.bm).Fit(ui.Cover).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Radius(imgRad))
+	over := revealOnHover(
+		ui.Column().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(6)).PassThrough(true),
+		alwaysShow, hovered,
+	)
 	over.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
-			topBar := ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(3, 4).Radius(ctrlRad).Background(elevatedBG(p).Alpha(0.92)).BorderWidth(1).BorderColor(p.border)
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Spacer()
+			topBar := ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(3, 4), s.Radius(ctrlRad), s.Background(elevatedBG(p).Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border))
 			if isMac() {
-				topBar = macBevel(topBar.Background(macPanel), false)
+				topBar = macBevel(topBar.Style(s.Background(macPanel)), false)
 			}
 			topBar.Children(func() {
-				a.refreshButton(c, sc, true)
-				a.previewButton(c, sc, true)
-				a.cardMoreButton(c, sc, true, menuItems)
+				a.refreshButton(sc, true)
+				a.previewButton(sc, true)
+				a.cardMoreButton(sc, true, menuItems)
 			})
 		})
-		ui.Spacer(c)
-		botBar := ui.Column(c).Gap(4).Padding(10).Radius(panelRad).Background(elevatedBG(p).Alpha(0.92)).BorderWidth(1).BorderColor(p.border)
+		ui.Spacer()
+		botBar := ui.Column().Style(s.Gap(4), s.Padding(10), s.Radius(panelRad), s.Background(elevatedBG(p).Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border))
 		if isMac() {
-			botBar = macBevel(botBar.Background(macPanel), false)
+			botBar = macBevel(botBar.Style(s.Background(macPanel)), false)
 		}
 		botBar.Children(func() {
-			ui.Text(c, title).FontSize(fsCaption).FontWeight(600).NoWrap()
+			ui.Text(title).Style(s.FontSize(fsCaption), s.FontWeight(600), s.NoWrap(true))
 			if lay.Summary != "hide" && res.Sub != "" {
-				ui.Text(c, res.Sub).FontSize(fsSmall).TextColor(p.muted).NoWrap()
+				ui.Text(res.Sub).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
 			}
-			a.carouselRowsForResult(c, sc, cv.shown, cv.idx, res)
+			a.carouselRowsForResult(sc, cv.shown, cv.idx, res)
 		})
 	})
 }
@@ -89,68 +101,72 @@ func (a *app) openHomePreview(id string) {
 	a.homeAddMenuOpen = false
 	a.homeAddCtxOpen = false
 	a.homePreviewID = id
+	a.bump()
 }
 
 // previewButton opens the centered floating large preview modal for the card.
-func (a *app) previewButton(c *ui.Context, sc store.Script, show bool) {
-	el := cardMiniIconBtn(c, "card-prev:"+sc.ID, icon("maximize-2"), tr("悬浮大图预览"), false)
+func (a *app) previewButton(sc store.Script, show bool) {
+	el := cardMiniIconBtn("card-prev:"+sc.ID, icon("maximize-2"), tr("悬浮大图预览"), false)
 	if !show {
-		el = el.Opacity(0).IgnoreInput(true)
+		el = el.Style(s.Opacity(0)).IgnoreInput(true)
 	}
-	if el.Clicked() {
+	el.OnClick(func() {
 		a.openHomePreview(sc.ID)
-	}
+	})
 }
 
 // cardMoreButton opens a floating action menu for card sizes, layout options, and navigation.
-func (a *app) cardMoreButton(c *ui.Context, sc store.Script, show bool, menuItems func(closeMenu func())) {
-	p := pal(c)
+func (a *app) cardMoreButton(sc store.Script, show bool, menuItems func(closeMenu func())) {
+	p := pal()
 	open := a.cardMenuOpen("more:" + sc.ID)
-	el := cardMiniIconBtn(c, "card-more:"+sc.ID, lucide.MoreHorizontal(), tr("更多操作"), *open)
+	el := cardMiniIconBtn("card-more:"+sc.ID, lucideMoreHorizontal(), tr("更多操作"), *open)
 	if !show {
-		el = el.Opacity(0).IgnoreInput(true)
+		el = el.Style(s.Opacity(0)).IgnoreInput(true)
 	}
-	if el.Clicked() {
+	el.OnClick(func() {
 		*open = !*open
-	}
-	ui.PopoverBase(c, el, open, func(panel ui.Element) {
+		a.bump()
+	})
+	openSig := bindOpenSig(open, a.bump)
+	ui.PopoverBase(el, openSig, func(panel ui.Element) {
 		paperPopoverPanel(p, panel, 184).Children(func() {
-			menuItems(func() { *open = false })
+			menuItems(func() {
+				*open = false
+				a.bump()
+			})
 		})
 	})
 }
 
-// hoverBar is a card's name and buttons when it has no title row: a small panel
-// at the top right, over the content, while the pointer is on the card. Hidden,
-// it stays built, transparent and out of the pointer's way, so the name is still
-// there for assistive technology.
-func (a *app) hoverBar(c *ui.Context, sc store.Script, title string, show bool, w float32, menuItems func(closeMenu func())) {
-	p := pal(c)
+// hoverBar is a card's name and buttons when it has no title row.
+func (a *app) hoverBar(sc store.Script, title string, alwaysShow bool, hovered *ui.Signal[bool], w float32, menuItems func(closeMenu func())) {
+	p := pal()
 	var bar ui.Element
 	if isMac() {
-		bar = macBevel(ui.Row(c).Absolute().Top(6).Right(6).AlignItems(ui.Center).Gap(3).Padding(2, 6).Radius(0).Background(macPanel), false)
+		bar = macBevel(ui.Row().Style(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Align(s.Center), s.Gap(3), s.Padding(2, 6), s.Radius(0), s.Background(macPanel)), false)
 	} else {
-		sh := ui.RGBA(28, 25, 23, 0.08)
+		sh := s.RGBA(28, 25, 23, 0.08)
 		if p.dark {
-			sh = ui.RGBA(0, 0, 0, 0.32)
+			sh = s.RGBA(0, 0, 0, 0.32)
 		}
-		bar = ui.Row(c).Absolute().Top(8).Right(8).AlignItems(ui.Center).Gap(3).Padding(3, 6).
-			Radius(radControl + 2).Background(elevatedBG(p).Alpha(0.95)).
-			BorderWidth(1).BorderColor(p.border).Shadow(0, 4, 12, 0, sh)
+		bar = ui.Row().Style(
+			s.Position(s.Absolute), s.Top(8), s.Right(8),
+			s.Align(s.Center), s.Gap(3), s.Padding(3, 6), s.Radius(radControl+2),
+			s.Background(elevatedBG(p).Alpha(0.95)), s.BorderWidth(1), s.BorderColor(p.border),
+			s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 12, Color: sh}),
+		)
 	}
-	if !show {
-		bar = bar.Opacity(0).IgnoreInput(true)
-	}
+	bar = revealOnHover(bar, alwaysShow, hovered)
 	bar.Children(func() {
-		ui.Text(c, fitText(title, clampF(w*0.38, 48, 160), fsTiny)).FontSize(fsTiny).FontWeight(500).TextColor(p.muted).NoWrap()
+		ui.Text(fitText(title, clampF(w*0.38, 48, 160), fsTiny)).Style(s.FontSize(fsTiny), s.FontWeight(500), s.TextColor(p.muted), s.NoWrap(true))
 		if sc.IsBar() {
-			a.refreshIconButton(c, "card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 13, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+			a.refreshIconButton("card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 13, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 				a.refreshBar(sc.ID)
 			})
 		} else {
-			a.refreshButton(c, sc, true)
+			a.refreshButton(sc, true)
 		}
-		a.previewButton(c, sc, true)
-		a.cardMoreButton(c, sc, true, menuItems)
+		a.previewButton(sc, true)
+		a.cardMoreButton(sc, true, menuItems)
 	})
 }

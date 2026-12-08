@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -575,7 +576,7 @@ func clampIndex(idx, n int) int {
 	return idx
 }
 
-func (a *app) credStatusBadge(p palette, st string) (string, ui.Color) {
+func (a *app) credStatusBadge(p palette, st string) (string, s.Color) {
 	switch st {
 	case cred.StatusReady:
 		return tr("已就绪"), p.down
@@ -597,13 +598,13 @@ func (a *app) credProvLabel(prov string) string {
 	return prov
 }
 
-func (a *app) credentialsPage(c *ui.Context, compact bool) {
-	p := pal(c)
-	page(c, compact, func() {
+func (a *app) credentialsPage(compact bool) {
+	p := pal()
+	page(compact, func() {
 		if compact {
-			subheader(c, a, tr("凭据管理"), tr("统一管理插件与菜单栏组件的登录态、Token 与 Cookie；敏感凭据使用 AES-256-GCM 加密并通过系统钥匙串保存"), func() {
+			subheader(a, tr("凭据管理"), tr("统一管理插件与菜单栏组件的登录态、Token 与 Cookie；敏感凭据使用 AES-256-GCM 加密并通过系统钥匙串保存"), func() {
 				if !a.credForm.open {
-					if primaryBtn(c, tr("+ 新建凭据")).Clicked() {
+					primaryBtn(tr("+ 新建凭据")).OnClick(func() {
 						a.credForm.open = true
 						a.credForm.editing = ""
 						a.credForm.id = ""
@@ -620,12 +621,13 @@ func (a *app) credentialsPage(c *ui.Context, compact bool) {
 						a.credForm.headerName = ""
 						a.credForm.headerPrefix = ""
 						a.credForm.cdpURL = ""
-					}
+						a.bump()
+					})
 				}
 			})
 		}
 
-		hint(c, tr("内置登录窗为每个凭据提供独立隔离会话，支持多步骤单点登录与弹窗跳转；保存后凭据通过系统钥匙串 AES-256-GCM 加密持久化。"))
+		hint(tr("内置登录窗为每个凭据提供独立隔离会话，支持多步骤单点登录与弹窗跳转；保存后凭据通过系统钥匙串 AES-256-GCM 加密持久化。"))
 
 		var recs []cred.Record
 		backendName := "keychain"
@@ -640,8 +642,8 @@ func (a *app) credentialsPage(c *ui.Context, compact bool) {
 			backendLabel = tr("内存加密会话")
 		}
 
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-			chip(c, backendLabel, p.accent, p.accentSoft)
+		ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			chip(backendLabel, p.accent, p.accentSoft)
 			if compact && len(recs) > 0 {
 				ready := 0
 				for _, r := range recs {
@@ -649,53 +651,53 @@ func (a *app) credentialsPage(c *ui.Context, compact bool) {
 						ready++
 					}
 				}
-				chip(c, fmt.Sprintf(tr("已就绪 %d / 共 %d"), ready, len(recs)), p.down, p.down.Alpha(0.12))
+				chip(fmt.Sprintf(tr("已就绪 %d / 共 %d"), ready, len(recs)), p.down, p.down.Alpha(0.12))
 			}
 		})
 
 		if a.credForm.note != "" {
-			chip(c, a.credForm.note, p.accent, p.accentSoft)
+			chip(a.credForm.note, p.accent, p.accentSoft)
 		}
 
 		if len(recs) == 0 && !a.credForm.open {
-			card(c).Children(func() {
-				empty(c, "log-in", tr("还没有凭据"), tr("脚本在 meta().credentials 或 .bar 在 <credentials> 中声明后会自动出现在这里，也可点击右上角手动新建。"))
+			card().Children(func() {
+				empty("log-in", tr("还没有凭据"), tr("脚本在 meta().credentials 或 .bar 在 <credentials> 中声明后会自动出现在这里，也可点击右上角手动新建。"))
 			})
 		}
 
 		for _, rec := range recs {
-			a.credCard(c, p, rec, compact)
+			a.credCard(p, rec, compact)
 		}
 
 		if a.credForm.open {
-			a.credEditFormCard(c, compact)
+			a.credEditFormCard(compact)
 		}
 	})
 }
 
-func (a *app) credCard(c *ui.Context, p palette, rec cred.Record, compact bool) {
+func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 	sp := rec.Spec
 	refKey := "cred:" + sp.ID
 	busy := a.isRefreshing(refKey) || (a.credMgr != nil && a.credMgr.IsAuthenticating(sp.ID))
 	stText, stColor := a.credStatusBadge(p, rec.Status)
 
-	card(c.Key("cred-card:" + sp.ID)).Padding(16).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-			iconBadge(c, "log-in", stColor, 34)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-					ui.Text(c, credDisplayName(sp)).Bold()
-					chip(c, strings.ToUpper(sp.Type), p.muted, p.chip)
-					chip(c, a.credProvLabel(sp.Provider), p.accent, p.accentSoft)
-					chip(c, stText, stColor, stColor.Alpha(0.13))
+	card().Key("cred-card:"+sp.ID).Style(s.Padding(16), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			iconBadge("log-in", stColor, 34)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+					ui.Text(credDisplayName(sp)).Style(s.FontWeight(s.Bold))
+					chip(strings.ToUpper(sp.Type), p.muted, p.chip)
+					chip(a.credProvLabel(sp.Provider), p.accent, p.accentSoft)
+					chip(stText, stColor, stColor.Alpha(0.13))
 				})
 				metaLine := "id " + sp.ID + " · " + sp.Origin
 				if sp.SourcePlugin != "" {
 					metaLine += " · " + sp.SourcePlugin
 				}
-				ui.Text(c, metaLine).Font("monospace").FontSize(fsTiny).TextColor(p.muted)
+				ui.Text(metaLine).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
 			})
-			a.refreshIconButton(c, "cred-spin:"+sp.ID, refKey, tr("登录状态"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, nil)
+			a.refreshIconButton("cred-spin:"+sp.ID, refKey, tr("登录状态"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, nil)
 		})
 
 		if rec.HasSecret {
@@ -708,56 +710,69 @@ func (a *app) credCard(c *ui.Context, p palette, rec cred.Record, compact bool) 
 			if rec.UpdatedAt > 0 {
 				summary += " · " + fmtTime(rec.UpdatedAt)
 			}
-			ui.Text(c, summary).FontSize(fsSmall).TextColor(p.text)
+			ui.Text(summary).Style(s.FontSize(fsSmall), s.TextColor(p.text))
 		} else {
-			ui.Text(c, tr("尚未导入或登录获取凭据；遇到 401/403 时将自动拉起预设认证方式。")).FontSize(fsTiny).TextColor(p.muted)
+			ui.Text(tr("尚未导入或登录获取凭据；遇到 401/403 时将自动拉起预设认证方式。")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 
 		if rec.LastError != "" {
-			ui.Text(c, rec.LastError).FontSize(fsTiny).TextColor(p.up)
+			ui.Text(rec.LastError).Style(s.FontSize(fsTiny), s.TextColor(p.up))
 		}
 
 		if handoffURL := a.credBrowserURL[sp.ID]; handoffURL != "" {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-				chip(c, tr("等待系统浏览器完成授权或粘贴凭据回传"), p.accent, p.accentSoft)
-				if btn(c, tr("打开本地回传页")).Clicked() && a.win != nil {
-					_ = mygo.Shell.OpenExternal(handoffURL)
-				}
-				if busy {
-					if btn(c.Key("cred-banner-stop:"+sp.ID), tr("终止")).Clicked() {
-						a.cancelCredential(sp)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				chip(tr("等待系统浏览器完成授权或粘贴凭据回传"), p.accent, p.accentSoft)
+				btn(tr("打开本地回传页")).OnClick(func() {
+					if a.win != nil {
+						_ = mygo.Shell.OpenExternal(handoffURL)
 					}
+				})
+				if busy {
+					btn(tr("终止")).Key("cred-cancel-banner:" + sp.ID).OnClick(func() {
+						a.cancelCredential(sp)
+						a.bump()
+					})
 				}
 			})
 		}
 
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
 			if !isMobile() {
 				wvLbl := tr("内置登录")
 				if busy {
 					wvLbl = tr("登录中…")
 				}
-				if primaryBtn(c, wvLbl).Clicked() && !busy {
-					a.acquireCredentialAsync(sp, cred.ProviderWebView)
-				}
-				if btn(c, tr("浏览器授权")).Clicked() && !busy {
-					a.acquireCredentialAsync(sp, cred.ProviderBrowser)
-				}
-				if btn(c, tr("Ego/CDP 同步")).Clicked() && !busy {
-					a.acquireCredentialAsync(sp, cred.ProviderEgo)
-				}
+				primaryBtn(wvLbl).OnClick(func() {
+					if !busy {
+						a.acquireCredentialAsync(sp, cred.ProviderWebView)
+						a.bump()
+					}
+				})
+				btn(tr("浏览器授权")).OnClick(func() {
+					if !busy {
+						a.acquireCredentialAsync(sp, cred.ProviderBrowser)
+						a.bump()
+					}
+				})
+				btn(tr("Ego/CDP 同步")).OnClick(func() {
+					if !busy {
+						a.acquireCredentialAsync(sp, cred.ProviderEgo)
+						a.bump()
+					}
+				})
 			}
 			if busy {
-				if btn(c.Key("cred-stop:"+sp.ID), tr("终止")).Clicked() {
+				btn(tr("终止")).Key("cred-cancel:" + sp.ID).OnClick(func() {
 					a.cancelCredential(sp)
-				}
+					a.bump()
+				})
 			}
 
 			impLbl := tr("手动导入")
 			if a.credForm.importID == sp.ID {
 				impLbl = tr("收起导入")
 			}
-			if btn(c, impLbl).Clicked() {
+			btn(impLbl).OnClick(func() {
 				if a.credForm.importID == sp.ID {
 					a.credForm.importID = ""
 				} else {
@@ -769,12 +784,17 @@ func (a *app) credCard(c *ui.Context, p palette, rec cred.Record, compact bool) 
 					a.credForm.importHName = sp.HeaderName
 					a.credForm.importHPref = sp.HeaderPrefix
 				}
-			}
-			if btn(c, tr("编辑")).Clicked() {
+				a.bump()
+			})
+			btn(tr("编辑")).OnClick(func() {
 				a.editCredRecord(rec)
-			}
+				a.bump()
+			})
 			if rec.HasSecret {
-				if btn(c, tr("清空")).Clicked() && a.credMgr != nil {
+				btn(tr("清空")).OnClick(func() {
+					if a.credMgr == nil {
+						return
+					}
 					if err := a.credMgr.ClearSecret(sp.ID); err != nil {
 						a.credForm.note = err.Error()
 					} else {
@@ -783,13 +803,17 @@ func (a *app) credCard(c *ui.Context, p palette, rec cred.Record, compact bool) 
 						}
 						a.credForm.note = tr("已清空凭据 ") + sp.ID
 					}
-				}
+					a.bump()
+				})
 			}
 			delLbl := tr("删除")
 			if a.credForm.confirm == sp.ID {
 				delLbl = tr("确认删除")
 			}
-			if btn(c, delLbl).Clicked() && a.credMgr != nil {
+			btn(delLbl).OnClick(func() {
+				if a.credMgr == nil {
+					return
+				}
 				if a.credForm.confirm == sp.ID {
 					_ = a.credMgr.Delete(sp.ID)
 					if a.win != nil {
@@ -800,16 +824,17 @@ func (a *app) credCard(c *ui.Context, p palette, rec cred.Record, compact bool) 
 				} else {
 					a.credForm.confirm = sp.ID
 				}
-			}
+				a.bump()
+			})
 		})
 
 		if a.credForm.importID == sp.ID {
-			a.credImportPanel(c, p, sp, compact)
+			a.credImportPanel(p, sp, compact)
 		}
 	})
 }
 
-func (a *app) credImportPanel(c *ui.Context, p palette, sp cred.Spec, compact bool) {
+func (a *app) credImportPanel(p palette, sp cred.Spec, compact bool) {
 	f := &a.credForm
 	w := float32(420)
 	if compact {
@@ -821,30 +846,33 @@ func (a *app) credImportPanel(c *ui.Context, p palette, sp cred.Spec, compact bo
 	}
 	formatKey := credImportKeys[clampIndex(f.importFmtIdx, len(credImportKeys))]
 
-	ui.Column(c).FillWidth().Padding(12).Radius(10).Background(p.chip).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			ui.Text(c, tr("导入格式")).FontSize(fsTiny).TextColor(p.muted)
-			dropdown(c, &f.importFmtIdx, fmtLabels...)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Radius(10), s.Background(p.chip), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Text(tr("导入格式")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+			dropdown(&f.importFmtIdx, a.bump, fmtLabels...)
 		})
 
 		if formatKey == cred.ImportBasic {
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				textInput(c, &f.importUser, tr("用户名")).Width(180)
-				passwordInput(c, &f.importPass, tr("密码")).Width(180)
+			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+				textInput(&f.importUser, tr("用户名")).Style(s.Width(180))
+				passwordInput(&f.importPass, tr("密码")).Style(s.Width(180))
 			})
 		} else {
 			if formatKey == cred.ImportToken {
-				ui.Row(c).Gap(8).Wrap().Children(func() {
-					textInput(c, &f.importHName, tr("请求头名（默认 Authorization）")).Width(200)
-					textInput(c, &f.importHPref, tr("前缀（如 Bearer ）")).Width(160)
+				ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+					textInput(&f.importHName, tr("请求头名（默认 Authorization）")).Style(s.Width(200))
+					textInput(&f.importHPref, tr("前缀（如 Bearer ）")).Style(s.Width(160))
 				})
 			}
 			ph := tr("粘贴 Cookie 字符串、curl 命令、Netscape cookies.txt 或 Token 值")
-			textArea(c.Key("cred-imp-ta:"+sp.ID), &f.importText, ph, 4).Font("monospace").FontSize(fsSmall).Width(w)
+			textArea(&f.importText, ph, 4).Key("cred-imp-ta:"+sp.ID).Style(s.Font("monospace"), s.FontSize(fsSmall), s.Width(w))
 		}
 
-		ui.Row(c).Gap(8).Children(func() {
-			if primaryBtn(c, tr("保存并加密")).Clicked() && a.credMgr != nil {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			primaryBtn(tr("保存并加密")).OnClick(func() {
+				if a.credMgr == nil {
+					return
+				}
 				_, err := a.credMgr.ImportManual(sp.ID, formatKey, f.importText, f.importUser, f.importPass, f.importHName, f.importHPref)
 				if err != nil {
 					f.note = err.Error()
@@ -855,15 +883,17 @@ func (a *app) credImportPanel(c *ui.Context, p palette, sp cred.Spec, compact bo
 					f.importPass = ""
 					f.note = fmt.Sprintf(tr("凭据 %s 已导入并加密保存"), credDisplayName(sp))
 				}
-			}
-			if btn(c, tr("取消")).Clicked() {
+				a.bump()
+			})
+			btn(tr("取消")).OnClick(func() {
 				f.importID = ""
-			}
+				a.bump()
+			})
 		})
 	})
 }
 
-func (a *app) credEditFormCard(c *ui.Context, compact bool) {
+func (a *app) credEditFormCard(compact bool) {
 	f := &a.credForm
 	w := float32(400)
 	if compact {
@@ -878,62 +908,68 @@ func (a *app) credEditFormCard(c *ui.Context, compact bool) {
 		provLabels[i] = tr(lbl)
 	}
 
-	sectionTitle(c, title)
-	card(c).Padding(18).Gap(12).Children(func() {
-		field(c, tr("名称"), "", func() {
-			textInput(c, &f.name, tr("例如 Token Hub")).Width(w)
+	sectionTitle(title)
+	card().Style(s.Padding(18), s.Gap(12)).Children(func() {
+		field(tr("名称"), "", func() {
+			textInput(&f.name, tr("例如 Token Hub")).Style(s.Width(w))
 		})
 		if f.editing == "" {
-			field(c, "id", tr("留空则自动生成；小写字母、数字和连字符"), func() {
-				textInput(c, &f.id, "token-hub").Width(w)
+			field("id", tr("留空则自动生成；小写字母、数字和连字符"), func() {
+				textInput(&f.id, "token-hub").Style(s.Width(w))
 			})
 		} else {
-			field(c, "id", "", func() {
-				ui.Text(c, f.id).Font("monospace").TextColor(pal(c).muted)
+			field("id", "", func() {
+				ui.Text(f.id).Style(s.Font("monospace"), s.TextColor(pal().muted))
 			})
 		}
-		field(c, tr("凭据类型"), "", func() {
-			segmented(c, &f.typeIdx, credTypeLabels...)
+		field(tr("凭据类型"), "", func() {
+			segmented(&f.typeIdx, a.bump, credTypeLabels...)
 		})
-		field(c, tr("目标源站 Origin（可选）"), tr("用于自动附加请求凭据、默认登录页及模板插值；支持留空并配合下方域名匹配"), func() {
-			textInput(c, &f.origin, "https://token-hub.alibaba-inc.com").Width(w).
-				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+		field(tr("目标源站 Origin（可选）"), tr("用于自动附加请求凭据、默认登录页及模板插值；支持留空并配合下方域名匹配"), func() {
+			textInput(&f.origin, "https://token-hub.alibaba-inc.com").
+				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false).
+				Style(s.Width(w))
 		})
-		field(c, tr("匹配域名（可选，逗号分隔）"), tr("除 Origin 外允许匹配附加凭据的域名或子域，如 .alibaba-inc.com"), func() {
-			textInput(c, &f.domains, ".example.com").Width(w).
-				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+		field(tr("匹配域名（可选，逗号分隔）"), tr("除 Origin 外允许匹配附加凭据的域名或子域，如 .alibaba-inc.com"), func() {
+			textInput(&f.domains, ".example.com").
+				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false).
+				Style(s.Width(w))
 		})
-		field(c, tr("提取 Cookie 名（可选，逗号分隔）"), tr("留空保留登录会话中的全部 Cookie，也可指定需要的 Cookie 名"), func() {
-			textInput(c, &f.pickCookies, "SSO_TOKEN, csrf_token").Width(w).
-				Capitalize(ui.CapitalizeNone).Autocorrect(false)
+		field(tr("提取 Cookie 名（可选，逗号分隔）"), tr("留空保留登录会话中的全部 Cookie，也可指定需要的 Cookie 名"), func() {
+			textInput(&f.pickCookies, "SSO_TOKEN, csrf_token").
+				Capitalize(ui.CapitalizeNone).Autocorrect(false).
+				Style(s.Width(w))
 		})
-		field(c, tr("认证提供器"), "", func() {
-			dropdown(c, &f.providerIdx, provLabels...)
+		field(tr("认证提供器"), "", func() {
+			dropdown(&f.providerIdx, a.bump, provLabels...)
 		})
-		field(c, tr("登录地址 Login URL（可选）"), tr("留空时使用 Origin；支持 {callbackUrl} 与 {state}"), func() {
-			textInput(c, &f.loginURL, "https://token-hub.alibaba-inc.com/bridge/usage/credits").Width(w).
-				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+		field(tr("登录地址 Login URL（可选）"), tr("留空时使用 Origin；支持 {callbackUrl} 与 {state}"), func() {
+			textInput(&f.loginURL, "https://token-hub.alibaba-inc.com/bridge/usage/credits").
+				Keyboard(ui.KeyboardURL).Capitalize(ui.CapitalizeNone).Autocorrect(false).
+				Style(s.Width(w))
 		})
-		field(c, tr("完成判定 URL 包含（可选）"), "", func() {
-			textInput(c, &f.readyURL, "/bridge/").Width(w)
+		field(tr("完成判定 URL 包含（可选）"), "", func() {
+			textInput(&f.readyURL, "/bridge/").Style(s.Width(w))
 		})
-		field(c, tr("完成判定必需 Cookie 名（可选，逗号分隔）"), "", func() {
-			textInput(c, &f.readyCookies, "token-portal-bridge_SSO_TOKEN_V3").Width(w)
+		field(tr("完成判定必需 Cookie 名（可选，逗号分隔）"), "", func() {
+			textInput(&f.readyCookies, "token-portal-bridge_SSO_TOKEN_V3").Style(s.Width(w))
 		})
-		field(c, tr("触发自动刷新的 HTTP 状态码"), "", func() {
-			textInput(c, &f.refreshOn, "401,403").Width(160)
+		field(tr("触发自动刷新的 HTTP 状态码"), "", func() {
+			textInput(&f.refreshOn, "401,403").Style(s.Width(160))
 		})
-		field(c, tr("CDP 调试地址（可选）"), tr("默认 http://127.0.0.1:9222"), func() {
-			textInput(c, &f.cdpURL, "http://127.0.0.1:9222").Width(w)
+		field(tr("CDP 调试地址（可选）"), tr("默认 http://127.0.0.1:9222"), func() {
+			textInput(&f.cdpURL, "http://127.0.0.1:9222").Style(s.Width(w))
 		})
-		ui.Row(c).Gap(8).Children(func() {
-			if primaryBtn(c, tr("保存")).Clicked() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			primaryBtn(tr("保存")).OnClick(func() {
 				a.saveCredForm()
-			}
-			if btn(c, tr("取消")).Clicked() {
+				a.bump()
+			})
+			btn(tr("取消")).OnClick(func() {
 				f.open = false
 				f.editing = ""
-			}
+				a.bump()
+			})
 		})
 	})
 }

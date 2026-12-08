@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -48,17 +49,18 @@ func (a *app) toggleLegend(id string) {
 	}
 	a.set.LegendHidden[id] = !a.set.LegendHidden[id]
 	a.persistSettings()
+	a.bump()
 }
 
 // cardStats is the card's figures in their own block under the chart, set off
 // by a hairline, so that they never run into the headline or the chart.
-func cardStats(c *ui.Context, stats []engine.Stat) {
+func cardStats(stats []engine.Stat) {
 	if len(stats) == 0 {
 		return
 	}
-	p := pal(c)
-	ui.Column(c).Gap(8).Children(func() {
-		ui.Box(c).Height(1).Background(p.hairline)
-		statStrip(c, stats)
+	p := pal()
+	ui.Column().Style(s.Gap(8)).Children(func() {
+		ui.Box().Style(s.Height(1), s.Background(p.hairline))
+		statStrip(stats)
 	})
 }

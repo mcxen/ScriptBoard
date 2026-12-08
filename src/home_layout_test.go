@@ -90,18 +90,18 @@ func TestEditModeDragResizesACard(t *testing.T) {
 	settle(tt)
 	settle(tt)
 	before := a.boxOf("weight").Span
-	h, ok := tt.Access("resize:weight")
+	h, ok := tt.AccessNamed("resize:weight")
 	if !ok {
 		t.Fatal("no corner handle on the weight card in edit mode")
 	}
 	x, y := h.Bounds.X+h.Bounds.W/2, h.Bounds.Y+h.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt)
 	for i := 1; i <= 10; i++ {
-		tt.Move(x+float32(i)*25, y+float32(i)*3)
+		tt.MoveTo(ui.Point{X: x + float32(i)*25, Y: y + float32(i)*3})
 		settle(tt)
 	}
-	tt.Release(x+250, y+30)
+	tt.Release(ui.Point{X: x + 250, Y: y + 30})
 	settle(tt)
 	settle(tt)
 	if got := a.boxOf("weight").Span; got <= before {
@@ -134,7 +134,7 @@ func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 	settle(tt)
 	settle(tt)
 
-	cardBefore, ok := tt.Access("card:weather")
+	cardBefore, ok := tt.AccessNamed("card:weather")
 	if !ok {
 		t.Fatal("missing bottom-row card:weather")
 	}
@@ -142,25 +142,25 @@ func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 		t.Fatalf("bottom-row 4-col card stretched too wide: %v of %v", cardBefore.Bounds.W, a.contentW())
 	}
 
-	h, ok := tt.Access("resize:weather")
+	h, ok := tt.AccessNamed("resize:weather")
 	if !ok {
 		t.Fatal("no corner handle on bottom-row card:weather")
 	}
 	x, y := h.Bounds.X+h.Bounds.W/2, h.Bounds.Y+h.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt)
 	for i := 1; i <= 8; i++ {
-		tt.Move(x+float32(i)*35, y)
+		tt.MoveTo(ui.Point{X: x + float32(i)*35, Y: y})
 		settle(tt)
 	}
-	tt.Release(x+280, y)
+	tt.Release(ui.Point{X: x + 280, Y: y})
 	settle(tt)
 	settle(tt)
 
 	if got := a.boxOf("weather").Span; got <= 4 {
 		t.Fatalf("bottom-row card span %d after dragging right, want > 4", got)
 	}
-	cardAfter, ok := tt.Access("card:weather")
+	cardAfter, ok := tt.AccessNamed("card:weather")
 	if !ok {
 		t.Fatal("missing card:weather after resize")
 	}
@@ -176,20 +176,20 @@ func TestEditModeDragMovesACard(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
 	settle(tt)
-	from, ok1 := tt.Access("card:weather")
-	to, ok2 := tt.Access("card:weight")
+	from, ok1 := tt.AccessNamed("card:weather")
+	to, ok2 := tt.AccessNamed("card:weight")
 	if !ok1 || !ok2 {
 		t.Fatal("no card in edit mode")
 	}
 	x, y := from.Bounds.X+from.Bounds.W/2, from.Bounds.Y+from.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt)
 	tx, ty := to.Bounds.X+to.Bounds.W/2, to.Bounds.Y+to.Bounds.H/2
 	for i := 1; i <= 12; i++ {
-		tt.Move(x+(tx-x)*float32(i)/12, y+(ty-y)*float32(i)/12)
+		tt.MoveTo(ui.Point{X: x + (tx-x)*float32(i)/12, Y: y + (ty-y)*float32(i)/12})
 		settle(tt)
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	settle(tt)
 	settle(tt)
 	if len(a.set.CardOrder) == 0 || a.set.CardOrder[0] != "weather" {
@@ -211,11 +211,11 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 
 	// Drag fx corner right and down: span grows AND height crosses into large (>= 300).
 	before := a.boxOf("fx")
-	h, ok := tt.Access("resize:fx")
+	h, ok := tt.AccessNamed("resize:fx")
 	if !ok {
 		t.Fatal("no corner handle on fx card in edit mode")
 	}
-	card, ok := tt.Access("card:fx")
+	card, ok := tt.AccessNamed("card:fx")
 	if !ok {
 		t.Fatal("no fx card in edit mode")
 	}
@@ -224,13 +224,13 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 		t.Errorf("resize:fx bottom %v overflows card bottom %v", h.Bounds.Y+h.Bounds.H, card.Bounds.Y+card.Bounds.H)
 	}
 	x, y := h.Bounds.X+h.Bounds.W/2, h.Bounds.Y+h.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	settle(tt)
 	for i := 1; i <= 12; i++ {
-		tt.Move(x+float32(i)*22, y+float32(i)*12)
+		tt.MoveTo(ui.Point{X: x + float32(i)*22, Y: y + float32(i)*12})
 		settle(tt)
 	}
-	tt.Release(x+264, y+144)
+	tt.Release(ui.Point{X: x + 264, Y: y + 144})
 	settle(tt)
 	settle(tt)
 	after := a.boxOf("fx")
@@ -242,18 +242,18 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 	}
 
 	// Now drag fx corner UP across medium -> small -> mini (< 120) in one continuous drag.
-	h2, ok := tt.Access("resize:fx")
+	h2, ok := tt.AccessNamed("resize:fx")
 	if !ok {
 		t.Fatal("no corner handle on fx after first resize")
 	}
 	x2, y2 := h2.Bounds.X+h2.Bounds.W/2, h2.Bounds.Y+h2.Bounds.H/2
-	tt.Press(x2, y2)
+	tt.Press(ui.Point{X: x2, Y: y2}, 0)
 	settle(tt)
 	for i := 1; i <= 16; i++ {
-		tt.Move(x2, y2-float32(i)*16)
+		tt.MoveTo(ui.Point{X: x2, Y: y2 - float32(i)*16})
 		settle(tt)
 	}
-	tt.Release(x2, y2-256)
+	tt.Release(ui.Point{X: x2, Y: y2 - 256})
 	settle(tt)
 	settle(tt)
 	if got := a.boxOf("fx").Height; got >= 120 {
@@ -280,15 +280,15 @@ func TestCardsWithInputsAlignAndSnapToSiblings(t *testing.T) {
 	settle(tt)
 	settle(tt)
 
-	weightCard, ok1 := tt.Access("card:weight")
-	fxCard, ok2 := tt.Access("card:fx")
+	weightCard, ok1 := tt.AccessNamed("card:weight")
+	fxCard, ok2 := tt.AccessNamed("card:fx")
 	if !ok1 || !ok2 {
 		t.Fatalf("missing cards: weight=%v fx=%v", ok1, ok2)
 	}
 	if math.Abs(float64(weightCard.Bounds.H-fxCard.Bounds.H)) > 0.5 {
 		t.Fatalf("weight card height %.1f != fx card height %.1f", weightCard.Bounds.H, fxCard.Bounds.H)
 	}
-	if entry, ok := tt.Access("体重（kg）"); ok {
+	if entry, ok := tt.AccessNamed("体重（kg）"); ok {
 		if entry.Bounds.Y+entry.Bounds.H > weightCard.Bounds.Y+weightCard.Bounds.H+0.5 {
 			t.Fatalf("weight quick entry overflows card: entryBottom=%.1f > cardBottom=%.1f",
 				entry.Bounds.Y+entry.Bounds.H, weightCard.Bounds.Y+weightCard.Bounds.H)

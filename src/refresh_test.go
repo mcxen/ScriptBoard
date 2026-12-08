@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/feed"
@@ -275,16 +276,16 @@ func TestRefreshDeterminateStepProgress(t *testing.T) {
 
 	for _, dark := range []bool{false, true} {
 		dark := dark
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 			if dark {
 				setThemeMode(themeDark)
 			} else {
 				setThemeMode(themeLight)
 			}
-			applySkin(c)
-			ui.Row(c).Gap(8).Padding(12).Children(func() {
-				a.refreshButton(c, store.Script{ID: "multi"}, true)
-				a.refreshTextButton(c, "multi", func() {})
+			applySkin()
+			ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
+				a.refreshButton(store.Script{ID: "multi"}, true)
+				a.refreshTextButton("multi", func() {})
 			})
 		}, 280, 80)
 		tt.Frame()
@@ -368,14 +369,17 @@ func TestRefreshFeedbackEnglishI18N(t *testing.T) {
 	a := newTestApp(t)
 	setLang(langEN)
 	defer setLang(langZH)
-	tt := ui.NewTester(func(c *ui.Context) {
-		applySkin(c)
-		ui.Column(c).Gap(8).Padding(12).Children(func() {
-			a.refreshTextButton(c, "idle", func() {})
-			a.refreshTextButton(c, "run-single", func() {})
-			a.refreshTextButton(c, "run", func() {})
-			a.refreshTextButton(c, "ok", func() {})
-			a.refreshTextButton(c, "err", func() {})
+	tt := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			applySkin()
+			ui.Column().Style(s.Gap(8), s.Padding(12)).Children(func() {
+				a.refreshTextButton("idle", func() {})
+				a.refreshTextButton("run-single", func() {})
+				a.refreshTextButton("run", func() {})
+				a.refreshTextButton("ok", func() {})
+				a.refreshTextButton("err", func() {})
+			})
 		})
 	}, 300, 240)
 
@@ -386,6 +390,7 @@ func TestRefreshFeedbackEnglishI18N(t *testing.T) {
 	a.finishRefresh("ok", true, "")
 	a.beginRefresh("err", 1)
 	a.finishRefresh("err", false, "boom")
+	a.bump()
 
 	if tip := refreshTooltip(tr("刷新数据"), a.refreshStateOf("run")); tip != "Refreshing 1/2…" {
 		t.Fatalf("multi-step tooltip = %q, want %q", tip, "Refreshing 1/2…")
@@ -426,12 +431,12 @@ func TestRefreshZeroLayoutShift(t *testing.T) {
 			a := newTestApp(t)
 			setLang(lang)
 			setSkin(sk)
-			tt := ui.NewTester(func(c *ui.Context) {
-				applySkin(c)
-				ui.Row(c).Padding(12).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tr("大图")).FontSize(fsCaption).NoWrap()
-					a.refreshTextButton(c, "btn", func() {})
-					btn(c, tr("编辑"))
+			tt := ui.NewTester(func() {
+				applySkin()
+				ui.Row().Style(s.Padding(12), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("大图")).Style(s.FontSize(fsCaption), s.NoWrap(true))
+					a.refreshTextButton("btn", func() {})
+					btn(tr("编辑"))
 				})
 			}, 420, 80)
 
@@ -440,7 +445,7 @@ func TestRefreshZeroLayoutShift(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s/%s: missing 大图", lang, sk)
 			}
-			refInfo, ok := tt.Access(tr("刷新数据"))
+			refInfo, ok := tt.AccessNamed(tr("刷新数据"))
 			if !ok {
 				t.Fatalf("%s/%s: missing 刷新数据 button", lang, sk)
 			}
@@ -474,7 +479,7 @@ func TestRefreshZeroLayoutShift(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s/%s step %d: missing 大图", lang, sk, step)
 				}
-				gRef, ok := tt.Access(tr("刷新数据"))
+				gRef, ok := tt.AccessNamed(tr("刷新数据"))
 				if !ok {
 					t.Fatalf("%s/%s step %d: missing 刷新数据", lang, sk, step)
 				}
@@ -513,7 +518,7 @@ export function render() {
 	tt := ui.NewTester(a.view, 1100, 900)
 	settle(tt)
 
-	refBase, ok := tt.Access("刷新数据")
+	refBase, ok := tt.AccessNamed("刷新数据")
 	if !ok {
 		t.Fatal("home card missing 刷新数据")
 	}
@@ -537,7 +542,7 @@ export function render() {
 	tt.Advance(40 * time.Millisecond)
 	tt.Frame()
 
-	refRun, ok1 := tt.Access("刷新数据")
+	refRun, ok1 := tt.AccessNamed("刷新数据")
 	statRun, ok2 := tt.Find("延迟")
 	if !ok1 || !ok2 {
 		t.Fatalf("home running missing elements: ref=%v stat=%v", ok1, ok2)
@@ -555,7 +560,7 @@ export function render() {
 	tt.Advance(40 * time.Millisecond)
 	tt.Frame()
 
-	refOK, ok1 := tt.Access("刷新数据")
+	refOK, ok1 := tt.AccessNamed("刷新数据")
 	statOK, ok2 := tt.Find("延迟")
 	if !ok1 || !ok2 {
 		t.Fatalf("home ok missing elements: ref=%v stat=%v", ok1, ok2)
@@ -569,7 +574,7 @@ export function render() {
 	tt.Advance(40 * time.Millisecond)
 	tt.Frame()
 
-	refErr, ok1 := tt.Access("刷新数据")
+	refErr, ok1 := tt.AccessNamed("刷新数据")
 	statErr, ok2 := tt.Find("延迟")
 	if !ok1 || !ok2 {
 		t.Fatalf("home error missing elements: ref=%v stat=%v", ok1, ok2)

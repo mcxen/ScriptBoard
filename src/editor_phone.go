@@ -5,9 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/store"
 	"scriptboard/src/internal/table"
@@ -19,30 +18,33 @@ import (
 // with Save always at the top.
 
 // phoneList is the list of scripts and data tables.
-func (a *app) phoneList(c *ui.Context) {
-	p := pal(c)
-	page(c, true, func() {
-		header(c, tr("组件管理"), tr("脚本与数据表"), nil)
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			if primaryBtn(c, tr("+ 脚本")).Clicked() {
+func (a *app) phoneList() {
+	p := pal()
+	page(true, func() {
+		header(tr("组件管理"), tr("脚本与数据表"), nil)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			primaryBtn(tr("+ 脚本")).OnClick(func() {
 				a.newScript()
 				a.router.Push("/edit/" + a.editorID)
-			}
-			if btn(c, tr("+ 数据表")).Clicked() {
+				a.bump()
+			})
+			btn(tr("+ 数据表")).OnClick(func() {
 				a.newTable()
 				a.router.Push("/edit/" + a.editorID)
-			}
-			if btn(c, tr("导入脚本")).Clicked() {
+				a.bump()
+			})
+			btn(tr("导入脚本")).OnClick(func() {
 				a.panel, a.transferText, a.transferErr = "import", "", ""
-			}
+				a.bump()
+			})
 		})
-		a.transferPanel(c)
+		a.transferPanel()
 
 		for _, g := range a.categorizeScripts(a.store.Scripts()) {
-			label(c, fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
-			card(c).Padding(4, 0).Children(func() {
+			label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
+			card().Style(s.Padding(4, 0)).Children(func() {
 				for i, sc := range g.scripts {
-					a.phoneRow(c, p, sc, i < len(g.scripts)-1)
+					a.phoneRow(p, sc, i < len(g.scripts)-1)
 				}
 			})
 		}
@@ -50,125 +52,139 @@ func (a *app) phoneList(c *ui.Context) {
 }
 
 // phoneRow is one line of the list: its icon, name and where it is from.
-func (a *app) phoneRow(c *ui.Context, p palette, sc store.Script, line bool) {
+func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 	meta, _ := a.metaOf(sc)
-	row := ui.Row(c).AlignItems(ui.Center).Gap(12).Padding(11, 14).Cursor(ui.CursorPointer)
+	rowAttrs := []s.Attr{s.Align(s.Center), s.Gap(12), s.Padding(11, 14), s.Cursor(s.CursorPointer)}
 	if line {
-		row.BorderWidth(0, 0, 1, 0).BorderColor(p.hairline)
+		rowAttrs = append(rowAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
+	row := ui.Row().Style(rowAttrs...)
 	row.Children(func() {
-		ui.Icon(c, icon(meta.Icon)).FontSize(18).TextColor(p.accent).Shrink(0)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Row(c).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, tr(sc.Name)).FontSize(fsBody).NoWrap()
+		ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent), s.NoShrink(true))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(tr(sc.Name)).Style(s.FontSize(fsBody), s.NoWrap(true))
 				if sc.Home {
-					chip(c, tr("首页"), p.down, p.down.Alpha(0.11))
+					chip(tr("首页"), p.down, p.down.Alpha(0.11))
 				}
 				if sc.IsBar() || meta.Menubar {
-					chip(c, tr("菜单栏"), p.accent, p.accentSoft)
+					chip(tr("菜单栏"), p.accent, p.accentSoft)
 				}
 			})
-			note := ui.Text(c, a.scriptNote(sc)).FontSize(fsTiny).TextColor(p.muted).NoWrap()
+			noteColor := p.muted
 			if !a.supported(sc) {
-				note.TextColor(p.warn)
+				noteColor = p.warn
 			}
+			ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(noteColor), s.NoWrap(true))
 		})
-		ui.Icon(c, icon("chevron-right")).FontSize(16).TextColor(p.faint)
+		ui.Icon(icon("chevron-right")).Style(s.FontSize(16), s.TextColor(p.faint))
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.openEditor(sc.ID)
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
-	}
+		a.bump()
+	})
 }
 
 // phoneEditor is the thing being edited: a title with Save, a switch between
 // the editor and the preview, and one of them under it.
-func (a *app) phoneEditor(c *ui.Context, preview func()) {
-	p := pal(c)
+func (a *app) phoneEditor(preview func()) {
+	p := pal()
 	isTable := a.draft.IsTable()
-	page(c, true, func() {
-		subheader(c, a, tr(a.draft.Name), a.scriptNote(a.draft), func() {
-			if primaryBtn(c, tr("保存")).Clicked() {
+	page(true, func() {
+		subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), func() {
+			primaryBtn(tr("保存")).OnClick(func() {
 				if isTable {
 					a.saveTable()
 				} else {
 					a.saveDraft()
 				}
-			}
+				a.bump()
+			})
 		})
 		if a.status != "" {
-			ui.Text(c, a.status).FontSize(fsSmall).TextColor(p.muted)
+			ui.Text(a.status).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 		}
 		if isTable {
 			if a.editTab > 1 {
 				a.editTab = 0
 			}
-			if choose(c, &a.editTab, tr("表格"), tr("预览")) {
+			choose(&a.editTab, func() {
 				a.invalidate(draftKey)
-			}
+				a.bump()
+			}, tr("表格"), tr("预览"))
 		} else {
-			if choose(c, &a.editTab, tr("可视化"), tr("源码"), tr("预览")) {
+			choose(&a.editTab, func() {
 				a.invalidate(draftKey)
-			}
+				a.bump()
+			}, tr("可视化"), tr("源码"), tr("预览"))
 		}
 		switch {
 		case isTable && a.editTab == 1:
-			card(c).Padding(16).Gap(10).Children(preview)
+			card().Style(s.Padding(16), s.Gap(10)).Children(preview)
 		case isTable:
-			card(c).Padding(14).Gap(gapItem).Children(func() { a.phoneTable(c) })
+			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneTable() })
 		case a.editTab == 2:
-			card(c).Padding(16).Gap(10).Children(preview)
+			card().Style(s.Padding(16), s.Gap(10)).Children(preview)
 		case a.editTab == 0:
-			card(c).Padding(14).Gap(gapItem).Children(func() {
+			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
 				draftMeta, draftMetaErr := a.metaOf(a.draft)
-				a.specSummaryCaption(c, a.draft)
-				a.specInfoAlerts(c, a.draft)
-				a.visualScriptEditor(c, true, draftMeta, draftMetaErr)
-				a.phoneScriptActions(c)
+				a.specSummaryCaption(a.draft)
+				a.specInfoAlerts(a.draft)
+				a.visualScriptEditor(true, draftMeta, draftMetaErr)
+				a.phoneScriptActions()
 			})
 		default:
-			card(c).Padding(14).Gap(gapItem).Children(func() { a.phoneScript(c) })
+			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneScript() })
 		}
 	})
 }
 
 // phoneScript is the source form of a script on a phone.
-func (a *app) phoneScript(c *ui.Context) {
-	a.specInfoAlerts(c, a.draft)
+func (a *app) phoneScript() {
+	a.specInfoAlerts(a.draft)
 	rows := int(clampF((a.height-280)/17, 12, 42))
-	field(c, tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
-		textArea(c, &a.draft.Source, "", rows).Font("monospace").FontSize(fsSmall).
+	field(tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
+		textArea(&a.draft.Source, "", rows).
 			Capitalize(ui.CapitalizeNone).
-			Autocorrect(false)
+			Autocorrect(false).
+			Style(s.Font("monospace"), s.FontSize(fsSmall))
 	})
-	a.phoneScriptActions(c)
+	a.phoneScriptActions()
 }
 
-func (a *app) phoneScriptActions(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-		if btn(c, tr("复制")).Clicked() {
+func (a *app) phoneScriptActions() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		btn(tr("复制")).OnClick(func() {
 			a.duplicateDraft()
 			a.router.Replace("/edit/" + a.editorID)
-		}
-		if btn(c, tr("导出")).Clicked() {
+			a.bump()
+		})
+		btn(tr("导出")).OnClick(func() {
 			a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
+			a.bump()
+		})
+		if isMobile() {
+			btn(tr("分享")).OnClick(func() {
+				a.shareScript(a.draft)
+			})
 		}
-		if isMobile() && btn(c, tr("分享")).Clicked() {
-			a.shareScript(a.draft)
+		a.resetIcon(a.draft)
+		if a.originOf(a.draft) == store.OriginBuiltin {
+			btn(tr("还原")).OnClick(func() {
+				a.restoreDraft()
+				a.bump()
+			})
 		}
-		a.resetIcon(c, a.draft)
-		if a.originOf(a.draft) == store.OriginBuiltin && btn(c, tr("还原")).Clicked() {
-			a.restoreDraft()
-		}
-		a.deleteButton(c)
+		a.deleteButton()
 	})
-	a.transferPanel(c)
+	a.transferPanel()
 }
 
 // deleteButton is Delete, which asks for a second click, when the draft can be
 // deleted.
-func (a *app) deleteButton(c *ui.Context) {
+func (a *app) deleteButton() {
 	if !a.canDelete(a.draft) {
 		return
 	}
@@ -176,73 +192,86 @@ func (a *app) deleteButton(c *ui.Context) {
 	if a.confirmDelete == a.draft.ID {
 		label = tr("确认删除")
 	}
-	if btn(c, label).Clicked() {
+	btn(label).OnClick(func() {
 		a.deleteDraft()
-	}
+		a.bump()
+	})
 }
 
 // phoneTable is the form of a data table: the name, the import and export
 // buttons, the columns, and the rows, each a card of its own fields.
-func (a *app) phoneTable(c *ui.Context) {
-	p := pal(c)
+func (a *app) phoneTable() {
+	p := pal()
 	t := a.draft.Table
 	if t == nil {
 		return
 	}
 	bound := t.Metric != ""
 	if !bound {
-		field(c, tr("名称"), "", func() { textInput(c, &a.draft.Name, tr("数据表名称")) })
+		field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("数据表名称")) })
 	} else {
-		hint(c, fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
+		hint(fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
 	}
-	homeSwitch(c, &a.draft.Home)
-	a.importBar(c, t)
-	a.pastePanel(c)
+	homeSwitch(&a.draft.Home, func() { a.bump() })
+	a.importBar(t)
+	a.pastePanel()
 
 	cols := t.Columns
 	if bound {
 		cols = a.boundColumns(t.Metric)
 	}
-	changed := false
+	markChanged := func() {
+		a.invalidate(draftKey)
+		a.bump()
+	}
 
 	// The columns: named in a line, edited on request.
 	if !bound {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-				label(c, tr("列"))
-				ui.Text(c, strings.Join(cols, " · ")).FontSize(fsSmall).TextColor(p.muted)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				label(tr("列"))
+				ui.Text(strings.Join(cols, " · ")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			})
 			name := tr("编辑列")
 			if a.tableCols {
 				name = tr("完成")
 			}
-			if btn(c, name).Clicked() {
+			btn(name).OnClick(func() {
 				a.tableCols = !a.tableCols
-			}
+				a.bump()
+			})
 		})
 		if a.tableCols {
-			ui.Column(c).Gap(8).Padding(12).Radius(radControl + 2).Background(p.chip).Children(func() {
+			ui.Column().Style(s.Gap(8), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
 				for j := range t.Columns {
-					field(c, fmt.Sprintf(tr("列 %d"), j+1), "", func() {
-						if textInput(c, &t.Columns[j], tr("列名")).Changed() {
-							changed = true
-						}
+					j := j
+					field(fmt.Sprintf(tr("列 %d"), j+1), "", func() {
+						textInput(&t.Columns[j], tr("列名"), func() {
+							a.invalidate(draftKey)
+						})
 					})
 				}
-				ui.Row(c).Gap(8).Wrap().Children(func() {
-					if btn(c, tr("+ 添加一列")).Clicked() && len(t.Columns) < table.MaxCols {
-						t.Columns = append(t.Columns, fmt.Sprintf(tr("列 %d"), len(t.Columns)+1))
-						changed = true
-					}
-					if len(t.Columns) > 1 && btn(c, tr("删除最后一列")).Clicked() {
-						k := len(t.Columns) - 1
-						t.Columns = t.Columns[:k]
-						for i := range t.Rows {
-							if len(t.Rows[i]) > k {
-								t.Rows[i] = t.Rows[i][:k]
-							}
+				ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+					btn(tr("+ 添加一列")).OnClick(func() {
+						if len(t.Columns) < table.MaxCols {
+							t.Columns = append(t.Columns, fmt.Sprintf(tr("列 %d"), len(t.Columns)+1))
+							markChanged()
 						}
-						changed = true
+					})
+					if len(t.Columns) > 1 {
+						btn(tr("删除最后一列")).OnClick(func() {
+							if len(t.Columns) <= 1 {
+								return
+							}
+							k := len(t.Columns) - 1
+							t.Columns = t.Columns[:k]
+							for i := range t.Rows {
+								if len(t.Rows[i]) > k {
+									t.Rows[i] = t.Rows[i][:k]
+								}
+							}
+							markChanged()
+						})
 					}
 				})
 			})
@@ -256,78 +285,84 @@ func (a *app) phoneTable(c *ui.Context) {
 	a.tablePage = min(max(a.tablePage, 0), pages-1)
 	from := a.tablePage * size
 	to := min(len(t.Rows), from+size)
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		label(c, fmt.Sprintf(tr("共 %d 行"), len(t.Rows)))
-		ui.Spacer(c)
-		if len(t.Rows) > 1 && kindOfColumn(t.Rows, 0).dates && btn(c, tr("按时间排序")).Clicked() {
-			sort.SliceStable(t.Rows, func(i, k int) bool {
-				ti, _ := table.Time(cell(t.Rows[i], 0))
-				tk, _ := table.Time(cell(t.Rows[k], 0))
-				return ti.Before(tk)
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		label(fmt.Sprintf(tr("共 %d 行"), len(t.Rows)))
+		ui.Spacer()
+		if len(t.Rows) > 1 && kindOfColumn(t.Rows, 0).dates {
+			btn(tr("按时间排序")).OnClick(func() {
+				sort.SliceStable(t.Rows, func(i, k int) bool {
+					ti, _ := table.Time(cell(t.Rows[i], 0))
+					tk, _ := table.Time(cell(t.Rows[k], 0))
+					return ti.Before(tk)
+				})
+				markChanged()
 			})
-			changed = true
 		}
 	})
 	if len(t.Rows) == 0 {
-		hint(c, tr("还没有数据：点「添加一行」，或粘贴 Excel / CSV 导入"))
+		hint(tr("还没有数据：点「添加一行」，或粘贴 Excel / CSV 导入"))
 	}
 	for i := from; i < to; i++ {
+		i := i
 		for len(t.Rows[i]) < n {
 			t.Rows[i] = append(t.Rows[i], "")
 		}
-		ui.Column(c).Gap(8).Padding(12).Radius(radControl + 2).BorderWidth(1).BorderColor(p.hairline).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf(tr("第 %d 行"), i+1)).FontSize(fsSmall).FontWeight(600).TextColor(p.muted)
-				ui.Spacer(c)
-				if action.ActionIcon(c, icon("x"), action.ActionIconProps{Size: theme.Small, Title: tr("删除这一行")}).Clicked() {
-					t.Rows = append(t.Rows[:i], t.Rows[i+1:]...)
-					changed = true
-				}
+		ui.Column().Style(s.Gap(8), s.Padding(12), s.Radius(radControl+2), s.BorderWidth(1), s.BorderColor(p.hairline)).Children(func() {
+			ui.Row().Style(s.Align(s.Center)).Children(func() {
+				ui.Textf(tr("第 %d 行"), i+1).Style(s.FontSize(fsSmall), s.FontWeight(600), s.TextColor(p.muted))
+				ui.Spacer()
+				actionIcon(icon("x"), tr("删除这一行"), false).OnClick(func() {
+					if i >= 0 && i < len(t.Rows) {
+						t.Rows = append(t.Rows[:i], t.Rows[i+1:]...)
+						markChanged()
+					}
+				})
 			})
-			if i >= len(t.Rows) {
-				return
-			}
 			labelW := float32(86)
 			if curLang() == langEN {
 				labelW = 98
 			}
 			for j := 0; j < n; j++ {
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Row(c).Width(labelW).Shrink(0).MinWidth(0).ClipX().Children(func() {
-						ui.Text(c, cols[j]).FontSize(fsSmall).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				j := j
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Width(labelW), s.NoShrink(true), s.MinWidth(0), s.Overflow(s.ClipX)).Children(func() {
+						ui.Text(cols[j]).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 					})
-					ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-						if textInput(c, &t.Rows[i][j], "").Changed() {
-							changed = true
-						}
+					ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						textInput(&t.Rows[i][j], "", func() {
+							a.invalidate(draftKey)
+						})
 					})
 				})
 			}
 		})
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		if primaryBtn(c, tr("+ 添加一行")).Clicked() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		primaryBtn(tr("+ 添加一行")).OnClick(func() {
 			row := make([]string, n)
 			if bound {
 				row[0] = a.now().Format(boundTimeFormat)
 			}
 			t.Rows = append(t.Rows, row)
 			a.tablePage = (len(t.Rows) - 1) / size
-			changed = true
-		}
-		ui.Spacer(c)
+			markChanged()
+		})
+		ui.Spacer()
 		if pages > 1 {
-			if btn(c, tr("上一页")).Clicked() && a.tablePage > 0 {
-				a.tablePage--
-			}
-			ui.Text(c, fmt.Sprintf("%d / %d", a.tablePage+1, pages)).FontSize(fsSmall).TextColor(p.muted)
-			if btn(c, tr("下一页")).Clicked() && a.tablePage < pages-1 {
-				a.tablePage++
-			}
+			btn(tr("上一页")).OnClick(func() {
+				if a.tablePage > 0 {
+					a.tablePage--
+					a.bump()
+				}
+			})
+			ui.Textf("%d / %d", a.tablePage+1, pages).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+			btn(tr("下一页")).OnClick(func() {
+				if a.tablePage < pages-1 {
+					a.tablePage++
+					a.bump()
+				}
+			})
 		}
 	})
-	ui.Row(c).Gap(8).Children(func() { a.deleteButton(c) })
-	if changed {
-		a.invalidate(draftKey)
-	}
+	ui.Row().Style(s.Gap(8)).Children(func() { a.deleteButton() })
 }

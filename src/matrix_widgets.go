@@ -1,10 +1,10 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
@@ -20,8 +20,8 @@ const (
 
 // paintMatrixLED paints a single lit circular LED dot with double soft outer
 // glow halo, color-mixed body, and optional white-hot specular core.
-func paintMatrixLED(pt *ui.Painter, cx, cy, dotR float32, col ui.Color, intensity, whiteMix, glow, shimmer float32) {
-	white := ui.Hex("#FFFFFF")
+func paintMatrixLED(pt *ui.Painter, cx, cy, dotR float32, col style.Color, intensity, whiteMix, glow, shimmer float32) {
+	white := style.Hex("#FFFFFF")
 	if glow > 0 && intensity > 0.30 {
 		rOuter := dotR * (1.85 + 0.32*shimmer)
 		aOuter := min(0.15*intensity*glow, 0.32)
@@ -41,7 +41,7 @@ func paintMatrixLED(pt *ui.Painter, cx, cy, dotR float32, col ui.Color, intensit
 
 func paintMatrixUnlit(pt *ui.Painter, cx, cy, dotR float32, alpha float32) {
 	r := dotR * 0.85
-	pt.Fill(ui.Rect{X: cx - r, Y: cy - r, W: r * 2, H: r * 2}, ui.Hex("#FFFFFF").Alpha(alpha), r)
+	pt.Fill(ui.Rect{X: cx - r, Y: cy - r, W: r * 2, H: r * 2}, style.Hex("#FFFFFF").Alpha(alpha), r)
 }
 
 func matrixTier(col, row int) (base, hot float64) {
@@ -67,7 +67,7 @@ func angularDist(a, b float64) float64 {
 // 1. Matrix Donut (点阵环形占比)
 // ---------------------------------------------------------------------------
 
-func paintMatrixDonut(pt *ui.Painter, r ui.Rect, vals []float64, cols []ui.Color, thick float32, activeIdx int) {
+func paintMatrixDonut(pt *ui.Painter, r ui.Rect, vals []float64, cols []style.Color, thick float32, activeIdx int) {
 	if r.W <= 12 || r.H <= 12 || len(vals) == 0 {
 		return
 	}
@@ -78,8 +78,8 @@ func paintMatrixDonut(pt *ui.Painter, r ui.Rect, vals []float64, cols []ui.Color
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	discR := min(r.W, r.H) / 2
 	// Obsidian circular housing with subtle rim.
-	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, ui.Hex(matrixPanelHex), discR)
-	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, ui.Hex("#FFFFFF").Alpha(0.08))
+	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, style.Hex(matrixPanelHex), discR)
+	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, style.Hex("#FFFFFF").Alpha(0.08))
 
 	outer := discR - 5
 	band := clampF(outer*max(thick, 0.30), 16, outer*0.52)
@@ -104,7 +104,7 @@ func paintMatrixDonut(pt *ui.Painter, r ui.Rect, vals []float64, cols []ui.Color
 	}
 	type sliceSpan struct {
 		start, end float64
-		col        ui.Color
+		col        style.Color
 		idx        int
 	}
 	spans := make([]sliceSpan, 0, len(vals))
@@ -182,7 +182,7 @@ func paintMatrixDonut(pt *ui.Painter, r ui.Rect, vals []float64, cols []ui.Color
 // 2. Matrix Gauge (点阵额度仪表盘)
 // ---------------------------------------------------------------------------
 
-func paintMatrixGauge(pt *ui.Painter, r ui.Rect, frac float64, col ui.Color) {
+func paintMatrixGauge(pt *ui.Painter, r ui.Rect, frac float64, col style.Color) {
 	if r.W <= 12 || r.H <= 12 {
 		return
 	}
@@ -191,8 +191,8 @@ func paintMatrixGauge(pt *ui.Painter, r ui.Rect, frac float64, col ui.Color) {
 
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	discR := min(r.W, r.H) / 2
-	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, ui.Hex(matrixPanelHex), discR)
-	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, ui.Hex("#FFFFFF").Alpha(0.08))
+	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, style.Hex(matrixPanelHex), discR)
+	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, style.Hex("#FFFFFF").Alpha(0.08))
 
 	outer := discR - 5
 	band := clampF(outer*0.34, 14, outer*0.46)
@@ -249,11 +249,11 @@ func paintMatrixGauge(pt *ui.Painter, r ui.Rect, frac float64, col ui.Color) {
 // ---------------------------------------------------------------------------
 
 func paintMatrixRingHousing(pt *ui.Painter, cx, cy, discR float32) {
-	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, ui.Hex(matrixPanelHex), discR)
-	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, ui.Hex("#FFFFFF").Alpha(0.08))
+	pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, style.Hex(matrixPanelHex), discR)
+	pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, style.Hex("#FFFFFF").Alpha(0.08))
 }
 
-func paintMatrixRingArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, col ui.Color, ringIdx int) {
+func paintMatrixRingArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, col style.Color, ringIdx int) {
 	if rad <= 4 || w <= 2 {
 		return
 	}
@@ -317,13 +317,13 @@ func paintMatrixRingArc(pt *ui.Painter, cx, cy, rad, w float32, raw float64, col
 // 4. Matrix Contrib (点阵打卡热力矩阵)
 // ---------------------------------------------------------------------------
 
-func matrixContribView(c *ui.Context, spec *engine.ContribSpec, sel *int, full bool) ui.Element {
-	p := pal(c)
+func matrixContribView(spec *engine.ContribSpec, sel *int, full bool) ui.Element {
+	p := pal()
 	if spec == nil || len(spec.Cells) == 0 {
-		return ui.Text(c, tr("暂无打卡记录")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无打卡记录")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	customCol := hexColor.MatchString(spec.Color)
-	baseCol := adaptAccentColor(parseColor(spec.Color, ui.Hex("#22C55E")), true)
+	baseCol := adaptAccentColor(parseColor(spec.Color, style.Hex("#22C55E")), true)
 
 	cells := spec.Cells
 	maxWeeks := spec.Weeks
@@ -353,28 +353,27 @@ func matrixContribView(c *ui.Context, spec *engine.ContribSpec, sel *int, full b
 	}
 
 	cols := (len(cells) + 6) / 7
-	chosen := -1
-	if sel != nil {
-		chosen = *sel
-	}
+	selSig := bindSelSig(sel)
 
 	panelH := float32(84)
 	if full {
 		panelH = 128
 	}
 
-	return ui.Column(c).Gap(10).Children(func() {
-		box := ui.Box(c).Height(panelH)
+	return ui.Column().Style(style.Gap(10)).Children(func() {
+		boxAttrs := []style.Attr{style.Height(panelH)}
 		if full && sel != nil {
-			box = box.Cursor(ui.CursorPointer)
+			boxAttrs = append(boxAttrs, style.Cursor(style.CursorPointer))
 		}
+		box := ui.Box().Style(boxAttrs...)
 		el := box.Draw(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 8 || r.H <= 8 || cols <= 0 {
 				return
 			}
+			chosen := selSig.Peek()
 			const panelRad = float32(10)
-			pt.Fill(r, ui.Hex(matrixPanelHex), panelRad)
-			pt.StrokePath(roundedRectPath(r, panelRad), 1, ui.Hex("#FFFFFF").Alpha(0.07))
+			pt.Fill(r, style.Hex(matrixPanelHex), panelRad)
+			pt.StrokePath(roundedRectPath(r, panelRad), 1, style.Hex("#FFFFFF").Alpha(0.07))
 
 			pt.AnimationFrameRate(30)
 			sec := float64(pt.Now().UnixNano()) / 1e9
@@ -436,60 +435,72 @@ func matrixContribView(c *ui.Context, spec *engine.ContribSpec, sel *int, full b
 					paintMatrixLED(pt, cx, cy, dotR, zoneCol, intensity, whiteMix, 1.05, float32(shimmer))
 
 					if idx == chosen {
-						pt.StrokePath((&ui.Path{}).Circle(cx, cy, dotR+2.2), 1.5, ui.Hex("#FFFFFF").Alpha(0.9))
+						pt.StrokePath((&ui.Path{}).Circle(cx, cy, dotR+2.2), 1.5, style.Hex("#FFFFFF").Alpha(0.9))
 					}
 				}
 			}
 		})
-		if full && sel != nil && el.Clicked() {
-			b := el.Bounds()
-			px, py, ok := el.PointerPosition()
-			padX, padY := float32(10), float32(8)
-			innerW := b.W - padX*2
-			innerH := b.H - padY*2
-			if ok && innerW > 4 && innerH > 4 {
-				col := int((px - padX) / (innerW / float32(cols)))
-				row := int((py - padY) / (innerH / 7))
-				if col >= 0 && col < cols && row >= 0 && row < 7 {
-					idx := col*7 + row
-					if idx < len(cells) {
-						if *sel == idx {
-							*sel = -1
-						} else {
-							*sel = idx
+		ui.Effect(func() {
+			_ = selSig.Get()
+			el.Repaint()
+		})
+		if full && sel != nil {
+			el.OnPointer(func(e ui.PointerEvent) {
+				if e.Kind != ui.PointerPress || e.Button != 0 {
+					return
+				}
+				b := el.Bounds()
+				padX, padY := float32(10), float32(8)
+				innerW := b.W - padX*2
+				innerH := b.H - padY*2
+				if innerW > 4 && innerH > 4 {
+					col := int((e.X - padX) / (innerW / float32(cols)))
+					row := int((e.Y - padY) / (innerH / 7))
+					if col >= 0 && col < cols && row >= 0 && row < 7 {
+						idx := col*7 + row
+						if idx < len(cells) {
+							if *sel == idx {
+								*sel = -1
+							} else {
+								*sel = idx
+							}
+							selSig.Set(*sel)
 						}
 					}
 				}
-			}
+			})
 		}
 
 		// Legend & selected-day readout.
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			if chosen >= 0 && chosen < len(cells) {
-				ce := cells[chosen]
-				lbl := ce.Label
-				if lbl == "" {
-					lbl = ce.Date
-				}
-				valText := tr("未记录")
-				if ce.Value > 0 {
-					valText = trimNum(ce.Value) + spec.Unit
-				}
-				ui.Text(c, fmt.Sprintf("%s · %s", lbl, valText)).FontSize(fsSmall).FontWeight(600).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
-			} else {
-				active := 0
-				for _, ce := range cells {
-					if ce.Value > 0 {
-						active++
+		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Dynamic(func() {
+				chosen := selSig.Peek()
+				if chosen >= 0 && chosen < len(cells) {
+					ce := cells[chosen]
+					lbl := ce.Label
+					if lbl == "" {
+						lbl = ce.Date
 					}
+					valText := tr("未记录")
+					if ce.Value > 0 {
+						valText = trimNum(ce.Value) + spec.Unit
+					}
+					ui.Textf("%s · %s", lbl, valText).Style(style.FontSize(fsSmall), style.FontWeight(600), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				} else {
+					active := 0
+					for _, ce := range cells {
+						if ce.Value > 0 {
+							active++
+						}
+					}
+					ui.Textf(tr("活跃 %d / %d 天"), active, len(cells)).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 				}
-				ui.Text(c, fmt.Sprintf(tr("活跃 %d / %d 天"), active, len(cells))).FontSize(fsTiny).TextColor(p.muted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
-			}
-			ui.Text(c, tr("少")).FontSize(fsTiny).TextColor(p.faint)
+			})
+			ui.Text(tr("少")).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 			for _, a := range []float32{0.18, 0.42, 0.72, 1.0} {
-				ui.Box(c).Size(8, 8).Radius(4).Background(baseCol.Alpha(a))
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(baseCol.Alpha(a)))
 			}
-			ui.Text(c, tr("多")).FontSize(fsTiny).TextColor(p.faint)
+			ui.Text(tr("多")).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 		})
 	})
 }
@@ -513,11 +524,11 @@ var matrixFont5x7 = map[rune][7]uint8{
 	':': {0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000},
 }
 
-func matrixClockView(c *ui.Context, st engine.ClockSpec, now time.Time, width, h float32, full bool) ui.Element {
-	p := pal(c)
-	col := adaptAccentColor(parseColor(st.Color, ui.Hex("#38BDF8")), true)
+func matrixClockView(st engine.ClockSpec, now time.Time, width, h float32, full bool) ui.Element {
+	p := pal()
+	col := adaptAccentColor(parseColor(st.Color, style.Hex("#38BDF8")), true)
 	if !hexColor.MatchString(st.Color) && st.Neon {
-		col = ui.Hex("#00F5D4")
+		col = style.Hex("#00F5D4")
 	}
 	timeFmt := "15:04"
 	if st.Seconds {
@@ -579,14 +590,14 @@ func matrixClockView(c *ui.Context, st engine.ClockSpec, now time.Time, width, h
 		padY = 18
 	}
 
-	return ui.Column(c).Grow(1).Padding(padY, 0).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Box(c).Size(panelW, panelH).Draw(func(pt *ui.Painter, r ui.Rect) {
+	return ui.Column().Style(style.Grow(1), style.Padding(padY, 0), style.Gap(10), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Box().Style(style.Width(panelW), style.Height(panelH)).Draw(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 12 || r.H <= 12 {
 				return
 			}
 			const panelRad = float32(10)
-			pt.Fill(r, ui.Hex(matrixPanelHex), panelRad)
-			pt.StrokePath(roundedRectPath(r, panelRad), 1, ui.Hex("#FFFFFF").Alpha(0.08))
+			pt.Fill(r, style.Hex(matrixPanelHex), panelRad)
+			pt.StrokePath(roundedRectPath(r, panelRad), 1, style.Hex("#FFFFFF").Alpha(0.08))
 
 			pt.AnimationFrameRate(30)
 			sec := float64(pt.Now().UnixNano()) / 1e9
@@ -639,6 +650,6 @@ func matrixClockView(c *ui.Context, st engine.ClockSpec, now time.Time, width, h
 				}
 			}
 		})
-		ui.Text(c, fmt.Sprintf("%s · %s", now.Format("2006-01-02"), tr(weekdays[now.Weekday()]))).FontSize(fsSmall).TextColor(p.muted).SingleLine().Ellipsis("…")
+		ui.Textf("%s · %s", now.Format("2006-01-02"), tr(weekdays[now.Weekday()])).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 	})
 }

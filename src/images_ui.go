@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
@@ -159,22 +160,22 @@ func shownImages(imgs []engine.Image) []engine.Image {
 // imageCarousel shows one of a script's pictures, at width w and height h, with
 // the arrows that step along them, the caption under it, and its place in the
 // list. The position is kept per script.
-func (a *app) imageCarousel(c *ui.Context, sc store.Script, imgs []engine.Image, w, h float32) {
+func (a *app) imageCarousel(sc store.Script, imgs []engine.Image, w, h float32) {
 	shown, idx, ok := a.carouselPos(sc, imgs)
 	if !ok {
 		return
 	}
 	cur := shown[idx]
-	p := pal(c)
-	ui.Column(c).Gap(6).Children(func() {
+	p := pal()
+	ui.Column().Style(s.Gap(6)).Children(func() {
 		if bm := a.bitmapOf(cur.Local); bm != nil {
-			ui.Image(c, bm).Fit(ui.Cover).Width(w).Height(h).Radius(radControl)
+			ui.Image(bm).Fit(ui.Cover).Style(s.Width(w), s.Height(h), s.Radius(radControl))
 		} else {
-			ui.Column(c).Width(w).Height(h).Radius(radControl).Background(p.chip).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, tr("图片不能显示")).FontSize(fsSmall).TextColor(p.muted)
+			ui.Column().Style(s.Width(w), s.Height(h), s.Radius(radControl), s.Background(p.chip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("图片不能显示")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			})
 		}
-		a.carouselRows(c, sc, shown, idx)
+		a.carouselRows(sc, shown, idx)
 	})
 }
 
@@ -195,15 +196,15 @@ func (a *app) carouselPos(sc store.Script, imgs []engine.Image) (shown []engine.
 
 // carouselRows delegates to the generalized pager + declarative actions layer,
 // falling back to defaultImageInteractions for legacy image-only scripts.
-func (a *app) carouselRows(c *ui.Context, sc store.Script, shown []engine.Image, idx int) {
-	a.carouselRowsForResult(c, sc, shown, idx, engine.Result{})
+func (a *app) carouselRows(sc store.Script, shown []engine.Image, idx int) {
+	a.carouselRowsForResult(sc, shown, idx, engine.Result{})
 }
 
-func (a *app) carouselRowsForResult(c *ui.Context, sc store.Script, shown []engine.Image, idx int, res engine.Result) {
+func (a *app) carouselRowsForResult(sc store.Script, shown []engine.Image, idx int, res engine.Result) {
 	if len(shown) == 0 {
 		return
 	}
-	p := pal(c)
+	p := pal()
 	pg, actions := defaultImageInteractions(shown, idx)
 	if res.Pager != nil {
 		pg = *res.Pager
@@ -215,8 +216,8 @@ func (a *app) carouselRowsForResult(c *ui.Context, sc store.Script, shown []engi
 	if len(res.Actions) > 0 {
 		actions = res.Actions
 	}
-	a.renderCardPager(c, p, sc, pg)
-	a.renderCardActions(c, p, sc, actions, &shown[idx], &pg)
+	a.renderCardPager(p, sc, pg)
+	a.renderCardActions(p, sc, actions, &shown[idx], &pg)
 }
 
 func (a *app) shareImage(img engine.Image) {
@@ -232,18 +233,24 @@ func (a *app) shareImage(img engine.Image) {
 // as the centerpiece, subtle floating navigation arrows and counter, quiet
 // secondary caption + Save/Copy/Source actions below, and a horizontal
 // thumbnail filmstrip when multiple pictures are cached.
-func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result, compact bool) {
+func (a *app) imageGalleryFull(sc store.Script, res engine.Result, compact bool) {
 	shown, idx, ok := a.carouselPos(sc, res.Images)
 	if !ok {
 		return
 	}
 	cur := shown[idx]
-	p := pal(c)
-	zoomKey := fmt.Sprintf("%s:%d", sc.ID, idx)
-	if a.galleryZoomKey != zoomKey {
-		a.galleryZoom.Reset()
-		a.galleryZoomKey = zoomKey
+	p := pal()
+	if a.galleryZoom == nil {
+		a.galleryZoom = ui.NewSignal(mobile.Zoom{Scale: 1})
 	}
+	zoomKey := fmt.Sprintf("%s:%d", sc.ID, idx)
+	changed := a.galleryZoomKey != zoomKey
+	a.galleryZoomKey = zoomKey
+	ui.Watch(func() bool { return changed }, func(reset, _ bool) {
+		if reset && a.galleryZoom.Peek() != (mobile.Zoom{Scale: 1}) {
+			a.galleryZoom.Set(mobile.Zoom{Scale: 1})
+		}
+	})
 
 	// Size the cinema stage so the wallpaper is the unmistakable centerpiece
 	// while keeping the caption, save button and thumbnail strip in view.
@@ -253,18 +260,18 @@ func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result
 		stageH = clampF(contentW*9/16, 220, 320)
 	}
 
-	card(c).Padding(0).Gap(0).Children(func() {
+	card().Style(s.Padding(0), s.Gap(0)).Children(func() {
 		// 1. Hero image stage (dark cinema backdrop, Contain fit so 16:9 or
 		// portrait wallpapers are never cropped).
-		stage := ui.Box(c).Height(stageH).Background(ui.Hex("#0B0F19")).Radius(radCard, radCard, 0, 0).Clip()
+		stage := ui.Box().Style(s.Height(stageH), s.Background(s.Hex("#0B0F19")), s.Overflow(s.Clip), s.Radius(radCard, radCard, 0, 0))
 		stage.Children(func() {
 			if bm := a.bitmapOfMax(cur.Local, fullImageMaxSide()); bm != nil {
-				mobile.Zoomable(c.Key("gallery-zoom:"+sc.ID), &a.galleryZoom, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
-					ui.Image(c, bm).Fit(ui.Contain).Absolute().Fill()
-				}).Absolute().Fill()
+				mobile.Zoomable(a.galleryZoom, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
+					ui.Image(bm).Fit(ui.Contain).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill))
+				}).Key("gallery-zoom:"+sc.ID).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill))
 			} else {
-				ui.Column(c).Absolute().Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, tr("图片不能显示")).FontSize(fsSmall).TextColor(ui.Hex("#94A3B8"))
+				ui.Column().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("图片不能显示")).Style(s.FontSize(fsSmall), s.TextColor(s.Hex("#94A3B8")))
 				})
 			}
 
@@ -272,43 +279,44 @@ func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result
 			if len(shown) > 1 {
 				navY := max(8, (stageH-36)/2)
 				navBtn := func(symbol string, delta int, right bool) {
-					b := ui.ButtonBase(c).Absolute().Top(navY).Size(36, 36).Radius(18).
-						Background(ui.Hex("#0F172A").Alpha(0.62)).
-						BorderWidth(1).BorderColor(ui.Hex("#FFFFFF").Alpha(0.18)).
-						AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
+					attrs := []s.Attr{
+						s.Position(s.Absolute), s.Top(navY), s.Width(36), s.Height(36), s.Radius(18),
+						s.Background(s.Hex("#0F172A").Alpha(0.62)), s.BorderWidth(1), s.BorderColor(s.Hex("#FFFFFF").Alpha(0.18)),
+						s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+					}
 					if right {
-						b = b.Right(14)
+						attrs = append(attrs, s.Right(14))
 					} else {
-						b = b.Left(14)
+						attrs = append(attrs, s.Left(14))
 					}
-					if b.Clicked() {
+					ui.ButtonBase().Style(attrs...).OnClick(func() {
 						a.carouselIdx[sc.ID] = idx + delta
-					}
-					b.Children(func() {
-						ui.Text(c, symbol).FontSize(18).Bold().TextColor(ui.Hex("#FFFFFF")).NoWrap()
+						a.bump()
+					}).Children(func() {
+						ui.Text(symbol).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
 					})
 				}
 				navBtn("‹", -1, false)
 				navBtn("›", 1, true)
 			}
 
-			if a.galleryZoom.Scale > 1.05 {
-				resetPill := ui.ButtonBase(c).Absolute().Left(14).Bottom(12).Padding(4, 10).Radius(99).
-					Background(ui.Hex("#0F172A").Alpha(0.68)).
-					BorderWidth(1).BorderColor(ui.Hex("#FFFFFF").Alpha(0.18)).
-					AlignItems(ui.Center).Cursor(ui.CursorPointer)
-				resetPill.Children(func() {
-					ui.Text(c, fmt.Sprintf("%.1f×", a.galleryZoom.Scale)).FontSize(fsTiny).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).NoWrap()
-				})
-				if resetPill.Clicked() {
-					a.galleryZoom.Reset()
+			ui.Dynamic(func() {
+				z := a.galleryZoom.Get()
+				if z.Scale <= 1.05 {
+					return
 				}
-			}
+				resetPill := ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(14), s.Bottom(12), s.Padding(4, 10), s.Radius(99), s.Background(s.Hex("#0F172A").Alpha(0.68)), s.BorderWidth(1), s.BorderColor(s.Hex("#FFFFFF").Alpha(0.18)), s.Align(s.Center), s.Cursor(s.CursorPointer))
+				resetPill.Children(func() {
+					ui.Textf("%.1f×", z.Scale).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
+				})
+				resetPill.OnClick(func() {
+					a.galleryZoom.Set(mobile.Zoom{Scale: 1})
+				})
+			})
 
 			// Quiet counter badge at the bottom-right corner of the photo.
-			ui.Row(c).Absolute().Right(14).Bottom(12).Padding(4, 10).Radius(99).
-				Background(ui.Hex("#0F172A").Alpha(0.68)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d / %d", idx+1, len(shown))).FontSize(fsTiny).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).NoWrap()
+			ui.Row().Style(s.Position(s.Absolute), s.Right(14), s.Bottom(12), s.Padding(4, 10), s.Radius(99), s.Background(s.Hex("#0F172A").Alpha(0.68)), s.Align(s.Center)).Children(func() {
+				ui.Textf("%d / %d", idx+1, len(shown)).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
 			})
 		})
 
@@ -317,13 +325,13 @@ func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result
 		if compact {
 			barPadY, barPadX = 12, 14
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(14).Padding(barPadY, barPadX).Wrap().Children(func() {
-			ui.Column(c).Gap(3).Grow(1).MinWidth(200).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(14), s.Padding(barPadY, barPadX), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(200)).Children(func() {
 				capText := cur.Caption
 				if capText == "" {
 					capText = res.Title
 				}
-				ui.Text(c, capText).FontSize(fsBody).FontWeight(550).LineHeight(1.35)
+				ui.Text(capText).Style(s.FontSize(fsBody), s.FontWeight(550), s.LineHeight(1.35))
 				note := res.Sub
 				noteColor := p.muted
 				if a.status != "" {
@@ -331,54 +339,63 @@ func (a *app) imageGalleryFull(c *ui.Context, sc store.Script, res engine.Result
 					noteColor = p.accent
 				}
 				if note != "" {
-					ui.Text(c, note).FontSize(fsTiny).TextColor(noteColor)
+					ui.Text(note).Style(s.FontSize(fsTiny), s.TextColor(noteColor))
 				}
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Shrink(0).Children(func() {
-				if cur.Local != "" && primaryBtn(c, tr("保存图片")).Clicked() {
-					a.saveImageFile(cur)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.NoShrink(true)).Children(func() {
+				if cur.Local != "" {
+					primaryBtn(tr("保存图片")).OnClick(func() {
+						a.saveImageFile(cur)
+					})
 				}
-				if isMobile() && btn(c, tr("分享")).Clicked() {
-					a.shareImage(cur)
+				if isMobile() {
+					btn(tr("分享")).OnClick(func() {
+						a.shareImage(cur)
+					})
 				}
-				if btn(c, tr("复制链接")).Clicked() {
+				btn(tr("复制链接")).OnClick(func() {
 					copyText(cur.URL)
 					a.status = tr("已复制")
+					a.bump()
+				})
+				if cur.Source != "" {
+					btn(tr("打开来源")).OnClick(func() {
+						if err := mygo.Shell.OpenExternal(cur.Source); err != nil {
+							a.status = err.Error()
+							a.bump()
+						}
+					})
 				}
-				if cur.Source != "" && btn(c, tr("打开来源")).Clicked() {
-					if err := mygo.Shell.OpenExternal(cur.Source); err != nil {
-						a.status = err.Error()
-					}
-				}
-				if btn(c, tr("清空图片历史")).Clicked() {
+				btn(tr("清空图片历史")).OnClick(func() {
 					a.clearImages(sc)
-				}
+				})
 			})
 		})
 
 		// 3. Horizontal thumbnail filmstrip for quick browsing.
 		if len(shown) > 1 {
-			ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
-			ui.ScrollHorizontal(c).Padding(10, barPadX).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
+			ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Padding(10, barPadX)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					for i, img := range shown {
 						i, img := i, img
 						sel := i == idx
-						thumb := ui.ButtonBase(c.Key(fmt.Sprintf("thumb:%s:%d", sc.ID, i))).
-							Size(88, 50).Radius(6).Clip().Shrink(0).Cursor(ui.CursorPointer)
+						thumbAttrs := []s.Attr{s.Width(88), s.Height(50), s.Radius(6), s.Overflow(s.Clip), s.NoShrink(true), s.Cursor(s.CursorPointer)}
 						if sel {
-							thumb = thumb.BorderWidth(2).BorderColor(p.accent)
+							thumbAttrs = append(thumbAttrs, s.BorderWidth(2), s.BorderColor(p.accent))
 						} else {
-							thumb = thumb.Opacity(0.68).BorderWidth(1).BorderColor(p.hairline)
+							thumbAttrs = append(thumbAttrs, s.Opacity(0.68), s.BorderWidth(1), s.BorderColor(p.hairline))
 						}
-						if thumb.Clicked() {
+						thumb := ui.ButtonBase().Key(fmt.Sprintf("thumb:%s:%d", sc.ID, i)).Style(thumbAttrs...)
+						thumb.OnClick(func() {
 							a.carouselIdx[sc.ID] = i
-						}
+							a.bump()
+						})
 						thumb.Children(func() {
 							if bm := a.bitmapOf(img.Local); bm != nil {
-								ui.Image(c, bm).Fit(ui.Cover).Absolute().Fill().PassThrough()
+								ui.Image(bm).Fit(ui.Cover).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true)
 							} else {
-								ui.Box(c).Absolute().Fill().Background(p.chip).PassThrough()
+								ui.Box().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(p.chip)).PassThrough(true)
 							}
 						})
 					}

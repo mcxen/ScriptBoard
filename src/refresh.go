@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cmdrun"
@@ -146,6 +146,7 @@ func (a *app) refreshActive(id string) bool {
 }
 
 func (a *app) redrawFlyouts() {
+	a.bump()
 	for _, f := range a.barFlyouts {
 		if f != nil {
 			f.Update(func() {})
@@ -209,7 +210,7 @@ func refreshIconSVG(st refreshState) *ui.SVG {
 	return icon("refresh-cw")
 }
 
-func paintRefreshRing(pt *ui.Painter, r ui.Rect, st refreshState, col ui.Color) {
+func paintRefreshRing(pt *ui.Painter, r ui.Rect, st refreshState, col style.Color) {
 	if st.phase != refreshRunning || st.total <= 1 || r.W < 10 || r.H < 10 {
 		return
 	}
@@ -235,7 +236,7 @@ func paintRefreshRing(pt *ui.Painter, r ui.Rect, st refreshState, col ui.Color) 
 	pt.StrokePath(arc, 1.5, col)
 }
 
-func paintRefreshBar(pt *ui.Painter, r ui.Rect, st refreshState, col ui.Color) {
+func paintRefreshBar(pt *ui.Painter, r ui.Rect, st refreshState, col style.Color) {
 	if st.phase != refreshRunning || st.total <= 1 || r.W < 12 || r.H < 6 {
 		return
 	}
@@ -344,100 +345,85 @@ func (a *app) refreshScript(sc store.Script) {
 	go run()
 }
 
-func (a *app) refreshIconButton(c *ui.Context, key, id, accLabel string, size, iconSize float32, show bool, bgHover, fgIdle, accent, okCol, errCol ui.Color, onClick func()) ui.Element {
+func (a *app) refreshIconButton(key, id, accLabel string, size, iconSize float32, show bool, bgHover, fgIdle, accent, okCol, errCol style.Color, onClick func()) ui.Element {
 	st := a.refreshStateOf(id)
 	tip := refreshTooltip(accLabel, st)
 	rad := float32(7)
 	if isMac() {
 		rad = 0
 	}
-	el := ui.ButtonBase(c.Key(key)).
-		Size(size, size).
-		Shrink(0).
-		Radius(rad).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Label(accLabel).
-		Tooltip(tip)
+	attrs := []style.Attr{
+		style.Width(size), style.Height(size), style.NoShrink(true),
+		style.Radius(rad), style.Align(style.Center), style.Justify(style.Center),
+	}
+	fg := fgIdle
 	if !show {
-		el = el.Opacity(0).IgnoreInput(true)
+		attrs = append(attrs, style.Opacity(0))
 	} else {
 		if st.phase != refreshRunning {
-			el = el.Cursor(ui.CursorPointer)
+			attrs = append(attrs, style.Cursor(style.CursorPointer))
 		}
-		fg := fgIdle
-		var bg ui.Color
-		hasBG := false
 		switch st.phase {
 		case refreshRunning:
 			fg = accent
-			bg = accent.Alpha(0.14)
-			hasBG = true
+			attrs = append(attrs, style.Background(accent.Alpha(0.14)))
 		case refreshOK:
 			fg = okCol
-			bg = okCol.Alpha(0.14)
-			hasBG = true
+			attrs = append(attrs, style.Background(okCol.Alpha(0.14)))
 		case refreshError:
 			fg = errCol
-			bg = errCol.Alpha(0.14)
-			hasBG = true
+			attrs = append(attrs, style.Background(errCol.Alpha(0.14)))
 		default:
-			if el.Hovered() {
-				bg = bgHover
-				hasBG = true
-			}
-		}
-		if hasBG {
-			el = el.Background(bg)
+			attrs = append(attrs, style.Hover(style.Background(bgHover)))
 		}
 		if isMac() {
-			bc := ui.Transparent
-			if st.phase != refreshIdle || el.Hovered() {
-				bc = macShade
+			if st.phase != refreshIdle {
+				attrs = append(attrs, style.BorderWidth(1), style.BorderColor(macShade))
+			} else {
+				attrs = append(attrs, style.BorderWidth(1), style.BorderColor(style.Transparent), style.Hover(style.BorderColor(macShade)))
 			}
-			el = el.BorderWidth(1).BorderColor(bc)
 		}
+	}
+	el := ui.ButtonBase().Key(key).Style(attrs...).Label(accLabel).Tooltip(tip)
+	if !show {
+		el = el.IgnoreInput(true)
+	} else {
 		if st.phase == refreshRunning && st.total > 1 {
 			el = el.Draw(func(pt *ui.Painter, r ui.Rect) {
 				paintRefreshRing(pt, r, st, accent)
 			})
 		}
 		el.Children(func() {
-			ic := ui.Icon(c, refreshIconSVG(st)).FontSize(iconSize).TextColor(fg)
+			ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(iconSize), style.TextColor(fg))
 			if st.phase == refreshRunning {
-				deg := ic.Keyframes("spin", []ui.Keyframe{
-					{At: 0, Value: 0},
-					{At: 850 * time.Millisecond, Value: 360},
-				}, ui.KeyframeOptions{Repeat: ui.RepeatForever})
-				ic.Rotate(deg)
+				spin := ui.Loop(850*time.Millisecond, ui.Linear)
+				ic.Style(style.Dynamic(func() style.Attr {
+					return style.Rotate(spin.Get() * 360)
+				}))
 			}
 		})
 	}
-	if el.Clicked() && st.phase != refreshRunning && onClick != nil {
-		onClick()
+	if st.phase != refreshRunning && onClick != nil {
+		el.OnClick(onClick)
 	}
 	return el
 }
 
-// refreshButton is the button that refreshes a script on home cards and covers:
-// it spins while refreshing (with an outer ring when multi-step) and briefly
-// displays check/error feedback upon completion.
-// show false hides it until the card is hovered: it stays built, transparent and
-// out of the pointer's way, so that assistive technology still finds it.
-func (a *app) refreshButton(c *ui.Context, sc store.Script, show bool) {
-	p := pal(c)
-	a.refreshIconButton(c, "card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 14, show, p.hover, p.muted, p.accent, p.down, p.up, func() {
+// refreshButton is the button that refreshes a script on home cards and covers.
+func (a *app) refreshButton(sc store.Script, show bool) {
+	p := pal()
+	a.refreshIconButton("card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 14, show, p.hover, p.muted, p.accent, p.down, p.up, func() {
 		a.refreshScript(sc)
 	})
 }
 
-func (a *app) refreshGhostButton(c *ui.Context, key, id string, onClick func()) ui.Element {
-	p := pal(c)
-	return a.refreshIconButton(c, key, id, tr("刷新"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, onClick)
+func (a *app) refreshGhostButton(key, id string, onClick func()) ui.Element {
+	p := pal()
+	return a.refreshIconButton(key, id, tr("刷新"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, onClick)
 }
 
-func (a *app) refreshTextButton(c *ui.Context, id string, onClick func()) ui.Element {
-	p := pal(c)
+func (a *app) refreshTextButton(id string, onClick func()) ui.Element {
+	p := pal()
 	st := a.refreshStateOf(id)
 	lbl := refreshButtonLabel(st)
 	tip := refreshTooltip(tr("刷新数据"), st)
@@ -453,33 +439,37 @@ func (a *app) refreshTextButton(c *ui.Context, id string, onClick func()) ui.Ele
 		case refreshError:
 			fg = p.up
 		}
-		b := macBevel(ui.ButtonBase(c.Key("full-ref:"+id)).Width(w).Height(24).Shrink(0).Padding(0, 6).Gap(5).Radius(0).Background(face).AlignItems(ui.Center).Justify(ui.Center).Label(tr("刷新数据")).Tooltip(tip), st.phase == refreshRunning)
-		if st.phase != refreshRunning {
-			b = b.Cursor(ui.CursorPointer)
+		bAttrs := []style.Attr{
+			style.Width(w), style.Height(24), style.NoShrink(true),
+			style.Padding(0, 6), style.Gap(5), style.Radius(0),
+			style.Background(face), style.Align(style.Center), style.Justify(style.Center),
 		}
+		if st.phase != refreshRunning {
+			bAttrs = append(bAttrs, style.Cursor(style.CursorPointer))
+		}
+		b := macBevel(ui.ButtonBase().Key("full-ref:"+id).Style(bAttrs...).Label(tr("刷新数据")).Tooltip(tip), st.phase == refreshRunning)
 		if st.phase == refreshRunning && st.total > 1 {
 			b = b.Draw(func(pt *ui.Painter, r ui.Rect) {
 				paintRefreshBar(pt, r, st, macAccent)
 			})
 		}
 		b.Children(func() {
-			ic := ui.Icon(c, refreshIconSVG(st)).FontSize(12).TextColor(fg)
+			ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(12), style.TextColor(fg))
 			if st.phase == refreshRunning {
-				deg := ic.Keyframes("spin", []ui.Keyframe{
-					{At: 0, Value: 0},
-					{At: 850 * time.Millisecond, Value: 360},
-				}, ui.KeyframeOptions{Repeat: ui.RepeatForever})
-				ic.Rotate(deg)
+				spin := ui.Loop(850*time.Millisecond, ui.Linear)
+				ic.Style(style.Dynamic(func() style.Attr {
+					return style.Rotate(spin.Get() * 360)
+				}))
 			}
-			ui.Text(c, lbl).FontSize(fsCaption).TextColor(fg).FontFeatures("tnum").SingleLine().Ellipsis("…")
+			ui.Text(lbl).Style(style.FontSize(fsCaption), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
 		})
-		if b.Clicked() && st.phase != refreshRunning && onClick != nil {
-			onClick()
+		if st.phase != refreshRunning && onClick != nil {
+			b.OnClick(onClick)
 		}
 		return b
 	}
 
-	tk := theme.TokensOf(c)
+	tk := activeTokens()
 	fg := p.text
 	bg := p.card
 	border := tk.Border
@@ -497,42 +487,36 @@ func (a *app) refreshTextButton(c *ui.Context, id string, onClick func()) ui.Ele
 		bg = p.up.Alpha(0.10)
 		border = p.up.Alpha(0.32)
 	}
-	b := ui.ButtonBase(c.Key("full-ref:"+id)).
-		Width(w).
-		Height(24).
-		Shrink(0).
-		Padding(0, 6).
-		Gap(5).
-		Radius(tk.BorderRadiusSM).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Label(tr("刷新数据")).
-		Tooltip(tip)
-	if st.phase == refreshIdle && b.Hovered() {
-		bg = p.card.Mix(p.chip, 0.7)
+	bAttrs := []style.Attr{
+		style.Width(w), style.Height(24), style.NoShrink(true),
+		style.Padding(0, 6), style.Gap(5), style.Radius(radControl),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(bg), style.BorderWidth(1), style.BorderColor(border),
+	}
+	if st.phase == refreshIdle {
+		bAttrs = append(bAttrs, style.Hover(style.Background(p.card.Mix(p.chip, 0.7))))
 	}
 	if st.phase != refreshRunning {
-		b = b.Cursor(ui.CursorPointer)
+		bAttrs = append(bAttrs, style.Cursor(style.CursorPointer))
 	}
-	b = b.Background(bg).Border(1, border)
+	b := ui.ButtonBase().Key("full-ref:"+id).Style(bAttrs...).Label(tr("刷新数据")).Tooltip(tip)
 	if st.phase == refreshRunning && st.total > 1 {
 		b = b.Draw(func(pt *ui.Painter, r ui.Rect) {
 			paintRefreshBar(pt, r, st, p.accent)
 		})
 	}
 	b.Children(func() {
-		ic := ui.Icon(c, refreshIconSVG(st)).FontSize(12.5).TextColor(fg)
+		ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(12.5), style.TextColor(fg))
 		if st.phase == refreshRunning {
-			deg := ic.Keyframes("spin", []ui.Keyframe{
-				{At: 0, Value: 0},
-				{At: 850 * time.Millisecond, Value: 360},
-			}, ui.KeyframeOptions{Repeat: ui.RepeatForever})
-			ic.Rotate(deg)
+			spin := ui.Loop(850*time.Millisecond, ui.Linear)
+			ic.Style(style.Dynamic(func() style.Attr {
+				return style.Rotate(spin.Get() * 360)
+			}))
 		}
-		ui.Text(c, lbl).FontSize(12).FontWeight(500).TextColor(fg).FontFeatures("tnum").SingleLine().Ellipsis("…")
+		ui.Text(lbl).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
 	})
-	if b.Clicked() && st.phase != refreshRunning && onClick != nil {
-		onClick()
+	if st.phase != refreshRunning && onClick != nil {
+		b.OnClick(onClick)
 	}
 	return b
 }

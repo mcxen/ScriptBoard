@@ -252,7 +252,7 @@ func barMaterialVibrancy(material string) mygo.Vibrancy {
 	}
 }
 
-func (a *app) openTrayPanelWindow(id string, t *mygo.Tray, pref string, panelW, panelH int, build func(c *ui.Context)) *mygo.Window {
+func (a *app) openTrayPanelWindow(id string, t *mygo.Tray, pref string, panelW, panelH int, build func()) *mygo.Window {
 	return a.openTrayPanelWindowWithMaterial(id, t, pref, panelW, panelH, "popover", build)
 }
 
@@ -263,7 +263,7 @@ func trayFlyoutBackgroundColor(vib mygo.Vibrancy) string {
 	return ""
 }
 
-func trayFlyoutOptions(t *mygo.Tray, panelW, panelH int, vib mygo.Vibrancy, build func(c *ui.Context)) mygo.FlyoutOptions {
+func trayFlyoutOptions(t *mygo.Tray, panelW, panelH int, vib mygo.Vibrancy, build func()) mygo.FlyoutOptions {
 	return mygo.FlyoutOptions{
 		Tray:      t,
 		Placement: mygo.PlacementBottom,
@@ -308,7 +308,7 @@ func trayPanelWindowOptions(pos mygo.Point, panelW, panelH int, vib mygo.Vibranc
 	}
 }
 
-func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref string, panelW, panelH int, material string, build func(c *ui.Context)) *mygo.Window {
+func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref string, panelW, panelH int, material string, build func()) *mygo.Window {
 	displays := connectedDisplays()
 	cursor := mygo.Screen.CursorScreenPoint()
 	trayBounds := t.Bounds()
@@ -330,11 +330,13 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 	}
 
 	var win *mygo.Window
-	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func(c *ui.Context) {
-		build(c)
-		if c.Shortcut(0, ui.KeyEscape) && win != nil {
-			win.Close()
-		}
+	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func() {
+		build()
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			if win != nil {
+				win.Close()
+			}
+		})
 	})))
 	win.OnBlur(func() {
 		win.Close()

@@ -14,11 +14,11 @@ import (
 // around it is hovered: a card's buttons show while the pointer is on it.
 func hover(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
-	info, ok := tt.Access(label)
+	info, ok := tt.AccessNamed(label)
 	if !ok {
 		t.Fatalf("no %q to hover", label)
 	}
-	tt.Move(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	settle(tt)
 }
 
@@ -237,7 +237,7 @@ func TestProgressRingsAlignAcrossTheCard(t *testing.T) {
 	settle(tt)
 	settle(tt)
 	x := func(id string) float32 {
-		info, ok := tt.Access(id + "-name")
+		info, ok := tt.AccessNamed(id + "-name")
 		if !ok {
 			t.Fatalf("no ring %s", id)
 		}
@@ -264,8 +264,8 @@ func TestProgressRingsAlignDownTheCard(t *testing.T) {
 	settle(tt)
 	settle(tt)
 	below := func(id, title string) float32 { // how far under its card's title the ring's name is
-		ring, ok1 := tt.Access(id + "-name")
-		head, ok2 := tt.Access(title)
+		ring, ok1 := tt.AccessNamed(id + "-name")
+		head, ok2 := tt.AccessNamed(title)
 		if !ok1 || !ok2 {
 			t.Fatalf("no ring or title for %s", id)
 		}

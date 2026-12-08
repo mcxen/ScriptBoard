@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/caps"
@@ -147,14 +148,14 @@ func tableSpecToCSV(spec *engine.TableSpec, rows [][]string) string {
 
 // tableWidgetView renders a structured TableSpec as either a compact home card
 // preview or a full interactive sortable/searchable table with CSV copy/export.
-func (a *app) tableWidgetView(c *ui.Context, key string, spec *engine.TableSpec, full bool, limit int) ui.Element {
-	return a.tableWidgetViewWidth(c, key, spec, 0, full, limit)
+func (a *app) tableWidgetView(key string, spec *engine.TableSpec, full bool, limit int) ui.Element {
+	return a.tableWidgetViewWidth(key, spec, 0, full, limit)
 }
 
-func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.TableSpec, width float32, full bool, limit int) ui.Element {
-	p := pal(c)
+func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width float32, full bool, limit int) ui.Element {
+	p := pal()
 	if spec == nil || len(spec.Columns) == 0 {
-		return ui.Text(c, tr("暂无数据")).FontSize(fsSmall).TextColor(p.muted)
+		return ui.Text(tr("暂无数据")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	st := a.tableWidgetStateOf(key, spec)
 	rows := filterAndSortTableRows(spec.Rows, st.query, st.sortCol, st.desc)
@@ -176,28 +177,30 @@ func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.Table
 		}
 	}
 
-	return ui.Column(c).Gap(8).Children(func() {
+	return ui.Column().Style(style.Gap(8)).Children(func() {
 		if full {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
 				if spec.Searchable || len(spec.Rows) > 4 {
-					textInput(c.Key("tsearch:"+key), &st.query, tr("筛选表格行…")).Width(220)
+					textInput(&st.query, tr("筛选表格行…"), func() { a.bump() }).Key("tsearch:" + key).Style(style.Width(220))
 				}
 				if st.query != "" {
-					if btn(c.Key("tclear:"+key), tr("清空筛选")).Clicked() {
+					btn(tr("清空筛选")).Key("tclear:" + key).OnClick(func() {
 						st.query = ""
-					}
+						a.bump()
+					})
 				}
-				ui.Text(c, fmt.Sprintf(tr("共 %d 行"), len(rows))).FontSize(fsSmall).TextColor(p.muted)
+				ui.Textf(tr("共 %d 行"), len(rows)).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 				if st.note != "" {
-					ui.Text(c, st.note).FontSize(fsTiny).TextColor(p.accent)
+					ui.Text(st.note).Style(style.FontSize(fsTiny), style.TextColor(p.accent))
 				}
-				ui.Spacer(c)
-				if btn(c.Key("tcopy:"+key), tr("复制 CSV")).Clicked() {
+				ui.Spacer()
+				btn(tr("复制 CSV")).Key("tcopy:" + key).OnClick(func() {
 					copyText(tableSpecToCSV(spec, rows))
 					st.note = tr("已复制 CSV")
-				}
+					a.bump()
+				})
 				if caps.Platform() == caps.Desktop {
-					if btn(c.Key("texport:"+key), tr("导出 CSV")).Clicked() {
+					btn(tr("导出 CSV")).Key("texp:" + key).OnClick(func() {
 						csvText := tableSpecToCSV(spec, rows)
 						a.background(func() (string, error) {
 							path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -214,8 +217,9 @@ func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.Table
 							} else if path != "" {
 								st.note = tr("已导出到 ") + path
 							}
+							a.bump()
 						})
-					}
+					})
 				}
 			})
 		}
@@ -232,7 +236,7 @@ func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.Table
 			rowGap = 6
 			rowPadV, rowPadH = 4, 6
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Padding(rowPadV, rowPadH).Radius(radControl).Background(p.chip).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadV, rowPadH), style.Radius(radControl), style.Background(p.chip)).Children(func() {
 			for j, col := range cols {
 				j, col := j, col
 				weight := float32(max(col.Width, 1))
@@ -246,11 +250,11 @@ func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.Table
 					}
 				}
 				if full {
-					hdr := ui.ButtonBase(c.Key(fmt.Sprintf("thdr:%s:%d", key, j))).
-						Grow(weight).MinWidth(0).Justify(align).Padding(2, 0).Cursor(ui.CursorPointer)
-					if hdr.Children(func() {
-						ui.Text(c, title).FontSize(fsTiny).FontWeight(650).TextColor(p.muted).NoWrap()
-					}).Clicked() {
+					hdr := ui.ButtonBase().Key(fmt.Sprintf("thdr:%s:%d", key, j)).
+						Style(style.Grow(weight), style.MinWidth(0), style.Justify(align), style.Padding(2, 0), style.Cursor(style.CursorPointer))
+					hdr.Children(func() {
+						ui.Text(title).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted), style.NoWrap(true))
+					}).OnClick(func() {
 						if st.sortCol == j {
 							if !st.desc {
 								st.desc = true
@@ -262,68 +266,72 @@ func (a *app) tableWidgetViewWidth(c *ui.Context, key string, spec *engine.Table
 							st.sortCol = j
 							st.desc = false
 						}
-					}
+						a.bump()
+					})
 				} else {
-					ui.Row(c).Grow(weight).MinWidth(0).Justify(align).ClipX().Children(func() {
-						ui.Text(c, title).FontSize(fsTiny).FontWeight(650).TextColor(p.muted).SingleLine().Ellipsis("…")
+					ui.Row().Style(style.Grow(weight), style.MinWidth(0), style.Justify(align), style.Overflow(style.ClipX)).Children(func() {
+						ui.Text(title).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
 				}
 			}
 		})
 
 		if len(rows) == 0 {
-			ui.Text(c, tr("没有匹配的行")).FontSize(fsSmall).TextColor(p.muted).Padding(8, 8)
+			ui.Text(tr("没有匹配的行")).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.Padding(8, 8))
 			return
 		}
 
 		// Data rows.
 		for i := 0; i < maxRows; i++ {
 			r := rows[i]
-			rowEl := ui.Row(c).AlignItems(ui.Center).Gap(rowGap).Padding(rowPadV, rowPadH).Radius(6)
+			rowAttrs := []style.Attr{
+				style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadV, rowPadH), style.Radius(6),
+			}
 			if spec.Striped && i%2 == 1 {
-				rowEl = rowEl.Background(p.chip.Alpha(0.45))
+				rowAttrs = append(rowAttrs, style.Background(p.chip.Alpha(0.45)))
 			}
-			if full && rowEl.Hovered() {
-				rowEl = rowEl.Background(p.hover)
+			if full {
+				rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)))
 			}
-			rowEl.Children(func() {
+			ui.Row().Style(rowAttrs...).Children(func() {
 				for j, col := range cols {
 					val := cell(r, j)
 					weight := float32(max(col.Width, 1))
 					align := tableCellAlign(col.Align)
-					ui.Row(c).Grow(weight).MinWidth(0).Justify(align).AlignItems(ui.Center).ClipX().Children(func() {
-						renderTableCell(c, p, col, val, full, func(copied string) {
+					ui.Row().Style(style.Grow(weight), style.MinWidth(0), style.Justify(align), style.Align(style.Center), style.Overflow(style.ClipX)).Children(func() {
+						renderTableCell(p, col, val, full, func(copied string) {
 							copyText(copied)
 							st.note = tr("已复制：") + copied
+							a.bump()
 						})
 					})
 				}
 			})
 			if i < maxRows-1 {
-				ui.Box(c).Height(1).Shrink(0).Background(p.hairline)
+				ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(p.hairline))
 			}
 		}
 
 		if !full && len(rows) > maxRows {
-			ui.Text(c, fmt.Sprintf(tr("另外 %d 行"), len(rows)-maxRows)).FontSize(fsTiny).TextColor(p.muted).Padding(2, 8)
+			ui.Textf(tr("另外 %d 行"), len(rows)-maxRows).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Padding(2, 8))
 		}
 	})
 }
 
-func tableCellAlign(align string) ui.Align {
+func tableCellAlign(align string) style.Alignment {
 	switch align {
 	case "right":
-		return ui.End
+		return style.End
 	case "center":
-		return ui.Center
+		return style.Center
 	default:
-		return ui.Start
+		return style.Start
 	}
 }
 
-func renderTableCell(c *ui.Context, p palette, col engine.TableColumn, val string, clickable bool, onCopy func(string)) {
+func renderTableCell(p palette, col engine.TableColumn, val string, clickable bool, onCopy func(string)) {
 	if val == "" {
-		ui.Text(c, "—").FontSize(fsSmall).TextColor(p.faint).NoWrap()
+		ui.Text("—").Style(style.FontSize(fsSmall), style.TextColor(p.faint), style.NoWrap(true))
 		return
 	}
 	var el ui.Element
@@ -335,9 +343,9 @@ func renderTableCell(c *ui.Context, p palette, col engine.TableColumn, val strin
 		} else if strings.HasPrefix(val, "-") && val != "-0.00%" && val != "-0%" {
 			fg = p.down
 		}
-		el = ui.Text(c, val).FontSize(fsSmall).FontWeight(600).TextColor(fg).SingleLine().Ellipsis("…")
+		el = ui.Text(val).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(fg), style.SingleLine(true), style.Ellipsis("…"))
 	case "badge":
-		el = chip(c, val, p.accent, p.accent.Alpha(0.14))
+		el = chip(val, p.accent, p.accent.Alpha(0.14))
 	case "status":
 		dotCol := p.muted
 		switch strings.ToLower(strings.TrimSpace(val)) {
@@ -350,16 +358,18 @@ func renderTableCell(c *ui.Context, p palette, col engine.TableColumn, val strin
 		case "info":
 			dotCol = p.accent
 		}
-		el = ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-			ui.Box(c).Size(7, 7).Radius(3.5).Background(dotCol).Shrink(0)
-			ui.Text(c, val).FontSize(fsSmall).TextColor(p.text).SingleLine().Ellipsis("…")
+		el = ui.Row().Style(style.Align(style.Center), style.Gap(5)).Children(func() {
+			ui.Box().Style(style.Width(7), style.Height(7), style.Radius(3.5), style.Background(dotCol), style.NoShrink(true))
+			ui.Text(val).Style(style.FontSize(fsSmall), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	case "number":
-		el = ui.Text(c, val).FontSize(fsSmall).FontWeight(600).FontFeatures("tnum").TextColor(p.text).SingleLine().Ellipsis("…")
+		el = ui.Text(val).Style(style.FontSize(fsSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 	default:
-		el = ui.Text(c, val).FontSize(fsSmall).TextColor(p.text).SingleLine().Ellipsis("…")
+		el = ui.Text(val).Style(style.FontSize(fsSmall), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 	}
-	if clickable && el.Cursor(ui.CursorPointer).Clicked() {
-		onCopy(val)
+	if clickable {
+		el.Style(style.Cursor(style.CursorPointer)).OnClick(func() {
+			onCopy(val)
+		})
 	}
 }

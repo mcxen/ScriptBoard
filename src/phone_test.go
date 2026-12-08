@@ -83,14 +83,14 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 
 	// 1. Weight card's quick-entry input and record button must stay strictly inside
 	// the left column without overlapping each other.
-	rec, ok := tt.Access("记录")
+	rec, ok := tt.AccessNamed("记录")
 	if !ok {
 		t.Fatal("missing quick entry button 记录 on phone home")
 	}
 	if right := rec.Bounds.X + rec.Bounds.W; right > 195 {
 		t.Errorf("weight record button overflows left column: right=%.1f > 195", right)
 	}
-	if inp, ok := tt.Access("65.27"); ok {
+	if inp, ok := tt.AccessNamed("65.27"); ok {
 		if inpRight := inp.Bounds.X + inp.Bounds.W; inpRight > rec.Bounds.X+1 {
 			t.Errorf("weight quick-entry input overlaps record button: inputRight=%.1f > recLeft=%.1f", inpRight, rec.Bounds.X)
 		}
@@ -98,7 +98,7 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 
 	// 2. Countdown unit boxes (天, 时, 分) stay within right column and viewport (<= 376 / 390).
 	for _, lbl := range []string{"天", "时", "分"} {
-		info, ok := tt.Access(lbl)
+		info, ok := tt.AccessNamed(lbl)
 		if !ok {
 			t.Fatalf("missing countdown unit %q on phone home", lbl)
 		}
@@ -108,12 +108,12 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	}
 
 	// 3. World clock city label stays left of its formatted time readout (no text overlap).
-	city, ok1 := tt.Access("北京 / 上海")
+	city, ok1 := tt.AccessNamed("北京 / 上海")
 	if !ok1 {
 		t.Fatal("missing world clock city 北京 / 上海 on phone home")
 	}
 	hhmm := a.now().UTC().Add(8 * time.Hour).Format("15:04")
-	tm, ok2 := tt.Access(hhmm)
+	tm, ok2 := tt.AccessNamed(hhmm)
 	if !ok2 {
 		t.Fatalf("missing world clock time %q on phone home (city bounds=%+v, texts=%v)", hhmm, city.Bounds, tt.Texts())
 	}
@@ -126,7 +126,7 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 
 	// 4. Calendar compact weekday headers render on a single horizontal line and stay inside right column.
 	for _, wd := range []string{"日", "一", "二", "三", "四", "五", "六"} {
-		info, ok := tt.Access(wd)
+		info, ok := tt.AccessNamed(wd)
 		if !ok {
 			t.Fatalf("missing compact weekday header %q on phone home", wd)
 		}

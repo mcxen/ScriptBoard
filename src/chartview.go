@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 
@@ -92,17 +93,17 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 // Candles that closed higher are red and those that closed lower green, as in
 // the markets in China, tuned to the Paper & Ink archival palette.
 var (
-	upColor   = ui.Hex("#C53D3D")
-	downColor = ui.Hex("#1F7A5A")
+	upColor   = mygostyle.Hex("#C53D3D")
+	downColor = mygostyle.Hex("#1F7A5A")
 )
 
-var seriesPalette = []ui.Color{
-	ui.Hex("#23537A"), ui.Hex("#C26D2D"), ui.Hex("#2A7B62"), ui.Hex("#8B6B3F"),
+var seriesPalette = []mygostyle.Color{
+	mygostyle.Hex("#23537A"), mygostyle.Hex("#C26D2D"), mygostyle.Hex("#2A7B62"), mygostyle.Hex("#8B6B3F"),
 }
 
 // parseColor reads a CSS color literal (#RGB, #RGBA, #RRGGBB, #RRGGBBAA,
 // rgb()/rgba(), or CSS named color) from a script, or returns fallback.
-func parseColor(s string, fallback ui.Color) ui.Color {
+func parseColor(s string, fallback mygostyle.Color) mygostyle.Color {
 	if col, ok := colortheme.Parse(s); ok {
 		return col
 	}
@@ -134,7 +135,7 @@ func count(ch *engine.Chart) int {
 // seriesLine is one series with its points as plot fractions.
 type seriesLine struct {
 	name   string
-	color  ui.Color
+	color  mygostyle.Color
 	vals   []float64
 	xs, ys []float32
 	dashed bool
@@ -156,7 +157,7 @@ func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 // scale maps ch onto the plot. Every series shares one value range, padded a
 // little so the lines do not touch the edges.
-func scale(ch *engine.Chart, fallback ui.Color, dark bool) scaled {
+func scale(ch *engine.Chart, fallback mygostyle.Color, dark bool) scaled {
 	var s scaled
 	s.n = count(ch)
 	if isCombo(ch) {
@@ -285,66 +286,69 @@ type ChartProps struct {
 	Full bool
 	// Now is the civil date a calendar treats as today. Zero is time.Now.
 	Now time.Time
+	// OnChange, when set, runs after an interactive selection or navigation update.
+	OnChange func()
 }
 
 // Chart draws a chart from its props.
-func Chart(c *ui.Context, p ChartProps) ui.Element {
+func Chart(p ChartProps) ui.Element {
 	h := p.Height
 	if h <= 0 {
 		h = 180
 	}
 	if isCalendar(p.Data) {
 		v := calendarOpts(p.Full, h)
-		v.Sel, v.Now = p.Selected, p.Now
-		return calendarMonth(c, v)
+		v.Sel, v.Now, v.OnChange = p.Selected, p.Now, p.OnChange
+		return calendarMonth(v)
 	}
 	if isWidget(p.Data) {
-		return widgetView(c, p.Data, h, p.Selected, p.Full, p.Now, 0)
+		return widgetView(p.Data, h, p.Selected, p.Full, p.Now, 0)
 	}
 	if isBento(p.Data) {
 		var ap *app
-		return ap.bentoWidgetView(c, "chart", p.Data.Bento, 0, 2, p.Full)
+		return ap.bentoWidgetView("chart", p.Data.Bento, 0, 2, p.Full)
 	}
-	return chartWith(c, p.Data, p.Style, h, p.Selected, p.Pinned, p.Full)
+	return chartWith(p.Data, p.Style, h, p.Selected, p.Pinned, p.Full)
 }
 
-func chartWith(c *ui.Context, ch *engine.Chart, style string, h float32, sel *int, pinned *int, full bool) ui.Element {
+func chartWith(ch *engine.Chart, style string, h float32, sel *int, pinned *int, full bool) ui.Element {
+	c := ui.Current()
 	if ch != nil && (ch.Type == "progress" || ch.Type == "progressBar") {
 		pb := &engine.ProgressBar{Items: ch.Progress}
 		if ch.Bar != nil {
 			pb.BarStyle = *ch.Bar
 		}
-		return progressBarView(c, pb, 0)
+		return progressBarView(pb, 0)
 	}
 	if ch != nil && ch.Type == "progressRing" {
-		return progressRingView(c, ch, 0, 0, clampF(h*0.4, 56, 104))
+		return progressRingView(ch, 0, 0, clampF(h*0.4, 56, 104))
 	}
 	if isWidget(ch) {
-		return widgetView(c, ch, h, sel, full, time.Now(), 0)
+		return widgetView(ch, h, sel, full, time.Now(), 0)
 	}
 	if isBento(ch) {
 		var ap *app
-		return ap.bentoWidgetView(c, "chart", ch.Bento, 0, 2, full)
+		return ap.bentoWidgetView("chart", ch.Bento, 0, 2, full)
 	}
 	if isCombo(ch) {
-		return comboView(c, ch, style, h, sel, pinned, full)
+		return comboView(ch, style, h, sel, pinned, full)
 	}
 	if isHeat(ch) {
-		return heatView(c, ch, sel)
+		return heatView(ch, sel)
 	}
 	if isPanels(ch) {
-		return panelsView(c, ch, style, h, sel, pinned, full)
+		return panelsView(ch, style, h, sel, pinned, full)
 	}
 	if isGaugeOrBars(ch) {
 		if ch.Type == "gauge" {
-			return gaugeViewWith(c, ch, style, h)
+			return gaugeViewWith(ch, style, h)
 		}
-		return barhView(c, ch, h)
+		return barhView(ch, h)
 	}
 	t := c.Theme()
-	s := scale(ch, t.Accent, pal(c).dark)
+	s := scale(ch, mygostyle.Palette.Accent, pal().dark)
 	if s.empty {
-		return ui.Text(c, tr("暂无曲线数据")).TextColor(t.TextMuted).Height(h)
+		return ui.Text(tr("暂无曲线数据")).Style(mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Height(h))
 	}
 	style = resolveStyle(ch, style)
 	xs := xsFor(ch, s, style)
@@ -361,94 +365,110 @@ func chartWith(c *ui.Context, ch *engine.Chart, style string, h float32, sel *in
 		*sel = -1
 	}
 
-	pl := pal(c)
+	pl := pal()
 	axisLabel := func(_ chart.Side, tk chart.Tick) {
-		ui.Text(c, tk.Label).NoWrap().FontSize(fsTiny).TextColor(pl.muted)
+		ui.Text(tk.Label).Style(mygostyle.NoWrap(true), mygostyle.FontSize(fsTiny), mygostyle.TextColor(pl.muted))
 	}
-	return skinPlot(c, chart.Plot(c, chart.Axes{Left: s.ticks, Bottom: bottom, Label: axisLabel}, func(area ui.Element) {
+	return skinPlot(chart.Plot(chart.Axes{Left: s.ticks, Bottom: bottom, Label: axisLabel, Gap: 6}, func(area ui.Element) {
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			for _, tk := range s.ticks {
 				y := chart.Y(r, tk.At)
 				p.Line(r.X, y, r.X+r.W, y, 1, pl.hairline)
 			}
-			paint(p, r, ch, s, style, xs, t.Accent, pl, false)
+			paint(p, r, ch, s, style, xs, mygostyle.Palette.Accent, pl, false)
 			if full {
 				lastPriceLine(p, r, ch, s)
 			}
 		})
 
 		if sel != nil {
-			chart.Select(c, area, sel, xs, func(i int) string { return readout(ch, i) })
+			selSig := bindSelSig(sel)
+			chart.Select(area, chart.Selection{
+				Index:    selSig,
+				Xs:       func() []float32 { return xs },
+				Describe: func(i int) string { return readout(ch, i) },
+			})
+			ui.Watch(func() int { return selSig.Get() }, func(v, _ int) {
+				if v < 0 && pinned != nil && *pinned >= 0 && *pinned < s.n {
+					v = *pinned
+					selSig.Set(v)
+				}
+				*sel = v
+			})
 			if pinned != nil {
-				if area.Clicked() && *sel >= 0 {
-					if *pinned == *sel {
-						*pinned = -1
-					} else {
-						*pinned = *sel
+				area.OnClick(func() {
+					cur := selSig.Peek()
+					if cur >= 0 {
+						if *pinned == cur {
+							*pinned = -1
+						} else {
+							*pinned = cur
+						}
+						selSig.Set(*pinned)
+						*sel = *pinned
 					}
-				}
-				if *sel < 0 && *pinned >= 0 && *pinned < s.n {
-					*sel = *pinned
-				}
+				})
 			}
-			highlight(c, ch, s, xs, *sel, style)
+			ui.Dynamic(func() {
+				highlight(ch, s, xs, selSig.Get(), style)
+			})
 		}
 		if full {
-			crosshair(c, area, s, t)
+			crosshair(area, s, t)
 		}
-	}).Height(h).Gap(6))
+	}).Style(mygostyle.Height(h)))
 }
 
 // Spark draws ch as a bare curve or dots with no axes, for cards. It fills
 // the width and is h DIPs tall.
-func Spark(c *ui.Context, ch *engine.Chart, h float32) ui.Element {
-	return SparkStyled(c, ch, "", h)
+func Spark(ch *engine.Chart, h float32) ui.Element {
+	return SparkStyled(ch, "", h)
 }
 
 // SparkStyled is Spark in the style the user chose for the card; "" is the
 // chart's own default.
-func SparkStyled(c *ui.Context, ch *engine.Chart, want string, h float32) ui.Element {
+func SparkStyled(ch *engine.Chart, want string, h float32) ui.Element {
 	if isCalendar(ch) {
 		v := calendarOpts(false, h)
 		v.Now = time.Now()
-		return calendarMonth(c, v)
+		return calendarMonth(v)
 	}
 	if ch != nil && (ch.Type == "progress" || ch.Type == "progressBar") {
 		pb := &engine.ProgressBar{Items: ch.Progress}
 		if ch.Bar != nil {
 			pb.BarStyle = *ch.Bar
 		}
-		return progressBarView(c, pb, 2)
+		return progressBarView(pb, 2)
 	}
 	if isWidget(ch) {
-		return widgetView(c, ch, h, nil, false, time.Now(), 3)
+		return widgetView(ch, h, nil, false, time.Now(), 3)
 	}
 	if isBento(ch) {
 		var ap *app
-		return ap.bentoWidgetView(c, "spark", ch.Bento, 0, 1, false)
+		return ap.bentoWidgetView("spark", ch.Bento, 0, 1, false)
 	}
 	if isCombo(ch) {
-		return comboView(c, ch, "", h, nil, nil, false)
+		return comboView(ch, "", h, nil, nil, false)
 	}
 	if isHeat(ch) {
 		// A card shows the average of the table; the table is for the full view.
 		g := ch.Grid
-		return heatView(c, &engine.Chart{Type: "heat", Grid: &engine.Grid{Columns: g.Columns, Average: g.Average, Footer: g.Footer}}, nil)
+		return heatView(&engine.Chart{Type: "heat", Grid: &engine.Grid{Columns: g.Columns, Average: g.Average, Footer: g.Footer}}, nil)
 	}
 	if isPanels(ch) {
 		// A card shows the first panel: the whole stack is for the full view.
-		return Spark(c, &engine.Chart{Type: "line", Series: ch.Panels[0].Series}, h)
+		return Spark(&engine.Chart{Type: "line", Series: ch.Panels[0].Series}, h)
 	}
 	if isGaugeOrBars(ch) {
 		if ch.Type == "gauge" {
-			return gaugeView(c, ch, h)
+			return gaugeView(ch, h)
 		}
-		return barhView(c, ch, h)
+		return barhView(ch, h)
 	}
-	t := c.Theme()
-	pl := pal(c)
-	s := scale(ch, t.Accent, pl.dark)
-	return ui.Box(c).Height(h).Draw(func(p *ui.Painter, r ui.Rect) {
+
+	pl := pal()
+	s := scale(ch, mygostyle.Palette.Accent, pl.dark)
+	return ui.Box().Style(mygostyle.Height(h)).Draw(func(p *ui.Painter, r ui.Rect) {
 		if s.empty {
 			return
 		}
@@ -457,12 +477,12 @@ func SparkStyled(c *ui.Context, ch *engine.Chart, want string, h float32) ui.Ele
 			style = "area" // a card's curve is shaded
 		}
 		r.X, r.W = r.X+5, r.W-10 // keep dots and line ends inside the card
-		paint(p, r, ch, s, style, s.xs, t.Accent, pl, true)
+		paint(p, r, ch, s, style, s.xs, mygostyle.Palette.Accent, pl, true)
 	})
 }
 
 // paint draws the chart in style.
-func paint(p *ui.Painter, r ui.Rect, ch *engine.Chart, s scaled, style string, xs []float32, accent ui.Color, pl palette, spark bool) {
+func paint(p *ui.Painter, r ui.Rect, ch *engine.Chart, s scaled, style string, xs []float32, accent mygostyle.Color, pl palette, spark bool) {
 	switch style {
 	case "candle":
 		drawCandles(p, r, ch.Candles, s)
@@ -495,44 +515,76 @@ func paint(p *ui.Painter, r ui.Rect, ch *engine.Chart, s scaled, style string, x
 	}
 }
 
+// bindSelSig returns a signal shared between a chart's Select handler and its
+// Detail readout for a given *int slot, keeping *sel synchronized.
+var selSigMap = map[*int]*ui.Signal[int]{}
+
+func bindSelSig(sel *int) *ui.Signal[int] {
+	if sel == nil {
+		return ui.NewSignal(-1)
+	}
+	sig, ok := selSigMap[sel]
+	if !ok {
+		sig = ui.NewSignal(*sel)
+		selSigMap[sel] = sig
+	} else if sig.Peek() != *sel {
+		sig.Set(*sel)
+	}
+	return sig
+}
+
 // highlight marks the chosen point, with a rule down from it.
-func highlight(c *ui.Context, ch *engine.Chart, s scaled, xs []float32, i int, style string) {
-	t := c.Theme()
+func highlight(ch *engine.Chart, s scaled, xs []float32, i int, style string) {
 	if i < 0 || i >= s.n {
 		return
 	}
-	chart.RuleX(c, xs[i], 1).Background(pal(c).muted.Alpha(0.6))
+	chart.RuleX(xs[i], 1).Style(mygostyle.Background(pal().muted.Alpha(0.6)))
 	if ch.Type == "candle" {
-		chart.Point(c, xs[i], s.y.At(ch.Candles[i].C), 9, 9).Radius(5).Background(t.Text)
+		chart.Point(xs[i], s.y.At(ch.Candles[i].C), 9, 9).Style(mygostyle.Radius(5), mygostyle.Background(mygostyle.Palette.Text))
 		return
 	}
 	for _, ln := range s.series {
 		if i < len(ln.ys) {
-			chart.Point(c, xs[i], ln.ys[i], 10, 10).Radius(5).Background(ln.color)
+			chart.Point(xs[i], ln.ys[i], 10, 10).Style(mygostyle.Radius(5), mygostyle.Background(ln.color))
 		}
 	}
 }
 
 // crosshair shows the value under the pointer: a rule across the plot and the
 // value at its right edge. The horizontal position is shown by the readout.
-func crosshair(c *ui.Context, area ui.Element, s scaled, t *ui.Theme) {
-	_, py, over := area.PointerPosition()
-	if !over {
-		return
-	}
-	h := area.Bounds().H
-	if h <= 0 {
-		return
-	}
-	fy := 1 - py/h
-	if fy < 0 || fy > 1 {
-		return
-	}
-	value := s.y.Invert(fy)
-	chart.RuleY(c, fy, 1).Background(pal(c).muted.Alpha(0.6))
-	chart.Anchor(c, 1, fy, ui.End, ui.Center, func() {
-		ui.Text(c, formatValue(value, s.y)).NoWrap().FontSize(fsTiny).Bold().Padding(3, 8).Radius(6).
-			Background(t.Text).TextColor(t.Background)
+func crosshair(area ui.Element, s scaled, t *ui.Theme) {
+	hoverY := ui.NewSignal(float32(-1))
+	area.OnHover(func(in bool) {
+		if !in {
+			hoverY.Set(-1)
+		}
+	}).OnPointer(func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerMove || e.Kind == ui.PointerPress {
+			hoverY.Set(e.Y)
+		}
+	})
+	areaSize := area.Size()
+	ui.Dynamic(func() {
+		py := hoverY.Get()
+		if py < 0 {
+			return
+		}
+		h := areaSize.Get().Height
+		if h <= 0 {
+			h = area.Bounds().H
+		}
+		if h <= 0 {
+			return
+		}
+		fy := 1 - py/h
+		if fy < 0 || fy > 1 {
+			return
+		}
+		value := s.y.Invert(fy)
+		chart.RuleY(fy, 1).Style(mygostyle.Background(pal().muted.Alpha(0.6)))
+		chart.Anchor(1, fy, mygostyle.End, mygostyle.Center, func() {
+			ui.Text(formatValue(value, s.y)).Style(mygostyle.NoWrap(true), mygostyle.FontSize(fsTiny), mygostyle.FontWeight(mygostyle.Bold), mygostyle.Padding(3, 8), mygostyle.Radius(6), mygostyle.Background(t.Text), mygostyle.TextColor(t.Background))
+		})
 	})
 }
 
@@ -643,7 +695,7 @@ func drawBars(p *ui.Painter, r ui.Rect, s scaled, xs []float32, stripes bool) {
 			}
 			p.Fill(bar, ln.color, 0)
 			for y := bar.Y + 2; y < bar.Y+bar.H; y += 6 {
-				p.Fill(ui.Rect{X: bar.X, Y: y, W: bar.W, H: 3}, ui.Hex("#FFFFFF").Alpha(0.45), 0)
+				p.Fill(ui.Rect{X: bar.X, Y: y, W: bar.W, H: 3}, mygostyle.Hex("#FFFFFF").Alpha(0.45), 0)
 			}
 		}
 	}
@@ -674,7 +726,7 @@ func drawGridLine(p *ui.Painter, r ui.Rect, s scaled, xs []float32, pl palette, 
 	}
 	gridBase := pl.muted
 	if pl.dark {
-		gridBase = ui.Hex("#94A3B8")
+		gridBase = mygostyle.Hex("#94A3B8")
 	}
 	plotR := r
 	if spark {
@@ -743,7 +795,7 @@ func drawGridLine(p *ui.Painter, r ui.Rect, s scaled, xs []float32, pl palette, 
 }
 
 // closeLine is the closing prices of a candle chart as a line.
-func closeLine(ch *engine.Chart, s scaled, accent ui.Color) seriesLine {
+func closeLine(ch *engine.Chart, s scaled, accent mygostyle.Color) seriesLine {
 	ys := make([]float32, len(ch.Candles))
 	for i, cd := range ch.Candles {
 		ys[i] = s.y.At(cd.C)
@@ -841,31 +893,34 @@ func readout(ch *engine.Chart, i int) string {
 // Detail is the readout line under a chart: the chosen point, or the latest
 // one while nothing is chosen. Non-plot widgets (progressBar, progress,
 // progressRing, donut, checklist, kv, countdown, clock, contrib) have none.
-func Detail(c *ui.Context, ch *engine.Chart, sel *int) ui.Element {
+func Detail(ch *engine.Chart, sel *int) ui.Element {
 	if isCalendar(ch) {
-		return calendarDetail(c, sel, time.Now())
+		return calendarDetail(sel, time.Now())
 	}
 	if !hasChartDetail(ch) {
-		return ui.Text(c, "").FontSize(12)
+		return ui.Text("").Style(mygostyle.FontSize(12))
 	}
-	i := count(ch) - 1
-	// A touch screen has no hovering: it is a touch on the chart.
-	hint := tr("悬浮图表查看详情")
-	if caps.Platform() == caps.Mobile {
-		hint = tr("点按图表查看详情")
-	}
-	if sel != nil && *sel >= 0 {
-		i = *sel
-		hint = ""
-	}
-	text := readout(ch, i)
-	if text == "" {
-		return ui.Text(c, "").FontSize(12)
-	}
-	if hint != "" {
-		text = text + "    · " + hint
-	}
-	return ui.Text(c, text).FontSize(fsSmall).TextColor(pal(c).muted)
+	selSig := bindSelSig(sel)
+	return ui.Text(func() string {
+		i := count(ch) - 1
+		// A touch screen has no hovering: it is a touch on the chart.
+		hint := tr("悬浮图表查看详情")
+		if caps.Platform() == caps.Mobile {
+			hint = tr("点按图表查看详情")
+		}
+		if cur := selSig.Get(); cur >= 0 {
+			i = cur
+			hint = ""
+		}
+		text := readout(ch, i)
+		if text == "" {
+			return ""
+		}
+		if hint != "" {
+			return text + "    · " + hint
+		}
+		return text
+	}).Style(mygostyle.FontSize(fsSmall), mygostyle.TextColor(pal().muted))
 }
 
 // drawDashed strokes a line as dashes: a projection that is not known yet.
