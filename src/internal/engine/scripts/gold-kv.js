@@ -3,27 +3,32 @@
 // - 金投网（api.jijinhao.com）6 大品牌实时门市足金价（周大福/周生生/老凤祥/金至尊/老庙/周六福）
 // - 周大福官方（api2.ctfmall.com）足金饰品、投资金条、工艺金条与换购/回收价
 // 支持首页卡片与菜单栏（Menubar）双能力。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 const JIJINHAO_BRANDS = [
-  { code: "JO_42660", zh: "周大福", en: "Chow Tai Fook" },
-  { code: "JO_42625", zh: "周生生", en: "Chow Sang Sang" },
-  { code: "JO_42657", zh: "老凤祥", en: "Lao Feng Xiang" },
-  { code: "JO_42632", zh: "金至尊", en: "3D-GOLD" },
-  { code: "JO_42634", zh: "老庙黄金", en: "Lao Miao" },
-  { code: "JO_42653", zh: "周六福", en: "Zhou Liu Fu" },
+  { code: "JO_42660", zh: "周大福", en: "Chow Tai Fook", ja: "周大福", ru: "Chow Tai Fook" },
+  { code: "JO_42625", zh: "周生生", en: "Chow Sang Sang", ja: "周生生", ru: "Chow Sang Sang" },
+  { code: "JO_42657", zh: "老凤祥", en: "Lao Feng Xiang", ja: "老鳳祥", ru: "Lao Feng Xiang" },
+  { code: "JO_42632", zh: "金至尊", en: "3D-GOLD", ja: "3D-GOLD", ru: "3D-GOLD" },
+  { code: "JO_42634", zh: "老庙黄金", en: "Lao Miao", ja: "老廟黄金", ru: "Lao Miao" },
+  { code: "JO_42653", zh: "周六福", en: "Zhou Liu Fu", ja: "周六福", ru: "Zhou Liu Fu" },
 ];
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   const codes = JIJINHAO_BRANDS.map((b) => b.code).join(",");
   return {
-    name: t("门市金价", "Store gold"),
+    name: t("门市金价", "Store gold", "店頭金価格", "Цены на золото"),
     description: t(
       "京东金融秒级实时金价、周大福官方牌价与金投网品牌门市金价",
-      "JD Finance live gold, Chow Tai Fook official prices & brand store quotes"
+      "JD Finance live gold, Chow Tai Fook official prices & brand store quotes",
+      "JD Finance リアルタイム金価格・周大福公式価格・店頭ブランド相場",
+      "Биржевое золото JD Finance, официальные цены CTF и ювелирные сети"
     ),
     version: "2.1.0",
     platforms: ["desktop", "mobile"],
@@ -33,11 +38,11 @@ export function meta(a) {
     dims: [
       {
         key: "kind",
-        label: t("种类", "Kind"),
+        label: t("种类", "Kind", "種類", "Тип"),
         options: [
-          { value: 0, label: t("金店", "Stores") },
-          { value: 1, label: t("周大福官方", "CTF Official") },
-          { value: 2, label: t("京东实时", "JD Live") },
+          { value: 0, label: t("金店", "Stores", "店頭", "Магазины") },
+          { value: 1, label: t("周大福官方", "CTF Official", "周大福公式", "CTF Офиц.") },
+          { value: 2, label: t("京东实时", "JD Live", "JDライブ", "JD Лайв") },
         ],
       },
     ],
@@ -105,7 +110,7 @@ function parseJijinhao(src) {
     if (px <= 0) continue;
     const chg = num(row.q70);
     out.push({
-      name: t(b.zh, b.en),
+      name: t(b.zh, b.en, b.ja, b.ru),
       v: px,
       chg: chg,
       time: num(row.time),
@@ -155,9 +160,9 @@ function parseLegacyGold(src) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   const tz = ctx.tzOffset || 0;
-  const title = t("门市金价看板 · 元/克", "Store gold board · CNY/g");
+  const title = t("门市金价看板 · 元/克", "Store gold board · CNY/g", "店頭金価格 · 元/g", "Золото · CNY/г");
 
   const jd = parseJD(ctx.sources && ctx.sources.jd);
   const jdms = parseJD(ctx.sources && ctx.sources.jdms);
@@ -167,7 +172,7 @@ export function render(ctx) {
 
   // If jijinhao failed but CTF official succeeded, still show CTF store price.
   if (storeRows.length === 0 && ctf && ctf.jewelry > 0) {
-    storeRows = [{ name: t("周大福（官方）", "Chow Tai Fook"), v: ctf.jewelry, chg: 0, time: 0 }];
+    storeRows = [{ name: t("周大福（官方）", "Chow Tai Fook", "周大福（公式）", "Chow Tai Fook"), v: ctf.jewelry, chg: 0, time: 0 }];
   }
   // Legacy mock compatibility (ctx.sources.gold).
   const legacy = parseLegacyGold(ctx.sources && ctx.sources.gold);
@@ -181,13 +186,13 @@ export function render(ctx) {
         ((ctx.sources.stores && ctx.sources.stores.error) ||
           (ctx.sources.ctf && ctx.sources.ctf.error) ||
           (ctx.sources.jd && ctx.sources.jd.error))) ||
-      t("无数据", "no data");
+      t("无数据", "no data", "データなし", "нет данных");
     return {
       title: title,
       icon: "coins",
       big: "--",
-      sub: t("未能取到金价：", "Could not fetch gold: ") + String(why),
-      lines: [t("需要网络才能取京东实时金价与门市报价", "Needs the network for JD live gold & store prices")],
+      sub: t("未能取到金价：", "Could not fetch gold: ", "金価格を取得できませんでした：", "Не удалось получить цены: ") + String(why),
+      lines: [t("需要网络才能取京东实时金价与门市报价", "Needs the network for JD live gold & store prices", "金価格の取得にはネットワークが必要です", "Для получения цен на золото нужна сеть")],
       menubar: {
         title: "¥--",
         tooltip: title + ": " + String(why),
@@ -196,7 +201,7 @@ export function render(ctx) {
         icon: "dot",
         refreshSec: 15,
       },
-      menu: [{ label: t("立即刷新", "Refresh now"), action: "refresh" }],
+      menu: [{ label: t("立即刷新", "Refresh now", "今すぐ更新", "Обновить"), action: "refresh" }],
       chart: null,
     };
   }
@@ -204,74 +209,75 @@ export function render(ctx) {
   const kind = (ctx.view && ctx.view.kind) || 0;
   const spot = liveJD ? liveJD.price : legacy.spot;
   const kv = [];
-  let kindName = t("金店", "Stores");
+  let kindName = t("金店", "Stores", "店頭", "Магазины");
+  const unitSuffix = t(" 元/克", " CNY/g", " 元/g", " CNY/г");
 
   if (kind === 1) {
-    kindName = t("周大福官方", "CTF Official");
+    kindName = t("周大福官方", "CTF Official", "周大福公式", "CTF Офиц.");
     if (ctf) {
       if (ctf.jewelry > 0) {
         kv.push({
-          label: t("周大福 · 足金饰品", "CTF · Jewelry"),
-          value: ctf.jewelry.toFixed(0) + t(" 元/克", " CNY/g"),
+          label: t("周大福 · 足金饰品", "CTF · Jewelry", "周大福 · 純金宝飾", "CTF · Ювелирное"),
+          value: ctf.jewelry.toFixed(0) + unitSuffix,
           badge: spot > 0 ? "+" + Math.round(ctf.jewelry - spot) : "",
           color: "#F59E0B",
         });
       }
       if (ctf.bar > 0) {
         kv.push({
-          label: t("周大福 · 投资金条", "CTF · Gold Bar"),
-          value: ctf.bar.toFixed(0) + t(" 元/克", " CNY/g"),
+          label: t("周大福 · 投资金条", "CTF · Gold Bar", "周大福 · 投資用金塊", "CTF · Слитки"),
+          value: ctf.bar.toFixed(0) + unitSuffix,
           badge: spot > 0 ? "+" + Math.round(ctf.bar - spot) : "",
           color: "#D97706",
         });
       }
       if (ctf.craftBar > 0) {
         kv.push({
-          label: t("周大福 · 工艺金条", "CTF · Craft Bar"),
-          value: ctf.craftBar.toFixed(0) + t(" 元/克", " CNY/g"),
+          label: t("周大福 · 工艺金条", "CTF · Craft Bar", "周大福 · 工芸金塊", "CTF · Сувенирное"),
+          value: ctf.craftBar.toFixed(0) + unitSuffix,
           badge: spot > 0 ? "+" + Math.round(ctf.craftBar - spot) : "",
           color: "#B45309",
         });
       }
       if (ctf.recycle > 0) {
         kv.push({
-          label: t("周大福 · 换购/回收", "CTF · Trade-in"),
-          value: ctf.recycle.toFixed(0) + t(" 元/克", " CNY/g"),
+          label: t("周大福 · 换购/回收", "CTF · Trade-in", "周大福 · 買取/下取り", "CTF · Выкуп"),
+          value: ctf.recycle.toFixed(0) + unitSuffix,
           badge: spot > 0 ? (ctf.recycle - spot >= 0 ? "+" : "") + Math.round(ctf.recycle - spot) : "",
           color: "#2A7B62",
         });
       }
     }
   } else if (kind === 2) {
-    kindName = t("京东实时", "JD Live");
+    kindName = t("京东实时", "JD Live", "JDライブ", "JD Лайв");
     if (jd) {
       kv.push({
-        label: t("京东金融 · 浙商金", "JD · Zheshang"),
-        value: jd.price.toFixed(2) + t(" 元/克", " CNY/g"),
+        label: t("京东金融 · 浙商金", "JD · Zheshang", "JD · 浙商金", "JD · Чжэшан"),
+        value: jd.price.toFixed(2) + unitSuffix,
         badge: jd.rate || jd.amt,
         color: jd.amt.indexOf("-") === 0 ? "#C2410C" : "#2A7B62",
       });
     }
     if (jdms && (!jd || jdms.sku !== jd.sku)) {
       kv.push({
-        label: t("京东金融 · 民生金", "JD · Minsheng"),
-        value: jdms.price.toFixed(2) + t(" 元/克", " CNY/g"),
+        label: t("京东金融 · 民生金", "JD · Minsheng", "JD · 民生金", "JD · Миньшэн"),
+        value: jdms.price.toFixed(2) + unitSuffix,
         badge: jdms.rate || jdms.amt,
         color: jdms.amt.indexOf("-") === 0 ? "#C2410C" : "#2A7B62",
       });
     }
     if (liveJD && liveJD.yesterday > 0) {
       kv.push({
-        label: t("昨日收盘参考", "Prev close"),
-        value: liveJD.yesterday.toFixed(2) + t(" 元/克", " CNY/g"),
+        label: t("昨日收盘参考", "Prev close", "前日終値", "Пред. закр."),
+        value: liveJD.yesterday.toFixed(2) + unitSuffix,
         badge: liveJD.amt,
         color: "#6B7280",
       });
     }
     if (ctf && ctf.jewelry > 0) {
       kv.push({
-        label: t("周大福官方饰金", "CTF Official"),
-        value: ctf.jewelry.toFixed(0) + t(" 元/克", " CNY/g"),
+        label: t("周大福官方饰金", "CTF Official", "周大福公式", "CTF Офиц."),
+        value: ctf.jewelry.toFixed(0) + unitSuffix,
         badge: spot > 0 ? "+" + Math.round(ctf.jewelry - spot) : "",
         color: "#F59E0B",
       });
@@ -280,16 +286,16 @@ export function render(ctx) {
     // kind === 0: JD live real-time prices + Jijinhao brand stores.
     if (jd) {
       kv.push({
-        label: t("京东金融 · 浙商金", "JD · Zheshang"),
-        value: jd.price.toFixed(2) + t(" 元/克", " CNY/g"),
+        label: t("京东金融 · 浙商金", "JD · Zheshang", "JD · 浙商金", "JD · Чжэшан"),
+        value: jd.price.toFixed(2) + unitSuffix,
         badge: jd.rate || jd.amt,
         color: jd.amt.indexOf("-") === 0 ? "#C2410C" : "#2A7B62",
       });
     }
     if (jdms && (!jd || jdms.sku !== jd.sku)) {
       kv.push({
-        label: t("京东金融 · 民生金", "JD · Minsheng"),
-        value: jdms.price.toFixed(2) + t(" 元/克", " CNY/g"),
+        label: t("京东金融 · 民生金", "JD · Minsheng", "JD · 民生金", "JD · Миньшэн"),
+        value: jdms.price.toFixed(2) + unitSuffix,
         badge: jdms.rate || jdms.amt,
         color: jdms.amt.indexOf("-") === 0 ? "#C2410C" : "#2A7B62",
       });
@@ -306,7 +312,7 @@ export function render(ctx) {
       }
       kv.push({
         label: r.name,
-        value: r.v.toFixed(0) + t(" 元/克", " CNY/g"),
+        value: r.v.toFixed(0) + unitSuffix,
         badge: badge,
         color: "#F59E0B",
       });
@@ -318,7 +324,7 @@ export function render(ctx) {
       title: title,
       icon: "coins",
       big: "--",
-      sub: t("当前视图暂无报价", "No prices in this view"),
+      sub: t("当前视图暂无报价", "No prices in this view", "この表示には価格がありません", "Нет котировок"),
       lines: [],
       chart: null,
     };
@@ -326,10 +332,10 @@ export function render(ctx) {
 
   const lines = [];
   if (liveJD && liveJD.time > 0) {
-    lines.push(t("京东实时 · ", "JD live · ") + fmtHMS(liveJD.time, tz));
+    lines.push(t("京东实时 · ", "JD live · ", "JDライブ · ", "JD Лайв · ") + fmtHMS(liveJD.time, tz));
   }
   if (ctf && ctf.updated) {
-    lines.push(t("周大福官方 · ", "CTF official · ") + ctf.updated);
+    lines.push(t("周大福官方 · ", "CTF official · ", "周大福公式 · ", "CTF Офиц. · ") + ctf.updated);
   } else if (legacy.date) {
     lines.push(legacy.date + " · " + kindName);
   }
@@ -337,55 +343,55 @@ export function render(ctx) {
   const stats = [];
   if (liveJD) {
     const isDown = liveJD.amt.indexOf("-") === 0 || liveJD.rate.indexOf("-") === 0;
-    stats.push({ label: t("京东实时", "JD Live"), value: liveJD.price.toFixed(2) });
+    stats.push({ label: t("京东实时", "JD Live", "JDライブ", "JD Лайв"), value: liveJD.price.toFixed(2) });
     if (liveJD.rate || liveJD.amt) {
       stats.push({
-        label: t("今日涨跌", "Today"),
+        label: t("今日涨跌", "Today", "本日比", "Сегодня"),
         value: liveJD.rate || liveJD.amt,
         tone: isDown ? "down" : "up",
       });
     }
   }
   if (ctf && ctf.jewelry > 0) {
-    stats.push({ label: t("周大福饰金", "CTF Jewelry"), value: ctf.jewelry.toFixed(0) });
+    stats.push({ label: t("周大福饰金", "CTF Jewelry", "周大福宝飾", "CTF Ювел."), value: ctf.jewelry.toFixed(0) });
   }
   if (ctf && ctf.bar > 0) {
-    stats.push({ label: t("周大福金条", "CTF Bar"), value: ctf.bar.toFixed(0) });
+    stats.push({ label: t("周大福金条", "CTF Bar", "周大福金塊", "CTF Слиток"), value: ctf.bar.toFixed(0) });
   }
 
   const bigNum = liveJD ? liveJD.price : storeRows.length > 0 ? storeRows[0].v : ctf.jewelry;
   const bigStr = bigNum.toFixed(2);
   const subStr = liveJD
-    ? t("京东金融实时", "JD Finance live") +
+    ? t("京东金融实时", "JD Finance live", "JD Finance ライブ", "JD Finance лайв") +
       (liveJD.rate ? " · " + liveJD.rate : "") +
       (liveJD.amt ? " (" + liveJD.amt + ")" : "")
-    : (storeRows.length > 0 ? storeRows[0].name : t("周大福官方", "CTF Official")) + " · " + kindName;
+    : (storeRows.length > 0 ? storeRows[0].name : t("周大福官方", "CTF Official", "周大福公式", "CTF Офиц.")) + " · " + kindName;
 
   const trayVal = liveJD ? liveJD.price.toFixed(2) : spot > 0 ? spot.toFixed(0) : bigNum.toFixed(0);
   const menu = [];
   if (jd) {
-    menu.push({ label: t("京东浙商  ¥", "JD Zheshang  ¥") + jd.price.toFixed(2) + (jd.rate ? "  " + jd.rate : "") });
+    menu.push({ label: t("京东浙商  ¥", "JD Zheshang  ¥", "JD 浙商  ¥", "JD Чжэшан  ¥") + jd.price.toFixed(2) + (jd.rate ? "  " + jd.rate : "") });
   }
   if (jdms && (!jd || jdms.sku !== jd.sku)) {
-    menu.push({ label: t("京东民生  ¥", "JD Minsheng  ¥") + jdms.price.toFixed(2) + (jdms.rate ? "  " + jdms.rate : "") });
+    menu.push({ label: t("京东民生  ¥", "JD Minsheng  ¥", "JD 民生  ¥", "JD Миньшэн  ¥") + jdms.price.toFixed(2) + (jdms.rate ? "  " + jdms.rate : "") });
   }
   if (ctf && ctf.jewelry > 0) {
-    menu.push({ label: t("周大福饰金  ¥", "CTF Jewelry  ¥") + ctf.jewelry.toFixed(0) + (ctf.bar > 0 ? t(" · 金条 ¥", " · Bar ¥") + ctf.bar.toFixed(0) : "") });
+    menu.push({ label: t("周大福饰金  ¥", "CTF Jewelry  ¥", "周大福宝飾  ¥", "CTF Ювел.  ¥") + ctf.jewelry.toFixed(0) + (ctf.bar > 0 ? t(" · 金条 ¥", " · Bar ¥", " · 金塊 ¥", " · Слиток ¥") + ctf.bar.toFixed(0) : "") });
   }
   for (let i = 0; i < storeRows.length && i < 3; i++) {
-    menu.push({ label: storeRows[i].name + "  " + storeRows[i].v.toFixed(0) + t(" 元/克", " CNY/g") });
+    menu.push({ label: storeRows[i].name + "  " + storeRows[i].v.toFixed(0) + unitSuffix });
   }
   menu.push(
     { separator: true },
-    { label: t("复制金价", "Copy gold price"), action: "copy_headline" },
-    { label: t("立即刷新", "Refresh now"), action: "refresh" }
+    { label: t("复制金价", "Copy gold price", "金価格をコピー", "Копировать цену"), action: "copy_headline" },
+    { label: t("立即刷新", "Refresh now", "今すぐ更新", "Обновить"), action: "refresh" }
   );
 
   const actions = [
-    { id: "g-stores", label: t("金店", "Stores"), style: kind === 0 ? "primary" : "", action: "set_view:kind=0" },
-    { id: "g-ctf", label: t("周大福官方", "CTF"), style: kind === 1 ? "primary" : "", action: "set_view:kind=1" },
-    { id: "g-jd", label: t("京东实时", "JD Live"), style: kind === 2 ? "primary" : "", action: "set_view:kind=2" },
-    { id: "g-copy", label: t("复制", "Copy"), icon: "copy", action: "copy:¥" + bigStr },
+    { id: "g-stores", label: t("金店", "Stores", "店頭", "Магазины"), style: kind === 0 ? "primary" : "", action: "set_view:kind=0" },
+    { id: "g-ctf", label: t("周大福官方", "CTF", "周大福", "CTF"), style: kind === 1 ? "primary" : "", action: "set_view:kind=1" },
+    { id: "g-jd", label: t("京东实时", "JD Live", "JDライブ", "JD Лайв"), style: kind === 2 ? "primary" : "", action: "set_view:kind=2" },
+    { id: "g-copy", label: t("复制", "Copy", "コピー", "Копир."), icon: "copy", action: "copy:¥" + bigStr },
   ];
 
   return {

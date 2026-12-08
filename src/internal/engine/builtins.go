@@ -71,7 +71,7 @@ export function render(ctx) {
 `
 
 const defaultSourceEN = `// New script: render(ctx) returns what to show.
-// ctx.lang is "zh" or "en", the language of the user.
+// ctx.lang is "zh", "en", "ja", or "ru", the language of the user.
 export function meta() {
   return { name: "New script", sources: {} };
 }
@@ -88,10 +88,53 @@ export function render(ctx) {
 }
 `
 
-// DefaultSourceFor is DefaultSource in the language of the user ("zh", "en").
+const defaultSourceJA = `// 新規スクリプト：render(ctx) が表示内容を返します。
+// ctx.lang はユーザーの言語（"zh"、"en"、"ja"、"ru"）です。
+export function meta() {
+  return { name: "新規スクリプト", sources: {} };
+}
+
+export function render(ctx) {
+  const pts = ctx.metrics.weight ?? [];
+  return {
+    title: "新規スクリプト",
+    big: String(pts.length),
+    sub: "件の体重記録",
+    lines: [],
+    chart: null,
+  };
+}
+`
+
+const defaultSourceRU = `// Новый скрипт: render(ctx) возвращает данные для отображения.
+// ctx.lang — язык пользователя ("zh", "en", "ja", "ru").
+export function meta() {
+  return { name: "Новый скрипт", sources: {} };
+}
+
+export function render(ctx) {
+  const pts = ctx.metrics.weight ?? [];
+  return {
+    title: "Новый скрипт",
+    big: String(pts.length),
+    sub: "записей веса",
+    lines: [],
+    chart: null,
+  };
+}
+`
+
+// DefaultSourceFor is DefaultSource in the language of the user ("zh", "en", "ja", "ru"),
+// falling back to English.
 func DefaultSourceFor(lang string) string {
-	if lang == "en" {
+	switch lang {
+	case "zh":
+		return DefaultSource
+	case "ja":
+		return defaultSourceJA
+	case "ru":
+		return defaultSourceRU
+	default:
 		return defaultSourceEN
 	}
-	return DefaultSource
 }

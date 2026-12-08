@@ -417,7 +417,7 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 		titleW -= 3*24 + 8
 	}
 	if chipOK {
-		if curLang() == langEN {
+		if curLang() != langZH {
 			titleW -= 64
 		} else {
 			titleW -= 52

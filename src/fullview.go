@@ -818,10 +818,7 @@ func widgetDisplayName(typ string) string {
 	if !ok {
 		return typ
 	}
-	if curLang() == langEN {
-		return s.EnName
-	}
-	return s.ZhName
+	return s.DisplayName(curLang())
 }
 
 // componentSwapPicker lets the user swap between compatible component views at runtime.

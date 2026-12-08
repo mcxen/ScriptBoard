@@ -1229,7 +1229,7 @@ func (inst *Instance) SetAppearance(theme string, vibrancy bool) {
 	})
 }
 
-// SetLang updates the component's host language ("zh"|"en") and synchronously
+// SetLang updates the component's host language ("zh"|"en"|"ja"|"ru") and synchronously
 // re-renders the current snapshot when the language changed.
 func (inst *Instance) SetLang(lang string) {
 	if inst == nil || inst.loop == nil {

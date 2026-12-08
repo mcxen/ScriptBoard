@@ -71,18 +71,29 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       return v >= 100 ? String(Math.round(v)) : v.toFixed(1);
     }
 
-    function trBuiltin(txt, zh) {
-      if (zh || !txt) return txt;
+    function normLang(env) {
+      const l = env && env.lang;
+      return (l === "zh" || l === "ja" || l === "ru") ? l : "en";
+    }
+    function tl(lang, zh, en, ja, ru) {
+      if (lang === "zh") return zh;
+      if (lang === "ja") return ja || en;
+      if (lang === "ru") return ru || en;
+      return en;
+    }
+
+    function trBuiltin(txt, lang) {
+      if (lang === "zh" || !txt) return txt;
       switch (txt) {
-        case "极速": return "Fast";
-        case "畅通": return "Healthy";
-        case "偏高": return "Elevated";
-        case "平均延迟": return "Avg RTT";
-        case "丢包率": return "Loss";
-        case "抖动": return "Jitter";
-        case "最小": return "Min";
-        case "最大": return "Max";
-        case "解析 IP": return "Resolved IP";
+        case "极速": return tl(lang, txt, "Fast", "高速", "Быстро");
+        case "畅通": return tl(lang, txt, "Healthy", "良好", "Норма");
+        case "偏高": return tl(lang, txt, "Elevated", "高遅延", "Высокий");
+        case "平均延迟": return tl(lang, txt, "Avg RTT", "平均 RTT", "Ср. RTT");
+        case "丢包率": return tl(lang, txt, "Loss", "損失率", "Потери");
+        case "抖动": return tl(lang, txt, "Jitter", "ジッター", "Джиттер");
+        case "最小": return tl(lang, txt, "Min", "最小", "Мин");
+        case "最大": return tl(lang, txt, "Max", "最大", "Макс");
+        case "解析 IP": return tl(lang, txt, "Resolved IP", "解決 IP", "IP-адрес");
         default: return txt;
       }
     }
@@ -137,16 +148,16 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       return latestRec;
     }
 
-    function statusInfo(rec, zh) {
+    function statusInfo(rec, lang) {
       if (!rec) {
-        return { label: zh ? "待检测" : "Ready", tone: "textMuted", icon: "activity", tray: "--" };
+        return { label: tl(lang, "待检测", "Ready", "待機中", "Готов"), tone: "textMuted", icon: "activity", tray: "--" };
       }
       const ext = rec.extracted || {};
       const avg = typeof ext.avgMs === "number" ? ext.avgMs : null;
       const loss = typeof ext.lossPct === "number" ? ext.lossPct : (rec.ok ? 0 : 100);
       if (!rec.ok || avg === null) {
         return {
-          label: zh ? "不可达" : "Unreachable",
+          label: tl(lang, "不可达", "Unreachable", "到達不可", "Недоступен"),
           tone: "danger",
           icon: "wifi-off",
           tray: "ERR",
@@ -155,7 +166,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       const trayStr = Math.round(avg) + "ms";
       if (loss > 0) {
         return {
-          label: zh ? "丢包波动" : "Packet loss",
+          label: tl(lang, "丢包波动", "Packet loss", "パケット損失", "Потери пакетов"),
           tone: "warning",
           icon: "alert-triangle",
           tray: trayStr,
@@ -163,28 +174,28 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       }
       if (avg >= 120) {
         return {
-          label: zh ? "延迟偏高" : "Elevated",
+          label: tl(lang, "延迟偏高", "Elevated", "高遅延", "Высокая задержка"),
           tone: "warning",
           icon: "activity",
           tray: trayStr,
         };
       }
       return {
-        label: zh ? "网络畅通" : "Healthy",
+        label: tl(lang, "网络畅通", "Healthy", "良好", "Стабильно"),
         tone: "success",
         icon: "wifi",
         tray: trayStr,
       };
     }
 
-    function triggerBadgeLabel(trig, zh) {
+    function triggerBadgeLabel(trig, lang) {
       switch (trig) {
-        case "schedule": return zh ? "定时" : "Auto";
+        case "schedule": return tl(lang, "定时", "Auto", "定期", "Авто");
         case "mcp": return "MCP";
-        case "script": return zh ? "组件" : "Card";
+        case "script": return tl(lang, "组件", "Card", "カード", "Карта");
         case "manual":
         case "bar":
-        default: return zh ? "手动" : "Manual";
+        default: return tl(lang, "手动", "Manual", "手動", "Ручн.");
       }
     }
 
@@ -215,7 +226,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       },
 
       render(env) {
-        const zh = !!(env && env.lang === "zh");
+        const lang = normLang(env);
         const inputs = (env && env.inputs) || {};
         const inHost = String(inputs.host || "223.5.5.5").trim() || "223.5.5.5";
         if (!activeHost || (!customHost && inHost !== lastSeededInput)) {
@@ -228,7 +239,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
           syncFromHostHistory();
         }
 
-        const st = statusInfo(latestRec, zh);
+        const st = statusInfo(latestRec, lang);
         const ext = (latestRec && latestRec.extracted) || {};
         const hasAvg = latestRec && latestRec.ok && typeof ext.avgMs === "number";
 
@@ -265,7 +276,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
           }
         }
         const heroTone = (heroStyle && heroStyle.color) || st.tone;
-        const statusText = trBuiltin((heroStyle && heroStyle.statusLabel) || "", zh);
+        const statusText = trBuiltin((heroStyle && heroStyle.statusLabel) || "", lang);
         const heroLabel = (hasPrimary && statusText) ? statusText : st.label;
 
         let effAnim = "none";
@@ -319,7 +330,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
           const rp = (rRes && rRes.primary) || null;
           const rVal = (r && r.ok)
             ? (rp && rp.formattedValue && rp.formattedValue !== "--" ? rp.formattedValue : (typeof re.avgMs === "number" ? fmtMs(re.avgMs) + " ms" : "OK"))
-            : (zh ? "失败" : "Err");
+            : tl(lang, "失败", "Err", "失敗", "Ошиб.");
           const rTone = (r && r.ok) ? ((rp && rp.color) || "success") : "danger";
           const rowAnim = idx === 0 && effAnim !== "none" ? (effAnim === "matrix" || effAnim === "orbit" ? "pulse" : effAnim) : "none";
           return h("Row", { key: r.id || String(idx), fillWidth: true, height: 22, alignItems: "center", gap: 6 },
@@ -327,7 +338,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
               ? $ui.dot(rTone, { animation: rowAnim, size: 6, count: 3, speed: (heroStyle && heroStyle.speed) || 1 })
               : $ui.dot(rTone, false, 6),
             h("Text", { fontSize: 11, fontWeight: 500, singleLine: true, grow: 1, shrink: 1, minWidth: 0 }, rHost),
-            h("Text", { fontSize: 10, textColor: "textMuted", singleLine: true }, triggerBadgeLabel(r.trigger, zh)),
+            h("Text", { fontSize: 10, textColor: "textMuted", singleLine: true }, triggerBadgeLabel(r.trigger, lang)),
             h("Text", { fontSize: 10, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, fmtTime(r.t)),
             h("Text", { fontSize: 11, fontWeight: 600, fontFeatures: "tnum", textColor: rTone, singleLine: true }, rVal)
           );
@@ -343,11 +354,11 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
           label: "Ping " + pr.value,
           onClick: () => { onPickPreset(pr.value); },
         }));
-        trayMenu.unshift({ label: zh ? "立即 Ping" : "Ping Now", onClick: onRefresh });
+        trayMenu.unshift({ label: tl(lang, "立即 Ping", "Ping Now", "今すぐ Ping", "Пинг сейчас"), onClick: onRefresh });
 
         const tip = latestRec
           ? activeHost + " · " + heroLabel + (hasAvg ? " (" + fmtMs(ext.avgMs) + " ms)" : "")
-          : (zh ? "网络 Ping · " : "Ping Monitor · ") + activeHost;
+          : tl(lang, "网络 Ping · ", "Ping Monitor · ", "ネットワーク Ping · ", "Пинг-монитор · ") + activeHost;
 
         const variant = (heroStyle && heroStyle.variant) || "default";
         const extraVariantBar = (hasPrimary && (variant === "matrix" || variant === "bar"))
@@ -385,10 +396,10 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
             $ui.topBar({
               icon: "activity",
               iconColor: "accent",
-              title: zh ? "网络 Ping" : "Ping Monitor",
+              title: tl(lang, "网络 Ping", "Ping Monitor", "ネットワーク Ping", "Пинг-монитор"),
               subtitle: resolvedSub,
               refreshStatus: pending ? "loading" : refreshStatus,
-              refreshTip: pending ? (zh ? "正在检测…" : "Pinging...") : (refreshStatus === "ok" ? (zh ? "检测完成" : "Updated") : (refreshStatus === "error" ? (zh ? "检测失败" : "Ping failed") : (zh ? "立即检测" : "Ping now"))),
+              refreshTip: pending ? tl(lang, "正在检测…", "Pinging...", "計測中…", "Проверка…") : (refreshStatus === "ok" ? tl(lang, "检测完成", "Updated", "完了", "Обновлено") : (refreshStatus === "error" ? tl(lang, "检测失败", "Ping failed", "計測失敗", "Ошибка пинга") : tl(lang, "立即检测", "Ping now", "今すぐ計測", "Проверить"))),
               onRefresh,
             }),
             h("Segmented", {
@@ -403,7 +414,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
                 minWidth: 0,
                 fillWidth: true,
                 value: draftHost,
-                placeholder: zh ? "输入主机或 IP…" : "Host or IP…",
+                placeholder: tl(lang, "输入主机或 IP…", "Host or IP…", "ホストまたは IP…", "Хост или IP…"),
                 onChange: v => { draftHost = String(v == null ? "" : v); },
                 onSubmit: onSubmitHost,
               }),
@@ -423,15 +434,15 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
               tone: (heroStyle && heroStyle.color) || undefined,
               dot: heroDotNode,
               label: (variant === "badge" && heroDotNode) ? "" : heroLabel,
-              secondary: latestRec ? fmtTime(latestRec.t) : (zh ? "尚未运行" : "No runs yet"),
+              secondary: latestRec ? fmtTime(latestRec.t) : tl(lang, "尚未运行", "No runs yet", "未実行", "Нет запусков"),
               icon: st.icon,
               iconColor: heroTone,
               iconSize: 38,
               metrics: [
-                { icon: "arrow-down", value: (trBuiltin(minStyle && minStyle.label, zh) || (zh ? "最小" : "Min")) + " " + minStr, tone: (minStyle && minStyle.color) || undefined, tooltip: "Min RTT (ms)" },
-                { icon: "arrow-up", value: (trBuiltin(maxStyle && maxStyle.label, zh) || (zh ? "最大" : "Max")) + " " + maxStr, tone: (maxStyle && maxStyle.color) || undefined, tooltip: "Max RTT (ms)" },
-                { icon: "activity", value: (trBuiltin(jitStyle && jitStyle.label, zh) || (zh ? "抖动" : "Jitter")) + " " + jitStr, tone: (jitStyle && jitStyle.color) || undefined, tooltip: "Jitter (ms)" },
-                { icon: "shield-alert", value: (trBuiltin(lossStyle && lossStyle.label, zh) || (zh ? "丢包" : "Loss")) + " " + lossStr, tone: (lossStyle && lossStyle.color) || (ext.lossPct > 0 ? "danger" : "text"), tooltip: "Packet loss" },
+                { icon: "arrow-down", value: (trBuiltin(minStyle && minStyle.label, lang) || tl(lang, "最小", "Min", "最小", "Мин")) + " " + minStr, tone: (minStyle && minStyle.color) || undefined, tooltip: "Min RTT (ms)" },
+                { icon: "arrow-up", value: (trBuiltin(maxStyle && maxStyle.label, lang) || tl(lang, "最大", "Max", "最大", "Макс")) + " " + maxStr, tone: (maxStyle && maxStyle.color) || undefined, tooltip: "Max RTT (ms)" },
+                { icon: "activity", value: (trBuiltin(jitStyle && jitStyle.label, lang) || tl(lang, "抖动", "Jitter", "ジッター", "Джиттер")) + " " + jitStr, tone: (jitStyle && jitStyle.color) || undefined, tooltip: "Jitter (ms)" },
+                { icon: "shield-alert", value: (trBuiltin(lossStyle && lossStyle.label, lang) || tl(lang, "丢包", "Loss", "損失", "Потери")) + " " + lossStr, tone: (lossStyle && lossStyle.color) || (ext.lossPct > 0 ? "danger" : "text"), tooltip: "Packet loss" },
               ],
             }),
             extraVariantBar,
@@ -455,10 +466,10 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
               })
             ) : null,
             $ui.divider(),
-            $ui.section(zh ? "最近记录" : "Recent runs",
+            $ui.section(tl(lang, "最近记录", "Recent runs", "最近の履歴", "Последние запуски"),
               recentRows.length > 0
                 ? recentRows
-                : h("Text", { fontSize: 12, textColor: "textMuted" }, zh ? "点击 Ping 或刷新按钮开始检测本机网络" : "Click Ping or refresh to test connectivity")
+                : h("Text", { fontSize: 12, textColor: "textMuted" }, tl(lang, "点击 Ping 或刷新按钮开始检测本机网络", "Click Ping or refresh to test connectivity", "Ping または更新を押して接続を計測", "Нажмите Ping или «Обновить» для проверки"))
             )
           ),
         };

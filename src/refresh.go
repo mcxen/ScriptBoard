@@ -190,10 +190,14 @@ func refreshButtonLabel(st refreshState) string {
 }
 
 func refreshTextButtonWidth() float32 {
-	if curLang() == langEN {
+	switch curLang() {
+	case langZH:
+		return 86
+	case langRU:
+		return 128
+	default:
 		return 114
 	}
-	return 86
 }
 
 func refreshIconSVG(st refreshState) *ui.SVG {

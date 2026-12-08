@@ -7,18 +7,19 @@ import (
 	"sync/atomic"
 )
 
-// Two languages: 中文 and English. The source text of the UI is Chinese;
-// tr maps it to English through the table in i18n_en.go when English is the
-// language in use, and returns it as it is otherwise. A string with no entry
-// in the table also shows as it is, so a missed string is untranslated, never
-// blank.
+// Supported languages: 中文 (zh), English (en), 日本語 (ja), and Русский (ru).
+// The source text of the UI is Chinese; tr maps it through the per-language
+// table (enText, jaText, ruText), falling back to English if a string has no
+// entry in the active language, and returning it as-is otherwise.
 
 const (
 	langZH = "zh"
 	langEN = "en"
+	langJA = "ja"
+	langRU = "ru"
 )
 
-// lang is the language in use: langZH or langEN.
+// lang is the language in use: langZH, langEN, langJA, or langRU.
 var lang atomic.Value
 
 func init() { lang.Store(langZH) }
@@ -26,11 +27,11 @@ func init() { lang.Store(langZH) }
 // curLang is the language in use.
 func curLang() string { return lang.Load().(string) }
 
-// setLang picks the language: "zh", "en", or "" to follow the system.
+// setLang picks the language: "zh", "en", "ja", "ru", or "" to follow the system.
 func setLang(choice string) {
 	resolved := langZH
 	switch choice {
-	case langZH, langEN:
+	case langZH, langEN, langJA, langRU:
 		resolved = choice
 	default:
 		resolved = systemLang()
@@ -39,29 +40,65 @@ func setLang(choice string) {
 	langSig.Set(resolved)
 }
 
+func parseLocaleLang(v string) (string, bool) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" || v == "c" || v == "posix" {
+		return "", false
+	}
+	switch {
+	case strings.HasPrefix(v, "zh"):
+		return langZH, true
+	case strings.HasPrefix(v, "ja"):
+		return langJA, true
+	case strings.HasPrefix(v, "ru"):
+		return langRU, true
+	default:
+		return langEN, true
+	}
+}
+
 // systemLang reads the language of the computer: the LANG family of variables,
-// then the macOS locale. Anything that is not Chinese is English.
+// then the macOS locale. Supported prefixes map to zh, ja, ru; anything else is English.
 func systemLang() string {
 	for _, k := range []string{"SCRIPTBOARD_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
-		if v := strings.ToLower(os.Getenv(k)); v != "" && v != "c" && v != "posix" {
-			if strings.HasPrefix(v, "zh") {
-				return langZH
-			}
-			return langEN
+		if l, ok := parseLocaleLang(os.Getenv(k)); ok {
+			return l
 		}
 	}
 	if out, err := exec.Command("defaults", "read", "-g", "AppleLocale").Output(); err == nil {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(string(out))), "zh") {
-			return langZH
+		if l, ok := parseLocaleLang(string(out)); ok {
+			return l
 		}
-		return langEN
 	}
 	return langZH
 }
 
-// tr translates a UI string.
+func textTable(l string) map[string]string {
+	switch l {
+	case langEN:
+		return enText
+	case langJA:
+		return jaText
+	case langRU:
+		return ruText
+	default:
+		return nil
+	}
+}
+
+// tr translates a UI string, falling back to English when a non-Chinese
+// language has no localized entry.
 func tr(s string) string {
-	if curLang() == langEN {
+	l := curLang()
+	if l == langZH {
+		return s
+	}
+	if tbl := textTable(l); tbl != nil {
+		if v, ok := tbl[s]; ok {
+			return v
+		}
+	}
+	if l != langEN {
 		if e, ok := enText[s]; ok {
 			return e
 		}
@@ -79,19 +116,28 @@ func trAll(ss []string) []string {
 }
 
 // trMeta translates component metadata that may originate in either Chinese
-// (builtin JS scripts) or English (builtin .bar bundles).
+// (builtin JS scripts) or English (builtin .bar bundles). Missing localizations
+// fall back to English.
 func trMeta(s string) string {
 	if s == "" {
 		return s
 	}
-	if curLang() == langEN {
-		if e, ok := enText[s]; ok {
-			return e
+	l := curLang()
+	if l == langZH {
+		if z, ok := zhMetaText[s]; ok {
+			return z
 		}
 		return s
 	}
-	if z, ok := zhMetaText[s]; ok {
-		return z
+	if tbl := textTable(l); tbl != nil {
+		if v, ok := tbl[s]; ok {
+			return v
+		}
+	}
+	if l != langEN {
+		if e, ok := enText[s]; ok {
+			return e
+		}
 	}
 	return s
 }
@@ -114,8 +160,8 @@ var zhMetaText = map[string]string{
 
 // appName is the name of the app in the language in use.
 func appName() string {
-	if curLang() == langEN {
-		return "ScriptBoard"
+	if curLang() == langZH {
+		return "盯盯板"
 	}
-	return "盯盯板"
+	return "ScriptBoard"
 }

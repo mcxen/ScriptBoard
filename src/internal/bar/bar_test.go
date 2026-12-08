@@ -946,3 +946,38 @@ func TestBarCredentialsDeveloperAPIs(t *testing.T) {
 		t.Fatalf("expected panel text %q, got %q (err=%q)", want, txt, snap.Error)
 	}
 }
+
+func TestBuiltinBarsJapaneseRussianAndEnglishFallback(t *testing.T) {
+	cases := []struct {
+		lang string
+		want string
+	}{
+		{"ja", "ネットワーク Ping"},
+		{"ru", "Пинг-монитор"},
+		{"fr", "Ping Monitor"},
+	}
+	for _, tc := range cases {
+		_, snap, warnings, err := CheckRender(BuiltinPingBar, tc.lang)
+		if err != nil {
+			t.Fatalf("CheckRender(%s): %v", tc.lang, err)
+		}
+		if len(warnings) > 0 {
+			t.Fatalf("CheckRender(%s) warnings: %v", tc.lang, warnings)
+		}
+		texts := strings.Join(CollectTexts(snap.Panel), " | ")
+		if !strings.Contains(texts, tc.want) {
+			t.Errorf("CheckRender(%s): expected %q in %q", tc.lang, tc.want, texts)
+		}
+	}
+
+	if _, snap, _, err := CheckRender(BuiltinWeatherBar, "ru"); err != nil {
+		t.Fatalf("CheckRender(weather, ru): %v", err)
+	} else if snap.Tray.Tooltip != "Погода" {
+		t.Errorf("expected Russian fallback tooltip Погода, got %q", snap.Tray.Tooltip)
+	}
+	if _, snap, _, err := CheckRender(BuiltinWeatherBar, "fr"); err != nil {
+		t.Fatalf("CheckRender(weather, fr): %v", err)
+	} else if snap.Tray.Tooltip != "Weather" {
+		t.Errorf("expected English fallback tooltip Weather, got %q", snap.Tray.Tooltip)
+	}
+}

@@ -1,23 +1,31 @@
 // 空气质量霓虹条：复制自空气质量，改用独立霓虹/分段进度条直出 US AQI、PM2.5、PM10，
 // 并按空气质量等级自动切换绿 / 黄 / 橙 / 红霓虹色，无多余图表与详情控件。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 const CITIES = [
-  { value: "latitude=31.23&longitude=121.47", zh: "上海", en: "Shanghai" },
-  { value: "latitude=39.90&longitude=116.41", zh: "北京", en: "Beijing" },
-  { value: "latitude=23.13&longitude=113.26", zh: "广州", en: "Guangzhou" },
-  { value: "latitude=22.54&longitude=114.06", zh: "深圳", en: "Shenzhen" },
-  { value: "latitude=30.27&longitude=120.15", zh: "杭州", en: "Hangzhou" },
-  { value: "latitude=30.57&longitude=104.07", zh: "成都", en: "Chengdu" },
+  { value: "latitude=31.23&longitude=121.47", zh: "上海", en: "Shanghai", ja: "上海", ru: "Шанхай" },
+  { value: "latitude=39.90&longitude=116.41", zh: "北京", en: "Beijing", ja: "北京", ru: "Пекин" },
+  { value: "latitude=23.13&longitude=113.26", zh: "广州", en: "Guangzhou", ja: "広州", ru: "Гуанчжоу" },
+  { value: "latitude=22.54&longitude=114.06", zh: "深圳", en: "Shenzhen", ja: "深セン", ru: "Шэньчжэнь" },
+  { value: "latitude=30.27&longitude=120.15", zh: "杭州", en: "Hangzhou", ja: "杭州", ru: "Ханчжоу" },
+  { value: "latitude=30.57&longitude=104.07", zh: "成都", en: "Chengdu", ja: "成都", ru: "Чэнду" },
 ];
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("空气质量", "Air quality"),
-    description: t("用进度条展示所选城市的 US AQI、PM2.5 与 PM10 等级", "Progress bars for US AQI, PM2.5 and PM10"),
+    name: t("空气质量", "Air quality", "空気質", "Качество воздуха"),
+    description: t(
+      "用进度条展示所选城市的 US AQI、PM2.5 与 PM10 等级",
+      "Progress bars for US AQI, PM2.5 and PM10",
+      "選択した都市の US AQI・PM2.5・PM10 をバー表示",
+      "Шкалы US AQI, PM2.5 и PM10 для выбранного города"
+    ),
     version: "1.1.0",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
@@ -25,9 +33,9 @@ export function meta(a) {
     vars: [
       {
         key: "city",
-        label: t("城市", "City"),
+        label: t("城市", "City", "都市", "Город"),
         default: CITIES[0].value,
-        options: CITIES.map((c) => ({ value: c.value, label: t(c.zh, c.en) })),
+        options: CITIES.map((c) => ({ value: c.value, label: t(c.zh, c.en, c.ja, c.ru) })),
       },
     ],
     sources: {
@@ -42,11 +50,11 @@ function num(x) {
 }
 
 function levelInfo(aqi) {
-  if (aqi <= 50) return { label: t("优", "Good"), color: "#00F5D4", to: "#22C55E" };
-  if (aqi <= 100) return { label: t("良", "Moderate"), color: "#38BDF8", to: "#00F5D4" };
-  if (aqi <= 150) return { label: t("轻度污染", "Sensitive"), color: "#F59E0B", to: "#FB923C" };
-  if (aqi <= 200) return { label: t("中度污染", "Unhealthy"), color: "#FB923C", to: "#FF2A85" };
-  return { label: t("重度污染", "Hazardous"), color: "#FF2A85", to: "#A855F7" };
+  if (aqi <= 50) return { label: t("优", "Good", "良好", "Хорошо"), color: "#00F5D4", to: "#22C55E" };
+  if (aqi <= 100) return { label: t("良", "Moderate", "普通", "Умеренно"), color: "#38BDF8", to: "#00F5D4" };
+  if (aqi <= 150) return { label: t("轻度污染", "Sensitive", "敏感層に影響", "Умеренно вредно"), color: "#F59E0B", to: "#FB923C" };
+  if (aqi <= 200) return { label: t("中度污染", "Unhealthy", "健康に影響", "Вредно"), color: "#FB923C", to: "#FF2A85" };
+  return { label: t("重度污染", "Hazardous", "危険", "Опасно"), color: "#FF2A85", to: "#A855F7" };
 }
 
 function pmColor(v, good, warn) {
@@ -56,19 +64,19 @@ function pmColor(v, good, warn) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   const city = CITIES.find((c) => c.value === (ctx.vars && ctx.vars.city)) || CITIES[0];
-  const place = t(city.zh, city.en);
-  const title = t(place + "空气 · 霓虹指标", place + " air · neon");
+  const place = t(city.zh, city.en, city.ja, city.ru);
+  const title = t(place + "空气 · 霓虹指标", place + " air · neon", place + "の空気質 · ネオン", "Воздух · " + place);
   const src = ctx.sources && ctx.sources.air;
   if (!src || src.error) {
-    const why = src && src.error ? String(src.error) : t("无数据", "no data");
+    const why = src && src.error ? String(src.error) : t("无数据", "no data", "データなし", "нет данных");
     return {
       title: title,
       icon: "wind",
       big: "--",
-      sub: t("未能取到空气质量：", "Could not fetch air quality: ") + why,
-      lines: [t("需要网络才能取实时空气质量", "Needs the network for live air quality")],
+      sub: t("未能取到空气质量：", "Could not fetch air quality: ", "空気質を取得できませんでした：", "Не удалось получить AQI: ") + why,
+      lines: [t("需要网络才能取实时空气质量", "Needs the network for live air quality", "リアルタイム空気質の取得にはネットワークが必要です", "Для получения AQI требуется сеть")],
       chart: null,
     };
   }
@@ -81,7 +89,7 @@ export function render(ctx) {
       title: title,
       icon: "wind",
       big: "--",
-      sub: t("接口没有返回空气质量", "The feed returned no air quality"),
+      sub: t("接口没有返回空气质量", "The feed returned no air quality", "フィードから空気質データが返されませんでした", "Источник не вернул данные"),
       lines: [],
       chart: null,
     };

@@ -126,6 +126,40 @@ func TestEnglishHasNoCJK(t *testing.T) {
 	}
 }
 
+func TestJapaneseAndRussianAndFallback(t *testing.T) {
+	d := Lookup(civil(2024, 2, 10))
+	if got := d.Zodiac("ja"); got != "龍" {
+		t.Errorf("Zodiac(ja) = %q, want 龍", got)
+	}
+	if got := d.Zodiac("ru"); got != "Дракон" {
+		t.Errorf("Zodiac(ru) = %q, want Дракон", got)
+	}
+	if got := d.Headline("ja"); got == "" {
+		t.Error("Headline(ja) is empty")
+	}
+	if got := d.Headline("ru"); got == "" {
+		t.Error("Headline(ru) is empty")
+	}
+	for _, s := range []string{
+		d.YearGZ("ru"), d.Zodiac("ru"), d.LunarMonthName("ru"), d.LunarDayName("ru"),
+		d.LunarLine("ru"), d.Headline("ru"), d.SolarLine("ru"), d.WeekdayName("ru"),
+		d.CellCaption("ru"), EmptyHoliday("ru"),
+	} {
+		for _, r := range s {
+			if r >= 0x4e00 && r <= 0x9fff {
+				t.Errorf("CJK in Russian %q", s)
+			}
+		}
+	}
+	// Unsupported language falls back to English.
+	if got, want := d.Zodiac("fr"), d.Zodiac("en"); got != want {
+		t.Errorf("Zodiac(fr) = %q, want English fallback %q", got, want)
+	}
+	if got, want := EmptyHoliday("de"), EmptyHoliday("en"); got != want {
+		t.Errorf("EmptyHoliday(de) = %q, want English fallback %q", got, want)
+	}
+}
+
 func TestChristmas(t *testing.T) {
 	d := Lookup(civil(2026, 12, 25))
 	if !d.HasHoliday("christmas") {

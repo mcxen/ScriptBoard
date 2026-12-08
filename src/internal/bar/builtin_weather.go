@@ -50,42 +50,66 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       external: mkSvg(p("M7 7h10v10M7 17L17 7")),
     };
 
-    function conditionFor(code, isDay, zh) {
+    function normLang(env) {
+      const l = env && env.lang;
+      return (l === "zh" || l === "ja" || l === "ru") ? l : "en";
+    }
+    function tl(lang, zh, en, ja, ru) {
+      if (lang === "zh") return zh;
+      if (lang === "ja") return ja || en;
+      if (lang === "ru") return ru || en;
+      return en;
+    }
+
+    function conditionFor(code, isDay, lang) {
       if (code === 0) {
         return isDay
-          ? { label: zh ? "晴朗" : "Clear", icon: GLYPHS.sun, tint: "warning", tray: "lucide:sun" }
-          : { label: zh ? "晴夜" : "Clear", icon: GLYPHS.moon, tint: null, tray: "lucide:moon" };
+          ? { label: tl(lang, "晴朗", "Clear", "快晴", "Ясно"), icon: GLYPHS.sun, tint: "warning", tray: "lucide:sun" }
+          : { label: tl(lang, "晴夜", "Clear", "快晴", "Ясно"), icon: GLYPHS.moon, tint: null, tray: "lucide:moon" };
       }
       if (code <= 2) {
         return {
-          label: code === 1 ? (zh ? "大部晴朗" : "Mostly clear") : (zh ? "多云" : "Partly cloudy"),
+          label: code === 1
+            ? tl(lang, "大部晴朗", "Mostly clear", "晴れ", "Малооблачно")
+            : tl(lang, "多云", "Partly cloudy", "一部曇り", "Переменная облачность"),
           icon: isDay ? GLYPHS.cloudSun : GLYPHS.cloudMoon,
           tint: isDay ? "warning" : null,
           tray: isDay ? "lucide:cloud-sun" : "lucide:cloud-moon",
         };
       }
-      if (code === 3) return { label: zh ? "阴" : "Overcast", icon: GLYPHS.cloud, tint: null, tray: "lucide:cloud" };
-      if (code <= 48) return { label: zh ? "雾" : "Fog", icon: GLYPHS.fog, tint: null, tray: "lucide:cloud-fog" };
-      if (code <= 57) return { label: zh ? "毛毛雨" : "Drizzle", icon: GLYPHS.drizzle, tint: "accent", tray: "lucide:cloud-drizzle" };
+      if (code === 3) return { label: tl(lang, "阴", "Overcast", "曇り", "Пасмурно"), icon: GLYPHS.cloud, tint: null, tray: "lucide:cloud" };
+      if (code <= 48) return { label: tl(lang, "雾", "Fog", "霧", "Туман"), icon: GLYPHS.fog, tint: null, tray: "lucide:cloud-fog" };
+      if (code <= 57) return { label: tl(lang, "毛毛雨", "Drizzle", "霧雨", "Морось"), icon: GLYPHS.drizzle, tint: "accent", tray: "lucide:cloud-drizzle" };
       if (code <= 67 || (code >= 80 && code <= 82)) {
-        return { label: code >= 80 ? (zh ? "阵雨" : "Showers") : (zh ? "小雨" : "Rain"), icon: GLYPHS.rain, tint: "accent", tray: "lucide:cloud-rain" };
+        return {
+          label: code >= 80
+            ? tl(lang, "阵雨", "Showers", "にわか雨", "Ливень")
+            : tl(lang, "小雨", "Rain", "雨", "Дождь"),
+          icon: GLYPHS.rain,
+          tint: "accent",
+          tray: "lucide:cloud-rain",
+        };
       }
       if (code <= 77 || code === 85 || code === 86) {
-        return { label: zh ? "降雪" : "Snow", icon: GLYPHS.snow, tint: null, tray: "lucide:cloud-snow" };
+        return { label: tl(lang, "降雪", "Snow", "雪", "Снег"), icon: GLYPHS.snow, tint: null, tray: "lucide:cloud-snow" };
       }
-      return { label: zh ? "雷暴" : "Thunderstorm", icon: GLYPHS.storm, tint: "warning", tray: "lucide:cloud-lightning" };
+      return { label: tl(lang, "雷暴", "Thunderstorm", "雷雨", "Гроза"), icon: GLYPHS.storm, tint: "warning", tray: "lucide:cloud-lightning" };
     }
 
     const PANEL_W = 300;
     const PAD = 16;
-    const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const WEEKDAYS_BY_LANG = {
+      zh: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+      en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+      ja: ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"],
+      ru: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
+    };
     const fmtDeg = v => Math.round(v) + "°";
     const hourText = iso => String(iso || "").slice(11, 13);
-    const dayText = (iso, idx, zh) => {
-      if (idx === 0) return zh ? "今天" : "Today";
+    const dayText = (iso, idx, lang) => {
+      if (idx === 0) return tl(lang, "今天", "Today", "今日", "Сегодня");
       const wd = new Date(iso + "T12:00:00Z").getUTCDay();
-      return (zh ? WEEKDAYS_ZH : WEEKDAYS_EN)[wd];
+      return (WEEKDAYS_BY_LANG[lang] || WEEKDAYS_BY_LANG.en)[wd];
     };
 
     let state = null;
@@ -273,34 +297,34 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       );
     }
 
-    function refreshActionBtn(onRefresh, zh) {
+    function refreshActionBtn(onRefresh, lang) {
       if (pending) {
-        return actionBtn(GLYPHS.refresh, zh ? "正在刷新…" : "Refreshing...", null, true, "accent", "accentSurface");
+        return actionBtn(GLYPHS.refresh, tl(lang, "正在刷新…", "Refreshing...", "更新中…", "Обновление…"), null, true, "accent", "accentSurface");
       }
       if (refreshStatus === "ok") {
-        return actionBtn(GLYPHS.check, zh ? "已更新" : "Updated", onRefresh, false, "success", "successSurface");
+        return actionBtn(GLYPHS.check, tl(lang, "已更新", "Updated", "更新済み", "Обновлено"), onRefresh, false, "success", "successSurface");
       }
       if (refreshStatus === "error") {
-        return actionBtn(GLYPHS.alert, lastError ? (zh ? "刷新失败：" : "Refresh failed: ") + lastError : (zh ? "刷新失败" : "Refresh failed"), onRefresh, false, "danger", "dangerSurface");
+        return actionBtn(GLYPHS.alert, lastError ? tl(lang, "刷新失败：", "Refresh failed: ", "更新失敗：", "Ошибка обновления: ") + lastError : tl(lang, "刷新失败", "Refresh failed", "更新失敗", "Ошибка обновления"), onRefresh, false, "danger", "dangerSurface");
       }
-      return actionBtn(GLYPHS.refresh, zh ? "刷新" : "Refresh", onRefresh, false);
+      return actionBtn(GLYPHS.refresh, tl(lang, "刷新", "Refresh", "更新", "Обновить"), onRefresh, false);
     }
 
-    function headerRow(place, fallbackName, onRefresh, zh) {
+    function headerRow(place, fallbackName, onRefresh, lang) {
       return h(
         "Row",
         { alignItems: "center", gap: 6, height: 26 },
         iconNode(GLYPHS.pin, 13, "textMuted"),
-        h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, minWidth: 0, shrink: 1 }, place ? place.name : fallbackName || (zh ? "天气" : "Weather")),
+        h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, minWidth: 0, shrink: 1 }, place ? place.name : fallbackName || tl(lang, "天气", "Weather", "天気", "Погода")),
         place && place.region ? mutedText(place.region, { singleLine: true, shrink: 1, minWidth: 0 }) : null,
         h("Spacer"),
-        actionBtn(GLYPHS.external, zh ? "天气数据由 Open-Meteo.com 提供" : "Weather data by Open-Meteo.com", () => $metrix.openURL("https://open-meteo.com/")),
-        refreshActionBtn(onRefresh, zh)
+        actionBtn(GLYPHS.external, tl(lang, "天气数据由 Open-Meteo.com 提供", "Weather data by Open-Meteo.com", "天気データ提供: Open-Meteo.com", "Данные погоды: Open-Meteo.com"), () => $metrix.openURL("https://open-meteo.com/")),
+        refreshActionBtn(onRefresh, lang)
       );
     }
 
-    function heroBlock(d, zh) {
-      const cond = conditionFor(d.code, d.day, zh);
+    function heroBlock(d, lang) {
+      const cond = conditionFor(d.code, d.day, lang);
       const today = d.days[0];
       const metric = (svgStr, val, tip) =>
         h("Row", { gap: 4, alignItems: "center", tooltip: tip },
@@ -329,23 +353,23 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
         h(
           "Row",
           { gap: 12, wrap: true },
-          metric(GLYPHS.feels, fmtDeg(d.feels), zh ? "体感温度" : "Feels like"),
-          metric(GLYPHS.wind, Math.round(d.wind) + " " + (d.imperial ? "mph" : "km/h"), zh ? "风速" : "Wind"),
-          metric(GLYPHS.humidity, Math.round(d.humidity) + "%", zh ? "相对湿度" : "Humidity"),
-          metric(GLYPHS.rainChance, Number.isFinite(today.rain) ? Math.round(today.rain) + "%" : "—", zh ? "今日降水概率" : "Chance of rain today")
+          metric(GLYPHS.feels, fmtDeg(d.feels), tl(lang, "体感温度", "Feels like", "体感温度", "Ощущается как")),
+          metric(GLYPHS.wind, Math.round(d.wind) + " " + (d.imperial ? "mph" : "km/h"), tl(lang, "风速", "Wind", "風速", "Ветер")),
+          metric(GLYPHS.humidity, Math.round(d.humidity) + "%", tl(lang, "相对湿度", "Humidity", "湿度", "Влажность")),
+          metric(GLYPHS.rainChance, Number.isFinite(today.rain) ? Math.round(today.rain) + "%" : "—", tl(lang, "今日降水概率", "Chance of rain today", "今日の降水確率", "Вероятность осадков"))
         )
       );
     }
 
-    function hourlyBlock(d, zh) {
+    function hourlyBlock(d, lang) {
       const cols = d.hours.filter((_, i) => i % 2 === 0).slice(0, 7);
       const showWet = cols.some(x => x.rain >= 30);
       const colNode = (x, i) => {
-        const cond = conditionFor(x.code, x.day, zh);
+        const cond = conditionFor(x.code, x.day, lang);
         return h(
           "Column",
           { grow: 1, basis: 0, minWidth: 0, alignItems: "center", gap: 5 },
-          mutedText(i === 0 ? (zh ? "现在" : "Now") : hourText(x.t), { fontSize: 11, fontFeatures: "tnum", singleLine: true }),
+          mutedText(i === 0 ? tl(lang, "现在", "Now", "現在", "Сейчас") : hourText(x.t), { fontSize: 11, fontFeatures: "tnum", singleLine: true }),
           iconNode(cond.icon, 18, cond.tint),
           h("Text", { fontSize: 13, fontWeight: 600, fontFeatures: "tnum", singleLine: true }, fmtDeg(x.temp)),
           showWet ? h("Text", { fontSize: 10, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : " ") : null
@@ -366,7 +390,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
           strokeWidth: 2,
           xDomain: [-0.5, cols.length - 0.5],
           series: [{
-            name: zh ? "气温" : "Temperature",
+            name: tl(lang, "气温", "Temperature", "気温", "Температура"),
             color: "accent",
             fill: { from: 0.16, to: 0 },
             points: d.hours.slice(0, 13).map((x, i) => ({ x: i / 2, y: x.temp })),
@@ -375,19 +399,20 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       );
     }
 
-    function dailyBlock(d, zh) {
+    function dailyBlock(d, lang) {
       const minT = Math.min(...d.days.map(x => x.lo));
       const maxT = Math.max(...d.days.map(x => x.hi));
       const span = Math.max(maxT - minT, 1);
+      const dayColW = lang === "zh" ? 42 : lang === "ru" ? 56 : 46;
       return h(
         "Column",
         { gap: 2 },
         d.days.map((x, i) => {
-          const cond = conditionFor(x.code, true, zh);
+          const cond = conditionFor(x.code, true, lang);
           return h(
             "Row",
             { key: x.t, height: 26, alignItems: "center", gap: 8 },
-            h("Text", { width: zh ? 42 : 46, fontSize: 13, fontWeight: i === 0 ? 600 : 500, singleLine: true }, dayText(x.t, i, zh)),
+            h("Text", { width: dayColW, fontSize: 13, fontWeight: i === 0 ? 600 : 500, singleLine: true }, dayText(x.t, i, lang)),
             h("Row", { width: 22, justify: "center" }, iconNode(cond.icon, 16, cond.tint)),
             h("Text", { width: 30, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
             h("Text", { width: 28, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.lo)),
@@ -422,13 +447,13 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       ];
     }
 
-    function errorView(message, retry, zh) {
+    function errorView(message, retry, lang) {
       return h(
         "Column",
         { grow: 1, alignItems: "center", justify: "center", gap: 8, padding: [0, 12] },
         iconNode(GLYPHS.alert, 22, "danger"),
         h("Text", { fontSize: 13, fontWeight: 600, textAlign: "center", wrap: true }, message),
-        h("Button", { onClick: retry }, zh ? "重试" : "Try again")
+        h("Button", { onClick: retry }, tl(lang, "重试", "Try again", "再試行", "Повторить"))
       );
     }
 
@@ -439,15 +464,15 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
         await triggerLoad(env);
       },
       render(env) {
-        const zh = !!(env && env.lang === "zh");
+        const lang = normLang(env);
         const refresh = () => { void triggerLoad(env, true); };
-        const cond = state ? conditionFor(state.code, state.day, zh) : null;
+        const cond = state ? conditionFor(state.code, state.day, lang) : null;
         const tray = {
           title: state ? fmtDeg(state.temp) : "",
           ...(cond ? { icon: cond.tray, iconTemplate: true } : {}),
-          tooltip: state ? state.place.name + " · " + cond.label : (zh ? "天气" : "Weather"),
+          tooltip: state ? state.place.name + " · " + cond.label : tl(lang, "天气", "Weather", "天気", "Погода"),
           error: lastError || "",
-          menu: [{ label: zh ? "刷新" : "Refresh", onClick: refresh }],
+          menu: [{ label: tl(lang, "刷新", "Refresh", "更新", "Обновить"), onClick: refresh }],
         };
         let sections;
         if (state) {
@@ -457,14 +482,14 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
                   iconNode(GLYPHS.alert, 12, "danger"),
                   h("Text", { fontSize: 12, textColor: "danger", wrap: true, shrink: 1 }, lastError))
               : null,
-            heroBlock(state, zh),
+            heroBlock(state, lang),
             divider(),
-            hourlyBlock(state, zh),
+            hourlyBlock(state, lang),
             divider(),
-            dailyBlock(state, zh),
+            dailyBlock(state, lang),
           ];
         } else if (lastError) {
-          sections = [errorView(lastError, refresh, zh)];
+          sections = [errorView(lastError, refresh, lang)];
         } else {
           sections = skeletonView();
         }
@@ -482,7 +507,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
               gap: 14,
               shortcuts: { "CmdOrCtrl+R": refresh },
             },
-            headerRow(state && state.place, String(((env && env.inputs) || {}).location ?? "").trim(), refresh, zh),
+            headerRow(state && state.place, String(((env && env.inputs) || {}).location ?? "").trim(), refresh, lang),
             h("Scroll", { grow: 1, minHeight: 0, fillWidth: true }, h("Column", { fillWidth: true, gap: 14 }, ...sections))
           ),
         };

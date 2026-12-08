@@ -54,21 +54,61 @@ type WidgetSpec struct {
 	Icon         string             `json:"icon"`
 	ZhName       string             `json:"zhName"`
 	EnName       string             `json:"enName"`
+	JaName       string             `json:"jaName,omitempty"`
+	RuName       string             `json:"ruName,omitempty"`
 	DescZh       string             `json:"descZh"`
 	DescEn       string             `json:"descEn"`
+	DescJa       string             `json:"descJa,omitempty"`
+	DescRu       string             `json:"descRu,omitempty"`
 	DefaultColor string             `json:"defaultColor,omitempty"`
 	Capabilities WidgetCapabilities `json:"capabilities"`
 	Swappable    []string           `json:"swappable,omitempty"`
 	SchemaHint   string             `json:"schemaHint,omitempty"`
 }
 
+// DisplayName returns the localized name of the widget type, falling back to English.
+func (s WidgetSpec) DisplayName(lang string) string {
+	switch lang {
+	case "zh":
+		return s.ZhName
+	case "ja":
+		if s.JaName != "" {
+			return s.JaName
+		}
+	case "ru":
+		if s.RuName != "" {
+			return s.RuName
+		}
+	}
+	return s.EnName
+}
+
+// Description returns the localized description of the widget type, falling back to English.
+func (s WidgetSpec) Description(lang string) string {
+	switch lang {
+	case "zh":
+		return s.DescZh
+	case "ja":
+		if s.DescJa != "" {
+			return s.DescJa
+		}
+	case "ru":
+		if s.DescRu != "" {
+			return s.DescRu
+		}
+	}
+	return s.DescEn
+}
+
 // WidgetSpecs is the authoritative registry of all built-in component types.
 var WidgetSpecs = []WidgetSpec{
 	{
 		Type: "line", Category: CategoryPlot, Icon: "chart-line",
-		ZhName: "折线图表", EnName: "Line chart",
+		ZhName: "折线图表", EnName: "Line chart", JaName: "折れ線グラフ", RuName: "Линейный график",
 		DescZh:       "经典数值走势曲线，支持折线/面积/柱状/阶梯/网格等多种样式",
 		DescEn:       "Time-series trend chart with line, area, bar, step, and grid styles",
+		DescJa:       "数値の推移を表すチャート（折れ線・面・棒・階段・グリッドに対応）",
+		DescRu:       "График динамики со стилями: линия, область, столбцы, ступени и сетка",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"line", "dot", "barh", "table"},
@@ -76,9 +116,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "dot", Category: CategoryPlot, Icon: "chart-scatter",
-		ZhName: "散点图", EnName: "Dot chart",
+		ZhName: "散点图", EnName: "Dot chart", JaName: "ドットチャート", RuName: "Точечный график",
 		DescZh:       "离散数据点与连线分布图",
 		DescEn:       "Discrete points and connected dot series",
+		DescJa:       "離散データ点と連結ドットの分布図",
+		DescRu:       "Дискретные точки и соединённые серии",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"dot", "line", "barh", "table"},
@@ -86,9 +128,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "candle", Category: CategoryPlot, Icon: "candlestick-chart",
-		ZhName: "K 线图", EnName: "Candlestick",
+		ZhName: "K 线图", EnName: "Candlestick", JaName: "ローソク足", RuName: "Свечной график",
 		DescZh:       "金融 OHLC 蜡烛图、空心 K 线、美国线与收盘线",
 		DescEn:       "Financial OHLC candles, hollow candles, OHLC bars, and close lines",
+		DescJa:       "金融 OHLC ローソク足・白抜きローソク・アメリカンバー・終値ライン",
+		DescRu:       "Финансовые свечи OHLC, полые свечи, бары OHLC и линия закрытия",
 		DefaultColor: "#E5484D",
 		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"candle", "table"},
@@ -96,9 +140,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "gauge", Category: CategoryProgress, Icon: "gauge",
-		ZhName: "额度仪表环", EnName: "Quota gauge",
+		ZhName: "额度仪表环", EnName: "Quota gauge", JaName: "クオータゲージ", RuName: "Шкала квоты",
 		DescZh:       "已用与总额度环形仪表盘，显示剩余比例与重置周期",
 		DescEn:       "Used vs limit ring gauge showing remaining share and reset cycle",
+		DescJa:       "使用量と上限を示すリングゲージ（残量割合とリセット周期付き）",
+		DescRu:       "Кольцевой индикатор расхода и лимита с остатком и циклом сброса",
 		DefaultColor: "#10B981",
 		Capabilities: WidgetCapabilities{TopAligned: true, SupportsTable: true},
 		Swappable:    []string{"gauge", "progressBar", "table"},
@@ -106,9 +152,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "barh", Category: CategoryData, Icon: "chart-bar-big",
-		ZhName: "横向柱状图", EnName: "Horizontal bars",
+		ZhName: "横向柱状图", EnName: "Horizontal bars", JaName: "横棒グラフ", RuName: "Горизонтальные полосы",
 		DescZh:       "多类别数值横向排名对比条",
 		DescEn:       "Horizontal comparison bars across categories",
+		DescJa:       "カテゴリ別の数値を横棒で比較表示",
+		DescRu:       "Горизонтальные полосы для сравнения категорий",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{Interactive: true, SupportsTable: true},
 		Swappable:    []string{"barh", "donut", "table"},
@@ -116,9 +164,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "combo", Category: CategoryPlot, Icon: "activity",
-		ZhName: "组合图表", EnName: "Combo chart",
+		ZhName: "组合图表", EnName: "Combo chart", JaName: "コンボチャート", RuName: "Комбинированный график",
 		DescZh:       "走势曲线与侧边指标环组合展示",
 		DescEn:       "Trend curve combined with side indicator rings",
+		DescJa:       "推移グラフとサイド指標リングの組み合わせ表示",
+		DescRu:       "График динамики в сочетании с боковыми кольцевыми индикаторами",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"combo", "line", "table"},
@@ -126,9 +176,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "heat", Category: CategoryData, Icon: "layout-grid",
-		ZhName: "热力表格", EnName: "Heat grid",
+		ZhName: "热力表格", EnName: "Heat grid", JaName: "ヒートグリッド", RuName: "Тепловая таблица",
 		DescZh:       "二维矩阵热力着色表，点击单元格查看详情",
 		DescEn:       "2D color-coded heat matrix with clickable cell details",
+		DescJa:       "2次元のカラーマトリクス表（セルをクリックして詳細表示）",
+		DescRu:       "Двумерная тепловая матрица с деталями по нажатию на ячейку",
 		DefaultColor: "#F59E0B",
 		Capabilities: WidgetCapabilities{Interactive: true, SupportsTable: true},
 		Swappable:    []string{"heat", "table"},
@@ -136,9 +188,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "panels", Category: CategoryPlot, Icon: "chart-column",
-		ZhName: "联动多面板", EnName: "Stacked panels",
+		ZhName: "联动多面板", EnName: "Stacked panels", JaName: "連動マルチパネル", RuName: "Связанные панели",
 		DescZh:       "上下叠放多个子图并共享十字准星联动读数",
 		DescEn:       "Vertically stacked sub-charts sharing a synchronized crosshair",
+		DescJa:       "縦に並べた複数サブチャート（クロスヘア連動付き）",
+		DescRu:       "Вертикальный стек графиков с общим синхронным перекрестием",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"panels", "table"},
@@ -146,9 +200,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "progress", Category: CategoryProgress, Icon: "zap",
-		ZhName: "进度条（兼容）", EnName: "Progress bars",
+		ZhName: "进度条（兼容）", EnName: "Progress bars", JaName: "プログレスバー", RuName: "Шкалы прогресса",
 		DescZh:       "经典完成度进度条（推荐使用独立 progressBar 字段）",
 		DescEn:       "Legacy progress bars (prefer standalone progressBar field)",
+		DescJa:       "従来の達成度バー（独立した progressBar フィールドを推奨）",
+		DescRu:       "Классические полосы прогресса (рекомендуется поле progressBar)",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"progressBar", "progressRing", "table"},
@@ -156,9 +212,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "progressBar", Category: CategoryProgress, Icon: "zap",
-		ZhName: "霓虹进度条", EnName: "Neon progress bar",
+		ZhName: "霓虹进度条", EnName: "Neon progress bar", JaName: "ネオンプログレスバー", RuName: "Неоновый прогресс-бар",
 		DescZh:       "独立进度条组件，支持霓虹发光 / 渐变 / 纯色 / 分段风格，无图表外壳",
 		DescEn:       "Standalone progress bar with neon glow, gradient, solid, and segmented styles",
+		DescJa:       "ネオン発光・グラデーション・単色・分割スタイル対応の独立プログレスバー",
+		DescRu:       "Отдельный прогресс-бар: неон, градиент, сплошной и сегментный стили",
 		DefaultColor: "#00F5D4",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"progressBar", "progressRing", "table"},
@@ -166,9 +224,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "progressRing", Category: CategoryProgress, Icon: "gauge",
-		ZhName: "完成度圆环", EnName: "Progress rings",
+		ZhName: "完成度圆环", EnName: "Progress rings", JaName: "アクティビティリング", RuName: "Кольца прогресса",
 		DescZh:       "并排或同心圆环展示多项目标完成度",
 		DescEn:       "Side-by-side or concentric activity completion rings",
+		DescJa:       "並列または同心円リングで複数目標の達成度を表示",
+		DescRu:       "Кольца прогресса целей рядом или концентрически",
 		DefaultColor: "#F43F5E",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"progressRing", "progressBar", "table"},
@@ -176,9 +236,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "calendar", Category: CategoryTime, Icon: "calendar-days",
-		ZhName: "农历日历", EnName: "Lunar calendar",
+		ZhName: "农历日历", EnName: "Lunar calendar", JaName: "旧暦カレンダー", RuName: "Лунный календарь",
 		DescZh:       "月历视图，内置农历、节气与节假日标记，支持点选查看",
 		DescEn:       "Monthly calendar with lunar dates, solar terms, and holiday badges",
+		DescJa:       "旧暦・二十四節気・祝日マーク付きの月間カレンダー",
+		DescRu:       "Календарь на месяц с лунными датами, сезонами и праздниками",
 		DefaultColor: "#2563EB",
 		Capabilities: WidgetCapabilities{HasDetail: true, TopAligned: true, Interactive: true, SupportsTable: false},
 		Swappable:    []string{"calendar"},
@@ -186,9 +248,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "donut", Category: CategoryData, Icon: "circle-dollar-sign",
-		ZhName: "环形占比", EnName: "Donut share",
+		ZhName: "环形占比", EnName: "Donut share", JaName: "ドーナツチャート", RuName: "Кольцевая диаграмма",
 		DescZh:       "多分类占比圆环与互动图例，悬停/点击查看单项详情",
 		DescEn:       "Multi-slice share breakdown donut with interactive legend highlight",
+		DescJa:       "カテゴリ別の構成比を示すドーナツグラフと凡例ハイライト",
+		DescRu:       "Кольцевая диаграмма долей с интерактивной легендой",
 		DefaultColor: "#3B82F6",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"donut", "barh", "table"},
@@ -196,9 +260,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "checklist", Category: CategoryLayout, Icon: "activity",
-		ZhName: "待办清单", EnName: "Checklist",
+		ZhName: "待办清单", EnName: "Checklist", JaName: "チェックリスト", RuName: "Чек-лист",
 		DescZh:       "带完成状态、徽章与整体进度条的任务/习惯列表",
 		DescEn:       "Interactive task/habit checklist with badges and completion progress",
+		DescJa:       "完了状態・バッジ・全体進捗バー付きのタスク／習慣リスト",
+		DescRu:       "Список задач и привычек со статусами, тегами и общим прогрессом",
 		DefaultColor: "#10B981",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"checklist", "table"},
@@ -206,9 +272,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "kv", Category: CategoryLayout, Icon: "file-spreadsheet",
-		ZhName: "状态面板", EnName: "Status KV",
+		ZhName: "状态面板", EnName: "Status KV", JaName: "ステータスパネル", RuName: "Панель статуса",
 		DescZh:       "键值指标与健康状态点面板，支持点击复制数值",
 		DescEn:       "Key-value status panel with status dots, pills, and click-to-copy",
+		DescJa:       "ステータスドットとバッジ付きのキー・バリューパネル（クリックでコピー）",
+		DescRu:       "Панель показателей «ключ-значение» с индикаторами и копированием",
 		DefaultColor: "#38BDF8",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"kv", "table"},
@@ -216,9 +284,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "countdown", Category: CategoryTime, Icon: "bell",
-		ZhName: "目标倒计时", EnName: "Countdown",
+		ZhName: "目标倒计时", EnName: "Countdown", JaName: "カウントダウン", RuName: "Обратный отсчёт",
 		DescZh:       "重要日期倒数/纪念日计时与可选时间进度条",
 		DescEn:       "Target date countdown / anniversary cards with optional progress bar",
+		DescJa:       "目標日までのカウントダウン・記念日カード（進捗バー対応）",
+		DescRu:       "Карточки обратного отсчёта до важных дат и годовщин",
 		DefaultColor: "#A855F7",
 		Capabilities: WidgetCapabilities{SelfHero: true, TopAligned: true, SupportsTable: true},
 		Swappable:    []string{"countdown", "table"},
@@ -226,9 +296,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "clock", Category: CategoryTime, Icon: "calendar-days",
-		ZhName: "世界时钟", EnName: "World clock",
+		ZhName: "世界时钟", EnName: "World clock", JaName: "世界時計", RuName: "Мировые часы",
 		DescZh:       "指针表盘 / 数字 / 多时区世界时钟，支持界面切换制式与样式",
 		DescEn:       "Analog dial, digital, and multi-timezone world clock",
+		DescJa:       "アナログ文字盤・デジタル・マルチタイムゾーン世界時計",
+		DescRu:       "Аналоговые, цифровые и мировые часы для разных часовых поясов",
 		DefaultColor: "#F59E0B",
 		Capabilities: WidgetCapabilities{SelfHero: true, TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"clock", "table"},
@@ -236,9 +308,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "contrib", Category: CategoryData, Icon: "sparkles",
-		ZhName: "打卡热力格", EnName: "Activity grid",
+		ZhName: "打卡热力格", EnName: "Activity grid", JaName: "アクティビティグリッド", RuName: "Сетка активности",
 		DescZh:       "7 行 GitHub 风格习惯打卡活跃矩阵，支持点选日期详情",
 		DescEn:       "7-row GitHub-style activity heatmap with clickable day details",
+		DescJa:       "7行の GitHub 風習慣トラッカーマトリクス（日付タップで詳細）",
+		DescRu:       "7-строчная матрица привычек в стиле GitHub с деталями по дням",
 		DefaultColor: "#22C55E",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"contrib", "table"},
@@ -246,9 +320,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "table", Category: CategoryData, Icon: "file-spreadsheet",
-		ZhName: "数据表格", EnName: "Data table",
+		ZhName: "数据表格", EnName: "Data table", JaName: "データテーブル", RuName: "Таблица данных",
 		DescZh:       "结构化数据表组件，支持列对齐、徽章/涨跌着色、排序、搜索与 CSV 导出",
 		DescEn:       "Structured data table with sorting, search, status/delta badges, and CSV export",
+		DescJa:       "並び替え・検索・バッジ・CSV エクスポート対応のデータテーブル",
+		DescRu:       "Структурированная таблица с сортировкой, поиском, бейджами и CSV-экспортом",
 		DefaultColor: "#2563EB",
 		Capabilities: WidgetCapabilities{TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"table", "kv"},
@@ -256,9 +332,11 @@ var WidgetSpecs = []WidgetSpec{
 	},
 	{
 		Type: "bento", Category: CategoryLayout, Icon: "layout-grid",
-		ZhName: "Bento 看板", EnName: "Bento dashboard",
+		ZhName: "Bento 看板", EnName: "Bento dashboard", JaName: "Bento ボード", RuName: "Bento-панель",
 		DescZh:       "嵌套式 Bento 看板：左侧主指标，右侧探针点阵格，底部汇总胶囊与详情表",
 		DescEn:       "Nested Bento dashboard with hero block, probe dot-matrix grid, summary pills, and detail table",
+		DescJa:       "ネスト型 Bento ボード（主要指標・ドットマトリクス・集計ピル・詳細表）",
+		DescRu:       "Панель Bento: главный блок, матрица проверок, сводные плашки и таблица",
 		DefaultColor: "#22C55E",
 		Capabilities: WidgetCapabilities{SelfHero: true, TopAligned: true, Interactive: true, SupportsTable: true},
 		Swappable:    []string{"bento", "table"},
@@ -385,15 +463,117 @@ func canSwapResult(res Result, base, target string) bool {
 	return false
 }
 
+var tableTermsJA = map[string]string{
+	"Time":       "時間",
+	"Open":       "始値",
+	"High":       "高値",
+	"Low":        "安値",
+	"Close":      "終値",
+	"Change":     "騰落率",
+	"Label":      "ラベル",
+	"Row":        "項目",
+	"Average":    "平均",
+	"Item":       "項目",
+	"Used":       "使用済み",
+	"Limit":      "上限",
+	"Left":       "残り",
+	"Share":      "割合",
+	"Reset":      "リセット",
+	"Category":   "カテゴリ",
+	"Value":      "数値",
+	"Unit":       "単位",
+	"Todo":       "未完了",
+	"Done":       "完了",
+	"Status":     "状態",
+	"Task":       "タスク",
+	"Tag":        "タグ",
+	"Note":       "メモ",
+	"Metric":     "指標",
+	"Badge":      "バッジ",
+	"Event":      "イベント",
+	"Target":     "目標日",
+	"Start":      "開始日",
+	"Region":     "地域",
+	"UTC Offset": "UTC 時差",
+	"Timeout":    "タイムアウト",
+	"Site":       "サイト",
+	"Group":      "グループ",
+	"Latency":    "遅延",
+	"Success":    "成功率",
+	"Node":       "ノード",
+	"Date":       "日付",
+	"Series %d":  "系列 %d",
+	"Caption":    "説明",
+	"Source":     "ソース",
+	"URL":        "画像 URL",
+	"Current":    "現在",
+	"Progress":   "進捗",
+}
+
+var tableTermsRU = map[string]string{
+	"Time":       "Время",
+	"Open":       "Откр.",
+	"High":       "Макс.",
+	"Low":        "Мин.",
+	"Close":      "Закр.",
+	"Change":     "Изм.",
+	"Label":      "Метка",
+	"Row":        "Строка",
+	"Average":    "Среднее",
+	"Item":       "Элемент",
+	"Used":       "Исп.",
+	"Limit":      "Лимит",
+	"Left":       "Ост.",
+	"Share":      "Доля",
+	"Reset":      "Сброс",
+	"Category":   "Категория",
+	"Value":      "Значение",
+	"Unit":       "Ед.",
+	"Todo":       "В плане",
+	"Done":       "Готово",
+	"Status":     "Статус",
+	"Task":       "Задача",
+	"Tag":        "Тег",
+	"Note":       "Заметка",
+	"Metric":     "Метрика",
+	"Badge":      "Бейдж",
+	"Event":      "Событие",
+	"Target":     "Цель",
+	"Start":      "Начало",
+	"Region":     "Регион",
+	"UTC Offset": "Сдвиг UTC",
+	"Timeout":    "Тайм-аут",
+	"Site":       "Сайт",
+	"Group":      "Группа",
+	"Latency":    "Задержка",
+	"Success":    "Успех",
+	"Node":       "Узел",
+	"Date":       "Дата",
+	"Series %d":  "Серия %d",
+	"Caption":    "Подпись",
+	"Source":     "Источник",
+	"URL":        "URL",
+	"Current":    "Текущ.",
+	"Progress":   "Прогресс",
+}
+
 // ExtractTable converts any widget Result into a clean tabular TableSpec so
 // every component can be viewed, sorted, searched, and exported as CSV.
 func ExtractTable(res Result, lang string) *TableSpec {
-	en := lang == "en"
 	t := func(zh, e string) string {
-		if en {
-			return e
+		switch lang {
+		case "zh":
+			return zh
+		case "ja":
+			if v, ok := tableTermsJA[e]; ok {
+				return v
+			}
+		case "ru":
+			if v, ok := tableTermsRU[e]; ok {
+				return v
+			}
 		}
-		return zh
+		return e
 	}
 	fmtNum := func(v float64) string {
 		if math.IsNaN(v) || math.IsInf(v, 0) {

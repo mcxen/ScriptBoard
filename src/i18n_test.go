@@ -20,7 +20,7 @@ func onlyEnglish(t *testing.T, tt *ui.Tester, page string) {
 			continue
 		}
 		switch s {
-		case "中文", "斤", "公斤":
+		case "中文", "日本語", "斤", "公斤":
 			continue
 		}
 		t.Errorf("%s: Chinese text on the English page: %q", page, s)
@@ -68,6 +68,21 @@ func TestLanguageSwitch(t *testing.T) {
 	}
 	requireText(t, tt, "Language")
 	requireText(t, tt, "ScriptBoard")
+
+	click(t, tt, "日本語")
+	if got := a.store.Settings().Lang; got != langJA {
+		t.Fatalf("stored language %q, want ja", got)
+	}
+	requireText(t, tt, "言語")
+	requireText(t, tt, "ScriptBoard")
+
+	click(t, tt, "Русский")
+	if got := a.store.Settings().Lang; got != langRU {
+		t.Fatalf("stored language %q, want ru", got)
+	}
+	requireText(t, tt, "Язык")
+	requireText(t, tt, "ScriptBoard")
+
 	click(t, tt, "中文")
 	requireText(t, tt, "语言")
 	requireText(t, tt, "盯盯板")
@@ -254,5 +269,246 @@ func TestBilingualMetaErrorsAndFitText(t *testing.T) {
 	}
 	if got := fitText("Network Monitor", 72, 12); !strings.HasSuffix(got, "…") {
 		t.Errorf("expected Network Monitor to truncate at 72 DIPs, got %q", got)
+	}
+}
+
+func onlyRussian(t *testing.T, tt *ui.Tester, page string) {
+	t.Helper()
+	for _, s := range tt.Texts() {
+		if !cjk.MatchString(s) {
+			continue
+		}
+		switch s {
+		case "中文", "日本語", "斤", "公斤":
+			continue
+		}
+		t.Errorf("%s: CJK text on the Russian page: %q", page, s)
+	}
+}
+
+func TestTranslationParityAndPlaceholders(t *testing.T) {
+	verbRe := regexp.MustCompile(`%(?:\[\d+\])?[-+# 0]*\d*(?:\.\d+)?[dfsvewqtxX%]`)
+	extractVerbs := func(s string) string {
+		raw := verbRe.FindAllString(s, -1)
+		out := make([]string, 0, len(raw))
+		for _, v := range raw {
+			if v == "%%" {
+				continue
+			}
+			if strings.Contains(v, "]") {
+				idx := strings.Index(v, "]")
+				v = "%" + v[idx+1:]
+			}
+			v = strings.ReplaceAll(v, "%q", "%s")
+			v = strings.ReplaceAll(v, "%02d", "%d")
+			out = append(out, v)
+		}
+		// Sort so reordered positional arguments like %[3]s, %[1]d match %d, %s.
+		for i := 0; i < len(out); i++ {
+			for j := i + 1; j < len(out); j++ {
+				if out[j] < out[i] {
+					out[i], out[j] = out[j], out[i]
+				}
+			}
+		}
+		return strings.Join(out, ",")
+	}
+
+	for k, en := range enText {
+		ja, ok := jaText[k]
+		if !ok || ja == "" {
+			t.Errorf("jaText missing or empty for key %q", k)
+		}
+		ru, ok := ruText[k]
+		if !ok || ru == "" {
+			t.Errorf("ruText missing or empty for key %q", k)
+		}
+		enV := extractVerbs(en)
+		jaV := extractVerbs(ja)
+		ruV := extractVerbs(ru)
+		if enV != jaV {
+			t.Errorf("placeholder mismatch in jaText[%q]: en=%s ja=%s (%q)", k, enV, jaV, ja)
+		}
+		if enV != ruV {
+			t.Errorf("placeholder mismatch in ruText[%q]: en=%s ru=%s (%q)", k, enV, ruV, ru)
+		}
+	}
+
+	for k := range msgEN {
+		if v, ok := msgJA[k]; !ok || v == "" {
+			t.Errorf("msgJA missing %q", k)
+		}
+		if v, ok := msgRU[k]; !ok || v == "" {
+			t.Errorf("msgRU missing %q", k)
+		}
+	}
+	for k := range wrapEN {
+		if v, ok := wrapJA[k]; !ok || v == "" {
+			t.Errorf("wrapJA missing %q", k)
+		}
+		if v, ok := wrapRU[k]; !ok || v == "" {
+			t.Errorf("wrapRU missing %q", k)
+		}
+	}
+}
+
+func TestRussianAndJapaneseSurfaces(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+
+	// Russian across main pages, settings tabs, full view, and editors.
+	aRU := newTestApp(t)
+	aRU.set.Lang = langRU
+	setLang(langRU)
+
+	tt := ui.NewTester(aRU.view, 1100, 760)
+	settle(tt)
+	requireText(t, tt, "Главная")
+	requireText(t, tt, "ScriptBoard")
+	requireText(t, tt, "Обзор")
+	onlyRussian(t, tt, "ru:home")
+
+	click(t, tt, "Виджеты")
+	onlyRussian(t, tt, "ru:edit")
+
+	click(t, tt, "Строка меню")
+	onlyRussian(t, tt, "ru:menubar")
+
+	click(t, tt, "Сообщество")
+	onlyRussian(t, tt, "ru:community")
+
+	stWin := ui.NewTester(aRU.settingsView, 780, 640)
+	settle(stWin)
+	requireText(t, stWin, "Язык")
+	for _, tab := range []string{"Внешний вид", "Данные", "Источники", "MCP-сервер", "Сообщество", "О программе"} {
+		if tab != "Внешний вид" {
+			click(t, stWin, tab)
+		}
+		onlyRussian(t, stWin, "ru:settings:"+tab)
+	}
+
+	aRU.router.Push("/full/weight")
+	settle(tt)
+	onlyRussian(t, tt, "ru:full:visual")
+	click(t, tt, "Таблица данных")
+	onlyRussian(t, tt, "ru:full:table")
+	click(t, tt, "Исходник")
+	onlyRussian(t, tt, "ru:full:raw")
+
+	aRU.router.Push("/edit/weight-data")
+	settle(tt)
+	onlyRussian(t, tt, "ru:editor:table")
+
+	// Japanese across main pages and settings tabs.
+	aJA := newTestApp(t)
+	aJA.set.Lang = langJA
+	setLang(langJA)
+
+	ttJA := ui.NewTester(aJA.view, 1100, 760)
+	settle(ttJA)
+	requireText(t, ttJA, "ホーム")
+	requireText(t, ttJA, "ScriptBoard")
+	requireText(t, ttJA, "概要")
+
+	click(t, ttJA, "ウィジェット")
+	requireText(t, ttJA, "ウィジェットを選択して詳細設定を開きます")
+
+	click(t, ttJA, "メニューバー")
+	click(t, ttJA, "コミュニティ")
+
+	stJA := ui.NewTester(aJA.settingsView, 780, 640)
+	settle(stJA)
+	requireText(t, stJA, "言語")
+	for _, tab := range []string{"外観", "データ", "データソース", "MCP サーバー", "コミュニティ", "情報"} {
+		if tab != "外観" {
+			click(t, stJA, tab)
+		}
+	}
+}
+
+func TestRussianAndJapaneseScripts(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+
+	setLang(langRU)
+	for _, sc := range a.store.Scripts() {
+		res, err := a.execute(sc, nil)
+		if err != nil {
+			t.Errorf("ru %s: %v", sc.ID, err)
+			continue
+		}
+		for _, s := range append([]string{res.Title, res.Big, res.Sub}, res.Lines...) {
+			if cjk.MatchString(s) {
+				t.Errorf("ru %s: CJK in Russian result: %q", sc.ID, s)
+			}
+		}
+		for _, st := range res.Stats {
+			if cjk.MatchString(st.Label) || cjk.MatchString(st.Value) || cjk.MatchString(st.Sub) {
+				t.Errorf("ru %s: CJK stat in Russian result: %+v", sc.ID, st)
+			}
+		}
+		m, err := a.metaOf(sc)
+		if err != nil {
+			t.Errorf("ru %s meta: %v", sc.ID, err)
+			continue
+		}
+		for _, d := range m.Dims {
+			if cjk.MatchString(d.Label) {
+				t.Errorf("ru %s: CJK dim %q", sc.ID, d.Label)
+			}
+			for _, o := range d.Options {
+				if cjk.MatchString(o.Label) {
+					t.Errorf("ru %s: CJK option %q", sc.ID, o.Label)
+				}
+			}
+		}
+	}
+
+	setLang(langJA)
+	for _, sc := range a.store.Scripts() {
+		res, err := a.execute(sc, nil)
+		if err != nil {
+			t.Errorf("ja %s: %v", sc.ID, err)
+			continue
+		}
+		if res.Title == "" && sc.ID != "cal" {
+			t.Errorf("ja %s: empty title", sc.ID)
+		}
+	}
+}
+
+func TestLocaleParsingAndEnglishFallback(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+
+	cases := []struct {
+		env  string
+		want string
+	}{
+		{"zh_CN.UTF-8", langZH},
+		{"ja_JP.UTF-8", langJA},
+		{"ru_RU.UTF-8", langRU},
+		{"en_US.UTF-8", langEN},
+		{"fr_FR.UTF-8", langEN},
+	}
+	for _, tc := range cases {
+		got, ok := parseLocaleLang(tc.env)
+		if !ok || got != tc.want {
+			t.Errorf("parseLocaleLang(%q) = (%q, %v), want (%q, true)", tc.env, got, ok, tc.want)
+		}
+	}
+
+	// Unsupported component/metadata strings fall back to English in non-ZH languages.
+	setLang(langJA)
+	if got := trMeta("Some Custom English Title"); got != "Some Custom English Title" {
+		t.Errorf("trMeta fallback in ja = %q", got)
+	}
+	if got := trMeta("Target Host"); got != "対象ホスト" {
+		t.Errorf("trMeta(Target Host) in ja = %q", got)
+	}
+	setLang(langRU)
+	if got := trMeta("Target Host"); got != "Целевой хост" {
+		t.Errorf("trMeta(Target Host) in ru = %q", got)
+	}
+	if got := trMsg("工作表是空的"); got != "Лист пуст" {
+		t.Errorf("trMsg in ru = %q", got)
 	}
 }

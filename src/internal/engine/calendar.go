@@ -6,20 +6,31 @@ import (
 	"scriptboard/src/internal/calendar"
 )
 
+func normEngineLang(lang string) string {
+	switch lang {
+	case "zh", "ja", "ru":
+		return lang
+	default:
+		return "en"
+	}
+}
+
 func finishCalendar(res *Result, in Input) {
 	if res == nil || res.Chart == nil || res.Chart.Type != "calendar" {
 		return
 	}
-	lang := in.Lang
-	if lang != "en" {
-		lang = "zh"
-	}
+	lang := normEngineLang(in.Lang)
 	day := calendar.Lookup(in.Now)
 	if res.Title == "" {
-		if lang == "en" {
-			res.Title = "Calendar"
-		} else {
+		switch lang {
+		case "zh":
 			res.Title = "日历"
+		case "ja":
+			res.Title = "カレンダー"
+		case "ru":
+			res.Title = "Календарь"
+		default:
+			res.Title = "Calendar"
 		}
 	}
 	res.Big = strconv.Itoa(day.Time.Day())
@@ -39,8 +50,15 @@ func calendarStats(day calendar.Day, lang string) []Stat {
 			holidaySub = day.Holidays[1].Name(lang)
 		}
 	}
-	lunarLabel, zodiacLabel, holidayLabel := "农历", "生肖", "节日"
-	if lang == "en" {
+	var lunarLabel, zodiacLabel, holidayLabel string
+	switch lang {
+	case "zh":
+		lunarLabel, zodiacLabel, holidayLabel = "农历", "生肖", "节日"
+	case "ja":
+		lunarLabel, zodiacLabel, holidayLabel = "旧暦", "干支", "祝日"
+	case "ru":
+		lunarLabel, zodiacLabel, holidayLabel = "Лунный", "Зодиак", "Праздник"
+	default:
 		lunarLabel, zodiacLabel, holidayLabel = "Lunar", "Zodiac", "Holiday"
 	}
 	lunar := day.LunarDate(lang)

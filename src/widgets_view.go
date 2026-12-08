@@ -844,8 +844,13 @@ func clockView(spec *engine.ClockSpec, now time.Time, width, h float32, full boo
 		})
 	}
 
-	dateStr := fmt.Sprintf("%d月%d日 %s", int(now.Month()), now.Day(), tr(weekdays[now.Weekday()]))
-	if curLang() == langEN {
+	var dateStr string
+	switch curLang() {
+	case langZH, langJA:
+		dateStr = fmt.Sprintf("%d月%d日 %s", int(now.Month()), now.Day(), tr(weekdays[now.Weekday()]))
+	case langRU:
+		dateStr = fmt.Sprintf("%02d.%02d · %s", now.Day(), int(now.Month()), tr(weekdays[now.Weekday()]))
+	default:
 		dateStr = fmt.Sprintf("%s · %s", now.Format("Jan 2"), tr(weekdays[now.Weekday()]))
 	}
 	if narrow {

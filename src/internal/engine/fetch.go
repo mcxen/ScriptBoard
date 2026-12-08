@@ -194,8 +194,8 @@ type FetchOptions struct {
 	// LiveTTL replaces TTL for the named sources: a live source counts as fresh
 	// for less than its interval, so that each run asks it again (Meta.LiveTTL).
 	LiveTTL map[string]time.Duration
-	// Lang is the language of the messages a source's error carries: "zh" or
-	// "en"; anything else is English.
+	// Lang is the language of the messages a source's error carries: "zh", "en",
+	// "ja", or "ru"; anything else falls back to English.
 	Lang string
 	// CacheSalt isolates cached responses when host credential revisions change.
 	CacheSalt string
@@ -203,18 +203,30 @@ type FetchOptions struct {
 
 // offlineWord is why a source gave no request: the app is offline.
 func offlineWord(lang string) string {
-	if lang == "zh" {
+	switch lang {
+	case "zh":
 		return "离线模式"
+	case "ja":
+		return "オフラインモード"
+	case "ru":
+		return "автономный режим"
+	default:
+		return "offline mode"
 	}
-	return "offline mode"
 }
 
 // offlineNothing is the error of a source that is offline with nothing saved.
 func offlineNothing(lang string) string {
-	if lang == "zh" {
+	switch lang {
+	case "zh":
 		return "离线模式，没有缓存的数据"
+	case "ja":
+		return "オフラインモード：キャッシュされたデータがありません"
+	case "ru":
+		return "автономный режим: нет кэшированных данных"
+	default:
+		return "offline mode: nothing cached"
 	}
-	return "offline mode: nothing cached"
 }
 
 // FetchCached loads every source at the same time, through the cache. For each:

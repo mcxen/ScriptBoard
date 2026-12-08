@@ -312,11 +312,7 @@ func (a *app) visualTemplateGrid(compact bool) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(func() {
 				iconBadge(tpl.Icon, col, 26)
 				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-					name := tpl.Zh
-					if curLang() == langEN {
-						name = tpl.En
-					}
-					ui.Text(name).Style(s.FontSize(fsSmall), s.FontWeight(600), s.NoWrap(true))
+					ui.Text(tpl.DisplayName(curLang())).Style(s.FontSize(fsSmall), s.FontWeight(600), s.NoWrap(true))
 					if !compact {
 						ui.Text(tr(tpl.Note)).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.LineHeight(1.25))
 					}
@@ -487,14 +483,11 @@ func (a *app) visualCodeAdvancedSection(compact bool, includeCookie bool, cookie
 
 func (a *app) iconPickerPanel() {
 	p := pal()
+	lang := curLang()
 	cats := iconcat.Categories
 	catLabels := make([]string, len(cats))
 	for i, g := range cats {
-		if curLang() == langEN {
-			catLabels[i] = g.En
-		} else {
-			catLabels[i] = g.Zh
-		}
+		catLabels[i] = g.Label(lang)
 	}
 	if a.visual.iconCat < 0 || a.visual.iconCat >= len(cats) {
 		a.visual.iconCat = 0
@@ -543,11 +536,7 @@ func (a *app) iconPickerPanel() {
 				b.Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 						ui.Icon(icon(it.Name)).Style(s.FontSize(15), s.TextColor(p.text))
-						lbl := it.Zh
-						if curLang() == langEN {
-							lbl = it.En
-						}
-						ui.Text(lbl).Style(s.FontSize(fsTiny), s.NoWrap(true))
+						ui.Text(it.Label(lang)).Style(s.FontSize(fsTiny), s.NoWrap(true))
 					})
 				})
 			}

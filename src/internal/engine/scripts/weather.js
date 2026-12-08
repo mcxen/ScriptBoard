@@ -1,26 +1,29 @@
 // 七日天气：所选城市的最高、最低气温，来自 open-meteo（无需 key）。
 // 网络失败时用示例数据，并在 lines 里标明。
-// 语言：meta({lang}) 和 render(ctx) 都带 lang（"zh" 或 "en"）。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
+// 语言：meta({lang}) 和 render(ctx) 都带 lang（"zh"、"en"、"ja"、"ru"）。
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
 // 城市是 vars 里的一个变量：要加城市，在 CITIES 里加一行即可。
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 // value 是接口需要的坐标，直接填进地址的 {city} 位置。
 const CITIES = [
-  { value: "latitude=31.23&longitude=121.47", zh: "上海", en: "Shanghai" },
-  { value: "latitude=39.90&longitude=116.41", zh: "北京", en: "Beijing" },
-  { value: "latitude=23.13&longitude=113.26", zh: "广州", en: "Guangzhou" },
-  { value: "latitude=22.54&longitude=114.06", zh: "深圳", en: "Shenzhen" },
-  { value: "latitude=30.27&longitude=120.15", zh: "杭州", en: "Hangzhou" },
-  { value: "latitude=30.57&longitude=104.07", zh: "成都", en: "Chengdu" },
+  { value: "latitude=31.23&longitude=121.47", zh: "上海", en: "Shanghai", ja: "上海", ru: "Шанхай" },
+  { value: "latitude=39.90&longitude=116.41", zh: "北京", en: "Beijing", ja: "北京", ru: "Пекин" },
+  { value: "latitude=23.13&longitude=113.26", zh: "广州", en: "Guangzhou", ja: "広州", ru: "Гуанчжоу" },
+  { value: "latitude=22.54&longitude=114.06", zh: "深圳", en: "Shenzhen", ja: "深セン", ru: "Шэньчжэнь" },
+  { value: "latitude=30.27&longitude=120.15", zh: "杭州", en: "Hangzhou", ja: "杭州", ru: "Ханчжоу" },
+  { value: "latitude=30.57&longitude=104.07", zh: "成都", en: "Chengdu", ja: "成都", ru: "Чэнду" },
 ];
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("七日天气", "7-day weather"),
-    description: t("所选城市未来七日气温", "A city's temperatures for the next seven days"),
+    name: t("七日天气", "7-day weather", "7日間天気", "Погода на 7 дней"),
+    description: t("所选城市未来七日气温", "A city's temperatures for the next seven days", "選択した都市の7日間気温予報", "Прогноз температуры на 7 дней"),
     version: "1.1.0",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
@@ -28,9 +31,9 @@ export function meta(a) {
     vars: [
       {
         key: "city",
-        label: t("城市", "City"),
+        label: t("城市", "City", "都市", "Город"),
         default: CITIES[0].value,
-        options: CITIES.map((c) => ({ value: c.value, label: t(c.zh, c.en) })),
+        options: CITIES.map((c) => ({ value: c.value, label: t(c.zh, c.en, c.ja, c.ru) })),
       },
     ],
     sources: {
@@ -52,9 +55,9 @@ function filled(arr) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   const city = CITIES.find((c) => c.value === ctx.vars.city) || CITIES[0];
-  const place = t(city.zh, city.en);
+  const place = t(city.zh, city.en, city.ja, city.ru);
   const src = ctx.sources.wx;
   let days = null;
   let note = "";
@@ -65,7 +68,7 @@ export function render(ctx) {
       min: filled(src.daily.temperature_2m_min),
     };
   } else {
-    note = t("示例数据：", "Sample data: ") + (src && src.error ? src.error : t("无数据", "no data"));
+    note = t("示例数据：", "Sample data: ", "サンプルデータ：", "Пример данных: ") + (src && src.error ? src.error : t("无数据", "no data", "データなし", "нет данных"));
     days = {
       time: ["11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24"],
       max: [18, 19, 21, 22, 20, 17, 16],
@@ -75,16 +78,16 @@ export function render(ctx) {
   const hi = days.max[0];
   const lo = days.min[0];
   return {
-    title: t("七日天气 · ", "7-day weather · ") + place,
+    title: t("七日天气 · ", "7-day weather · ", "7日間天気 · ", "Погода 7д · ") + place,
     icon: "cloud-sun",
     big: `${Math.round(hi)}°`,
-    sub: `${t("今天", "Today")} ${Math.round(lo)}° ~ ${Math.round(hi)}°`,
+    sub: `${t("今天", "Today", "今日", "Сегодня")} ${Math.round(lo)}° ~ ${Math.round(hi)}°`,
     lines: note ? [note] : [],
     chart: {
       type: "line",
       series: [
-        { name: t("最高", "High"), color: "#C26D2D", points: days.max },
-        { name: t("最低", "Low"), color: "#4D7EA8", points: days.min },
+        { name: t("最高", "High", "最高", "Макс."), color: "#C26D2D", points: days.max },
+        { name: t("最低", "Low", "最低", "Мин."), color: "#4D7EA8", points: days.min },
       ],
       labels: days.time,
       xLabels: [String(days.time[0]), String(days.time[days.time.length - 1])],

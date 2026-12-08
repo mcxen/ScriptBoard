@@ -104,7 +104,7 @@ func (s Script) own() Script {
 type Settings struct {
 	// WeightUnit is "kg" or "斤".
 	WeightUnit string `json:"weightUnit"`
-	// Lang is "zh", "en", or "" to follow the language of the computer.
+	// Lang is "zh", "en", "ja", "ru", or "" to follow the language of the computer.
 	Lang string `json:"lang"`
 	// Skin is the look of the app: "" the default, "mac9" Mac OS 9.
 	Skin string `json:"skin"`

@@ -179,3 +179,27 @@ func TestSwappableTypes(t *testing.T) {
 		t.Fatalf("expected donut to swap with barh/kv/table, got %v", sw)
 	}
 }
+
+func TestWidgetSpecAndExtractTableLanguagesAndFallback(t *testing.T) {
+	sp, ok := WidgetSpecOf("line")
+	if !ok {
+		t.Fatal("missing line spec")
+	}
+	if sp.DisplayName("ja") == "" || sp.DisplayName("ru") == "" {
+		t.Fatalf("expected localized line names for ja and ru, got ja=%q ru=%q", sp.DisplayName("ja"), sp.DisplayName("ru"))
+	}
+	if got := sp.DisplayName("fr"); got != sp.EnName {
+		t.Errorf("unsupported language DisplayName(fr) = %q, want English fallback %q", got, sp.EnName)
+	}
+
+	res := Result{ProgressBar: &ProgressBar{Items: []Progress{{Name: "A", Value: 50, Max: 100}}}}
+	if tb := ExtractTable(res, "ja"); tb == nil || tb.Columns[0].Title != "項目" {
+		t.Errorf("unexpected ja table header: %+v", tb)
+	}
+	if tb := ExtractTable(res, "ru"); tb == nil || tb.Columns[0].Title != "Элемент" {
+		t.Errorf("unexpected ru table header: %+v", tb)
+	}
+	if tb := ExtractTable(res, "fr"); tb == nil || tb.Columns[0].Title != "Item" {
+		t.Errorf("unexpected English fallback table header: %+v", tb)
+	}
+}

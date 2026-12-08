@@ -359,7 +359,7 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 	if iconName == "" {
 		iconName = "puzzle"
 	}
-	desc := strings.TrimSpace(meta.Description)
+	desc := strings.TrimSpace(trMeta(meta.Description))
 	if sc.IsBar() {
 		if sp, err := a.barSpecOf(sc); err == nil {
 			iconName = barIconName(sp.Icon)

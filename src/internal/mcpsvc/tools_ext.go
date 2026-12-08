@@ -41,7 +41,7 @@ func extraTools() []Tool {
 				"returning its rendered Result, extracted tabular view, swappable component types, and validation warnings.",
 			InputSchema: obj(map[string]any{
 				"source":       str("the ES module script source"),
-				"lang":         str("zh or en (default zh)"),
+				"lang":         str("zh, en, ja, or ru (default zh)"),
 				"vars":         map[string]any{"type": "object", "description": "optional map of variable key -> string value"},
 				"dims":         map[string]any{"type": "object", "description": "optional map of dim key -> number value"},
 				"mockSources":  map[string]any{"type": "object", "description": "optional map of source name -> JSON value for ctx.sources"},
@@ -111,7 +111,7 @@ func extraTools() []Tool {
 				"mode, target display, menu entries, panel VDOM/texts, logs, cookieCount, storageKeys) for one widget or all active menubar items.",
 			InputSchema: obj(map[string]any{
 				"id":   str("optional widget/script/plugin id; omit to inspect all active menubar items"),
-				"lang": str("zh or en (default zh)"),
+				"lang": str("zh, en, ja, or ru (default zh)"),
 			}),
 		},
 		{
@@ -185,8 +185,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if strings.TrimSpace(source) == "" {
 			return "", true, fmt.Errorf("source 不能为空")
 		}
-		lang := str("lang")
-		if lang != "en" {
+		lang := strings.TrimSpace(str("lang"))
+		switch lang {
+		case "zh", "en", "ja", "ru":
+		default:
 			lang = "zh"
 		}
 		sc, err := engine.CompileLang("run.js", source, lang)

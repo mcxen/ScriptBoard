@@ -1,20 +1,25 @@
 // 加密货币：币安现货 24h、日 K、U 本位资金费与实时价格线，无需 key。离线或失败时不造数。
 // 币种是 vars 里的一个变量：要加币种，在 COINS 里加一行即可（需要币安有该 USDT 合约）。
 // 实时：视图选「实时」时，ticker 每 5 秒取一次，历史画成一条会动的线（最近约 15 分钟）。
-// 语言：meta({lang}) 和 render(ctx) 都带 lang（"zh" 或 "en"）。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+// 语言：meta({lang}) 和 render(ctx) 都带 lang（"zh"、"en"、"ja"、"ru"）。
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 const COINS = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE"];
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("加密货币", "Crypto"),
+    name: t("加密货币", "Crypto", "暗号資産", "Крипто"),
     description: t(
       "所选币种的实时价格线、现货、日 K 线和资金费率",
-      "Spot price, a live price line, daily candles and funding rate for a coin"
+      "Spot price, a live price line, daily candles and funding rate for a coin",
+      "選択した銘柄のリアルタイム価格・現物・日足・資金調達率",
+      "Спот, живой график, дневные свечи и фандинг выбранной монеты"
     ),
     version: "1.2.0",
     platforms: ["desktop", "mobile"],
@@ -23,19 +28,19 @@ export function meta(a) {
     dims: [
       {
         key: "range",
-        label: t("视图", "View"),
+        label: t("视图", "View", "表示", "Вид"),
         options: [
-          { value: 0, label: t("实时", "Live") },
-          { value: 7, label: t("7 天", "7 days") },
-          { value: 30, label: t("30 天", "30 days") },
-          { value: 60, label: t("60 天", "60 days") },
+          { value: 0, label: t("实时", "Live", "リアルタイム", "Лайв") },
+          { value: 7, label: t("7 天", "7 days", "7日", "7 дней") },
+          { value: 30, label: t("30 天", "30 days", "30日", "30 дней") },
+          { value: 60, label: t("60 天", "60 days", "60日", "60 дней") },
         ],
       },
     ],
     vars: [
       {
         key: "coin",
-        label: t("币种", "Coin"),
+        label: t("币种", "Coin", "銘柄", "Монета"),
         default: "BTC",
         options: COINS.map((c) => ({ value: c, label: c + " / USDT" })),
       },
@@ -138,7 +143,7 @@ function empty(title, why, lines) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   const coin = COINS.includes(ctx.vars.coin) ? ctx.vars.coin : "BTC";
   const title = coin + " · USDT";
   const sources = ctx.sources || {};
@@ -152,9 +157,9 @@ export function render(ctx) {
     const why =
       (sources.ticker && sources.ticker.error) ||
       (sources.klines && sources.klines.error) ||
-      t("无数据", "no data");
-    return empty(title, t("未能取到行情：", "Could not fetch quotes: ") + String(why), [
-      t("需要网络才能取币安行情", "Needs the network for Binance quotes"),
+      t("无数据", "no data", "データなし", "нет данных");
+    return empty(title, t("未能取到行情：", "Could not fetch quotes: ", "相場を取得できませんでした：", "Не удалось получить котировки: ") + String(why), [
+      t("需要网络才能取币安行情", "Needs the network for Binance quotes", "Binance の相場取得にはネットワークが必要です", "Для котировок Binance нужна сеть"),
     ]);
   }
   const ticker = sources.ticker && !sources.ticker.error ? sources.ticker : null;
@@ -171,17 +176,17 @@ export function render(ctx) {
     const hi = num(ticker.highPrice);
     const lo = num(ticker.lowPrice);
     if (hi > 0 && lo > 0) {
-      lines.push(t("24h ", "24h ") + lo.toFixed(0) + " – " + hi.toFixed(0));
+      lines.push("24h " + lo.toFixed(0) + " – " + hi.toFixed(0));
     }
   }
   const fund = sources.funding && !sources.funding.error ? sources.funding : null;
   if (fund && fund.lastFundingRate != null) {
-    lines.push(t("资金费 ", "Funding ") + signed(num(fund.lastFundingRate) * 100, 4) + "%");
+    lines.push(t("资金费 ", "Funding ", "資金調達率 ", "Фандинг ") + signed(num(fund.lastFundingRate) * 100, 4) + "%");
   }
   let chart = null;
   if (live) {
     chart = liveChart(ctx, coin);
-    if (!chart) lines.push(t("实时线：正在记录，几秒后出现", "Live line: recording, it appears in a few seconds"));
+    if (!chart) lines.push(t("实时线：正在记录，几秒后出现", "Live line: recording, it appears in a few seconds", "リアルタイム線：記録中、数秒後に表示されます", "Живой график: запись, появится через несколько секунд"));
   } else if (lastBar) {
     chart = {
       type: "candle",
@@ -194,7 +199,7 @@ export function render(ctx) {
     title: title,
     icon: "circle-dollar-sign",
     big: px.toFixed(2),
-    sub: (fromTicker ? t("24h ", "24h ") : t("较前一根 ", "vs previous ")) + signed(pct, 2) + "%",
+    sub: (fromTicker ? "24h " : t("较前一根 ", "vs previous ", "前日比 ", "к пред. ")) + signed(pct, 2) + "%",
     lines: lines,
     chart: chart,
   };

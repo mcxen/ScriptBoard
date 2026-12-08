@@ -1,13 +1,21 @@
 // 年度与节日倒计时：纯离线自动按当前日期计算下一年、月底、季末与下个周末倒计时。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("年度与节日倒计时", "Year & milestones"),
-    description: t("年度倒计时与近期时间节点列表，离线可用", "Year progress countdown and upcoming milestones, offline"),
+    name: t("年度与节日倒计时", "Year & milestones", "年・節目カウントダウン", "Год и события"),
+    description: t(
+      "年度倒计时与近期时间节点列表，离线可用",
+      "Year progress countdown and upcoming milestones, offline",
+      "年間の進捗カウントダウンと直近の節目一覧（オフライン対応）",
+      "Обратный отсчёт года и ближайшие вехи, офлайн"
+    ),
     version: "1.0.0",
     platforms: ["desktop", "mobile"],
     needs: [],
@@ -15,10 +23,10 @@ export function meta(a) {
     dims: [
       {
         key: "view",
-        label: t("视图", "View"),
+        label: t("视图", "View", "表示", "Вид"),
         options: [
-          { value: 0, label: t("年度进度", "Year") },
-          { value: 1, label: t("近期节点", "Milestones") },
+          { value: 0, label: t("年度进度", "Year", "年間進捗", "Год") },
+          { value: 1, label: t("近期节点", "Milestones", "直近の節目", "Вехи") },
         ],
       },
     ],
@@ -57,7 +65,7 @@ function fmtDate(y, m, d) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   const off = ctx.tzOffset || 0;
   const dayNum = Math.floor((ctx.now + off * 1000) / 86400000);
   const cur = civilFromDays(dayNum);
@@ -84,23 +92,24 @@ export function render(ctx) {
   const sat = civilFromDays(dayNum + toSat);
   const nextSat = fmtDate(sat.y, sat.m, sat.d);
 
-  const title = t("年度与节日倒计时", "Year & milestones");
+  const title = t("年度与节日倒计时", "Year & milestones", "年・節目カウントダウン", "Год и события");
   const view = (ctx.view && ctx.view.view) || 0;
+  const bigDays = t(daysToNextYear + " 天", daysToNextYear + "d", daysToNextYear + "日", daysToNextYear + " д.");
 
   if (view === 1) {
     return {
       title: title,
       icon: "bell",
-      big: EN ? daysToNextYear + "d" : daysToNextYear + " 天",
-      sub: EN ? `Until ${cur.y + 1}` : `距离 ${cur.y + 1} 年`,
+      big: bigDays,
+      sub: t(`距离 ${cur.y + 1} 年`, `Until ${cur.y + 1}`, `${cur.y + 1}年まで`, `До ${cur.y + 1} г.`),
       lines: [],
       chart: {
         type: "countdown",
         countdown: [
-          { label: t("下个周末", "Next weekend"), target: nextSat, note: t("周六", "Saturday"), color: "#2A7B62", style: "solid" },
-          { label: t("本月末", "End of month"), target: nextMonth, start: monthStart, note: fmtDate(cur.y, cur.m, 1).slice(0, 7), color: "#23537A", style: "solid" },
-          { label: t("本季末", "End of quarter"), target: nextQuarter, start: qStart, note: "Q" + (Math.floor((cur.m - 1) / 3) + 1), color: "#C26D2D", style: "solid" },
-          { label: EN ? `New Year ${cur.y + 1}` : `${cur.y + 1} 新年`, target: nextYear, start: yearStart, color: "#5B5F97", style: "solid" },
+          { label: t("下个周末", "Next weekend", "次の週末", "Ближайшие выходные"), target: nextSat, note: t("周六", "Saturday", "土曜日", "Суббота"), color: "#2A7B62", style: "solid" },
+          { label: t("本月末", "End of month", "今月末", "Конец месяца"), target: nextMonth, start: monthStart, note: fmtDate(cur.y, cur.m, 1).slice(0, 7), color: "#23537A", style: "solid" },
+          { label: t("本季末", "End of quarter", "今期末", "Конец квартала"), target: nextQuarter, start: qStart, note: "Q" + (Math.floor((cur.m - 1) / 3) + 1), color: "#C26D2D", style: "solid" },
+          { label: t(`${cur.y + 1} 新年`, `New Year ${cur.y + 1}`, `${cur.y + 1}年 元日`, `Новый ${cur.y + 1} год`), target: nextYear, start: yearStart, color: "#5B5F97", style: "solid" },
         ],
       },
       layout: { legend: "hide", summary: "hide" },
@@ -110,17 +119,17 @@ export function render(ctx) {
   return {
     title: title,
     icon: "bell",
-    big: EN ? daysToNextYear + "d" : daysToNextYear + " 天",
+    big: bigDays,
     sub: "",
     lines: [],
     chart: {
       type: "countdown",
       countdown: [
         {
-          label: EN ? `Countdown to ${cur.y + 1}` : `距离 ${cur.y + 1} 年`,
+          label: t(`距离 ${cur.y + 1} 年`, `Countdown to ${cur.y + 1}`, `${cur.y + 1}年まで`, `До ${cur.y + 1} года`),
           target: nextYear,
           start: yearStart,
-          note: t("年度时光进度", "Year progress"),
+          note: t("年度时光进度", "Year progress", "今年の経過", "Прогресс года"),
           color: "#23537A",
           style: "solid",
         },

@@ -319,8 +319,8 @@ func (a *app) phoneTable() {
 				})
 			})
 			labelW := float32(86)
-			if curLang() == langEN {
-				labelW = 98
+			if curLang() != langZH {
+				labelW = 104
 			}
 			for j := 0; j < n; j++ {
 				j := j

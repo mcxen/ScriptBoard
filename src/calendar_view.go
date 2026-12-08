@@ -388,16 +388,28 @@ func zodiacLine(day calendar.Day, lang string) string {
 		return ""
 	}
 	gz := day.YearGZ(lang)
-	if lang == "en" {
+	switch lang {
+	case langZH:
+		if gz != "" {
+			return gz + "年 · 生肖" + z
+		}
+		return "生肖 · " + z
+	case langJA:
+		if gz != "" {
+			return gz + "年 · 十二支 " + z
+		}
+		return "十二支 · " + z
+	case langRU:
+		if gz != "" {
+			return gz + " · Год " + z
+		}
+		return "Год " + z
+	default:
 		if gz != "" {
 			return gz + " · Year of the " + z
 		}
 		return "Year of the " + z
 	}
-	if gz != "" {
-		return gz + "年 · 生肖" + z
-	}
-	return "生肖 · " + z
 }
 
 func calFullH(a *app, compact bool) float32 {

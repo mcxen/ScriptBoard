@@ -388,6 +388,10 @@ func newApp(dir string, offline bool) (*app, error) {
 		a.langIdx = 1
 	case langEN:
 		a.langIdx = 2
+	case langJA:
+		a.langIdx = 3
+	case langRU:
+		a.langIdx = 4
 	}
 	setLang(a.set.Lang)
 	setSkin(a.set.Skin)

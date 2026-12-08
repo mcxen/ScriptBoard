@@ -150,7 +150,7 @@ func barhView(ch *engine.Chart, h float32) ui.Element {
 		hi = 1
 	}
 	labelW := float32(96)
-	if curLang() == langEN {
+	if curLang() != langZH {
 		labelW = 112
 	}
 	return ui.Column().Style(mygostyle.Gap(6)).Children(func() {

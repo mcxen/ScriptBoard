@@ -214,8 +214,12 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				}, tr("跟随系统"), tr("浅色"), tr("深色"))
 			}},
 			row{stack: true, title: tr("语言"), control: func() {
-				choose(&a.langIdx, func() {
-					a.set.Lang = []string{"", langZH, langEN}[a.langIdx]
+				pick := choose
+				if compact {
+					pick = dropdown
+				}
+				pick(&a.langIdx, func() {
+					a.set.Lang = []string{"", langZH, langEN, langJA, langRU}[a.langIdx]
 					setLang(a.set.Lang)
 					for _, inst := range a.barInsts {
 						inst.SetLang(curLang())
@@ -228,7 +232,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					if a.settingsWin != nil {
 						a.settingsWin.SetTitle(tr("设置"))
 					}
-				}, tr("自动"), "中文", "English")
+				}, tr("自动"), "中文", "English", "日本語", "Русский")
 			}},
 			row{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {
 				idx := widthIndex(a.set.ContentWidth)

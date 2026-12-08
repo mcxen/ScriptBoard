@@ -7,71 +7,104 @@ import "time"
 type Holiday struct {
 	ID      string
 	ZH, EN  string
+	JA, RU  string
 	ShortZH string
 	ShortEN string
+	ShortJA string
+	ShortRU string
 	Term    bool // 节气, drawn quieter than a festival
 }
 
-// Name is the holiday in lang ("zh" or "en").
+// Name is the holiday in lang ("zh", "en", "ja", "ru"), falling back to English.
 func (h Holiday) Name(lang string) string {
-	if lang == "en" {
-		return h.EN
-	}
-	return h.ZH
-}
-
-// Short is a cell label in lang, two or three characters when Chinese.
-func (h Holiday) Short(lang string) string {
-	if lang == "en" {
-		if h.ShortEN != "" {
-			return h.ShortEN
+	switch normLang(lang) {
+	case "zh":
+		return h.ZH
+	case "ja":
+		if h.JA != "" {
+			return h.JA
 		}
 		return h.EN
+	case "ru":
+		if h.RU != "" {
+			return h.RU
+		}
+		return h.EN
+	default:
+		return h.EN
 	}
-	if h.ShortZH != "" {
-		return h.ShortZH
-	}
-	return h.ZH
 }
 
-func hday(id, zh, en, shortZH, shortEN string) Holiday {
-	return Holiday{ID: id, ZH: zh, EN: en, ShortZH: shortZH, ShortEN: shortEN}
+// Short is a cell label in lang, falling back to English.
+func (h Holiday) Short(lang string) string {
+	switch normLang(lang) {
+	case "zh":
+		if h.ShortZH != "" {
+			return h.ShortZH
+		}
+		return h.ZH
+	case "ja":
+		if h.ShortJA != "" {
+			return h.ShortJA
+		}
+		if h.JA != "" {
+			return h.JA
+		}
+	case "ru":
+		if h.ShortRU != "" {
+			return h.ShortRU
+		}
+		if h.RU != "" {
+			return h.RU
+		}
+	}
+	if h.ShortEN != "" {
+		return h.ShortEN
+	}
+	return h.EN
+}
+
+func hday(id, zh, en, ja, ru, shortZH, shortEN, shortJA, shortRU string) Holiday {
+	return Holiday{
+		ID: id, ZH: zh, EN: en, JA: ja, RU: ru,
+		ShortZH: shortZH, ShortEN: shortEN, ShortJA: shortJA, ShortRU: shortRU,
+	}
 }
 
 var (
-	newYear       = hday("new-year", "元旦", "New Year's Day", "元旦", "NY")
-	valentines    = hday("valentines", "情人节", "Valentine's Day", "情人", "Val")
-	womensDay     = hday("womens-day", "妇女节", "Women's Day", "妇女", "Women")
-	arborDay      = hday("arbor-day", "植树节", "Arbor Day", "植树", "Arbor")
-	aprilFools    = hday("april-fools", "愚人节", "April Fools' Day", "愚人", "Fools")
-	labourDay     = hday("labour-day", "劳动节", "Labour Day", "劳动", "Labor")
-	youthDay      = hday("youth-day", "青年节", "Youth Day", "青年", "Youth")
-	childrensDay  = hday("childrens-day", "儿童节", "Children's Day", "儿童", "Kids")
-	cpcDay        = hday("cpc-day", "建党节", "CPC Founding Day", "建党", "CPC")
-	plaDay        = hday("pla-day", "建军节", "PLA Day", "建军", "PLA")
-	teachersDay   = hday("teachers-day", "教师节", "Teachers' Day", "教师", "Teach")
-	nationalDay   = hday("national-day", "国庆", "National Day", "国庆", "PRC")
-	halloween     = hday("halloween", "万圣节", "Halloween", "万圣", "Hall")
-	christmasEve  = hday("christmas-eve", "平安夜", "Christmas Eve", "平安夜", "Eve")
-	christmas     = hday("christmas", "圣诞", "Christmas", "圣诞", "Xmas")
-	boxingDay     = hday("boxing-day", "节礼日", "Boxing Day", "节礼", "Box")
-	newYearsEve   = hday("new-years-eve", "跨年夜", "New Year's Eve", "跨年", "NYE")
-	springFest    = hday("spring-festival", "春节", "Spring Festival", "春节", "Chun")
-	lanternFest   = hday("lantern", "元宵", "Lantern Festival", "元宵", "Yuan")
-	dragonHead    = hday("dragon-head", "龙抬头", "Dragon Head Raising", "龙抬头", "Long")
-	dragonBoat    = hday("dragon-boat", "端午", "Dragon Boat Festival", "端午", "Duan")
-	qixi          = hday("qixi", "七夕", "Qixi", "七夕", "Qixi")
-	ghostFest     = hday("ghost", "中元", "Ghost Festival", "中元", "Ghost")
-	midAutumn     = hday("mid-autumn", "中秋", "Mid-Autumn Festival", "中秋", "Moon")
-	doubleNinth   = hday("double-ninth", "重阳", "Double Ninth", "重阳", "Chong")
-	laba          = hday("laba", "腊八", "Laba Festival", "腊八", "Laba")
-	littleNewYear = hday("little-new-year", "北方小年", "Little New Year", "小年", "Xiao")
-	lunarEve      = hday("lunar-eve", "除夕", "Lunar New Year's Eve", "除夕", "Chuxi")
-	qingming      = hday("qingming", "清明", "Qingming", "清明", "Qing")
-	easterDay     = hday("easter", "复活节", "Easter", "复活", "Easter")
-	thanksgiving  = hday("thanksgiving", "感恩节", "Thanksgiving", "感恩", "Thanks")
-	mothersDay    = hday("mothers-day", "母亲节", "Mother's Day", "母亲", "Mom")
-	fathersDay    = hday("fathers-day", "父亲节", "Father's Day", "父亲", "Dad")
+	newYear       = hday("new-year", "元旦", "New Year's Day", "元日", "Новый год", "元旦", "NY", "元日", "НГ")
+	valentines    = hday("valentines", "情人节", "Valentine's Day", "バレンタインデー", "День святого Валентина", "情人", "Val", "バレン", "Вал.")
+	womensDay     = hday("womens-day", "妇女节", "Women's Day", "国際女性デー", "Женский день", "妇女", "Women", "女性", "8 Мар")
+	arborDay      = hday("arbor-day", "植树节", "Arbor Day", "植樹の日", "День посадки деревьев", "植树", "Arbor", "植樹", "Дерев.")
+	aprilFools    = hday("april-fools", "愚人节", "April Fools' Day", "エイプリルフール", "День смеха", "愚人", "Fools", "エイプ", "1 Апр")
+	labourDay     = hday("labour-day", "劳动节", "Labour Day", "メーデー", "День труда", "劳动", "Labor", "メーデ", "Труд")
+	youthDay      = hday("youth-day", "青年节", "Youth Day", "青年節", "День молодёжи", "青年", "Youth", "青年", "Мол.")
+	childrensDay  = hday("childrens-day", "儿童节", "Children's Day", "国際児童デー", "День защиты детей", "儿童", "Kids", "児童", "Дети")
+	cpcDay        = hday("cpc-day", "建党节", "CPC Founding Day", "中国共産党創立記念日", "День основания КПК", "建党", "CPC", "建党", "КПК")
+	plaDay        = hday("pla-day", "建军节", "PLA Day", "建軍節", "День НОАК", "建军", "PLA", "建軍", "НОАК")
+	teachersDay   = hday("teachers-day", "教师节", "Teachers' Day", "教師の日", "День учителя", "教师", "Teach", "教師", "Учит.")
+	nationalDay   = hday("national-day", "国庆", "National Day", "国慶節", "День образования КНР", "国庆", "PRC", "国慶", "КНР")
+	halloween     = hday("halloween", "万圣节", "Halloween", "ハロウィン", "Хэллоуин", "万圣", "Hall", "ハロ", "Хэл.")
+	christmasEve  = hday("christmas-eve", "平安夜", "Christmas Eve", "クリスマスイブ", "Сочельник", "平安夜", "Eve", "イブ", "Соч.")
+	christmas     = hday("christmas", "圣诞", "Christmas", "クリスマス", "Рождество", "圣诞", "Xmas", "Xmas", "Рожд.")
+	boxingDay     = hday("boxing-day", "节礼日", "Boxing Day", "ボクシング・デー", "День подарков", "节礼", "Box", "Box", "Под.")
+	newYearsEve   = hday("new-years-eve", "跨年夜", "New Year's Eve", "大晦日", "Канун Нового года", "跨年", "NYE", "大晦日", "Канун")
+	springFest    = hday("spring-festival", "春节", "Spring Festival", "春節", "Праздник весны", "春节", "Chun", "春節", "Весна")
+	lanternFest   = hday("lantern", "元宵", "Lantern Festival", "元宵節", "Праздник фонарей", "元宵", "Yuan", "元宵", "Фонар.")
+	dragonHead    = hday("dragon-head", "龙抬头", "Dragon Head Raising", "龍抬頭", "День дракона", "龙抬头", "Long", "龍抬", "Драк.")
+	dragonBoat    = hday("dragon-boat", "端午", "Dragon Boat Festival", "端午節", "Праздник драконьих лодок", "端午", "Duan", "端午", "Лодки")
+	qixi          = hday("qixi", "七夕", "Qixi", "七夕", "Циси", "七夕", "Qixi", "七夕", "Циси")
+	ghostFest     = hday("ghost", "中元", "Ghost Festival", "中元節", "Праздник духов", "中元", "Ghost", "中元", "Духи")
+	midAutumn     = hday("mid-autumn", "中秋", "Mid-Autumn Festival", "中秋節", "Праздник середины осени", "中秋", "Moon", "中秋", "Осень")
+	doubleNinth   = hday("double-ninth", "重阳", "Double Ninth", "重陽の節句", "Праздник двойной девятки", "重阳", "Chong", "重陽", "Чунъян")
+	laba          = hday("laba", "腊八", "Laba Festival", "臘八節", "Праздник Лаба", "腊八", "Laba", "臘八", "Лаба")
+	littleNewYear = hday("little-new-year", "北方小年", "Little New Year", "小正月", "Малый Новый год", "小年", "Xiao", "小年", "МалНГ")
+	lunarEve      = hday("lunar-eve", "除夕", "Lunar New Year's Eve", "旧大晦日", "Канун Праздника весны", "除夕", "Chuxi", "除夕", "Канун")
+	qingming      = hday("qingming", "清明", "Qingming", "清明", "Цинмин", "清明", "Qing", "清明", "Цинмин")
+	easterDay     = hday("easter", "复活节", "Easter", "イースター", "Пасха", "复活", "Easter", "復活", "Пасха")
+	thanksgiving  = hday("thanksgiving", "感恩节", "Thanksgiving", "感謝祭", "День благодарения", "感恩", "Thanks", "感謝", "Благ.")
+	mothersDay    = hday("mothers-day", "母亲节", "Mother's Day", "母の日", "День матери", "母亲", "Mom", "母の日", "Мать")
+	fathersDay    = hday("fathers-day", "父亲节", "Father's Day", "父の日", "День отца", "父亲", "Dad", "父の日", "Отец")
 )
 
 var solarFixed = map[[2]int]Holiday{

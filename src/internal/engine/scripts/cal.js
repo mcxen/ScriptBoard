@@ -1,14 +1,17 @@
 // 日历：月视图由宿主画出；农历和国际节日在点击某一天后展示。
-// 不请求网络。语言：meta({lang}) 和 render(ctx) 都带 lang（"zh" 或 "en"）。
-// Language: meta({lang}) and render(ctx) both get lang ("zh" or "en").
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+// 不请求网络。语言：meta({lang}) 和 render(ctx) 都带 lang（"zh"、"en"、"ja"、"ru"）。
+// Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("日历", "Calendar"),
-    description: t("农历与国际节日", "Lunar dates and holidays"),
+    name: t("日历", "Calendar", "カレンダー", "Календарь"),
+    description: t("农历与国际节日", "Lunar dates and holidays", "旧暦と祝日・記念日", "Лунный календарь и праздники"),
     version: "1.0.0",
     platforms: ["desktop", "mobile"],
     needs: [],
@@ -18,9 +21,9 @@ export function meta(a) {
 }
 
 export function render(ctx) {
-  EN = ctx.lang === "en";
+  setLang(ctx && ctx.lang);
   return {
-    title: t("日历", "Calendar"),
+    title: t("日历", "Calendar", "カレンダー", "Календарь"),
     icon: "calendar-days",
     big: "",
     sub: "",
