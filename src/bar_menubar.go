@@ -307,13 +307,15 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 
 	panelW, panelH := 300, 512
 	material := ""
+	stable := false
 	if inst, ok := a.barInsts[id]; ok {
 		material = inst.Spec().Material
-		if p := inst.Snapshot().Panel; p != nil {
-			if w, ok := propFloat(p.Props, "preferredWidth"); ok && w > 0 {
+		if w, h, isStable := barui.PanelSizeHints(inst.Snapshot()); w > 0 || h > 0 || isStable {
+			stable = isStable
+			if w > 0 {
 				panelW = int(w)
 			}
-			if h, ok := propFloat(p.Props, "preferredHeight"); ok && h > 0 {
+			if h > 0 {
 				panelH = int(h)
 			}
 		}
@@ -354,11 +356,21 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 					uiTh = ui.DarkTheme()
 				}
 				ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					if stable {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+							a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
+						})
+						return
+					}
 					a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
 				})
 				return
 			}
-			a.barRenderPanel(snap, th, float32(panelW), sp.Material, "barui:"+id+":flyout", onAct, onActArg)
+			cardH := float32(0)
+			if stable {
+				cardH = float32(panelH)
+			}
+			a.barRenderPanelSized(snap, th, float32(panelW), cardH, stable, sp.Material, "barui:"+id+":flyout", onAct, onActArg)
 		})
 	})
 }

@@ -743,7 +743,7 @@ func RenderTrayIconInline(raw string, template bool, size float32, fg mygostyle.
 					"placeholder": "transparent",
 				},
 			}
-			renderImage(node, th, opts, renderState{pal: th.Palette()})
+			renderImage(node, th, opts, renderState{pal: th.Palette(), imgSeq: new(int)})
 			return
 		}
 	}

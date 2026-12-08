@@ -2,6 +2,7 @@ package barui
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"strconv"
@@ -278,6 +279,7 @@ type renderState struct {
 	pal       colortheme.Palette
 	rawColor  bool
 	scrollSeq *int
+	imgSeq    *int
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -327,6 +329,9 @@ func barUITheme(th Theme) *ui.Theme {
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
 	Width         float32
+	PanelHeight   float32
+	StableSize    bool
+	KeyPrefix     string
 	Material      string
 	LoadingText   string
 	IconLookup    func(name string) *ui.SVG
@@ -383,6 +388,7 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		width = 300
 	}
 	var prefH float32
+	stable := opts.StableSize
 	if snap.Panel != nil {
 		if pw, ok := PropFloat(snap.Panel.Props, "preferredWidth"); ok && pw > 0 && opts.Width <= 0 {
 			width = pw
@@ -390,6 +396,22 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		if ph, ok := PropFloat(snap.Panel.Props, "preferredHeight"); ok && ph > 0 {
 			prefH = ph
 		}
+		if PropBool(snap.Panel.Props, "stableSize", false) {
+			stable = true
+		}
+	}
+	if opts.PanelHeight > 0 {
+		prefH = opts.PanelHeight
+	}
+	panel := snap.Panel
+	if stable && prefH > 0 && panel != nil {
+		// The fixed height is the viewport's, not the content's: a root that
+		// was also pinned to it could not grow past the viewport and scroll.
+		cp := *panel
+		cp.Props = maps.Clone(panel.Props)
+		delete(cp.Props, "preferredHeight")
+		delete(cp.Props, "stableSize")
+		panel = &cp
 	}
 	surface := th.Surface
 	if th.Vibrancy {
@@ -416,10 +438,19 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
 	}
 	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
-	st := renderState{pal: th.Palette(), scrollSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
 	return cardEl.Children(func() {
+		scroll := func() {
+			ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
+				renderNodeWith(panel, th, opts, st)
+			})
+		}
 		if snap.Panel != nil {
-			renderNodeWith(snap.Panel, th, opts, st)
+			if prefH > 0 && stable {
+				scroll()
+			} else {
+				renderNodeWith(panel, th, opts, st)
+			}
 		} else if snap.Error != "" {
 			ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {
 				ui.Text(snap.Error).Style(mygostyle.FontSize(12), mygostyle.TextColor(th.Danger))
@@ -442,7 +473,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)
@@ -551,7 +582,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
-	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq}
+	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq}
 
 	for keySpec, aid := range n.Shortcuts {
 		aid := aid
@@ -2081,6 +2112,39 @@ func PropFloat(m map[string]any, key string) (float32, bool) {
 		return 0, false
 	}
 	return float32(f), true
+}
+
+// PropBool reads a boolean from a VDOM prop map.
+func PropBool(m map[string]any, key string, fallback bool) bool {
+	if m == nil {
+		return fallback
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return fallback
+	}
+	b, ok := v.(bool)
+	if !ok {
+		return fallback
+	}
+	return b
+}
+
+// PanelSizeHints reports the fixed panel size a component declares on its
+// panel root: preferredWidth, preferredHeight and stableSize. A stable panel
+// keeps its height across refreshes; overflow scrolls inside the card.
+func PanelSizeHints(snap bar.Snapshot) (width, height float32, stable bool) {
+	if snap.Panel == nil {
+		return 0, 0, false
+	}
+	if w, ok := PropFloat(snap.Panel.Props, "preferredWidth"); ok && w > 0 {
+		width = w
+	}
+	if h, ok := PropFloat(snap.Panel.Props, "preferredHeight"); ok && h > 0 {
+		height = h
+	}
+	stable = PropBool(snap.Panel.Props, "stableSize", false)
+	return width, height, stable
 }
 
 // PropFloatSlice reads either a single number or a numeric array from a VDOM prop map.

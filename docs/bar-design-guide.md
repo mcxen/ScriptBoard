@@ -124,6 +124,32 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 ---
 
+### 2.3 面板尺寸稳定与图片过渡
+
+刷新数据时，面板的物理体积不应跟着内容跳变。在 `panel` 根节点声明：
+
+```js
+panel: $ui.navStack(nav, routes, {
+  preferredWidth: 336,
+  preferredHeight: 512,   // 卡片固定高度
+  stableSize: true,       // 刷新/换页不收缩、不扩张，超出部分内部滚动
+  padding: [10, 16, 16, 16],
+  gap: 11,
+  safeArea: true
+})
+```
+
+- 只写 `preferredHeight` 已经能固定宿主窗口；加上 `stableSize: true` 后，渲染卡片也会填满该高度并把溢出内容放进滚动区，点击刷新不会改变菜单占用面积。
+- 所有子页面保持同一个 `preferredHeight`，切换列表/详情时也不会改变体积。
+- `bar_check` / `bar_preview` 会返回 `panelSize { width, height, stable }`，可在发布前确认。
+
+图片在 `src` 变化时默认做 220ms 交叉淡入淡出：
+
+- `fadeMs: 320` 调整时长；`contentTransition: false` 或 `noTransition: true` 关闭。
+- 给会切换的 `Image` 加稳定 `key`（如 `key: "poster:" + movie.id`），这样新图未解码完成时会先保留旧图，解码后再淡入，不会闪成占位图。
+
+---
+
 ## 3. 菜单栏单色模板图标（Tray Icon）
 
 菜单栏图标由 `render()` 返回的 `tray` 对象控制。`tray.icon` 支持四种格式，`iconTemplate: true` 时统一转换为 macOS 单色模板（alpha mask），系统会随浅色/深色菜单栏自动着色：

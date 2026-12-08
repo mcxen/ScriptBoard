@@ -59,7 +59,7 @@ func barTools() []Tool {
 		},
 		{
 			Name:        "bar_check",
-			Description: "Validate .bar XML, permissions, inputs, compile its ES module, and verify initial render(env) without saving.",
+			Description: "Validate .bar XML, permissions, inputs, compile its ES module, and verify initial render(env) without saving; reports trayIcon and panelSize (preferredWidth/Height, stableSize).",
 			InputSchema: obj(map[string]any{
 				"source": str("the .bar XML document"),
 				"lang":   str("zh or en (default zh)"),
@@ -71,26 +71,26 @@ func barTools() []Tool {
 				"mockFetch (supporting Set-Cookie), seed cookies/curl, storage, inputs, allowNetwork, theme, actionID and actionArg testing. " +
 				"Never mutates on-disk cookies or storage.",
 			InputSchema: obj(map[string]any{
-				"source":        str(".bar XML source (optional if id is provided)"),
-				"id":            str("saved .bar component id (optional if source is provided)"),
-				"lang":          str("zh or en (default zh)"),
-				"theme":         str("dark (default) or light"),
-				"inputs":        map[string]any{"type": "object", "description": "optional input values map"},
-				"cookies":       map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "optional seed cookies [{name, value, domain, path, secure, httpOnly, expires}]"},
-				"cookieHeader":  str("optional Cookie header string (requires cookieURL)"),
-				"cookieURL":     str("target URL for cookieHeader"),
-				"curl":          str("optional curl command to extract seed cookies from"),
-				"useSavedState": boolProp("clone saved cookies and storage of id into sandbox memory without mutating disk"),
-				"storage":       map[string]any{"type": "object", "description": "optional initial KV storage values"},
-				"mockFetch":     map[string]any{"type": "object", "description": "optional map of URL/prefix/'*' -> {status, headers, body, setCookie}"},
-				"allowNetwork":  boolProp("allow real network calls for unmocked URLs (default false)"),
+				"source":            str(".bar XML source (optional if id is provided)"),
+				"id":                str("saved .bar component id (optional if source is provided)"),
+				"lang":              str("zh or en (default zh)"),
+				"theme":             str("dark (default) or light"),
+				"inputs":            map[string]any{"type": "object", "description": "optional input values map"},
+				"cookies":           map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "optional seed cookies [{name, value, domain, path, secure, httpOnly, expires}]"},
+				"cookieHeader":      str("optional Cookie header string (requires cookieURL)"),
+				"cookieURL":         str("target URL for cookieHeader"),
+				"curl":              str("optional curl command to extract seed cookies from"),
+				"useSavedState":     boolProp("clone saved cookies and storage of id into sandbox memory without mutating disk"),
+				"storage":           map[string]any{"type": "object", "description": "optional initial KV storage values"},
+				"mockFetch":         map[string]any{"type": "object", "description": "optional map of URL/prefix/'*' -> {status, headers, body, setCookie}"},
+				"allowNetwork":      boolProp("allow real network calls for unmocked URLs (default false)"),
 				"mockCommands":      map[string]any{"type": "object", "description": "optional map of command id/'*' -> mock cmdrun.Record for $metrix.command"},
 				"mockCommandStyles": map[string]any{"type": "object", "description": "optional map of command id/'*' -> DisplayStyle for $metrix.command.style"},
 				"allowCommands":     boolProp("allow executing saved desktop commands when unmocked (default false)"),
-				"waitScheduled": boolProp("wait for async scheduled(env) to settle (default true)"),
-				"timeoutMs":     intProp("execution timeout in ms (500..15000, default 5000)"),
-				"actionID":      str("optional panel/menu action ID (onClick/onChange/onSubmit) to invoke after initial render"),
-				"actionArg":     map[string]any{"description": "optional JSON value passed as argument to onChange/onSubmit actionID (string, boolean, or number)"},
+				"waitScheduled":     boolProp("wait for async scheduled(env) to settle (default true)"),
+				"timeoutMs":         intProp("execution timeout in ms (500..15000, default 5000)"),
+				"actionID":          str("optional panel/menu action ID (onClick/onChange/onSubmit) to invoke after initial render"),
+				"actionArg":         map[string]any{"description": "optional JSON value passed as argument to onChange/onSubmit actionID (string, boolean, or number)"},
 			}),
 		},
 		{
@@ -108,34 +108,34 @@ func barTools() []Tool {
 		{
 			Name: "bar_preview",
 			Description: "Render a .bar component (by source or saved id) in an isolated headless sandbox to Light and/or Dark PNG screenshots " +
-				"plus an automatic visual/contrast/layout audit report.",
+				"plus an automatic visual/contrast/layout audit report; stableSize panels render at their declared fixed height.",
 			InputSchema: obj(map[string]any{
-				"source":        str(".bar XML source (optional if id is provided)"),
-				"id":            str("saved .bar component id (optional if source is provided)"),
-				"lang":          str("zh or en (default zh)"),
-				"theme":         str("both (default), light, or dark"),
-				"scale":         intProp("render scale factor 1..3 (default 2)"),
-				"width":         intProp("optional width override in DIP (220..640)"),
-				"height":        intProp("optional height override in DIP (120..960)"),
-				"outputDir":     str("optional directory where PNG files are written (defaults to temp dir)"),
-				"inputs":        map[string]any{"type": "object", "description": "optional input values map"},
-				"cookies":       map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "optional seed cookies"},
-				"cookieHeader":  str("optional Cookie header string (requires cookieURL)"),
-				"cookieURL":     str("target URL for cookieHeader"),
-				"curl":          str("optional curl command to extract seed cookies from"),
-				"useSavedState": boolProp("clone saved cookies and storage of id into sandbox memory"),
-				"storage":       map[string]any{"type": "object", "description": "optional initial KV storage values"},
-				"mockFetch":     map[string]any{"type": "object", "description": "optional mockFetch map"},
-				"allowNetwork":  boolProp("allow real network calls (default false)"),
+				"source":            str(".bar XML source (optional if id is provided)"),
+				"id":                str("saved .bar component id (optional if source is provided)"),
+				"lang":              str("zh or en (default zh)"),
+				"theme":             str("both (default), light, or dark"),
+				"scale":             intProp("render scale factor 1..3 (default 2)"),
+				"width":             intProp("optional width override in DIP (220..640)"),
+				"height":            intProp("optional height override in DIP (120..960)"),
+				"outputDir":         str("optional directory where PNG files are written (defaults to temp dir)"),
+				"inputs":            map[string]any{"type": "object", "description": "optional input values map"},
+				"cookies":           map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "optional seed cookies"},
+				"cookieHeader":      str("optional Cookie header string (requires cookieURL)"),
+				"cookieURL":         str("target URL for cookieHeader"),
+				"curl":              str("optional curl command to extract seed cookies from"),
+				"useSavedState":     boolProp("clone saved cookies and storage of id into sandbox memory"),
+				"storage":           map[string]any{"type": "object", "description": "optional initial KV storage values"},
+				"mockFetch":         map[string]any{"type": "object", "description": "optional mockFetch map"},
+				"allowNetwork":      boolProp("allow real network calls (default false)"),
 				"mockCommands":      map[string]any{"type": "object", "description": "optional mockCommands map"},
 				"mockCommandStyles": map[string]any{"type": "object", "description": "optional map of command id/'*' -> DisplayStyle for $metrix.command.style"},
 				"allowCommands":     boolProp("allow executing saved desktop commands (default false)"),
-				"waitScheduled": boolProp("wait for async scheduled(env) (default true)"),
-				"timeoutMs":     intProp("execution timeout in ms (500..15000, default 5000)"),
-				"actionID":       str("optional action ID to invoke before taking preview screenshot"),
-				"actionArg":      map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
-				"offline":        boolProp("skip remote image/icon downloads during preview (default false)"),
-				"renderTrayIcon": boolProp("also render the menubar tray icon PNG to trayIconPath and validate it (default true)"),
+				"waitScheduled":     boolProp("wait for async scheduled(env) (default true)"),
+				"timeoutMs":         intProp("execution timeout in ms (500..15000, default 5000)"),
+				"actionID":          str("optional action ID to invoke before taking preview screenshot"),
+				"actionArg":         map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
+				"offline":           boolProp("skip remote image/icon downloads during preview (default false)"),
+				"renderTrayIcon":    boolProp("also render the menubar tray icon PNG to trayIconPath and validate it (default true)"),
 			}),
 		},
 		{
@@ -389,11 +389,21 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		}
 		trayIconInfo, trayIconWarnings := barTrayIconValidation(sp, snap)
 		warnings = append(warnings, trayIconWarnings...)
+		panelW, panelH, panelStable := barui.PanelSizeHints(snap)
+		panelSize := map[string]any{
+			"width":  panelW,
+			"height": panelH,
+			"stable": panelStable,
+		}
+		if panelStable && panelH <= 0 {
+			warnings = append(warnings, "stableSize is set without preferredHeight; the host falls back to a 512 DIP panel")
+		}
 		payload := map[string]any{
-			"ok":       true,
-			"spec":     sp,
-			"warnings": warnings,
-			"trayIcon": trayIconInfo,
+			"ok":        true,
+			"spec":      sp,
+			"warnings":  warnings,
+			"trayIcon":  trayIconInfo,
+			"panelSize": panelSize,
 			"preview": map[string]any{
 				"tray":       snap.Tray,
 				"panel":      snap.Panel,
@@ -1328,6 +1338,7 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 	snap := sb.Instance.Snapshot()
 	actions := bar.CollectActions(snap)
 	runTrayIcon, _ := barTrayIconValidation(sb.Spec, snap)
+	runPanelW, runPanelH, runPanelStable := barui.PanelSizeHints(snap)
 
 	cookieSummary := make([]map[string]any, 0)
 	for _, c := range sb.Jar.List() {
@@ -1350,18 +1361,23 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 		"actionInvoked": sb.ActionInvoked,
 		"tray":          snap.Tray,
 		"trayIcon":      runTrayIcon,
-		"panel":         snap.Panel,
-		"panelTexts":    extractBarTexts(snap.Panel),
-		"actions":       actions,
-		"logs":          snap.Logs,
-		"error":         snap.Error,
-		"cookies":       cookieSummary,
-		"storage":       sb.KV.All(),
-		"requests":      sb.Transport.snapshot(),
-		"commandCalls":  sb.Commands.callsSnapshot(),
-		"openedURLs":    sb.OpenedURLs(),
-		"copiedTexts":   sb.CopiedTexts(),
-		"warnings":      sb.Warnings,
+		"panelSize": map[string]any{
+			"width":  runPanelW,
+			"height": runPanelH,
+			"stable": runPanelStable,
+		},
+		"panel":        snap.Panel,
+		"panelTexts":   extractBarTexts(snap.Panel),
+		"actions":      actions,
+		"logs":         snap.Logs,
+		"error":        snap.Error,
+		"cookies":      cookieSummary,
+		"storage":      sb.KV.All(),
+		"requests":     sb.Transport.snapshot(),
+		"commandCalls": sb.Commands.callsSnapshot(),
+		"openedURLs":   sb.OpenedURLs(),
+		"copiedTexts":  sb.CopiedTexts(),
+		"warnings":     sb.Warnings,
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")
 	return string(b), true, nil
@@ -1424,6 +1440,14 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	cacheDir := ""
 	if s.DataDir != "" {
 		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
+	}
+	panelW, panelH, panelStable := barui.PanelSizeHints(sb.Instance.Snapshot())
+	if height == 0 && panelStable {
+		if panelH > 0 {
+			height = int(panelH)
+		} else {
+			height = 512
+		}
 	}
 
 	if wantDark {
@@ -1531,15 +1555,20 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	}
 
 	payload := map[string]any{
-		"id":             sb.Spec.ID,
-		"settled":        sb.Settled,
-		"actionInvoked":  sb.ActionInvoked,
-		"darkPath":       darkPath,
-		"lightPath":      lightPath,
-		"trayIconPath":   trayIconPath,
-		"trayIcon":       trayIconInfo,
-		"width":          primaryRes.Width,
-		"height":         primaryRes.Height,
+		"id":            sb.Spec.ID,
+		"settled":       sb.Settled,
+		"actionInvoked": sb.ActionInvoked,
+		"darkPath":      darkPath,
+		"lightPath":     lightPath,
+		"trayIconPath":  trayIconPath,
+		"trayIcon":      trayIconInfo,
+		"width":         primaryRes.Width,
+		"height":        primaryRes.Height,
+		"panelSize": map[string]any{
+			"width":  panelW,
+			"height": panelH,
+			"stable": panelStable,
+		},
 		"measuredHeight": primaryRes.MeasuredHeight,
 		"pixelWidth":     primaryRes.PixelWidth,
 		"pixelHeight":    primaryRes.PixelHeight,

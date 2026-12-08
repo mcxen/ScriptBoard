@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -30,22 +31,85 @@ import (
 )
 
 const (
-	barImageMaxBytes        = 6 << 20 // 6 MiB max download per remote image
-	barImageCacheLimit      = 64      // max decoded images in RAM LRU
-	barImageCacheMaxBytes   = 24 << 20 // 24 MiB max decoded pixel memory in RAM LRU
-	barImageDiskMaxFiles    = 120     // max cached files on disk
-	barImageDiskTTL         = 7 * 24 * time.Hour
-	barImageTimeout         = 10 * time.Second
-	barImageFailBackoff     = 30 * time.Second
-	barImageMaxConcurrent   = 4 // max simultaneous network/disk decode workers
-	barImageMaxSide         = 640
-	barImageSyncDataMaxLen  = 24 * 1024 // larger data URLs decode asynchronously off UI thread
-	barImageDefaultUA       = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+	barImageMaxBytes       = 6 << 20  // 6 MiB max download per remote image
+	barImageCacheLimit     = 64       // max decoded images in RAM LRU
+	barImageCacheMaxBytes  = 24 << 20 // 24 MiB max decoded pixel memory in RAM LRU
+	barImageDiskMaxFiles   = 120      // max cached files on disk
+	barImageDiskTTL        = 7 * 24 * time.Hour
+	barImageTimeout        = 10 * time.Second
+	barImageFailBackoff    = 30 * time.Second
+	barImageMaxConcurrent  = 4 // max simultaneous network/disk decode workers
+	barImageMaxSide        = 640
+	barImageSyncDataMaxLen = 24 * 1024 // larger data URLs decode asynchronously off UI thread
+	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+	barImageSlotLimit      = 32
 )
 
 type cachedBarImage struct {
 	src   ui.ImageSource
 	bytes int64
+}
+
+// imageSlot remembers what one image slot showed last, so an uncached source
+// can keep the previous picture on screen until its replacement decodes.
+type imageSlot struct {
+	src string
+	img ui.ImageSource
+}
+
+type imageFrame struct {
+	src ui.ImageSource
+	seq uint64
+}
+
+var imageFrameCounter atomic.Uint64
+
+var (
+	imageSlotMu    sync.Mutex
+	imageSlots     = map[string]imageSlot{}
+	imageSlotOrder []string
+)
+
+func lookupImageSlot(key string) (imageSlot, bool) {
+	if key == "" {
+		return imageSlot{}, false
+	}
+	imageSlotMu.Lock()
+	defer imageSlotMu.Unlock()
+	s, ok := imageSlots[key]
+	return s, ok
+}
+
+func putImageSlot(key string, src string, img ui.ImageSource) {
+	if key == "" || img == nil {
+		return
+	}
+	imageSlotMu.Lock()
+	defer imageSlotMu.Unlock()
+	if _, exists := imageSlots[key]; !exists {
+		imageSlotOrder = append(imageSlotOrder, key)
+	}
+	imageSlots[key] = imageSlot{src: src, img: img}
+	for len(imageSlotOrder) > barImageSlotLimit {
+		ev := imageSlotOrder[0]
+		imageSlotOrder = imageSlotOrder[1:]
+		delete(imageSlots, ev)
+	}
+}
+
+// imageSlotKey names one Image in a render tree: its explicit key when the
+// component sets one, else its order among the images of the panel.
+func imageSlotKey(opts RenderOptions, st renderState, props map[string]any) string {
+	prefix := strings.TrimSpace(opts.KeyPrefix)
+	if k, ok := props["key"]; ok && k != nil && fmt.Sprint(k) != "" {
+		return prefix + "|key:" + fmt.Sprint(k)
+	}
+	seq := 0
+	if st.imgSeq != nil {
+		*st.imgSeq++
+		seq = *st.imgSeq
+	}
+	return prefix + "|img:" + strconv.Itoa(seq)
 }
 
 type imgWaiter struct {
@@ -61,14 +125,14 @@ type imgInFlightEntry struct {
 var (
 	errOfflineCacheMiss = errors.New("offline cache miss")
 
-	imgCacheMu     sync.Mutex
-	imgCache       = map[string]cachedBarImage{}
-	imgCacheOrder  []string // oldest at index 0, most-recently-used at end
-	imgCacheBytes  int64
-	imgInFlight    = map[string]*imgInFlightEntry{}
-	imgFailedAt    = map[string]time.Time{}
-	imgDiskWrites  int
-	imgFetchSem    = make(chan struct{}, barImageMaxConcurrent)
+	imgCacheMu    sync.Mutex
+	imgCache      = map[string]cachedBarImage{}
+	imgCacheOrder []string // oldest at index 0, most-recently-used at end
+	imgCacheBytes int64
+	imgInFlight   = map[string]*imgInFlightEntry{}
+	imgFailedAt   = map[string]time.Time{}
+	imgDiskWrites int
+	imgFetchSem   = make(chan struct{}, barImageMaxConcurrent)
 
 	defaultImageTransport = &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
@@ -87,11 +151,15 @@ var (
 // ClearImageCache resets the in-memory decoded image cache (primarily for tests).
 func ClearImageCache() {
 	imgCacheMu.Lock()
-	defer imgCacheMu.Unlock()
 	imgCache = map[string]cachedBarImage{}
 	imgCacheOrder = nil
 	imgCacheBytes = 0
 	imgFailedAt = map[string]time.Time{}
+	imgCacheMu.Unlock()
+	imageSlotMu.Lock()
+	imageSlots = map[string]imageSlot{}
+	imageSlotOrder = nil
+	imageSlotMu.Unlock()
 }
 
 func isRemoteImageURL(raw string) bool {
@@ -604,15 +672,24 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	srcStr, _ := PropString(props, "src")
 	srcStr = strings.TrimSpace(srcStr)
 	maxSide := imageDecodeMaxSide(props)
+	slotKey := imageSlotKey(opts, st, props)
+	prevSlot, hasPrevSlot := lookupImageSlot(slotKey)
 
 	isDataURL := strings.HasPrefix(srcStr, "data:image/")
 	isRemote := !isDataURL && isRemoteImageURL(srcStr)
 	asyncDecode := isRemote || (isDataURL && len(srcStr) > barImageSyncDataMaxLen)
 
 	var initial ui.ImageSource
-	var imgSig *ui.Signal[ui.ImageSource]
+	var imgSig *ui.Signal[imageFrame]
+	seeded := false
 	if isDataURL && !asyncDecode {
 		initial = decodeDataURLImageSync(srcStr, maxSide)
+		if initial == nil && hasPrevSlot && prevSlot.src == srcStr {
+			initial = prevSlot.img
+		}
+		if initial != nil {
+			putImageSlot(slotKey, srcStr, initial)
+		}
 	} else if asyncDecode {
 		var key string
 		var referer string
@@ -626,8 +703,14 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 		if cached, ok := lookupImageCache(key); ok {
 			initial = cached
+			putImageSlot(slotKey, srcStr, initial)
 		} else if !isRemote || !opts.Offline || opts.ImageCacheDir != "" {
-			sig := ui.NewSignal[ui.ImageSource](nil)
+			var seed ui.ImageSource
+			if hasPrevSlot && prevSlot.img != nil {
+				seed = prevSlot.img
+				seeded = true
+			}
+			sig := ui.NewSignal[imageFrame](imageFrame{src: seed})
 			c := ui.Current()
 			var w *imgWaiter
 			if c != nil {
@@ -635,9 +718,10 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				w = &imgWaiter{}
 				w.alive.Store(true)
 				w.fn = func(decoded ui.ImageSource) {
+					putImageSlot(slotKey, srcStr, decoded)
 					post(func() {
 						if w.alive.Load() {
-							sig.Set(decoded)
+							sig.Set(imageFrame{src: decoded, seq: imageFrameCounter.Add(1)})
 						}
 					})
 				}
@@ -664,7 +748,9 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					return decodeBarImageBytes(raw, maxSide)
 				}, false, w)
 			}
-			if initial == nil {
+			if initial != nil {
+				putImageSlot(slotKey, srcStr, initial)
+			} else {
 				imgSig = sig
 			}
 		}
@@ -686,13 +772,13 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		boxAttrs = append(boxAttrs, mygostyle.Radius(rad[0], rad[1:]...))
 	} else if rv, ok := PropFloat(props, "radius"); ok && rv >= 0 {
 		boxAttrs = append(boxAttrs, mygostyle.Radius(rv))
-	} else if initial == nil {
+	} else if initial == nil && !seeded {
 		boxAttrs = append(boxAttrs, mygostyle.Radius(8))
 	}
-	if _, hasW := PropFloat(props, "width"); !hasW && !propBool(props, "fillWidth", false) && initial == nil {
+	if _, hasW := PropFloat(props, "width"); !hasW && !propBool(props, "fillWidth", false) && initial == nil && !seeded {
 		boxAttrs = append(boxAttrs, mygostyle.Width(36))
 	}
-	if _, hasH := PropFloat(props, "height"); !hasH && !propBool(props, "fillHeight", false) && initial == nil {
+	if _, hasH := PropFloat(props, "height"); !hasH && !propBool(props, "fillHeight", false) && initial == nil && !seeded {
 		boxAttrs = append(boxAttrs, mygostyle.Height(36))
 	}
 	if n.OnClickID != "" {
@@ -708,28 +794,43 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 
 	root := ui.Box().Role(ui.RoleImage).Style(boxAttrs...)
 	applySizeProps(root, props)
+	fadeDur := imageFadeDuration(props)
 
 	if imgSig != nil {
 		root.Children(func() {
-			ui.Show(func() bool { return imgSig.Get() != nil }, func() {
-				imgEl := ui.Image(imgSig.Get).Fit(fit).Style(
-					mygostyle.Width(mygostyle.Fill),
-					mygostyle.Height(mygostyle.Fill),
-				)
-				if ct := parseContentTransition(props["contentTransition"]); ct != nil {
-					imgEl.ContentTransition(*ct)
+			var last ui.ImageSource
+			first := true
+			ui.DynamicOn(func() uint64 { return imgSig.Get().seq }, func(_ uint64) {
+				cur := imgSig.Peek().src
+				if cur == nil {
+					if last != nil {
+						imageSingle(last, fit)
+					}
+					return
 				}
+				switch {
+				case last == nil:
+					if seeded && first {
+						imageSingle(cur, fit)
+					} else {
+						imageFadeIn(cur, fit, fadeDur)
+					}
+				case last != cur:
+					imageCrossfade(last, cur, fit, fadeDur)
+				default:
+					imageSingle(cur, fit)
+				}
+				last = cur
+				first = false
 			})
 		})
 	} else if initial != nil {
 		root.Children(func() {
-			imgEl := ui.Image(func() ui.ImageSource { return initial }).Fit(fit).Style(
-				mygostyle.Width(mygostyle.Fill),
-				mygostyle.Height(mygostyle.Fill),
-			)
-			if ct := parseContentTransition(props["contentTransition"]); ct != nil {
-				imgEl.ContentTransition(*ct)
+			if hasPrevSlot && prevSlot.img != nil && prevSlot.img != initial && fadeDur > 0 {
+				imageCrossfade(prevSlot.img, initial, fit, fadeDur)
+				return
 			}
+			imageSingle(initial, fit)
 		})
 	}
 
@@ -738,4 +839,80 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			opts.fireAction(n.OnClickID)
 		})
 	}
+}
+
+// imageFadeDuration reads how long an image crossfade runs. Components can
+// override it with fadeMs, pass a ContentTransition map, or turn it off with
+// contentTransition: false / noTransition: true.
+func imageFadeDuration(props map[string]any) time.Duration {
+	if v, ok := props["contentTransition"]; ok {
+		if b, isBool := v.(bool); isBool && !b {
+			return 0
+		}
+		if ct := parseContentTransition(v); ct != nil {
+			if ct.Animation.Duration > 0 {
+				return ct.Animation.Duration
+			}
+		}
+	}
+	if propBool(props, "noTransition", false) {
+		return 0
+	}
+	if ms, ok := PropFloat(props, "fadeMs"); ok {
+		if ms <= 0 {
+			return 0
+		}
+		return time.Duration(ms) * time.Millisecond
+	}
+	return 220 * time.Millisecond
+}
+
+func imageSingle(src ui.ImageSource, fit ui.Fit) {
+	if src == nil {
+		return
+	}
+	ui.Image(func() ui.ImageSource { return src }).Fit(fit).Style(
+		mygostyle.Width(mygostyle.Fill),
+		mygostyle.Height(mygostyle.Fill),
+	)
+}
+
+func imageLayer(src ui.ImageSource, fit ui.Fit, alpha func() float32) {
+	ui.Box().Style(
+		mygostyle.Position(mygostyle.Absolute),
+		mygostyle.Left(0), mygostyle.Top(0),
+		mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
+		mygostyle.Dynamic(func() mygostyle.Attr {
+			return mygostyle.Opacity(alpha())
+		}),
+	).Children(func() {
+		imageSingle(src, fit)
+	})
+}
+
+// imageCrossfade shows oldSrc fading out under newSrc fading in.
+func imageCrossfade(oldSrc, newSrc ui.ImageSource, fit ui.Fit, dur time.Duration) {
+	if oldSrc == nil || newSrc == nil || dur <= 0 {
+		imageSingle(newSrc, fit)
+		return
+	}
+	alpha := ui.Keyframes([]ui.Keyframe{
+		{At: 0, Value: 0},
+		{At: dur, Value: 1, Ease: ui.Linear},
+	}, ui.KeyframeOptions{NonMotion: true})
+	imageLayer(oldSrc, fit, func() float32 { return 1 - alpha.Get() })
+	imageLayer(newSrc, fit, alpha.Get)
+}
+
+// imageFadeIn fades a first picture in over its placeholder.
+func imageFadeIn(src ui.ImageSource, fit ui.Fit, dur time.Duration) {
+	if src == nil || dur <= 0 {
+		imageSingle(src, fit)
+		return
+	}
+	alpha := ui.Keyframes([]ui.Keyframe{
+		{At: 0, Value: 0},
+		{At: dur, Value: 1, Ease: ui.Linear},
+	}, ui.KeyframeOptions{NonMotion: true})
+	imageLayer(src, fit, alpha.Get)
 }

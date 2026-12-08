@@ -947,6 +947,7 @@ const barUIKitJS = `(function () {
       }
       if (rendered.preferredWidth) pageProps.preferredWidth = rendered.preferredWidth;
       if (rendered.preferredHeight) pageProps.preferredHeight = rendered.preferredHeight;
+      if (rendered.stableSize != null) pageProps.stableSize = !!rendered.stableSize;
     } else if (rendered) {
       children.push(rendered);
     }
@@ -967,6 +968,7 @@ const barUIKitJS = `(function () {
     }, opts.containerProps || {}, pageProps);
     if (opts.preferredWidth) rootProps.preferredWidth = opts.preferredWidth;
     if (opts.preferredHeight) rootProps.preferredHeight = opts.preferredHeight;
+    if (opts.stableSize != null) rootProps.stableSize = !!opts.stableSize;
     if (opts.padding != null) rootProps.padding = opts.padding;
     if (opts.gap != null) rootProps.gap = opts.gap;
     if (Object.keys(shortcuts).length > 0) {

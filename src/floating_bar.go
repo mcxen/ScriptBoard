@@ -388,7 +388,7 @@ func (a *app) floatingBarView() {
 					} else {
 						pillAttrs = append(pillAttrs, s.Hover(s.Background(p.hover)))
 					}
-					ui.Row().Key("fb-item:"+it.Script.ID).
+					ui.Row().Key("fb-item:" + it.Script.ID).
 						Style(pillAttrs...).
 						Tooltip(it.Tooltip).
 						Children(func() {
@@ -439,7 +439,19 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		return
 	}
 
-	const panelW, panelH = 300, 340
+	panelW, panelH := 300, 340
+	panelStable := false
+	if inst, ok := a.barInsts[it.Script.ID]; ok {
+		if w, h, stable := barui.PanelSizeHints(inst.Snapshot()); w > 0 || h > 0 || stable {
+			panelStable = stable
+			if w > 0 {
+				panelW = int(w)
+			}
+			if h > 0 {
+				panelH = int(h)
+			}
+		}
+	}
 	barBounds := a.floatingBarWin.Bounds()
 	pos := mygo.Point{X: barBounds.X + (barBounds.Width-panelW)/2, Y: barBounds.Y + barBounds.Height + 6}
 	displays := connectedDisplays()
@@ -490,7 +502,11 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				} else if err != nil {
 					snap.Error = err.Error()
 				}
-				a.barRenderPanel(snap, th, panelW, sp.Material, "barui:"+id+":float", func(aid string) {
+				cardH := float32(0)
+				if panelStable {
+					cardH = float32(panelH)
+				}
+				a.barRenderPanelSized(snap, th, float32(panelW), cardH, panelStable, sp.Material, "barui:"+id+":float", func(aid string) {
 					a.invokeBarAction(id, aid)
 				}, func(aid string, arg any) {
 					a.invokeBarActionWithArg(id, aid, arg)

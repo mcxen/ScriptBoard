@@ -87,6 +87,12 @@ func (a *app) barImageCacheDir() string {
 }
 
 func (a *app) barRenderPanel(snap bar.Snapshot, th barTheme, width float32, material string, scrollPrefix string, onAction func(string), onActionArg func(string, any)) ui.Element {
+	return a.barRenderPanelSized(snap, th, width, 0, false, material, scrollPrefix, onAction, onActionArg)
+}
+
+// barRenderPanelSized renders a panel into a card of an explicit height. A
+// stable panel keeps that height across refreshes and scrolls its overflow.
+func (a *app) barRenderPanelSized(snap bar.Snapshot, th barTheme, width, height float32, stable bool, material string, scrollPrefix string, onAction func(string), onActionArg func(string, any)) ui.Element {
 	reqW := float32(0)
 	if width != 300 && width > 0 {
 		reqW = width
@@ -99,6 +105,9 @@ func (a *app) barRenderPanel(snap bar.Snapshot, th barTheme, width float32, mate
 	}
 	opts := barui.RenderOptions{
 		Width:         reqW,
+		PanelHeight:   height,
+		StableSize:    stable,
+		KeyPrefix:     scrollPrefix,
 		Material:      material,
 		LoadingText:   tr("加载中…"),
 		IconLookup:    icon,
@@ -122,6 +131,7 @@ func (a *app) barRenderNode(n *bar.Node, th barTheme, vibrancy bool, scrollPrefi
 		}
 	}
 	opts := barui.RenderOptions{
+		KeyPrefix:     scrollPrefix,
 		LoadingText:   tr("加载中…"),
 		IconLookup:    icon,
 		OnAction:      onAction,

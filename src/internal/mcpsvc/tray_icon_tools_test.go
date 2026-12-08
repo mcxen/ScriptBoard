@@ -54,6 +54,41 @@ func TestBarCheckReportsTrayIconValidity(t *testing.T) {
 	}
 }
 
+func TestBarCheckReportsStablePanelSize(t *testing.T) {
+	srv := Server{DataDir: t.TempDir()}
+	const source = `<bar id="stable-demo" title="Stable Demo" version="1.0.0" category="developer" icon="panel-top">
+  <script><![CDATA[
+    export default {
+      render() {
+        return {
+          tray: { title: "S" },
+          panel: { type: "Column", props: { preferredWidth: 300, preferredHeight: 464, stableSize: true, padding: 12 }, children: [
+            { type: "Text", props: {}, children: ["Stable"] }
+          ] }
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	out, isErr := callMCPTool(t, srv, "bar_check", map[string]any{"source": source, "lang": "en"})
+	if isErr {
+		t.Fatalf("bar_check failed: %s", out)
+	}
+	var res struct {
+		PanelSize struct {
+			Width  float64 `json:"width"`
+			Height float64 `json:"height"`
+			Stable bool    `json:"stable"`
+		} `json:"panelSize"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("decode bar_check: %v\n%s", err, out)
+	}
+	if res.PanelSize.Width != 300 || res.PanelSize.Height != 464 || !res.PanelSize.Stable {
+		t.Fatalf("unexpected panelSize: %+v", res.PanelSize)
+	}
+}
+
 func TestBarCheckRejectsBrokenTrayIconSVG(t *testing.T) {
 	srv := Server{DataDir: t.TempDir()}
 	broken := strings.Replace(demoTrayIconBarXML, "TRAY_SVG = '<svg", "TRAY_SVG = '<svg><broken", 1)

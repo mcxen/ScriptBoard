@@ -132,6 +132,32 @@ tray: {
 
 ---
 
+## 3.6. Stable Panel Size & Image Transitions
+
+Menubar panels should keep one physical size while their data changes. Declare it on the panel root:
+
+§§§js
+panel: $ui.navStack(nav, routes, {
+  preferredWidth: 336,
+  preferredHeight: 512,   // the card fills this height
+  stableSize: true,       // never shrink/grow on refresh; overflow scrolls
+  padding: [10, 16, 16, 16],
+  gap: 11,
+  safeArea: true
+})
+§§§
+
+- §preferredHeight§ alone already fixes the host window; §stableSize: true§ also makes the rendered card fill that height and scroll its content, so clicking refresh cannot change the menu footprint.
+- Use §bar_check§ / §bar_preview§ §panelSize { width, height, stable }§ to verify what the host will use.
+- For long pages, keep the same §preferredHeight§ on every route so switching pages does not resize the panel.
+
+Images crossfade by default (220 ms) whenever their §src§ changes. Tune or disable it:
+- §fadeMs: 320§ — custom crossfade duration.
+- §contentTransition: false§ or §noTransition: true§ — switch instantly.
+- §key: "poster:" + movie.id§ — a stable identity per image slot; without a key the slot is the image's order in the tree. A key also lets an uncached replacement keep the previous picture visible until the new one decodes.
+
+---
+
 ## 4. Built-in UI Helpers: §h§ & §$ui§
 
 §globalThis.h§ and §globalThis.$ui§ are pre-installed (you no longer need to define §h§ boilerplate; local §const h = ...§ still works cleanly if defined):
@@ -161,7 +187,7 @@ Menu bar panels support native multi-level drill-down (e.g. city/node/account li
 - §const nav = $ui.createNav("list")§ — stateful history stack with §nav.push(name, params)§, §nav.pop()§, §nav.replace(name, params)§, §nav.reset()§, §nav.canGoBack§, §nav.depth§, §nav.current§, §nav.params§ (auto-triggers §$metrix.invalidate()§).
 - §$ui.navRow({ icon, iconPlain, iconColor, title, subtitle, value, active, onClick })§ — clickable drill-down §ListRow§ with trailing §chevron-right§ indicator.
 - §$ui.navBar({ title, subtitle, backLabel, actions, onBack })§ — Weather-Bar-grade 26px borderless navigation header (hover-tinted §< 返回§ button + title/subtitle + right 26×26 §$ui.iconButton§ slot).
-- §$ui.navStack(nav, routes, opts)§ — declarative stack container (§preferredWidth: 300§, §padding: [10, 16, 16, 16]§, §gap: 12§, §safeArea: true§). When a sub-page route returns a page descriptor §{ title, subtitle, backLabel, actions, body }§, §navStack§ automatically renders §$ui.navBar§ + §1px Divider§ and registers §Escape§ + §Back§ shortcuts so pressing §Esc§ or swiping Back pops one level before closing the OS flyout.
+- §$ui.navStack(nav, routes, opts)§ — declarative stack container (§preferredWidth: 300§, optional §preferredHeight§ + §stableSize: true§ for a fixed menu footprint, §padding: [10, 16, 16, 16]§, §gap: 12§, §safeArea: true§). When a sub-page route returns a page descriptor §{ title, subtitle, backLabel, actions, body }§, §navStack§ automatically renders §$ui.navBar§ + §1px Divider§ and registers §Escape§ + §Back§ shortcuts so pressing §Esc§ or swiping Back pops one level before closing the OS flyout.
 
 §§§js
 const nav = $ui.createNav("list");
@@ -205,7 +231,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 
 ### Rich Styling Props
 - **Typography (§Text§)**: §fontSize§, §fontWeight§, §letterSpacing§, §font: "mono" | "sans"§, §fontFeatures: "tnum"§ (use §tnum§ for all numbers/timers/percentages!), §contentTransition: { numeric: true, down?: bool, morph?: bool }§, §textColor§, §textAlign§, §textShadow: { x, y, blur, color }§, §padding§, §singleLine§, §wrap§, §opacity§.
-- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ (set if using §Scroll§ with §grow: 1, minHeight: 0§), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§, §wrap§, §clip§, §opacity§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§.
+- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ + §stableSize§ (fixed menu footprint; overflow scrolls), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§, §wrap§, §clip§, §opacity§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§.
 
 ---
 

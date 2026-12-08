@@ -605,6 +605,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
       children.push(
         h("Row", { fillWidth: true, gap: 14, alignItems: "start" },
           h("Image", {
+            key: "poster:" + m.id,
             src: m.cover,
             referer: POSTER_REFERER,
             width: 108,
@@ -756,6 +757,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
       const bodyItems = [
         h("Row", { fillWidth: true, gap: 14, alignItems: "center" },
           h("Image", {
+            key: "detail:" + m.id,
             src: m.cover,
             referer: POSTER_REFERER,
             width: 96,
@@ -900,6 +902,8 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
             detail: function () { return renderDetailPage(); }
           }, {
             preferredWidth: 336,
+            preferredHeight: 464,
+            stableSize: true,
             padding: [10, 16, 16, 16],
             gap: 11,
             safeArea: true
