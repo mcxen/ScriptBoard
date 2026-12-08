@@ -82,6 +82,7 @@ type app struct {
 	tableViews     map[string]*tableWidgetState // per-view sort/search state for table widgets
 	bentoViews     map[string]*bentoViewState   // per-view interactive state for bento widgets
 	fullModes      map[string]int               // full-view mode per script: 0 visual, 1 table, 2 raw
+	scrolls        map[string]*ui.ScrollState   // persistent scroll offsets across retained UI rebuilds
 
 	width    float32 // width of the window, from the last frame
 	height   float32 // height of the window, from the last frame
@@ -246,6 +247,8 @@ type app struct {
 	floatingBarW          int
 	floatingBarFlyout     *mygo.Window
 	floatingBarFlyoutID   string
+	desktopWins           map[string]*mygo.Window
+	desktopWinSig         map[string]string
 
 	// Mobile-specific UI & device state.
 	homeRefresh    *ui.Signal[bool]
@@ -332,6 +335,7 @@ func newApp(dir string, offline bool) (*app, error) {
 		refreshStates:     map[string]refreshState{},
 		usageForms:        map[string]*usageForm{},
 		sels:              map[string]*int{},
+		scrolls:           map[string]*ui.ScrollState{},
 		cardSize:          1, // medium cards to start with
 		viewTabMenus:      map[string]*bool{},
 		barInsts:          map[string]*bar.Instance{},
@@ -343,6 +347,8 @@ func newApp(dir string, offline bool) (*app, error) {
 		barFlyoutActive:   map[string]bool{},
 		barFlyoutClosedAt: map[string]time.Time{},
 		barInputDrafts:    map[string]map[string]string{},
+		desktopWins:       map[string]*mygo.Window{},
+		desktopWinSig:     map[string]string{},
 	}
 	a.dataDir = filepath.Dir(st.Path())
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
@@ -475,6 +481,7 @@ func (a *app) attach(w *mygo.Window) {
 		a.applyMCP()
 		a.syncMenuBar()
 		a.syncBarMenuBar()
+		a.syncDesktopWidgets()
 		if runtime.GOOS == "windows" {
 			a.setupThumbBar(w)
 		}
@@ -569,6 +576,7 @@ func (a *app) syncAppearanceState(updateNative bool) {
 			f.Update(func() {})
 		}
 	}
+	a.redrawDesktopWidgets()
 }
 
 // post runs fn on the main thread.
@@ -712,6 +720,33 @@ func (a *app) selOf(key string) *int {
 	v := -1
 	a.sels[key] = &v
 	return &v
+}
+
+// scrollState returns a persistent ScrollState for key so scroll containers
+// preserve their position across ui.Dynamic rebuilds and back navigation.
+func (a *app) scrollState(key string) *ui.ScrollState {
+	if a == nil || key == "" {
+		return nil
+	}
+	if a.scrolls == nil {
+		a.scrolls = map[string]*ui.ScrollState{}
+	}
+	if s, ok := a.scrolls[key]; ok {
+		return s
+	}
+	s := ui.NewScrollState()
+	a.scrolls[key] = s
+	return s
+}
+
+// resetScroll returns the tracked scroll container under key to the top.
+func (a *app) resetScroll(key string) {
+	if a == nil || a.scrolls == nil || key == "" {
+		return
+	}
+	if s, ok := a.scrolls[key]; ok {
+		s.ScrollTo(0, 0)
+	}
 }
 
 // startState is what a card shows while its run is under way: its last saved

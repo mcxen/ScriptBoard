@@ -1,12 +1,11 @@
 package barui
 
 import (
-	"encoding/base64"
 	"fmt"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
@@ -276,8 +275,9 @@ func (th Theme) toneColors(tone string) (fg, surface mygostyle.Color) {
 }
 
 type renderState struct {
-	pal      colortheme.Palette
-	rawColor bool
+	pal       colortheme.Palette
+	rawColor  bool
+	scrollSeq *int
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -326,12 +326,16 @@ func barUITheme(th Theme) *ui.Theme {
 
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
-	Width       float32
-	Material    string
-	LoadingText string
-	IconLookup  func(name string) *ui.SVG
-	OnAction    func(actionID string)
-	OnActionArg func(actionID string, arg any)
+	Width         float32
+	Material      string
+	LoadingText   string
+	IconLookup    func(name string) *ui.SVG
+	OnAction      func(actionID string)
+	OnActionArg   func(actionID string, arg any)
+	ScrollState   func(key string) *ui.ScrollState
+	ImageClient   *http.Client
+	ImageCacheDir string
+	Offline       bool
 }
 
 func (o RenderOptions) lookupIcon(name string) *ui.SVG {
@@ -412,7 +416,7 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
 	}
 	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
-	st := renderState{pal: th.Palette()}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int)}
 	return cardEl.Children(func() {
 		if snap.Panel != nil {
 			renderNodeWith(snap.Panel, th, opts, st)
@@ -438,7 +442,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette()}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)
@@ -497,7 +501,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		renderListRow(n, th, opts, st)
 		return
 	case "Image":
-		renderImage(n, th)
+		renderImage(n, th, opts, st)
 		return
 	case "Input":
 		renderInput(n, th, opts, st)
@@ -522,6 +526,24 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		el = ui.Row()
 	case "Scroll":
 		el = ui.ScrollView()
+		if opts.ScrollState != nil {
+			key := ""
+			if k, ok := PropString(props, "key"); ok && strings.TrimSpace(k) != "" {
+				key = strings.TrimSpace(k)
+			} else if k, ok := PropString(props, "id"); ok && strings.TrimSpace(k) != "" {
+				key = strings.TrimSpace(k)
+			} else {
+				seq := 0
+				if st.scrollSeq != nil {
+					*st.scrollSeq++
+					seq = *st.scrollSeq
+				}
+				key = fmt.Sprintf("scroll:%d", seq)
+			}
+			if ss := opts.ScrollState(key); ss != nil {
+				el = el.TrackScroll(ss)
+			}
+		}
 	case "Box":
 		el = ui.Box()
 	default:
@@ -529,7 +551,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
-	childState := renderState{pal: childPal, rawColor: st.rawColor}
+	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq}
 
 	for keySpec, aid := range n.Shortcuts {
 		aid := aid
@@ -1426,80 +1448,6 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			opts.fireAction(n.OnClickID)
 		})
 	}
-}
-
-var (
-	imgCacheMu sync.Mutex
-	imgCache   = map[string]ui.ImageSource{}
-)
-
-func decodeDataURLImage(src string) ui.ImageSource {
-	if !strings.HasPrefix(src, "data:image/") {
-		return nil
-	}
-	imgCacheMu.Lock()
-	if cached, ok := imgCache[src]; ok {
-		imgCacheMu.Unlock()
-		return cached
-	}
-	imgCacheMu.Unlock()
-
-	idx := strings.Index(src, ";base64,")
-	if idx < 0 {
-		return nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(src[idx+8:])
-	if err != nil || len(raw) == 0 {
-		return nil
-	}
-	decoded, err := ui.DecodeImage(raw)
-	if err != nil {
-		return nil
-	}
-	imgCacheMu.Lock()
-	if len(imgCache) > 64 {
-		imgCache = map[string]ui.ImageSource{}
-	}
-	imgCache[src] = decoded
-	imgCacheMu.Unlock()
-	return decoded
-}
-
-func renderImage(n *bar.Node, th Theme) {
-	props := n.Props
-	srcStr, _ := PropString(props, "src")
-	img := decodeDataURLImage(srcStr)
-	if img == nil {
-		w := float32(36)
-		h := float32(36)
-		if wv, ok := PropFloat(props, "width"); ok && wv > 0 {
-			w = wv
-		}
-		if hv, ok := PropFloat(props, "height"); ok && hv > 0 {
-			h = hv
-		}
-		rad := float32(8)
-		if rv, ok := PropFloat(props, "radius"); ok && rv >= 0 {
-			rad = rv
-		}
-		ui.Box().Style(mygostyle.Width(w), mygostyle.Height(h), mygostyle.Radius(rad), mygostyle.Background(th.SurfaceSubtle))
-		return
-	}
-	fit := ui.Contain
-	if fs, ok := PropString(props, "fit"); ok && strings.EqualFold(fs, "cover") {
-		fit = ui.Cover
-	}
-	imgEl := ui.Image(func() ui.ImageSource { return img }).Fit(fit)
-	var el ui.Element
-	if rad, ok := PropFloatSlice(props, "radius"); ok && len(rad) > 0 {
-		el = imgEl.Style(mygostyle.Radius(rad[0], rad[1:]...))
-	} else {
-		el = imgEl.Style()
-	}
-	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
-		el = el.ContentTransition(*ct)
-	}
-	applySizeProps(el, props)
 }
 
 func renderInput(n *bar.Node, th Theme, opts RenderOptions, st renderState) {

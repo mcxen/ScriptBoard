@@ -1,0 +1,198 @@
+<bar protocol-version="0" version="1.1.0" id="anime-airing" title="放送日历 · Anime Airing"
+     category="life" icon="tv" material="glass"
+     description="AniList 动漫放送日历：菜单栏常驻下一集倒计时，面板列出未来更新的番剧（含封面、标题、集数、评分、更新时间），点击看详情。数据来自 AniList 公开 GraphQL，免费无需登录。"
+     refresh="10m">
+  <permissions>
+    <network origin="https://graphql.anilist.co" />
+    <network origin="https://s4.anilist.co" />
+  </permissions>
+  <inputs>
+    <input name="sort" type="select" label="排序" default="TIME">
+      <option value="TIME" label="按更新时间" />
+      <option value="POPULARITY_DESC" label="按热度" />
+    </input>
+  </inputs>
+  <script><![CDATA[
+    const ENDPOINT = "https://graphql.anilist.co";
+    const nav = $ui.createNav("list");
+
+    let shows = [];       // [{id,title,cover,dataUrl,score,pop,ep,airingAt,siteUrl}]
+    let loading = false;
+    let lastError = null;
+
+    function pad2(n){ return n < 10 ? "0" + n : "" + n; }
+    function timeLabel(sec){
+      const d = new Date(sec * 1000);
+      return pad2(d.getMonth()+1) + "/" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+    function countdown(ms){
+      const diff = ms - Date.now();
+      if (diff <= 0) return { done:true, text:"已更新" };
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      if (d > 0) return { done:false, text:d + "天" + h + "时" };
+      if (h > 0) return { done:false, text:h + "时" + m + "分" };
+      return { done:false, text:m + "分" };
+    }
+
+    // 纯 JS base64 编码器（不依赖 btoa：运行时 btoa 对高位字节按 UTF-8 处理会损坏二进制）
+    const B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    function bytesToBase64(bytes){
+      let out = "";
+      for (let i = 0; i < bytes.length; i += 3){
+        const b0 = bytes[i], b1 = bytes[i+1], b2 = bytes[i+2];
+        out += B64CHARS[b0 >> 2];
+        out += B64CHARS[((b0 & 3) << 4) | ((b1 || 0) >> 4)];
+        out += (i + 1 < bytes.length) ? B64CHARS[((b1 & 15) << 2) | ((b2 || 0) >> 6)] : "=";
+        out += (i + 2 < bytes.length) ? B64CHARS[b2 & 63] : "=";
+      }
+      return out;
+    }
+    // fetch 远程封面 -> arrayBuffer -> 纯JS base64 -> data URL（Image 节点只接受 data URL）
+    async function coverToDataUrl(url){
+      if (!url) return "";
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return "";
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        return "data:image/jpeg;base64," + bytesToBase64(bytes);
+      } catch (e) { return ""; }
+    }
+
+    async function refreshData(){
+      if (loading) return;
+      loading = true; $metrix.invalidate();
+      // 复用已有封面缓存，避免每次重抓
+      const cached = {};
+      for (let i = 0; i < shows.length; i++){ if (shows[i].dataUrl) cached[shows[i].id] = shows[i].dataUrl; }
+      try {
+        const nowSec = Math.floor(Date.now()/1000);
+        const query = "query($from:Int){ Page(perPage:12){ airingSchedules(airingAt_greater:$from, sort:TIME){ airingAt episode media{ id title{romaji english} coverImage{medium} siteUrl popularity averageScore isAdult } } } }";
+        const res = await fetch(ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ query: query, variables: { from: nowSec } })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const body = await res.json();
+        const list = (((body||{}).data||{}).Page||{}).airingSchedules || [];
+        shows = list.map(function(x){
+          const m = x.media || {};
+          const t = m.title || {};
+          return {
+            id: m.id,
+            title: t.english || t.romaji || ("Anime " + m.id),
+            cover: (m.coverImage||{}).medium || "",
+            dataUrl: cached[m.id] || "",
+            score: m.averageScore || 0,
+            pop: m.popularity || 0,
+            ep: x.episode,
+            airingAt: x.airingAt,
+            siteUrl: m.siteUrl || ""
+          };
+        });
+        lastError = null;
+        $metrix.invalidate();
+        // 逐张抓封面（只抓缺的），抓完刷新
+        for (let i = 0; i < shows.length; i++){
+          if (!shows[i].dataUrl){ shows[i].dataUrl = await coverToDataUrl(shows[i].cover); }
+        }
+      } catch (e) {
+        lastError = String(e && e.message ? e.message : e);
+      } finally {
+        loading = false; $metrix.invalidate();
+      }
+    }
+
+    function nextShow(){
+      if (!shows.length) return null;
+      let best = shows[0];
+      for (let i=1;i<shows.length;i++){ if (shows[i].airingAt < best.airingAt) best = shows[i]; }
+      return best;
+    }
+
+    function coverBox(s, cx, cy){
+      if (s.dataUrl) return h("Image", { src: s.dataUrl, width: cx, height: cy, radius: 8, fit: "cover" });
+      return h("Box", { width: cx, height: cy, radius: 8, background: "surfaceSubtle" });
+    }
+
+    function showRow(s){
+      const cd = countdown(s.airingAt * 1000);
+      return h("Row", {
+          fillWidth: true, gap: 11, padding: [7, 8], radius: 10,
+          onClick: function(){ nav.push("detail", { id: s.id }); }
+        },
+        coverBox(s, 42, 58),
+        h("Column", { fillWidth: true, gap: 3 },
+          h("Text", { fontSize: 13, fontWeight: 600 }, s.title),
+          h("Text", { fontSize: 11, textColor: "textMuted" },
+            "EP" + s.ep + " · " + (s.score ? ("★" + s.score) : "—") + " · " + timeLabel(s.airingAt))
+        ),
+        h("Text", { fontSize: 12, fontWeight: 600, textColor: cd.done ? "success" : "accent" }, cd.text)
+      );
+    }
+
+    function renderList(){
+      const rows = [];
+      rows.push($ui.topBar({ icon: "tv", title: "今日放送", subtitle: shows.length ? (shows.length + " 部即将更新") : "暂无数据" }));
+      rows.push($ui.divider());
+      if (lastError) rows.push(h("Text", { fontSize: 12, textColor: "danger" }, "抓取失败：" + lastError));
+      if (!shows.length && !lastError) rows.push(h("Text", { fontSize: 12, textColor: "textMuted" }, loading ? "加载中…" : "未来 24 小时没有更新"));
+      shows.forEach(function(s){ rows.push(showRow(s)); });
+      return h("Column", { fillWidth: true, gap: 4 }, rows);
+    }
+
+    function renderDetail(params){
+      let s = null;
+      for (let i=0;i<shows.length;i++){ if (shows[i].id == params.id){ s = shows[i]; break; } }
+      if (!s) return { title: "详情", backLabel: "返回", body: h("Text", { fontSize: 12, textColor: "textMuted" }, "未找到") };
+      const cd = countdown(s.airingAt * 1000);
+      return {
+        title: s.title,
+        subtitle: "EP" + s.ep + " · " + cd.text,
+        backLabel: "返回",
+        body: h("Column", { fillWidth: true, gap: 12 },
+          h("Row", { gap: 12, fillWidth: true },
+            coverBox(s, 84, 118),
+            h("Column", { fillWidth: true, gap: 6, justify: "center" },
+              h("Text", { fontSize: 22, fontWeight: 700, textColor: cd.done ? "success" : "accent" }, cd.done ? "已更新" : cd.text),
+              h("Text", { fontSize: 12, textColor: "textMuted" }, timeLabel(s.airingAt) + " 更新"),
+              h("Text", { fontSize: 12, textColor: "textMuted" }, "EP" + s.ep + (s.score ? (" · ★" + s.score) : ""))
+            )
+          ),
+          $ui.divider(),
+          $ui.statGrid([
+            { label: "评分", value: s.score ? (s.score + "/100") : "—" },
+            { label: "热度", value: String(s.pop) },
+            { label: "集数", value: "EP" + s.ep }
+          ])
+        )
+      };
+    }
+
+    export default {
+      async scheduled(){ await refreshData(); },
+      render(env){
+        const n = nextShow();
+        let trayTitle = "Anime";
+        let trayTip = "放送日历";
+        if (n){
+          const cd = countdown(n.airingAt * 1000);
+          trayTitle = "▶ " + cd.text;
+          trayTip = n.title + " EP" + n.ep + " · " + timeLabel(n.airingAt);
+        } else if (lastError){
+          trayTitle = "▶ !"; trayTip = "抓取失败";
+        }
+        return {
+          tray: { title: trayTitle, icon: "lucide:tv", tooltip: trayTip },
+          panel: $ui.navStack(nav, {
+            list: function(){ return renderList(); },
+            detail: function(p){ return renderDetail(p); }
+          }, { preferredWidth: 340, padding: [10, 16, 16, 16], gap: 12, safeArea: true })
+        };
+      }
+    };
+  ]]></script>
+</bar>

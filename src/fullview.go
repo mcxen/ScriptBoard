@@ -17,82 +17,142 @@ import (
 // with the dimensions the user picks, the statistics, and what the script
 // says about itself. 大图 gives the chart the whole window.
 func (a *app) fullView(id string, compact bool) {
-	sc, ok := a.store.Script(id)
-	if !ok {
-		page(compact, func() {
-			subheader(a, tr("没有这个脚本"), "", nil)
-		})
-		return
-	}
-	meta, metaErr := a.metaOf(sc)
-	_, vals := a.viewOf(sc.ID, meta.Dims)
-	st := &runState{err: metaErr}
-	if metaErr == nil {
-		st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-		a.watchLive(sc.ID, meta)
-	}
-	fullRef := ensureBoolSig(&a.fullRefresh)
-	switched := a.fullRefreshID != sc.ID
-	a.fullRefreshID = sc.ID
-	ui.Watch(func() bool {
-		return fullRef.Get() && (switched || !a.isRefreshing(sc.ID))
-	}, func(stale, _ bool) {
-		if stale {
-			fullRef.Set(false)
-		}
-	})
+	a.fullViewWithContext(nil, id, compact)
+}
 
-	// The whole window, as the home page: the tiles and the chart are sized to it.
-	pageEl := pageFull(compact, func() {
-		// On desktop, the fused traffic-light top control bar owns Back, title,
-		// view-mode tabs, Big mode, Refresh, Menu Bar pin, Reset, and Edit.
-		// Compact/mobile renders its own in-page subheader and mode bar.
-		if compact {
-			_, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
-			cal := isCalendar(st.res.Chart)
-			_, hasPB := progressBarOf(viewRes)
-			shown := shownImages(st.res.Images)
-			gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
-			sub := st.res.Title
-			if cal || sub == tr(sc.Name) {
-				sub = ""
-			} else if gallery {
-				sub = fmt.Sprintf(tr("共 %d 张"), len(shown))
+func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
+	type fullShellKey struct {
+		skin     string
+		mode     string
+		lang     string
+		compact  bool
+		id       string
+		fullMode int
+		missing  bool
+	}
+	ui.DynamicOn(func() fullShellKey {
+		a.trackUI()
+		if c != nil {
+			if sz := c.Size().Get(); sz.Width > 0 {
+				a.width, a.height = sz.Width, sz.Height
 			}
-			subheader(a, tr(sc.Name), sub, func() {
-				if cal {
-					actionIcon(icon("pencil-line"), tr("编辑"), false).OnClick(func() {
-						a.router.Push("/edit/" + sc.ID)
-						a.bump()
-					})
-					return
-				}
-				// A phone has room for icons, not for a row of buttons; 大图 gives
-				// the chart the window's height, which a phone has none to spare.
-				a.refreshButton(sc, true)
-				a.resetIcon(sc)
-				if isMobile() && !sc.IsTable() {
-					actionIcon(lucideShare2(), tr("分享"), false).OnClick(func() {
-						a.shareScript(sc)
-					})
-				}
-				actionIcon(icon("pencil-line"), tr("编辑"), false).OnClick(func() {
-					a.router.Push("/edit/" + sc.ID)
-					a.bump()
+		}
+		sc, ok := a.store.Script(id)
+		fm := 0
+		if ok {
+			fm = a.fullModeOf(sc.ID)
+		}
+		return fullShellKey{
+			skin:     skinSig.Get(),
+			mode:     themeModeSig.Get(),
+			lang:     langSig.Get(),
+			compact:  compact,
+			id:       id,
+			fullMode: fm,
+			missing:  !ok,
+		}
+	}, func(k fullShellKey) {
+		if k.missing {
+			a.pageTracked("full:missing", k.compact, func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					subheader(a, tr("没有这个脚本"), "", nil)
 				})
 			})
+			return
 		}
+		gap := float32(gapSection)
+		if k.compact {
+			gap = 12
+		}
+		fullRef := ensureBoolSig(&a.fullRefresh)
+		switched := a.fullRefreshID != id
+		a.fullRefreshID = id
+		ui.Watch(func() bool {
+			return fullRef.Get() && (switched || !a.isRefreshing(id))
+		}, func(stale, _ bool) {
+			if stale {
+				fullRef.Set(false)
+			}
+		})
 
-		a.fullViewBodyIn(sc, meta, st, a.contentW()-2*compactPad(compact), 0, compact, compact)
+		// The whole window, as the home page: the tiles and the chart are sized to it.
+		pageEl := a.pageFullTracked(fmt.Sprintf("full:%s:%d", id, k.fullMode), k.compact, func() {
+			ui.Dynamic(func() {
+				a.trackUI()
+				if c != nil {
+					if sz := c.Size().Get(); sz.Width > 0 {
+						a.width, a.height = sz.Width, sz.Height
+					}
+				}
+				sc, ok := a.store.Script(id)
+				if !ok {
+					subheader(a, tr("没有这个脚本"), "", nil)
+					return
+				}
+				meta, metaErr := a.metaOf(sc)
+				_, vals := a.viewOf(sc.ID, meta.Dims)
+				st := &runState{err: metaErr}
+				if metaErr == nil {
+					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
+					a.watchLive(sc.ID, meta)
+				}
+				bodyCol := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(gap))
+				bodyCol.Children(func() {
+					// On desktop, the fused traffic-light top control bar owns Back, title,
+					// view-mode tabs, Big mode, Refresh, Menu Bar pin, Reset, and Edit.
+					// Compact/mobile renders its own in-page subheader and mode bar.
+					if k.compact {
+						_, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
+						cal := isCalendar(st.res.Chart)
+						_, hasPB := progressBarOf(viewRes)
+						shown := shownImages(st.res.Images)
+						gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
+						sub := st.res.Title
+						if cal || sub == tr(sc.Name) {
+							sub = ""
+						} else if gallery {
+							sub = fmt.Sprintf(tr("共 %d 张"), len(shown))
+						}
+						subheader(a, tr(sc.Name), sub, func() {
+							if cal {
+								actionIcon(icon("pencil-line"), tr("编辑"), false).OnClick(func() {
+									a.router.Push("/edit/" + sc.ID)
+									a.bump()
+								})
+								return
+							}
+							// A phone has room for icons, not for a row of buttons; 大图 gives
+							// the chart the window's height, which a phone has none to spare.
+							a.refreshButton(sc, true)
+							a.resetIcon(sc)
+							if isMobile() && !sc.IsTable() {
+								actionIcon(lucideShare2(), tr("分享"), false).OnClick(func() {
+									a.shareScript(sc)
+								})
+							}
+							actionIcon(icon("pencil-line"), tr("编辑"), false).OnClick(func() {
+								a.router.Push("/edit/" + sc.ID)
+								a.bump()
+							})
+						})
+					}
+
+					a.fullViewBodyIn(sc, meta, st, a.contentW()-2*compactPad(k.compact), 0, k.compact, k.compact)
+				})
+				a.handleFullViewChartKeys(bodyCol, sc, st)
+			})
+		})
+		pageEl.PullToRefresh(fullRef, func() {
+			if sc, ok := a.store.Script(id); ok {
+				a.refreshScript(sc)
+			}
+			if !a.isRefreshing(id) {
+				fullRef.Set(false)
+			}
+			a.bump()
+		})
 	})
-	pageEl.PullToRefresh(fullRef, func() {
-		a.refreshScript(sc)
-		if !a.isRefreshing(sc.ID) {
-			fullRef.Set(false)
-		}
-		a.bump()
-	})
-	a.handleFullViewChartKeys(pageEl, sc, st)
 }
 
 func (a *app) fullViewBody(sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact bool) {
@@ -1066,7 +1126,7 @@ func (a *app) rawInspectorCard(sc store.Script, meta engine.Meta, res engine.Res
 				}
 			})
 		}
-		ui.ScrollView().Key("raw-json:"+sc.ID).Style(mygostyle.Height(360), mygostyle.Padding(12), mygostyle.Radius(radControl), mygostyle.Background(p.chip)).Children(func() {
+		ui.ScrollView().Key("raw-json:"+sc.ID).TrackScroll(a.scrollState("full:raw:"+sc.ID)).Style(mygostyle.Height(360), mygostyle.Padding(12), mygostyle.Radius(radControl), mygostyle.Background(p.chip)).Children(func() {
 			ui.Text(rawJSON).Style(mygostyle.Font("monospace"), mygostyle.FontSize(fsTiny), mygostyle.TextColor(p.text))
 		})
 	})

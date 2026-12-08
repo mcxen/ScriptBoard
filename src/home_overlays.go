@@ -226,7 +226,7 @@ func (a *app) homePreviewModal(compact bool) {
 			if a.big && plot {
 				chartH = clampF(maxH-260, 340, 520)
 			}
-			ui.ScrollView().Key("modal-scroll:"+sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
+			ui.ScrollView().Key("modal-scroll:"+sc.ID).TrackScroll(a.scrollState("modal:full:"+sc.ID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16, padX, 20, padX), s.Gap(gapSection)).Children(func() {
 					a.fullViewBody(sc, meta, st, bodyW, chartH, compact)
 				})
@@ -296,11 +296,11 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 			})
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(p.hairline))
 
-			ui.ScrollView().Key("modal-bar-scroll:"+sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
+			ui.ScrollView().Key("modal-bar-scroll:"+sc.ID).TrackScroll(a.scrollState("modal:bar:"+sc.ID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(18, padX), s.Gap(14), s.Align(s.Center)).Children(func() {
 					panelW := clampF(modalW-2*padX-32, 260, 420)
 					if snap.Panel != nil {
-						renderBarPanelInteractive(snap, th, panelW, "", func(aid string) {
+						a.barRenderPanel(snap, th, panelW, "", "barui:"+sc.ID+":modal", func(aid string) {
 							a.invokeBarAction(sc.ID, aid)
 						}, func(aid string, arg any) {
 							a.invokeBarActionWithArg(sc.ID, aid, arg)

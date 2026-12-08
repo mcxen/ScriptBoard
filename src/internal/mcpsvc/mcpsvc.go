@@ -76,6 +76,9 @@ type Server struct {
 	// MenuBarSnapshot optionally provides the live rendered state of a menubar
 	// item when running inside the desktop app.
 	MenuBarSnapshot func(id string) (map[string]any, bool)
+	// DesktopWidgetStatus optionally provides the live window bounds and open
+	// state of pinned desktop floating widgets when running inside the desktop app.
+	DesktopWidgetStatus func() map[string]map[string]any
 	// OnChange is invoked after write tools update store.json so the live app
 	// can reload settings and sync trays/views immediately.
 	OnChange func()
@@ -323,6 +326,7 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 	dataDir := s.DataDir
 	switch name {
 	case "plugin_save", "plugin_delete", "icon_add", "table_save", "table_append", "tray_set",
+		"desktop_widget_set",
 		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear",
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",
 		"cmd_save", "cmd_delete", "cmd_run", "cmd_history_clear", "cmd_style_set",

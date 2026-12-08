@@ -185,7 +185,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 
 - **Layout**: §Column§, §Row§, §Box§, §Scroll§, §Spacer§, §Divider§.
 - **Text & Media**:
-  - §Text§, §Icon§ (§name§ from §icon_catalog§ or inline §svg§, optional spin §keyframes§), §Image§ (§src: "data:image/png;base64,..."§, §width§, §height§, §radius§, §fit: "contain" | "cover"§).
+  - §Text§, §Icon§ (§name§ from §icon_catalog§ or inline §svg§, optional spin §keyframes§), §Image§ (§src: "https://..."§ or §"data:image/png;base64,..."§, optional §referer§ / §headers§, §width§, §height§, §radius§, §fit: "contain" | "cover"§, async cached with disk+RAM LRU).
 - **Status & Visualization**:
   - §Badge§: §tone§ (§"accent"§|§"success"§|§"warning"§|§"danger"§|§"purple"§|§"cyan"§|§"neutral"§) auto-selects matched soft background + high-contrast text, §dot: true§, §dotAnimation§, §pulse§, optional §background§/§textColor§.
   - §StatusDot§: §color§, §size§ (4..16), §pulse: true§, §animation§ (§"none"§ | §"pulse"§ | §"ripple"§ | §"dots"§ | §"wave"§ | §"orbit"§ | §"blink"§ | §"matrix"§), §count§ (dots/wave/orbit/matrix count), §speed§ (0.25..4.0), §animate§ (default true).
@@ -212,4 +212,16 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
   - §$metrix.storage§: §get(k)§, §set(k, v)§, §delete(k)§, §clear()§, §keys()§
   - §$metrix.cookies§ (permission-checked): §get(url)§, §header(url)§, §set(url, name, value, opts?)§, §delete(url, name)§, §clear(url?)§
   - §$metrix.command§ (requires §<command id="..."/>§ permission): §async run(id, params?)§ -> §Record§ (§{id, commandId, t, trigger, params, ok, exitCode, durationMs, stdout, stderr, json, extracted, error}§), §latest(id)§, §history(id, limit?)§, §style(id)§ -> custom §DisplayStyle§, §resolve(id, record?)§ -> §ResolvedCommand§ (resolves §format§ templates, §valueMap§, §fallback§, §thresholds§ & dot animations configurable via §cmd_style_set§ / §cmd_save§)
+
+---
+
+## 8. Desktop Floating Widgets (MyGo 1.0 Frameless Windows)
+
+Any §.bar§ component or JS card can be pinned directly onto the desktop as a frameless, rounded, draggable floating window (powered by MyGo 1.0):
+
+- **Reference Template**: Call §bar_template_get(id: "agy-resets-desktop")§ to inspect the flagship **AgyResets** desktop widget showcase (344×396, §material="glass"§, Paper & Ink Archival Data Palette, live API + offline sample fallback, interactive §12W/26W§ heatmap, and §$ui.navStack§ timeline drill-down).
+- **One-step Save & Pin**: Pass §desktopWidget: true§ or §desktopWidget: { enabled: true, width: 344, height: 396, material: "glass", alwaysOnTop: true, allWorkspaces: true, panel: false }§ directly to §bar_save§.
+- **Inspect & Manage Live Windows**:
+  - §desktop_widget_list(onlyPinned?, id?)§ — list desktop pin states, geometry, materials (§"paper"§, §"vibrancy"§, §"glass"§), and live window bounds.
+  - §desktop_widget_set(id, enabled?, width?, height?, x?, y?, resetPosition?, alwaysOnTop?, panel?, allWorkspaces?, clickThrough?, material?, opacity?, locked?, display?)§ — pin, unpin, resize, reposition, switch material/opacity, toggle click-through HUD or non-activating panel mode in real time.
 `

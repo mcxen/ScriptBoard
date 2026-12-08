@@ -268,87 +268,125 @@ func (a *app) filteredComponents() []store.Script {
 // every script, data table, and .bar widget. Clicking any item opens its
 // dedicated detail settings screen (/edit/{id}).
 func (a *app) componentListPage(compact bool) {
-	if compact {
-		a.phoneList()
-		return
+	type listShellKey struct {
+		skin    string
+		mode    string
+		lang    string
+		compact bool
 	}
-	p := pal()
-	filtered := a.filteredComponents()
-	groups := a.categorizeScripts(filtered)
-
-	pageFull(false, func() {
-		// On desktop, the fused traffic-light top control bar owns the page title,
-		// component count, + Script / + Table / + .bar / Import actions, and (on
-		// wide windows) kind filter tabs.
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-			textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
-			ui.Text(tr("点击任意组件打开详情设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
-			ui.Spacer()
-			if a.width < 1120 {
-				choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+	c := ui.Current()
+	ui.DynamicOn(func() listShellKey {
+		a.trackUI()
+		if c != nil {
+			if sz := c.Size().Get(); sz.Width > 0 {
+				a.width, a.height = sz.Width, sz.Height
 			}
-		})
-
-		a.transferPanel()
-
-		if len(groups) == 0 {
-			card().Children(func() {
-				empty("search", tr("没有匹配的组件"), tr("点击任意组件打开详情设置"))
-			})
+		}
+		return listShellKey{
+			skin:    skinSig.Get(),
+			mode:    themeModeSig.Get(),
+			lang:    langSig.Get(),
+			compact: compact,
+		}
+	}, func(k listShellKey) {
+		if k.compact {
+			a.phoneList()
 			return
 		}
-
-		avail := a.width - a.sidebarW() - padPage*2
-		cols := 3
-		if avail < 960 {
-			cols = 2
-		}
-		if avail < 600 {
-			cols = 1
-		}
-
-		ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-			for _, g := range groups {
-				g := g
-				openPtr := catOpenPtr(&a.editorCatOpen, g.key, true)
-				if strings.TrimSpace(a.editorSearch) != "" {
-					always := true
-					openPtr = &always
-				}
-				openSig := bindBoolSig(openPtr, func() { a.bump() })
-				disc := ui.CollapsibleBase(openSig)
-				disc.Trigger.Key("ecat:" + g.key).Style(
-					s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
-					s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
-					s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-					s.Hover(s.Background(p.hover)),
-				).Children(func() {
-					deg := float32(0)
-					if openSig.Peek() {
-						deg = 90
+		p := pal()
+		a.pageFullTracked("edit:list", false, func() {
+			// On desktop, the fused traffic-light top control bar owns the page title,
+			// component count, + Script / + Table / + .bar / Import actions, and (on
+			// wide windows) kind filter tabs.
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
+				ui.Text(tr("点击任意组件打开详情设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
+				ui.Spacer()
+				ui.Dynamic(func() {
+					a.trackUI()
+					if c != nil {
+						if sz := c.Size().Get(); sz.Width > 0 {
+							a.width, a.height = sz.Width, sz.Height
+						}
 					}
-					ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.muted), s.Rotate(deg))
-					ui.Text(tr(g.label)).Style(s.FontSize(fsSmall), s.FontWeight(650), s.TextColor(p.text))
-					ui.Textf("%d", len(g.scripts)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
-					ui.Spacer()
+					if a.width < 1120 {
+						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+					}
 				})
-				disc.Panel(func(panel ui.Element) {
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
-						for i := 0; i < len(g.scripts); i += cols {
-							i := i
-							ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
-								for j := 0; j < cols; j++ {
-									if i+j < len(g.scripts) {
-										a.componentGridCard(p, g.scripts[i+j])
-									} else {
-										ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
-									}
+			})
+
+			ui.Dynamic(func() {
+				a.trackUI()
+				if c != nil {
+					if sz := c.Size().Get(); sz.Width > 0 {
+						a.width, a.height = sz.Width, sz.Height
+					}
+				}
+				filtered := a.filteredComponents()
+				groups := a.categorizeScripts(filtered)
+
+				a.transferPanel()
+
+				if len(groups) == 0 {
+					card().Children(func() {
+						empty("search", tr("没有匹配的组件"), tr("点击任意组件打开详情设置"))
+					})
+					return
+				}
+
+				avail := a.width - a.sidebarW() - padPage*2
+				cols := 3
+				if avail < 960 {
+					cols = 2
+				}
+				if avail < 600 {
+					cols = 1
+				}
+
+				ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+					for _, g := range groups {
+						g := g
+						openPtr := catOpenPtr(&a.editorCatOpen, g.key, true)
+						if strings.TrimSpace(a.editorSearch) != "" {
+							always := true
+							openPtr = &always
+						}
+						openSig := bindBoolSig(openPtr, func() { a.bump() })
+						disc := ui.CollapsibleBase(openSig)
+						disc.Trigger.Key("ecat:" + g.key).Style(
+							s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
+							s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
+							s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+							s.Hover(s.Background(p.hover)),
+						).Children(func() {
+							deg := float32(0)
+							if openSig.Peek() {
+								deg = 90
+							}
+							ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.muted), s.Rotate(deg))
+							ui.Text(tr(g.label)).Style(s.FontSize(fsSmall), s.FontWeight(650), s.TextColor(p.text))
+							ui.Textf("%d", len(g.scripts)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
+							ui.Spacer()
+						})
+						disc.Panel(func(panel ui.Element) {
+							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
+								for i := 0; i < len(g.scripts); i += cols {
+									i := i
+									ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
+										for j := 0; j < cols; j++ {
+											if i+j < len(g.scripts) {
+												a.componentGridCard(p, g.scripts[i+j])
+											} else {
+												ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
+											}
+										}
+									})
 								}
 							})
-						}
-					})
+						})
+					}
 				})
-			}
+			})
 		})
 	})
 }
@@ -533,16 +571,57 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 // componentDetailPage is /edit/{id}: a dedicated settings and live preview
 // workspace for a single script, data table, or .bar component.
 func (a *app) componentDetailPage(compact bool) {
+	type detailShellKey struct {
+		skin         string
+		mode         string
+		lang         string
+		compact      bool
+		id           string
+		isBar        bool
+		isTable      bool
+		editMode     int
+		barDetailTab int
+		editTab      int
+	}
+	c := ui.Current()
+	ui.DynamicOn(func() detailShellKey {
+		a.trackUI()
+		if c != nil {
+			if sz := c.Size().Get(); sz.Width > 0 {
+				a.width, a.height = sz.Width, sz.Height
+			}
+		}
+		return detailShellKey{
+			skin:         skinSig.Get(),
+			mode:         themeModeSig.Get(),
+			lang:         langSig.Get(),
+			compact:      compact,
+			id:           a.draft.ID,
+			isBar:        a.draft.IsBar(),
+			isTable:      a.draft.IsTable(),
+			editMode:     a.editMode,
+			barDetailTab: a.barDetailTab,
+			editTab:      a.editTab,
+		}
+	}, func(k detailShellKey) {
+		a.componentDetailShell(k.compact)
+	})
+}
+
+func (a *app) componentDetailShell(compact bool) {
 	p := pal()
 	if a.draft.ID == "" {
-		page(compact, func() {
-			header(tr("组件设置"), "", nil)
-			card().Children(func() {
-				empty("pencil-line", tr("找不到组件"), tr("点击任意组件打开详情设置"))
-				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
-					primaryBtn(tr("返回组件管理")).OnClick(func() {
-						a.router.Replace("/edit")
-						a.bump()
+		a.pageTracked("edit:empty", compact, func() {
+			ui.Dynamic(func() {
+				a.trackUI()
+				header(tr("组件设置"), "", nil)
+				card().Children(func() {
+					empty("pencil-line", tr("找不到组件"), tr("点击任意组件打开详情设置"))
+					ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
+						primaryBtn(tr("返回组件管理")).OnClick(func() {
+							a.router.Replace("/edit")
+							a.bump()
+						})
 					})
 				})
 			})
@@ -551,12 +630,12 @@ func (a *app) componentDetailPage(compact bool) {
 	}
 
 	useTopBar := !compact
-	codeRows := max(26, int((a.height-195)/17))
-	if compact {
-		codeRows = 16
-	}
 
 	renderBarDetailForm := func(sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, instErr error) {
+		codeRows := max(26, int((a.height-195)/17))
+		if compact {
+			codeRows = 16
+		}
 		tabs := []string{tr("基本设置"), tr("源码")}
 		if compact {
 			tabs = []string{tr("基本设置"), tr("源码"), tr("预览")}
@@ -622,19 +701,16 @@ func (a *app) componentDetailPage(compact bool) {
 		}
 	}
 
-	var barInstErr error
-	var barSpec bar.Spec
-	var barSnap bar.Snapshot
-	var barPl store.BarPlacement
-	if a.draft.IsBar() {
-		barSpec, _, barSnap, barInstErr = a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
-		barPl = a.barPlacement(a.draft.ID)
-	}
-
 	draft := func() {
 		if a.draft.IsBar() {
+			barSpec, _, barSnap, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			barPl := a.barPlacement(a.draft.ID)
 			renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
 			return
+		}
+		codeRows := max(26, int((a.height-195)/17))
+		if compact {
+			codeRows = 16
 		}
 		draftMeta, draftMetaErr := a.metaOf(a.draft)
 		if useTopBar {
@@ -677,6 +753,8 @@ func (a *app) componentDetailPage(compact bool) {
 
 	preview := func() {
 		if a.draft.IsBar() {
+			barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			barPl := a.barPlacement(a.draft.ID)
 			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
 			return
 		}
@@ -800,25 +878,32 @@ func (a *app) componentDetailPage(compact bool) {
 	}
 
 	// A data table is edited as a table; a script or .bar widget, as settings + source.
-	avail := a.width - a.sidebarW() - 32
 	if a.editorFormPercent <= 0 {
 		a.editorFormPercent = 64
 	}
 	form := draft
 	if a.draft.IsTable() {
-		gridW := avail*float32(a.editorFormPercent)/100 - 72
-		if compact {
-			gridW = a.width - 32 - 32 - 32
+		form = func() {
+			avail := a.width - a.sidebarW() - 32
+			gridW := avail*float32(a.editorFormPercent)/100 - 72
+			if compact {
+				gridW = a.width - 32 - 32 - 32
+			}
+			a.tableForm(compact, gridW)
 		}
-		form = func() { a.tableForm(compact, gridW) }
 	}
 
 	if compact {
 		if a.draft.IsBar() {
-			page(true, func() {
-				subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), nil)
-				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
-					renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
+			a.pageTracked(fmt.Sprintf("edit:bar:%s:%d", a.draft.ID, a.barDetailTab), true, func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					barSpec, _, barSnap, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+					barPl := a.barPlacement(a.draft.ID)
+					subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), nil)
+					card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
+						renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
+					})
 				})
 			})
 			return
@@ -835,16 +920,28 @@ func (a *app) componentDetailPage(compact bool) {
 		card().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(preview)
 	}
 
+	formScroll := a.scrollState(fmt.Sprintf("edit:form:%s:%d:%d", a.draft.ID, a.editMode, a.barDetailTab))
+	previewScroll := a.scrollState("edit:preview:" + a.draft.ID)
 	splitSig := bindFloat32Sig(&a.editorFormPercent, nil)
 	if isMac() {
 		formPane := func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				card().Style(s.Padding(20), s.Gap(gapItem)).Children(form)
+			ui.ScrollView().TrackScroll(formScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				card().Style(s.Padding(20), s.Gap(gapItem)).Children(func() {
+					ui.Dynamic(func() {
+						a.trackUI()
+						form()
+					})
+				})
 			})
 		}
 		previewPane := func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Gap(16)).Children(previewCard)
+			ui.ScrollView().TrackScroll(previewScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Gap(16)).Children(func() {
+					ui.Dynamic(func() {
+						a.trackUI()
+						previewCard()
+					})
+				})
 			})
 		}
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(16)).Children(func() {
@@ -854,13 +951,23 @@ func (a *app) componentDetailPage(compact bool) {
 	}
 
 	formPane := func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(gapItem)).Children(form)
+		ui.ScrollView().TrackScroll(formScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(gapItem)).Children(func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					form()
+				})
+			})
 		})
 	}
 	previewPane := func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.sidebar), s.BorderColor(p.hairline), s.BorderWidth(0, 0, 0, 1)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(12)).Children(previewCard)
+		ui.ScrollView().TrackScroll(previewScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.sidebar), s.BorderColor(p.hairline), s.BorderWidth(0, 0, 0, 1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(12)).Children(func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					previewCard()
+				})
+			})
 		})
 	}
 	ui.SplitPercent(splitSig, formPane, previewPane).Reset(64).Style(s.Grow(1), s.MinHeight(0))

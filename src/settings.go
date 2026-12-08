@@ -71,7 +71,7 @@ func (a *app) settingsBody(compact, titled bool) {
 		ui.Row().Style(s.Grow(1), s.Align(s.Stretch)).Children(func() {
 			a.settingsNav(p, tab.key)
 			skinSurface(ui.Column().Style(s.Grow(1), s.MinWidth(0))).Children(func() {
-				page(paneCompact, func() {
+				a.pageTracked("settings:"+tab.key, paneCompact, func() {
 					if titled {
 						header(tr("设置"), "", nil)
 					}
@@ -90,7 +90,7 @@ func (a *app) settingsBody(compact, titled bool) {
 			})
 		}
 		a.settingsTabStrip(p, tab.key)
-		page(true, func() {
+		a.pageTracked("settings:"+tab.key, true, func() {
 			a.settingsTabContent(tab, true)
 		}).Key("settings-pane:" + tab.key)
 	})

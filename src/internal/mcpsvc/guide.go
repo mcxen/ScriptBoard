@@ -133,6 +133,8 @@ func Guide() string {
 	w("2. `script_check` and `script_run` (with `mockSources`) to verify contract, rendered output, extracted table, and tray warnings.")
 	w("3. `plugin_save` (or `table_save` / `table_append` for data-table plugins, `tray_set` to pin/unpin menu bar cards); the app picks up changes within a second.")
 	w("4. A plugin is marked \"Local plugin\" and is read-only in the app; change it here.")
+	w("- **Desktop floating widgets:** Any installed plugin, script, table, or `.bar` component can also be pinned to the desktop as a frameless MyGo 1.0 floating window via `desktop_widget_set` (supports `paper` / `vibrancy` / `glass` materials, `width`/`height`, `x`/`y`, `alwaysOnTop`, `panel`, `allWorkspaces`, `clickThrough`, `opacity`, `locked`, and `display`) and inspected via `desktop_widget_list`.")
+	w("")
 	return b.String()
 }
 

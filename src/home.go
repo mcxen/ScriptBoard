@@ -215,7 +215,11 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 		})
 	}
 	emptyNow := len(a.activeHomeScripts()) == 0
-	scrollEl := pageFull(compact, func() {
+	homeScrollKey := "home"
+	if v := a.activeHomeView(); v != nil && v.ID != "" {
+		homeScrollKey = "home:" + v.ID
+	}
+	scrollEl := a.pageFullTracked(homeScrollKey, compact, func() {
 		if compact {
 			ui.Dynamic(func() {
 				a.trackUI()
@@ -884,7 +888,8 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 	}
 	hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
 	hasBar := menuBarOffered(meta)
-	if hasLegend || hasBar {
+	hasDesktop := !isMobile()
+	if hasLegend || hasBar || hasDesktop {
 		paperMenuDivider(p)
 	}
 	// The legend of this card: only offered when the chart actually has multiple series.
@@ -907,6 +912,16 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		}
 		paperMenuRow("", nil, barLbl, a.menuBarOn(sc.ID), false).OnClick(func() {
 			a.toggleMenuBar(sc.ID)
+			closeMenu()
+		})
+	}
+	if hasDesktop {
+		deskLbl := tr("固定到桌面")
+		if a.isDesktopWidgetEnabled(sc.ID) {
+			deskLbl = tr("取消桌面固定")
+		}
+		paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
+			a.toggleDesktopWidget(sc.ID)
 			closeMenu()
 		})
 	}
@@ -1105,9 +1120,9 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		a.renderBarCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
-		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("home:bar:" + sc.ID)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if snap.Panel != nil {
-				renderBarNodeInteractive(snap.Panel, th, false, func(aid string) {
+				a.barRenderNode(snap.Panel, th, false, "barui:"+sc.ID+":home", func(aid string) {
 					a.invokeBarAction(sc.ID, aid)
 				}, func(aid string, arg any) {
 					a.invokeBarActionWithArg(sc.ID, aid, arg)
@@ -1189,6 +1204,17 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		i := i
 		paperMenuRow("", nil, name, i == curSize, false).OnClick(func() {
 			a.setSize(sc.ID, i)
+			closeMenu()
+		})
+	}
+	if !isMobile() {
+		paperMenuDivider(p)
+		deskLbl := tr("固定到桌面")
+		if a.isDesktopWidgetEnabled(sc.ID) {
+			deskLbl = tr("取消桌面固定")
+		}
+		paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
+			a.toggleDesktopWidget(sc.ID)
 			closeMenu()
 		})
 	}

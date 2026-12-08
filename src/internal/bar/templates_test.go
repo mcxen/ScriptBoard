@@ -258,3 +258,126 @@ func TestWeatherBarUIKitPrimitives(t *testing.T) {
 		t.Fatalf("expected externalURL and refresh button actions, got %+v", acts)
 	}
 }
+
+func TestDoubanDailyPosterSwitchDetailAndPools(t *testing.T) {
+	sp, warnings, err := CompileCheck(DoubanDailyPosterBar)
+	if err != nil {
+		t.Fatalf("CompileCheck failed: %v", err)
+	}
+	if len(warnings) > 0 {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+	if sp.ID != "douban-daily-poster" {
+		t.Fatalf("spec ID = %q, want douban-daily-poster", sp.ID)
+	}
+
+	inst, err := NewInstance(sp, Options{
+		DataDir: t.TempDir(),
+		Offline: true,
+		Theme:   "dark",
+		Lang:    "zh",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	if !inst.WaitIdle(5 * time.Second) {
+		t.Fatal("WaitIdle timed out")
+	}
+
+	snap := inst.Snapshot()
+	if snap.Error != "" {
+		t.Fatalf("runtime error: %s", snap.Error)
+	}
+	for _, txt := range CollectTexts(snap.Panel) {
+		if txt == "[object Object]" || txt == "「[object Object]」" {
+			t.Fatalf("found unformatted JS object in panel texts: %v", CollectTexts(snap.Panel))
+		}
+	}
+	if snap.Tray == nil || snap.Tray.Title == "" || snap.Panel == nil {
+		t.Fatalf("incomplete snapshot: %+v", snap)
+	}
+
+	// Verify poster Image node exists with Douban Referer.
+	var hasImage bool
+	var walkImg func(n *Node)
+	walkImg = func(n *Node) {
+		if n == nil {
+			return
+		}
+		if n.Type == "Image" {
+			if ref, _ := n.Props["referer"].(string); ref == "https://movie.douban.com/" {
+				hasImage = true
+			}
+		}
+		for _, ch := range n.Children {
+			walkImg(ch)
+		}
+	}
+	walkImg(snap.Panel)
+	if !hasImage {
+		t.Fatal("expected poster Image node with Douban referer")
+	}
+
+	// Verify switching category via Segmented, stepping poster, and drilling into details.
+	var segID, shuffleID, detailID string
+	for _, act := range CollectActions(snap) {
+		switch {
+		case act.Type == "Segmented.onChange":
+			segID = act.ID
+		case act.Text == "换一张":
+			shuffleID = act.ID
+		case act.Text == "详情":
+			detailID = act.ID
+		}
+	}
+	if segID == "" || shuffleID == "" || detailID == "" {
+		t.Fatalf("missing expected controls: seg=%q shuffle=%q detail=%q actions=%+v", segID, shuffleID, detailID, CollectActions(snap))
+	}
+
+	// Switch to "top" pool and verify poster renders.
+	snapTop, ok := inst.InvokeActionSyncWithArg(segID, "top", 3*time.Second)
+	if !ok || snapTop.Error != "" {
+		t.Fatalf("switch to top pool failed: ok=%v err=%s", ok, snapTop.Error)
+	}
+
+	// Switch back to "all" and click shuffle -> should pick a different poster.
+	snapAll, _ := inst.InvokeActionSyncWithArg(segID, "all", 3*time.Second)
+	beforeTip := snapAll.Tray.Tooltip
+	var shuffleID2 string
+	for _, act := range CollectActions(snapAll) {
+		if act.Text == "换一张" {
+			shuffleID2 = act.ID
+		}
+	}
+	snapShuf, ok := inst.InvokeActionSync(shuffleID2, 3*time.Second)
+	if !ok || snapShuf.Error != "" {
+		t.Fatalf("shuffle failed: ok=%v err=%s", ok, snapShuf.Error)
+	}
+	if snapShuf.Tray.Tooltip == beforeTip {
+		t.Fatalf("expected shuffle to switch poster, tooltip stayed %q", beforeTip)
+	}
+
+	// Drill into detail page and verify full synopsis + back navigation.
+	var detailID2 string
+	for _, act := range CollectActions(snapShuf) {
+		if act.Text == "详情" {
+			detailID2 = act.ID
+		}
+	}
+	snapDetail, ok := inst.InvokeActionSync(detailID2, 3*time.Second)
+	if !ok || snapDetail.Error != "" {
+		t.Fatalf("open detail failed: ok=%v err=%s", ok, snapDetail.Error)
+	}
+	detailTexts := CollectTexts(snapDetail.Panel)
+	hasFullSynopsis := false
+	for _, txt := range detailTexts {
+		if txt == "完整简介" {
+			hasFullSynopsis = true
+			break
+		}
+	}
+	if !hasFullSynopsis {
+		t.Fatalf("expected detail view to contain 完整简介, got %v", detailTexts)
+	}
+}

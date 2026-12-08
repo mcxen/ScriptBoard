@@ -1391,17 +1391,24 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	var darkPath, lightPath string
 	var primaryRes barui.PreviewResult
 	var primarySnap bar.Snapshot
+	offline, _ := a["offline"].(bool)
+	cacheDir := ""
+	if s.DataDir != "" {
+		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
+	}
 
 	if wantDark {
 		sb.Instance.SetAppearance("dark", false)
 		sb.Instance.WaitIdle(sb.Timeout)
 		snap := sb.Instance.Snapshot()
 		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
-			Dark:     true,
-			Width:    width,
-			Height:   height,
-			Scale:    scale,
-			Material: sb.Spec.Material,
+			Dark:             true,
+			Width:            width,
+			Height:           height,
+			Scale:            scale,
+			Material:         sb.Spec.Material,
+			ImageCacheDir:    cacheDir,
+			LoadRemoteImages: !offline,
 		})
 		if err != nil {
 			return "", true, err
@@ -1420,11 +1427,13 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 		sb.Instance.WaitIdle(sb.Timeout)
 		snap := sb.Instance.Snapshot()
 		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
-			Dark:     false,
-			Width:    width,
-			Height:   height,
-			Scale:    scale,
-			Material: sb.Spec.Material,
+			Dark:             false,
+			Width:            width,
+			Height:           height,
+			Scale:            scale,
+			Material:         sb.Spec.Material,
+			ImageCacheDir:    cacheDir,
+			LoadRemoteImages: !offline,
 		})
 		if err != nil {
 			return "", true, err

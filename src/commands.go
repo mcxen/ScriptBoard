@@ -309,7 +309,7 @@ func (a *app) runCommandInBackground(sp cmdrun.Spec, params map[string]string, t
 
 func (a *app) commandsPage(compact bool) {
 	p := pal()
-	page(compact, func() {
+	a.pageTracked("commands", compact, func() {
 		if compact {
 			subheader(a, tr("命令任务"), tr("执行 macOS / Linux Shell 或 PSH 命令，提取字段、定时追踪并保存历史记录"), nil)
 		}

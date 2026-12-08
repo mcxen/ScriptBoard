@@ -293,6 +293,9 @@ func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
 	if !snap.Refreshing && a.refreshing[id] {
 		a.finishRefresh(id, snap.Error == "", snap.Error)
 	}
+	if w := a.desktopWins[id]; w != nil {
+		w.Update(func() {})
+	}
 }
 
 func (a *app) refreshBar(id string) {
@@ -595,6 +598,7 @@ func (a *app) closeBarInstances() {
 	a.closeHeadless()
 	a.closeCommunitySandbox()
 	a.closeFloatingBar()
+	a.closeDesktopWidgets()
 	for id, f := range a.barFlyouts {
 		f.Close()
 		delete(a.barFlyouts, id)

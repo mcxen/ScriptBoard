@@ -742,7 +742,7 @@ func (a *app) community(compact bool) {
 	cl := a.communityClient()
 	a.loadCommunity()
 
-	scrollEl := page(compact, func() {
+	scrollEl := a.pageTracked("community:list", compact, func() {
 		if compact {
 			header(tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
 				primaryBtn(tr("发布组件")).OnClick(func() {
@@ -1044,7 +1044,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 	p := pal()
 	a.loadCommunityDetail(id)
 
-	page(compact, func() {
+	a.pageTracked("community:detail:"+id, compact, func() {
 		if compact {
 			title := id
 			if a.comm.detail != nil && a.comm.detail.Manifest.Name != "" {
@@ -1342,7 +1342,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 
 		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
 			renderTrayPreviewBar(p, barIconName(a.comm.sandboxBarSpec.Icon), trayTitle, m.Name, snap.Error != "", 0)
-			renderBarPanelInteractive(snap, th, 300, a.comm.sandboxBarSpec.Material, func(aid string) {
+			a.barRenderPanel(snap, th, 300, a.comm.sandboxBarSpec.Material, "barui:community:"+m.ID, func(aid string) {
 				inst.InvokeAction(aid)
 				a.bump()
 			}, func(aid string, arg any) {
@@ -1460,7 +1460,7 @@ func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 func (a *app) communityPublishPage(compact bool) {
 	p := pal()
 
-	page(compact, func() {
+	a.pageTracked("community:publish", compact, func() {
 		if compact {
 			subheader(a, tr("直接发布组件"), tr("免登录、无需提 PR，直发开放 GitHub 仓库"), nil)
 		}

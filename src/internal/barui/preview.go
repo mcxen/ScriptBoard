@@ -2,9 +2,11 @@ package barui
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/png"
+	"net/http"
 	"sync"
 	"unicode/utf8"
 
@@ -17,14 +19,17 @@ import (
 
 // PreviewOptions configures headless PNG rendering of a .bar Snapshot.
 type PreviewOptions struct {
-	Dark        bool
-	Vibrancy    bool
-	Width       int
-	Height      int
-	Scale       float32
-	Material    string
-	LoadingText string
-	IconLookup  func(name string) *ui.SVG
+	Dark             bool
+	Vibrancy         bool
+	Width            int
+	Height           int
+	Scale            float32
+	Material         string
+	LoadingText      string
+	IconLookup       func(name string) *ui.SVG
+	ImageClient      *http.Client
+	ImageCacheDir    string
+	LoadRemoteImages bool
 }
 
 // PreviewResult contains the PNG bytes and layout measurements from
@@ -102,6 +107,11 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	}
 
 	th := ThemeFor(opts.Dark, opts.Vibrancy)
+	if (opts.LoadRemoteImages || opts.ImageClient != nil) && snap.Panel != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), barImageTimeout)
+		PreloadImages(ctx, snap.Panel, opts.ImageClient, opts.ImageCacheDir)
+		cancel()
+	}
 	stageBG := s.Hex("#EAEFF6")
 	if opts.Dark {
 		stageBG = s.Hex("#0B0E14")
@@ -110,10 +120,13 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	view := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
 			RenderPanel(snap, th, RenderOptions{
-				Width:       float32(panelW),
-				Material:    opts.Material,
-				LoadingText: opts.LoadingText,
-				IconLookup:  opts.IconLookup,
+				Width:         float32(panelW),
+				Material:      opts.Material,
+				LoadingText:   opts.LoadingText,
+				IconLookup:    opts.IconLookup,
+				ImageClient:   opts.ImageClient,
+				ImageCacheDir: opts.ImageCacheDir,
+				Offline:       !opts.LoadRemoteImages && opts.ImageClient == nil,
 			})
 		})
 	}

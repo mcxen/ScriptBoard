@@ -127,17 +127,19 @@ func extraTools() []Tool {
 				"leftSidebar":  boolProp("dock in window left sidebar"),
 				"rightSidebar": boolProp("dock in window right sidebar"),
 				"bottomBar":    boolProp("dock in window bottom bar"),
-				"shortcut":     boolProp("enable Alt+W quick overlay shortcut"),
-				"inputs":       map[string]any{"type": "object", "description": "optional input values map"},
+				"shortcut":      boolProp("enable Alt+W quick overlay shortcut"),
+				"inputs":        map[string]any{"type": "object", "description": "optional input values map"},
+				"desktopWidget": map[string]any{"description": "optional boolean (true to pin as floating desktop widget) or config object {enabled, width, height, x, y, alwaysOnTop, panel, allWorkspaces, clickThrough, material, opacity, locked, display, resetPosition}"},
 			}, "source"),
 		},
 		{
 			Name:        "app_info",
-			Description: "Return a machine-readable summary of ScriptBoard host capabilities, supported widgets, .bar runtime APIs, cookie/storage support, tray actions, displays, icons, and store counts.",
+			Description: "Return a machine-readable summary of ScriptBoard host capabilities, supported widgets, .bar runtime APIs, desktop floating widgets, cookie/storage support, tray actions, displays, icons, and store counts.",
 			InputSchema: obj(map[string]any{}),
 		},
 	}
 	base = append(base, barTools()...)
+	base = append(base, desktopTools()...)
 	base = append(base, feedTools()...)
 	base = append(base, commandTools()...)
 	base = append(base, credTools()...)
@@ -735,6 +737,32 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				set.ScriptVars[id][k] = fmt.Sprint(v)
 			}
 		}
+		if rawDW, ok := a["desktopWidget"]; ok && rawDW != nil {
+			if set.DesktopWidgets == nil {
+				set.DesktopWidgets = map[string]store.DesktopWidget{}
+			}
+			dwCfg, exists := set.DesktopWidgets[id]
+			if !exists {
+				dwCfg = defaultDesktopWidgetConfig(&sc, &sp)
+			} else {
+				dwCfg = store.NormalizeDesktopWidget(dwCfg)
+			}
+			switch v := rawDW.(type) {
+			case bool:
+				dwCfg.Enabled = v
+				dwCfg = store.NormalizeDesktopWidget(dwCfg)
+			case map[string]any:
+				if _, hasEn := v["enabled"]; !hasEn {
+					dwCfg.Enabled = true
+				}
+				if err := applyDesktopWidgetMap(&dwCfg, v); err != nil {
+					return "", true, err
+				}
+			default:
+				return "", true, fmt.Errorf("desktopWidget 必须是布尔值或配置对象")
+			}
+			set.DesktopWidgets[id] = dwCfg
+		}
 		if err := st.SetSettings(set); err != nil {
 			return "", true, err
 		}
@@ -748,7 +776,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 	case "app_info":
 		st, _ := store.Open(s.DataDir)
 		plist, _ := plugins.List(s.DataDir)
-		tables, scripts, bars, feeds, commands, pinned := 0, 0, 0, 0, 0, 0
+		tables, scripts, bars, feeds, commands, pinned, desktopPinned := 0, 0, 0, 0, 0, 0, 0
 		allowExec := false
 		if st != nil {
 			set := st.Settings()
@@ -769,6 +797,11 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			feeds = len(st.Feeds())
 			commands = len(st.Commands())
 			pinned += len(set.MenuBar)
+			for _, dw := range set.DesktopWidgets {
+				if dw.Enabled {
+					desktopPinned++
+				}
+			}
 		}
 		var displays []DisplayInfo
 		if s.Displays != nil {
@@ -786,6 +819,8 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			"cookieSupport":            true,
 			"storageSupport":           true,
 			"commandSupport":           true,
+			"desktopWidgetSupport":     true,
+			"desktopWidgetMaterials":   []string{"paper", "vibrancy", "glass"},
 			"commandDisplayVariants":   cmdrun.ValidDisplayVariants(),
 			"commandDisplayAnimations": cmdrun.ValidDisplayAnimations(),
 			"toolsCount":               len(AllTools()),
@@ -796,21 +831,25 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			"displays":                 displays,
 			"shippedIcons":             len(iconcat.Names()),
 			"counts": map[string]int{
-				"scripts":      scripts,
-				"tables":       tables,
-				"bars":         bars,
-				"barTemplates": len(bar.Templates()),
-				"plugins":      len(plist),
-				"feeds":        feeds,
-				"commands":     commands,
-				"trayPinned":   pinned,
-				"widgetTypes":  len(engine.WidgetSpecs),
+				"scripts":       scripts,
+				"tables":        tables,
+				"bars":          bars,
+				"barTemplates":  len(bar.Templates()),
+				"plugins":       len(plist),
+				"feeds":         feeds,
+				"commands":      commands,
+				"trayPinned":    pinned,
+				"desktopPinned": desktopPinned,
+				"widgetTypes":   len(engine.WidgetSpecs),
 			},
 		}
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		return string(b), true, nil
 	}
 	if out, handled, err := s.callBar(name, a); handled {
+		return out, true, err
+	}
+	if out, handled, err := s.callDesktop(name, a); handled {
 		return out, true, err
 	}
 	if out, handled, err := s.callFeed(name, a); handled {

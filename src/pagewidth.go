@@ -72,12 +72,19 @@ func pageCap(mode string, data bool) float32 {
 // apart, no wider than the chosen width allows and in the middle of the window
 // when it is narrower. data says the page is data rather than text.
 func pageIn(compact, data bool, body func()) ui.Element {
+	return pageInTracked(nil, compact, data, body)
+}
+
+func pageInTracked(scroll *ui.ScrollState, compact, data bool, body func()) ui.Element {
 	limit := pageCap(widthMode.Load().(string), data)
 	gap := float32(gapSection)
 	if compact {
 		gap = 12
 	}
 	sc := ui.ScrollView().Style(s.Grow(1), s.Padding(pad(compact)))
+	if scroll != nil {
+		sc = sc.TrackScroll(scroll)
+	}
 	if isMobile() {
 		sc = sc.Scrollbars(false)
 	}

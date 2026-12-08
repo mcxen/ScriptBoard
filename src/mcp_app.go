@@ -79,12 +79,13 @@ func (a *app) applyMCP() {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpsvc.Server{
-		DataDir:         a.dataDir,
-		ReadOnly:        func() bool { return a.store.Settings().MCP.ReadOnly },
-		Displays:        a.mcpDisplays,
-		MenuBarSnapshot: a.mcpMenuBarSnapshot,
-		CredManager:     func() *cred.Manager { return a.credMgr },
-		OnChange:        func() { a.post(a.reloadFromMCP) },
+		DataDir:             a.dataDir,
+		ReadOnly:            func() bool { return a.store.Settings().MCP.ReadOnly },
+		Displays:            a.mcpDisplays,
+		MenuBarSnapshot:     a.mcpMenuBarSnapshot,
+		DesktopWidgetStatus: a.desktopWidgetStatusMap,
+		CredManager:         func() *cred.Manager { return a.credMgr },
+		OnChange:            func() { a.post(a.reloadFromMCP) },
 	}.HTTPHandler(m.Key))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -493,6 +494,7 @@ func (a *app) reloadFromMCP() {
 	a.invalidateAll()
 	a.syncBarMenuBar()
 	a.syncMenuBar()
+	a.syncDesktopWidgets()
 	a.redrawFlyouts()
 }
 

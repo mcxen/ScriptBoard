@@ -77,6 +77,8 @@ func TestPhoneTableEditor(t *testing.T) {
 		t.Fatalf("%d rows after adding one", rows)
 	}
 	requireText(t, tt, "第 3 行")
+	tt.Scroll(ui.Point{X: 195, Y: 400}, 0, -240)
+	settle(tt)
 	click(t, tt, "保存")
 	if st, _ := a.store.Script("t1"); len(st.Table.Rows) != 3 {
 		t.Errorf("saved %d rows", len(st.Table.Rows))

@@ -6,11 +6,17 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
@@ -401,5 +407,263 @@ func TestDarkModeAutoAdaptsHardcodedLightColors(t *testing.T) {
 	}
 	if audit := AuditSnapshot(auditRawSnap, bar.Spec{ID: "raw-ok"}); len(audit.Warnings) > 0 {
 		t.Fatalf("expected no hardcoded warning when rawColor:true is set, got %v", audit.Warnings)
+	}
+}
+
+func TestRemoteImageAsyncCacheRefererAndOffline(t *testing.T) {
+	ClearImageCache()
+	t.Cleanup(ClearImageCache)
+
+	// Build a solid crimson 24x36 PNG poster to serve over HTTP.
+	img := image.NewRGBA(image.Rect(0, 0, 24, 36))
+	for y := 0; y < 36; y++ {
+		for x := 0; x < 24; x++ {
+			img.Set(x, y, color.RGBA{R: 210, G: 45, B: 55, A: 255})
+		}
+	}
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := pngBuf.Bytes()
+
+	var hits atomic.Int32
+	var gotRef atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		gotRef.Store(r.Header.Get("Referer"))
+		if r.Header.Get("Referer") != "https://movie.douban.com/" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	cacheDir := t.TempDir()
+	posterURL := srv.URL + "/poster.png"
+
+	snap := bar.Snapshot{
+		Tray: &bar.TraySpec{Title: "★ 9.7"},
+		Panel: &bar.Node{
+			Type:  "Column",
+			Props: map[string]any{"preferredWidth": float64(240), "padding": float64(12)},
+			Children: []*bar.Node{
+				{
+					Type: "Image",
+					Props: map[string]any{
+						"src":     posterURL,
+						"referer": "https://movie.douban.com/",
+						"width":   float64(96),
+						"height":  float64(140),
+						"radius":  float64(8),
+						"fit":     "cover",
+					},
+				},
+			},
+		},
+	}
+
+	// 1. Offline with empty cache must not touch the network.
+	th := ThemeFor(true, false)
+	ttOff := ui.NewTester(func() {
+		RenderPanel(snap, th, RenderOptions{
+			Width:         240,
+			ImageClient:   srv.Client(),
+			ImageCacheDir: cacheDir,
+			Offline:       true,
+		})
+	}, 260, 200)
+	ttOff.Frame()
+	time.Sleep(40 * time.Millisecond)
+	if hits.Load() != 0 {
+		t.Fatalf("offline render hit network %d times, want 0", hits.Load())
+	}
+
+	// 2. Online render returns immediately on first frame (non-blocking) and
+	// updates asynchronously once downloaded, forwarding the Referer header.
+	tt := ui.NewTester(func() {
+		RenderPanel(snap, th, RenderOptions{
+			Width:         240,
+			ImageClient:   srv.Client(),
+			ImageCacheDir: cacheDir,
+		})
+	}, 260, 200)
+	tt.Frame()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if hits.Load() > 0 {
+			if _, ok := lookupImageCache(imageCacheKey(posterURL, "https://movie.douban.com/", imageDecodeMaxSide(snap.Panel.Children[0].Props))); ok {
+				break
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected exactly 1 network hit, got %d", hits.Load())
+	}
+	if ref, _ := gotRef.Load().(string); ref != "https://movie.douban.com/" {
+		t.Fatalf("Referer = %q, want https://movie.douban.com/", ref)
+	}
+
+	// 3. Clearing RAM cache and rendering OFFLINE should still decode from disk cache!
+	ClearImageCache()
+	ttDisk := ui.NewTester(func() {
+		RenderPanel(snap, th, RenderOptions{
+			Width:         240,
+			ImageClient:   srv.Client(),
+			ImageCacheDir: cacheDir,
+			Offline:       true,
+		})
+	}, 260, 200)
+	ttDisk.Frame()
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		ttDisk.Frame()
+		if _, ok := lookupImageCache(imageCacheKey(posterURL, "https://movie.douban.com/", imageDecodeMaxSide(snap.Panel.Children[0].Props))); ok {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("disk cache fallback unexpectedly hit network again (%d hits)", hits.Load())
+	}
+	if _, ok := lookupImageCache(imageCacheKey(posterURL, "https://movie.douban.com/", imageDecodeMaxSide(snap.Panel.Children[0].Props))); !ok {
+		t.Fatal("expected offline disk cache to hydrate RAM image cache")
+	}
+
+	// 4. RenderPreview with ImageClient preloads remote artwork into the PNG.
+	ClearImageCache()
+	prev, err := RenderPreview(snap, PreviewOptions{
+		Dark:          true,
+		Width:         240,
+		Scale:         1,
+		ImageClient:   srv.Client(),
+		ImageCacheDir: cacheDir,
+	})
+	if err != nil || len(prev.PNG) == 0 {
+		t.Fatalf("RenderPreview with remote image failed: err=%v len=%d", err, len(prev.PNG))
+	}
+	decodedPrev, err := png.Decode(bytes.NewReader(prev.PNG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundCrimson := false
+	b := decodedPrev.Bounds()
+	for y := b.Min.Y; y < b.Max.Y && !foundCrimson; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := decodedPrev.At(x, y).RGBA()
+			if r>>8 > 170 && g>>8 < 80 && bl>>8 < 85 {
+				foundCrimson = true
+				break
+			}
+		}
+	}
+	if !foundCrimson {
+		t.Fatal("expected rendered preview PNG to contain crimson poster pixels")
+	}
+}
+
+func TestDoubanDailyPosterLivePreview(t *testing.T) {
+	outDir := os.Getenv("SCRIPTBOARD_LIVE_DOUBAN_DIR")
+	if outDir == "" {
+		t.Skip("set SCRIPTBOARD_LIVE_DOUBAN_DIR to run live Douban visual QA")
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	sp, err := bar.Parse(bar.DoubanDailyPosterBar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := bar.NewInstance(sp, bar.Options{
+		DataDir: t.TempDir(),
+		Offline: false,
+		Theme:   "dark",
+		Lang:    "zh",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	if !inst.WaitIdle(20 * time.Second) {
+		t.Fatal("WaitIdle timed out fetching Douban catalog")
+	}
+	// Give best-effort detail fetch a moment to settle if still running.
+	inst.WaitIdle(8 * time.Second)
+	snap := inst.Snapshot()
+	if snap.Error != "" {
+		t.Fatalf("runtime error: %s", snap.Error)
+	}
+	if audit := AuditSnapshot(snap, sp); len(audit.Warnings) > 0 {
+		t.Logf("audit warnings: %+v", audit.Warnings)
+	}
+
+	cacheDir := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{
+		{"douban-poster-dark.png", true},
+		{"douban-poster-light.png", false},
+	} {
+		res, err := RenderPreview(snap, PreviewOptions{
+			Dark:             tc.dark,
+			Width:            336,
+			Scale:            2,
+			Material:         "glass",
+			ImageCacheDir:    cacheDir,
+			LoadRemoteImages: true,
+		})
+		if err != nil {
+			t.Fatalf("RenderPreview %s: %v", tc.name, err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, tc.name), res.PNG, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("rendered %s: %dx%d (measured %d)", tc.name, res.Width, res.Height, res.MeasuredHeight)
+	}
+
+	// Open detail page and render Dark + Light previews too.
+	var detailID string
+	for _, act := range bar.CollectActions(snap) {
+		if act.Text == "详情" {
+			detailID = act.ID
+			break
+		}
+	}
+	if detailID == "" {
+		t.Fatalf("missing 详情 button in live snapshot; texts=%v", bar.CollectTexts(snap.Panel))
+	}
+	snapDetail, ok := inst.InvokeActionSync(detailID, 10*time.Second)
+	if !ok || snapDetail.Error != "" {
+		t.Fatalf("detail click failed: ok=%v err=%s", ok, snapDetail.Error)
+	}
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{
+		{"douban-detail-dark.png", true},
+		{"douban-detail-light.png", false},
+	} {
+		res, err := RenderPreview(snapDetail, PreviewOptions{
+			Dark:             tc.dark,
+			Width:            336,
+			Scale:            2,
+			Material:         "glass",
+			ImageCacheDir:    cacheDir,
+			LoadRemoteImages: true,
+		})
+		if err != nil {
+			t.Fatalf("RenderPreview %s: %v", tc.name, err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, tc.name), res.PNG, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("rendered %s: %dx%d (measured %d)", tc.name, res.Width, res.Height, res.MeasuredHeight)
 	}
 }

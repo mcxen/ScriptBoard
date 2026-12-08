@@ -337,11 +337,11 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 					uiTh = ui.DarkTheme()
 				}
 				ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					renderBarNodeInteractive(snap.Panel, th, true, onAct, onActArg)
+					a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
 				})
 				return
 			}
-			renderBarPanelInteractive(snap, th, float32(panelW), sp.Material, onAct, onActArg)
+			a.barRenderPanel(snap, th, float32(panelW), sp.Material, "barui:"+id+":flyout", onAct, onActArg)
 		})
 	})
 }

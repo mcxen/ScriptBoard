@@ -137,3 +137,88 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 		t.Fatalf("expected redirect to /edit after delete, got %q", a.router.Path())
 	}
 }
+
+func TestComponentPagesPreserveScrollOnBump(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	tt := ui.NewTester(a.view, 960, 480)
+	settle(tt)
+
+	// 1. /edit component directory preserves scroll offset across background bumps.
+	a.router.Push("/edit")
+	settle(tt)
+	tt.Scroll(ui.Point{X: 520, Y: 260}, 0, 260)
+	settle(tt)
+	listScroll := a.scrollState("edit:list")
+	listY := listScroll.Y()
+	if listY <= 0 {
+		t.Fatalf("expected /edit to scroll down, got Y=%v (maxY=%v)", listY, listScroll.MaxY())
+	}
+	a.bump()
+	settle(tt)
+	a.bump()
+	settle(tt)
+	if got := listScroll.Y(); got != listY {
+		t.Fatalf("/edit scroll jumped after bump: got Y=%v, want %v", got, listY)
+	}
+
+	// 2. /edit/{id} detail settings preserves form scroll across bumps & progressive disclosure.
+	a.router.Push("/edit/fx")
+	settle(tt)
+	tt.Scroll(ui.Point{X: 420, Y: 260}, 0, 180)
+	settle(tt)
+	formScroll := a.scrollState("edit:form:fx:0:0")
+	formY := formScroll.Y()
+	if formY <= 0 {
+		t.Fatalf("expected /edit/fx form pane to scroll down, got Y=%v (maxY=%v)", formY, formScroll.MaxY())
+	}
+	a.bump()
+	settle(tt)
+	if got := formScroll.Y(); got != formY {
+		t.Fatalf("/edit/fx form scroll jumped after bump: got Y=%v, want %v", got, formY)
+	}
+
+	// 3. /bar/{id} bar management preserves rail and inspector scroll across bumps.
+	a.router.Push("/bar/sb-ping")
+	settle(tt)
+	tt.Scroll(ui.Point{X: 280, Y: 260}, 0, 140)
+	settle(tt)
+	railScroll := a.scrollState("bar:rail")
+	railY := railScroll.Y()
+	if railY > 0 {
+		a.bump()
+		settle(tt)
+		if got := railScroll.Y(); got != railY {
+			t.Fatalf("/bar/sb-ping rail scroll jumped after bump: got Y=%v, want %v", got, railY)
+		}
+	}
+	tt.Scroll(ui.Point{X: 860, Y: 260}, 0, 160)
+	settle(tt)
+	inspScroll := a.scrollState("bar:inspector:sb-ping")
+	inspY := inspScroll.Y()
+	if inspY <= 0 {
+		t.Fatalf("expected /bar/sb-ping inspector to scroll down, got Y=%v (maxY=%v)", inspY, inspScroll.MaxY())
+	}
+	a.bump()
+	settle(tt)
+	if got := inspScroll.Y(); got != inspY {
+		t.Fatalf("/bar/sb-ping inspector scroll jumped after bump: got Y=%v, want %v", got, inspY)
+	}
+
+	// 4. /full/{id} full view preserves scroll across live bumps.
+	a.router.Push("/full/weight")
+	settle(tt)
+	tt.Scroll(ui.Point{X: 520, Y: 260}, 0, 180)
+	settle(tt)
+	fullScroll := a.scrollState("full:weight:0")
+	fullY := fullScroll.Y()
+	if fullY <= 0 {
+		t.Fatalf("expected /full/weight to scroll down, got Y=%v (maxY=%v)", fullY, fullScroll.MaxY())
+	}
+	a.bump()
+	settle(tt)
+	if got := fullScroll.Y(); got != fullY {
+		t.Fatalf("/full/weight scroll jumped after bump: got Y=%v, want %v", got, fullY)
+	}
+}

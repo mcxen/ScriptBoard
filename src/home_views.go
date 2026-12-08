@@ -722,7 +722,7 @@ func (a *app) homeViewEditorModal(compact bool) {
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(p.hairline))
 
 			// Scrollable body
-			scroll := ui.ScrollView().Key("hv-modal-scroll").Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill))
+			scroll := ui.ScrollView().Key("hv-modal-scroll").TrackScroll(a.scrollState("modal:homeview:" + e.viewID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill))
 			if isMobile() {
 				scroll = scroll.Scrollbars(false)
 			}
@@ -1054,6 +1054,11 @@ func (a *app) cleanupDeletedScript(id string) {
 		delete(a.set.LegendHidden, id)
 		settingsChanged = true
 	}
+	if _, ok := a.set.DesktopWidgets[id]; ok {
+		delete(a.set.DesktopWidgets, id)
+		settingsChanged = true
+	}
+	a.closeDesktopWidget(id)
 	if next, ok := removeIDFromSlice(a.set.MenuBar, id); ok {
 		a.set.MenuBar = next
 		settingsChanged = true

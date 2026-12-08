@@ -197,17 +197,11 @@ func (a *app) view() {
 									a.barRouteID = id
 									a.selectBarComponent(id)
 								}
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.barView(compact)
-								})
+								a.barView(compact)
 							case r.Match("/bar"):
 								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
 								a.barRouteID = ""
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.barView(compact)
-								})
+								a.barView(compact)
 							case r.Match("/edit/{id}"):
 								id := r.Param("id")
 								if id != a.editorRouteID {
@@ -221,28 +215,15 @@ func (a *app) view() {
 									}
 									return tr("组件设置")
 								})
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.componentDetailPage(compact)
-								})
+								a.componentDetailPage(compact)
 							case r.Match("/edit"):
 								r.Title(func() string { _ = langSig.Get(); return tr("组件管理") })
 								a.editorRouteID = ""
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.componentListPage(compact)
-								})
+								a.componentListPage(compact)
 							case r.Match("/full/{id}"):
 								r.Title(func() string { _ = langSig.Get(); return tr("查看") })
 								id := r.Param("id")
-								ui.Dynamic(func() {
-									a.trackUI()
-									sz := c.Size().Get()
-									if sz.Width > 0 {
-										a.width, a.height = sz.Width, sz.Height
-									}
-									a.fullView(id, compact)
-								})
+								a.fullViewWithContext(c, id, compact)
 							case r.Match("/feeds"):
 								r.Title(func() string { _ = langSig.Get(); return tr("数据源") })
 								ui.Dynamic(func() {
@@ -366,8 +347,10 @@ func (a *app) view() {
 
 func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
 	bw := s.BorderWidth(0, 1, 0, 0)
+	sideKey := "left"
 	if right {
 		bw = s.BorderWidth(0, 0, 0, 1)
+		sideKey = "right"
 	}
 	col := ui.Column().Style(
 		s.Width(dockSideWidth), s.Height(s.Fill),
@@ -375,7 +358,7 @@ func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
 		bw, s.Padding(14, 12),
 	)
 	col.Children(func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("dock:" + sideKey)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 				for _, sc := range list {
 					sc := sc
@@ -401,7 +384,7 @@ func (a *app) renderBarDockBottom(p palette, list []store.Script) {
 		s.Background(p.sidebar), s.BorderColor(p.hairline),
 		s.Padding(12, 16), s.BorderWidth(1, 0, 0, 0),
 	).Children(func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("dock:bottom")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
 				for _, sc := range list {
 					sc := sc

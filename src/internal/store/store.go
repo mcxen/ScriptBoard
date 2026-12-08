@@ -174,6 +174,9 @@ type Settings struct {
 	CardScale float64 `json:"cardScale"`
 	// BarPlacements holds per-.bar-component enablement and display placements.
 	BarPlacements map[string]BarPlacement `json:"barPlacements,omitempty"`
+	// DesktopWidgets holds per-component floating desktop widget window configs,
+	// keyed by script, data table, .bar, or plugin ID.
+	DesktopWidgets map[string]DesktopWidget `json:"desktopWidgets,omitempty"`
 	// HomeViews stores multiple customizable Home dashboard view pages ("overview",
 	// "network", and user-created views), each keeping its component list, order,
 	// and per-size-preset ("small", "medium", "large") card size memory.
@@ -206,6 +209,67 @@ type BarPlacement struct {
 	BottomBar    bool   `json:"bottomBar"`
 	Shortcut     bool   `json:"shortcut"`
 	ShortcutKey  string `json:"shortcutKey,omitempty"`
+}
+
+// DesktopWidget configures an independent frameless floating desktop widget
+// window powered by MyGo 1.0 (Frameless + Transparent + CornerRadius +
+// Vibrancy / Panel / AlwaysOnTop / IgnoreMouseEvents).
+type DesktopWidget struct {
+	Enabled       bool    `json:"enabled"`
+	Width         int     `json:"width,omitempty"`         // DIPs (200..960); 0 uses component default
+	Height        int     `json:"height,omitempty"`        // DIPs (110..840); 0 uses component default
+	X             int     `json:"x,omitempty"`             // screen X in DIPs
+	Y             int     `json:"y,omitempty"`             // screen Y in DIPs
+	HasXY         bool    `json:"hasXY,omitempty"`         // true once positioned explicitly
+	AlwaysOnTop   bool    `json:"alwaysOnTop"`             // float above regular app windows
+	Panel         bool    `json:"panel,omitempty"`         // non-activating floating panel across Spaces/fullscreen
+	AllWorkspaces bool    `json:"allWorkspaces,omitempty"` // follow across macOS Spaces / Linux workspaces
+	ClickThrough  bool    `json:"clickThrough,omitempty"`  // IgnoreMouseEvents pass-through mode
+	Material      string  `json:"material,omitempty"`      // "paper" (default), "vibrancy", or "glass"
+	Opacity       float64 `json:"opacity,omitempty"`       // 0.35..1.0 (0 means 1.0)
+	Locked        bool    `json:"locked,omitempty"`        // disable window dragging when true
+	Display       string  `json:"display,omitempty"`       // ""/"primary", "internal", or "external"
+}
+
+// NormalizeDesktopWidget clamps and canonicalizes a DesktopWidget configuration.
+func NormalizeDesktopWidget(w DesktopWidget) DesktopWidget {
+	if w.Width > 0 {
+		if w.Width < 200 {
+			w.Width = 200
+		}
+		if w.Width > 960 {
+			w.Width = 960
+		}
+	}
+	if w.Height > 0 {
+		if w.Height < 110 {
+			w.Height = 110
+		}
+		if w.Height > 840 {
+			w.Height = 840
+		}
+	}
+	switch w.Material {
+	case "", "paper", "vibrancy", "glass":
+	default:
+		w.Material = "paper"
+	}
+	if w.Material == "" {
+		w.Material = "paper"
+	}
+	if w.Opacity <= 0 || w.Opacity > 1 {
+		w.Opacity = 1
+	} else if w.Opacity < 0.35 {
+		w.Opacity = 0.35
+	}
+	switch w.Display {
+	case "", "primary":
+		w.Display = ""
+	case "internal", "external":
+	default:
+		w.Display = ""
+	}
+	return w
 }
 
 // CardBox is a home card's place on the grid: its width in columns of a

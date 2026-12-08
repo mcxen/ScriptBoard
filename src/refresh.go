@@ -152,6 +152,7 @@ func (a *app) redrawFlyouts() {
 			f.Update(func() {})
 		}
 	}
+	a.redrawDesktopWidgets()
 }
 
 func refreshTooltip(baseLabel string, st refreshState) string {

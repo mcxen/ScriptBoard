@@ -464,7 +464,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				} else if err != nil {
 					snap.Error = err.Error()
 				}
-				renderBarPanelInteractive(snap, th, panelW, sp.Material, func(aid string) {
+				a.barRenderPanel(snap, th, panelW, sp.Material, "barui:"+id+":float", func(aid string) {
 					a.invokeBarAction(id, aid)
 				}, func(aid string, arg any) {
 					a.invokeBarActionWithArg(id, aid, arg)

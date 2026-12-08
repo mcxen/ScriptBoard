@@ -600,7 +600,7 @@ func (a *app) credProvLabel(prov string) string {
 
 func (a *app) credentialsPage(compact bool) {
 	p := pal()
-	page(compact, func() {
+	a.pageTracked("credentials", compact, func() {
 		if compact {
 			subheader(a, tr("凭据管理"), tr("统一管理插件与菜单栏组件的登录态、Token 与 Cookie；敏感凭据使用 AES-256-GCM 加密并通过系统钥匙串保存"), func() {
 				if !a.credForm.open {

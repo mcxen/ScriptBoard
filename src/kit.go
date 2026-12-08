@@ -383,6 +383,14 @@ func pageFull(compact bool, body func()) ui.Element {
 	return pageIn(compact, true, body)
 }
 
+func (a *app) pageTracked(key string, compact bool, body func()) ui.Element {
+	return pageInTracked(a.scrollState(key), compact, false, body)
+}
+
+func (a *app) pageFullTracked(key string, compact bool, body func()) ui.Element {
+	return pageInTracked(a.scrollState(key), compact, true, body)
+}
+
 // header is the top of a page: a title with a line of context under it, and
 // the page's actions at the right.
 func header(title, subtitle string, actions func()) {

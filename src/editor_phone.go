@@ -20,34 +20,37 @@ import (
 // phoneList is the list of scripts and data tables.
 func (a *app) phoneList() {
 	p := pal()
-	page(true, func() {
-		header(tr("组件管理"), tr("脚本与数据表"), nil)
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			primaryBtn(tr("+ 脚本")).OnClick(func() {
-				a.newScript()
-				a.router.Push("/edit/" + a.editorID)
-				a.bump()
+	a.pageTracked("edit:list", true, func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			header(tr("组件管理"), tr("脚本与数据表"), nil)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				primaryBtn(tr("+ 脚本")).OnClick(func() {
+					a.newScript()
+					a.router.Push("/edit/" + a.editorID)
+					a.bump()
+				})
+				btn(tr("+ 数据表")).OnClick(func() {
+					a.newTable()
+					a.router.Push("/edit/" + a.editorID)
+					a.bump()
+				})
+				btn(tr("导入脚本")).OnClick(func() {
+					a.panel, a.transferText, a.transferErr = "import", "", ""
+					a.bump()
+				})
 			})
-			btn(tr("+ 数据表")).OnClick(func() {
-				a.newTable()
-				a.router.Push("/edit/" + a.editorID)
-				a.bump()
-			})
-			btn(tr("导入脚本")).OnClick(func() {
-				a.panel, a.transferText, a.transferErr = "import", "", ""
-				a.bump()
-			})
-		})
-		a.transferPanel()
+			a.transferPanel()
 
-		for _, g := range a.categorizeScripts(a.store.Scripts()) {
-			label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
-			card().Style(s.Padding(4, 0)).Children(func() {
-				for i, sc := range g.scripts {
-					a.phoneRow(p, sc, i < len(g.scripts)-1)
-				}
-			})
-		}
+			for _, g := range a.categorizeScripts(a.store.Scripts()) {
+				label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
+				card().Style(s.Padding(4, 0)).Children(func() {
+					for i, sc := range g.scripts {
+						a.phoneRow(p, sc, i < len(g.scripts)-1)
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -92,52 +95,55 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 func (a *app) phoneEditor(preview func()) {
 	p := pal()
 	isTable := a.draft.IsTable()
-	page(true, func() {
-		subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), func() {
-			primaryBtn(tr("保存")).OnClick(func() {
-				if isTable {
-					a.saveTable()
-				} else {
-					a.saveDraft()
-				}
-				a.bump()
+	a.pageTracked(fmt.Sprintf("edit:phone:%s:%d", a.draft.ID, a.editTab), true, func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), func() {
+				primaryBtn(tr("保存")).OnClick(func() {
+					if isTable {
+						a.saveTable()
+					} else {
+						a.saveDraft()
+					}
+					a.bump()
+				})
 			})
-		})
-		if a.status != "" {
-			ui.Text(a.status).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-		}
-		if isTable {
-			if a.editTab > 1 {
-				a.editTab = 0
+			if a.status != "" {
+				ui.Text(a.status).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 			}
-			choose(&a.editTab, func() {
-				a.invalidate(draftKey)
-				a.bump()
-			}, tr("表格"), tr("预览"))
-		} else {
-			choose(&a.editTab, func() {
-				a.invalidate(draftKey)
-				a.bump()
-			}, tr("可视化"), tr("源码"), tr("预览"))
-		}
-		switch {
-		case isTable && a.editTab == 1:
-			card().Style(s.Padding(16), s.Gap(10)).Children(preview)
-		case isTable:
-			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneTable() })
-		case a.editTab == 2:
-			card().Style(s.Padding(16), s.Gap(10)).Children(preview)
-		case a.editTab == 0:
-			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
-				draftMeta, draftMetaErr := a.metaOf(a.draft)
-				a.specSummaryCaption(a.draft)
-				a.specInfoAlerts(a.draft)
-				a.visualScriptEditor(true, draftMeta, draftMetaErr)
-				a.phoneScriptActions()
-			})
-		default:
-			card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneScript() })
-		}
+			if isTable {
+				if a.editTab > 1 {
+					a.editTab = 0
+				}
+				choose(&a.editTab, func() {
+					a.invalidate(draftKey)
+					a.bump()
+				}, tr("表格"), tr("预览"))
+			} else {
+				choose(&a.editTab, func() {
+					a.invalidate(draftKey)
+					a.bump()
+				}, tr("可视化"), tr("源码"), tr("预览"))
+			}
+			switch {
+			case isTable && a.editTab == 1:
+				card().Style(s.Padding(16), s.Gap(10)).Children(preview)
+			case isTable:
+				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneTable() })
+			case a.editTab == 2:
+				card().Style(s.Padding(16), s.Gap(10)).Children(preview)
+			case a.editTab == 0:
+				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
+					draftMeta, draftMetaErr := a.metaOf(a.draft)
+					a.specSummaryCaption(a.draft)
+					a.specInfoAlerts(a.draft)
+					a.visualScriptEditor(true, draftMeta, draftMetaErr)
+					a.phoneScriptActions()
+				})
+			default:
+				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneScript() })
+			}
+		})
 	})
 }
 

@@ -412,7 +412,7 @@ func slugOf(name string) string {
 // the form that adds one.
 func (a *app) feedsPage(compact bool) {
 	p := pal()
-	page(compact, func() {
+	a.pageTracked("feeds", compact, func() {
 		if compact {
 			subheader(a, tr("数据源"), tr("从 curl、tcp、文件等取数，按小时或按天画曲线"), nil)
 		}
