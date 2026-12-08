@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.31
+
+- MyGo 1.0 (`v1.0.0-beta.4`) Retained UI Migration & Cleanup (`go.mod`, `src/`, `src/internal/`):
+  - **Retained Reactive UI**: Migrates all desktop, mobile, menu bar, community, and settings views to MyGo `v1.0.0-beta.4` retained reactive primitives (`ui.Dynamic`, `ui.DynamicOn`, `ui.For`, `ui.Watch`, `ui.Signal`, `style.Dynamic`, `mobile.Zoomable`, `mobile.ActionSheet`), achieving zero-allocation steady frames (`~2.5 µs/frame`, `0 B/op`).
+  - **Zero `lobe-mygo` Dependency**: Replaces external `github.com/lobehub/lobe-mygo` helpers with native MyGo 1.0 primitives and local Lucide icon helpers (`src/lucide_icons.go`), passing `go tool mygo vet .` with zero issues.
+  - **Layout, Drag & Concurrency Stability**: Preserves card corner resize drag identity across size classes via keyed `ui.For` slots (`src/layout.go`), protects editor route drafts from redundant reloads (`src/topbar.go`), eliminates untracked signal reads (`src/kit.go`), and safely marshals headless background callbacks in test runs (`src/app.go`, `src/reactivity.go`).
+
 ## 0.1.30
 
 - Mobile Layout & Touch Polish (`src/quick.go`, `src/kit.go`, `src/home.go`, `src/home_views.go`, `src/settings.go`, `src/community.go`, `src/fullview.go`, `src/pagewidth.go`, `src/nav.go`):
