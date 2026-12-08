@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.33
+
+- Monochrome Template Tray Icons (`src/internal/barui/tray_icon.go`, `src/bar_menubar.go`, `src/floating_bar.go`, `src/bar_view.go`, `src/community.go`, `src/component_caps.go`, `src/bar_manager.go`):
+  - **Four Tray Icon Formats**: `tray.icon` now accepts Lucide names, inline SVG, raster/SVG data URLs, and remote image URLs, rendered to a 36px Retina menubar PNG.
+  - **macOS Monochrome Template**: `iconTemplate: true` converts any source into an alpha mask that automatically follows light/dark menubar tinting; opaque logos (JPEG or solid-background PNG) are keyed against their corner background tone.
+  - **Async Remote Icons**: Remote icons load through the existing RAM + disk image cache without blocking the UI, with fallback to the manifest icon while loading or on failure.
+  - Applied consistently to the native menu bar, desktop floating capsule, in-app `.bar` stage previews, and community sandbox previews. The Douban Daily Poster now ships a custom template SVG tray glyph.
+- MCP Icon Tooling & Guides (`src/internal/mcpsvc/tools_bar.go`, `src/internal/mcpsvc/bar_guide.go`, `src/internal/mcpsvc/guide.go`, `docs/bar-design-guide.md`):
+  - New `bar_icon_prepare` converts a Lucide name, inline SVG, local file, remote URL, or data URL into a Retina PNG data URL plus a visual preview file.
+  - `bar_check` / `bar_run` report `trayIcon` kind, template, source, and validity; `bar_preview` writes `trayIconPath` and audits icon rendering.
+  - Documents the four tray icon formats, monochrome conversion rules, and the icon MCP workflow.
+- Community Market: Published `douban-daily-poster` 1.0.0 with Light/Dark previews and changelog.
+
 ## 0.1.32
 
 - Async Remote Images & Douban Daily Poster `.bar` Component (`src/internal/barui/image.go`, `src/internal/bar/template_douban_poster.go`, `docs/examples/douban-daily-poster.bar`, `src/bar_render.go`):
