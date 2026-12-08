@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.34
+
+- Stable Panel Size for Refresh (`src/internal/barui/render.go`, `src/bar_menubar.go`, `src/floating_bar.go`, `src/internal/bar/uikit.go`):
+  - **Declarative `stableSize`**: A `.bar` panel can declare `preferredHeight` + `stableSize: true`; the host fills that height and scrolls overflow, so refreshing data or switching pages cannot resize the menu.
+  - Applied to the menu bar flyout, desktop floating capsule, home card renderer, and `$ui.navStack`; previews and MCP use the same size hints.
+  - The Douban Daily Poster now stays at `336×464` across refresh and poster changes.
+- Image Crossfades (`src/internal/barui/image.go`):
+  - Images crossfade over 220 ms when their `src` changes; the previous picture stays visible until the replacement decodes, avoiding placeholder flashes.
+  - `fadeMs` tunes the duration; `contentTransition: false` / `noTransition: true` disables it. Stable image `key` props keep each fade in the correct slot.
+- MCP & Docs (`src/internal/mcpsvc/tools_bar.go`, `src/internal/mcpsvc/bar_guide.go`, `docs/bar-design-guide.md`):
+  - `bar_check` / `bar_run` / `bar_preview` report `panelSize { width, height, stable }`; stable panels preview at their declared fixed height.
+  - Documents the stable-size contract and image transition options.
+- Community: Updated `douban-daily-poster` to 1.0.1 with the stable panel and crossfade fixes.
+
 ## 0.1.33
 
 - Monochrome Template Tray Icons (`src/internal/barui/tray_icon.go`, `src/bar_menubar.go`, `src/floating_bar.go`, `src/bar_view.go`, `src/community.go`, `src/component_caps.go`, `src/bar_manager.go`):
