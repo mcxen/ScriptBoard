@@ -34,6 +34,7 @@
 
     <div class="nav-group">
       <div class="nav-heading" data-i18n="navOverview">概览</div>
+      <a class="nav-link" href="#client" data-i18n="navClient">客户端全貌</a>
       <a class="nav-link" href="#get-started" data-i18n="navGetStarted">开始使用</a>
       <a class="nav-link" href="#features" data-i18n="navFeatures">高级组件</a>
       <a class="nav-link" href="#menubar" data-i18n="navMenubar">菜单栏与悬浮条</a>
@@ -148,6 +149,46 @@
           </div>
         </div>
       </header>
+
+      <!-- CLIENT OVERVIEW -->
+      <section id="client" class="section">
+        <div class="section-head client-head">
+          <div class="client-head-row">
+            <h2 class="sec-title" data-i18n="clientTitle">客户端全貌</h2>
+            <div class="seg-bar" role="group" aria-label="客户端截图主题" data-i18n-aria="clientThemeAria">
+              <button class="seg-btn active" type="button" data-client-theme="light" aria-pressed="true" data-i18n="clientLight">浅色</button>
+              <button class="seg-btn" type="button" data-client-theme="dark" aria-pressed="false" data-i18n="clientDark">深色</button>
+            </div>
+          </div>
+          <p class="sec-p" data-i18n="clientIntro">一屏看清桌面客户端的完整布局：左侧导航、顶部视图与组件栏、可拖拽缩放的 Bento 卡片网格，以及浅色 / 深色两套 Paper &amp; Ink 外观。</p>
+        </div>
+
+        <figure class="client-figure">
+          <button class="client-window" type="button" data-client-open data-i18n-aria="clientZoomAria" aria-label="客户端全貌，点击放大">
+            <span class="client-titlebar" aria-hidden="true">
+              <span class="traffic-lights">
+                <span class="tl-r"></span><span class="tl-y"></span><span class="tl-g"></span>
+              </span>
+              <span class="client-window-title" data-i18n="clientWindowTitle">盯盯板 — 总览</span>
+              <span class="client-window-meta">1340 × 880</span>
+            </span>
+            <span class="client-shot">
+              <img class="client-shot-img is-active" data-client-img="light" src="./assets/client-home-light.png" alt="ScriptBoard 桌面客户端浅色首页全貌截图" data-i18n-alt="clientAltLight" width="1340" height="880" />
+              <img class="client-shot-img" data-client-img="dark" src="./assets/client-home-dark.png" alt="ScriptBoard 桌面客户端深色首页全貌截图" data-i18n-alt="clientAltDark" width="1340" height="880" loading="lazy" aria-hidden="true" />
+              <span class="client-zoom-hint">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+                <span data-i18n="clientZoomHint">点击查看原图</span>
+              </span>
+            </span>
+          </button>
+          <figcaption class="client-caption">
+            <span data-i18n="clientCaption">首页总览 · 14 个内置组件 · 1340 × 880。点击图片可放大查看完整界面。</span>
+            <a class="client-full-link" href="./assets/client-home-light.png" target="_blank" rel="noopener noreferrer" data-client-full data-i18n="clientFullLink">打开原图 ↗</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
 
       <!-- GET STARTED -->
       <section id="get-started" class="section">
@@ -472,6 +513,11 @@
       </footer>
     </div>
   </main>
+
+  <div class="client-lightbox" id="client-lightbox" role="dialog" aria-modal="true" aria-label="客户端全貌大图" data-i18n-aria="clientLightboxLabel" hidden>
+    <button class="client-lightbox-close" type="button" data-client-close data-i18n-aria="clientClose" aria-label="关闭">×</button>
+    <img class="client-lightbox-img" id="client-lightbox-img" src="./assets/client-home-light.png" alt="ScriptBoard 桌面客户端浅色首页全貌截图" />
+  </div>
 
   <script src="./i18n.js"></script>
   <script src="./widgets.js"></script>

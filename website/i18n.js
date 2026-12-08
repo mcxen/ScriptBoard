@@ -4,6 +4,7 @@ window.SB_I18N = {
     brandName: "盯盯板 · ScriptBoard",
     brandShort: "盯盯板",
     navOverview: "概览",
+    navClient: "客户端全貌",
     navGetStarted: "开始使用",
     navFeatures: "高级组件",
     navMenubar: "菜单栏与悬浮条",
@@ -29,6 +30,22 @@ window.SB_I18N = {
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "实时渲染",
     heroHintClick: "点下方币种实时联动右侧预览",
+
+    clientTitle: "客户端全貌",
+    clientIntro:
+      "一屏看清桌面客户端的完整布局：左侧导航、顶部视图与组件栏、可拖拽缩放的 Bento 卡片网格，以及浅色 / 深色两套 Paper & Ink 外观。",
+    clientLight: "浅色",
+    clientDark: "深色",
+    clientThemeAria: "客户端截图主题",
+    clientLightboxLabel: "客户端全貌大图",
+    clientWindowTitle: "盯盯板 — 总览",
+    clientZoomHint: "点击查看原图",
+    clientZoomAria: "客户端全貌，点击放大",
+    clientClose: "关闭",
+    clientAltLight: "ScriptBoard 桌面客户端浅色首页全貌截图",
+    clientAltDark: "ScriptBoard 桌面客户端深色首页全貌截图",
+    clientCaption: "首页总览 · 14 个内置组件 · 1340 × 880。点击图片可放大查看完整界面。",
+    clientFullLink: "打开原图 ↗",
 
     gsTitle: "开始使用",
     gsIntro:
@@ -167,6 +184,7 @@ window.SB_I18N = {
     brandName: "ScriptBoard",
     brandShort: "ScriptBoard",
     navOverview: "Overview",
+    navClient: "Client overview",
     navGetStarted: "Get started",
     navFeatures: "Widgets",
     navMenubar: "Menu bar & Dock",
@@ -192,6 +210,22 @@ window.SB_I18N = {
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "Live render",
     heroHintClick: "Click a currency below to drive the live preview",
+
+    clientTitle: "The whole client, at a glance",
+    clientIntro:
+      "See the complete desktop layout in one frame: navigation rail, view and widget toolbar, resizable Bento grid, and both Paper & Ink appearances.",
+    clientLight: "Light",
+    clientDark: "Dark",
+    clientThemeAria: "Client screenshot theme",
+    clientLightboxLabel: "Full client overview",
+    clientWindowTitle: "ScriptBoard — Overview",
+    clientZoomHint: "Click to view full size",
+    clientZoomAria: "Full client overview, click to enlarge",
+    clientClose: "Close",
+    clientAltLight: "Full ScriptBoard desktop client home screen in light appearance",
+    clientAltDark: "Full ScriptBoard desktop client home screen in dark appearance",
+    clientCaption: "Home overview · 14 built-in widgets · 1340 × 880. Click the image to inspect the full interface.",
+    clientFullLink: "Open original ↗",
 
     gsTitle: "Get started",
     gsIntro:

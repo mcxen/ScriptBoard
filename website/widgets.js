@@ -941,6 +941,12 @@
     document.querySelectorAll("[data-i18n-html]").forEach((el) => {
       el.innerHTML = t(el.dataset.i18nHtml);
     });
+    document.querySelectorAll("[data-i18n-alt]").forEach((el) => {
+      el.alt = t(el.dataset.i18nAlt);
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      el.setAttribute("aria-label", t(el.dataset.i18nAria));
+    });
 
     document.querySelectorAll("[data-set-lang]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.setLang === state.lang);
@@ -1029,6 +1035,69 @@
     });
   }
 
+  function setupClientShowcase() {
+    const shots = [...document.querySelectorAll("[data-client-img]")];
+    const lightbox = document.getElementById("client-lightbox");
+    const lightboxImg = document.getElementById("client-lightbox-img");
+    const fullLink = document.querySelector("[data-client-full]");
+    if (!shots.length || !lightbox || !lightboxImg) return;
+
+    const closeBtn = lightbox.querySelector("[data-client-close]");
+    let lastFocus = null;
+
+    const activeShot = () =>
+      shots.find((img) => img.classList.contains("is-active")) || shots[0];
+
+    const setTheme = (theme) => {
+      shots.forEach((img) => {
+        const on = img.dataset.clientImg === theme;
+        img.classList.toggle("is-active", on);
+        img.setAttribute("aria-hidden", String(!on));
+      });
+      document.querySelectorAll("[data-client-theme]").forEach((btn) => {
+        const on = btn.dataset.clientTheme === theme;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", String(on));
+      });
+      const shot = activeShot();
+      if (fullLink && shot) fullLink.setAttribute("href", shot.getAttribute("src"));
+      if (!lightbox.hidden && shot) {
+        lightboxImg.src = shot.getAttribute("src");
+        lightboxImg.alt = shot.alt;
+      }
+    };
+
+    const openLightbox = () => {
+      const shot = activeShot();
+      lightboxImg.src = shot.getAttribute("src");
+      lightboxImg.alt = shot.alt;
+      lastFocus = document.activeElement;
+      lightbox.hidden = false;
+      document.body.classList.add("client-lightbox-open");
+      closeBtn?.focus();
+    };
+
+    const closeLightbox = () => {
+      lightbox.hidden = true;
+      document.body.classList.remove("client-lightbox-open");
+      if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    };
+
+    document.querySelectorAll("[data-client-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => setTheme(btn.dataset.clientTheme));
+    });
+    document.querySelectorAll("[data-client-open]").forEach((el) => {
+      el.addEventListener("click", openLightbox);
+    });
+    closeBtn?.addEventListener("click", closeLightbox);
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !lightbox.hidden) closeLightbox();
+    });
+  }
+
   async function hydrateGithubMeta() {
     try {
       const res = await fetch("https://api.github.com/repos/mcxen/ScriptBoard", {
@@ -1057,6 +1126,7 @@
 
     setupStageToggles();
     setupCopyBoxes();
+    setupClientShowcase();
     applyI18n();
     setupScrollSpy();
     hydrateGithubMeta();
