@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/store"
 )
 
@@ -21,13 +22,14 @@ const (
 
 // floatingBarItem is one live ticker pill inside the desktop floating bar.
 type floatingBarItem struct {
-	Script   store.Script
-	Title    string
-	Tooltip  string
-	Icon     string
-	Degraded bool
-	IsBar    bool
-	Material string
+	Script       store.Script
+	Title        string
+	Tooltip      string
+	Icon         string
+	IconTemplate bool
+	Degraded     bool
+	IsBar        bool
+	Material     string
 }
 
 // floatingBarEnabled reports whether the always-on-top desktop status capsule
@@ -86,6 +88,8 @@ func (a *app) floatingBarItems() []floatingBarItem {
 				degraded = true
 				tip = title + ": " + snap.Error
 			}
+			iconSpec := sp.Icon
+			isTemplate := true
 			if snap.Tray != nil {
 				if t := strings.TrimSpace(snap.Tray.Title); t != "" {
 					title = cutTitle(t, menuBarTitleMax)
@@ -93,16 +97,32 @@ func (a *app) floatingBarItems() []floatingBarItem {
 				if snap.Tray.Tooltip != "" {
 					tip = snap.Tray.Tooltip
 				}
+				if strings.TrimSpace(snap.Tray.Icon) != "" {
+					iconSpec = snap.Tray.Icon
+				}
+				isTemplate = snap.Tray.IconTemplate
 			}
+			out = append(out, floatingBarItem{
+				Script:       sc,
+				Title:        title,
+				Tooltip:      tip,
+				Icon:         iconSpec,
+				IconTemplate: isTemplate,
+				Degraded:     degraded,
+				IsBar:        true,
+				Material:     sp.Material,
+			})
+			continue
 		}
 		out = append(out, floatingBarItem{
-			Script:   sc,
-			Title:    title,
-			Tooltip:  tip,
-			Icon:     barIconName(sp.Icon),
-			Degraded: degraded,
-			IsBar:    true,
-			Material: sp.Material,
+			Script:       sc,
+			Title:        title,
+			Tooltip:      tip,
+			Icon:         barIconName(sp.Icon),
+			IconTemplate: true,
+			Degraded:     degraded,
+			IsBar:        true,
+			Material:     sp.Material,
 		})
 	}
 	for _, sc := range a.store.Scripts() {
@@ -373,8 +393,14 @@ func (a *app) floatingBarView() {
 						Tooltip(it.Tooltip).
 						Children(func() {
 							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dotCol))
-							if it.Icon != "" {
-								ui.Icon(icon(it.Icon)).Style(s.FontSize(12), s.TextColor(p.muted))
+							if strings.TrimSpace(it.Icon) != "" {
+								barui.RenderTrayIconInline(it.Icon, it.IconTemplate, 12, p.muted, func(name string) *ui.SVG {
+									return icon(barIconName(name))
+								}, barui.RenderOptions{
+									ImageClient:   a.client,
+									ImageCacheDir: a.barImageCacheDir(),
+									Offline:       a.set.Offline,
+								})
 							}
 							ui.Text(it.Title).Style(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
 						}).OnClick(func() {

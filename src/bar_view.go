@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -580,6 +581,8 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 	ui.Column().Style(stageAttrs...).Children(func() {
 		trayTitle := sp.Title
 		trayTip := sp.Title
+		trayIcon := sp.Icon
+		trayTemplate := true
 		if snap.Tray != nil {
 			if strings.TrimSpace(snap.Tray.Title) != "" {
 				trayTitle = snap.Tray.Title
@@ -587,9 +590,17 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 			if strings.TrimSpace(snap.Tray.Tooltip) != "" {
 				trayTip = snap.Tray.Tooltip
 			}
+			if strings.TrimSpace(snap.Tray.Icon) != "" {
+				trayIcon = snap.Tray.Icon
+			}
+			trayTemplate = snap.Tray.IconTemplate
 		}
 		ui.Column().Style(s.Width(300), s.Gap(10)).Children(func() {
-			renderTrayPreviewBar(p, barIconName(sp.Icon), trayTitle, trayTip, snap.Error != "", 0)
+			renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, trayTip, snap.Error != "", 0, barui.RenderOptions{
+				ImageClient:   a.client,
+				ImageCacheDir: a.barImageCacheDir(),
+				Offline:       a.set.Offline,
+			})
 			a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", func(aid string) {
 				a.invokeBarAction(sc.ID, aid)
 			}, func(aid string, arg any) {

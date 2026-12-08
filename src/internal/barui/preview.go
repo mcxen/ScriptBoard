@@ -224,6 +224,11 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 	if snap.Tray != nil && utf8.RuneCountInString(snap.Tray.Title) > 12 {
 		a.Warnings = append(a.Warnings, fmt.Sprintf("tray.title %q (%d chars) exceeds 12 chars and will truncate in macOS menu bar", snap.Tray.Title, utf8.RuneCountInString(snap.Tray.Title)))
 	}
+	if snap.Tray != nil && snap.Tray.Icon != "" {
+		if kind, err := ValidateTrayIcon(snap.Tray.Icon, nil); err != nil {
+			a.Warnings = append(a.Warnings, fmt.Sprintf("tray.icon (%s) is invalid: %v", kind, err))
+		}
+	}
 	if snap.Panel == nil {
 		a.Warnings = append(a.Warnings, "panel is empty; component has no floating popover UI")
 		a.OK = len(a.Warnings) == 0

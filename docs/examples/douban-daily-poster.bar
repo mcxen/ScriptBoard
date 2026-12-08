@@ -24,6 +24,7 @@
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
     const POSTER_REFERER = "https://movie.douban.com/";
     const STORAGE_KEY = "douban_daily_poster_cache_v1";
+    const DOUBAN_TRAY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5H19.5"/><rect x="6.5" y="8.8" width="11" height="5.4" rx="1.1"/><path d="M9.2 14.4L10.4 18.8"/><path d="M14.8 14.4L13.6 18.8"/><path d="M3.5 19H20.5"/></svg>';
 
     const OFFLINE_SAMPLES = [
       {
@@ -869,7 +870,8 @@
         return {
           tray: {
             title: trayTitle,
-            icon: "lucide:film",
+            icon: DOUBAN_TRAY_SVG,
+            iconTemplate: true,
             tooltip: trayTip,
             menu: [
               { label: tr("随机换一部", "Random Movie"), action: function () { pickRandomPoster(); } },

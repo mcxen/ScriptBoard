@@ -124,7 +124,44 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 ---
 
-## 3. 原生矢量地图 `$ui.worldMap` / `h("WorldMap")` 参数一览
+## 3. 菜单栏单色模板图标（Tray Icon）
+
+菜单栏图标由 `render()` 返回的 `tray` 对象控制。`tray.icon` 支持四种格式，`iconTemplate: true` 时统一转换为 macOS 单色模板（alpha mask），系统会随浅色/深色菜单栏自动着色：
+
+```js
+tray: {
+  title: "12",                        // 菜单栏文字，建议 <= 12 字符
+  icon: TRAY_SVG,                     // 见下方四种格式
+  iconTemplate: true,                 // macOS 自动单色（默认 true）
+  tooltip: "豆瓣每日海报",
+  menu: [{ label: "刷新", action: () => refresh() }]
+}
+```
+
+| `tray.icon` 格式 | 示例 | 说明 |
+| --- | --- | --- |
+| Lucide 名称 | `"lucide:film"` / `"film"` | 使用 `icon_catalog` 中已内置的图标 |
+| 内联 SVG | `'<svg viewBox="0 0 24 24" ...>...</svg>'` | 推荐 `viewBox="0 0 24 24"` 与 `stroke="currentColor"`；彩色填充也会被模板模式转为 alpha 遮罩 |
+| Data URL | `"data:image/png;base64,..."` | 支持 PNG / JPEG / WebP / GIF / SVG |
+| 远程 URL | `"https://.../icon.png"` | 异步下载 + RAM/磁盘缓存，不阻塞界面；离线时回退缓存 |
+
+要点：
+
+- **单色模板**：任何不透明像素都会成为模板墨色，背景自动透明；不透明位图（JPEG、纯色底 PNG）会按四角背景色做亮度抠图，白底/黑底自动去掉。
+- **动态图标**：可在 `render()` 中按状态返回不同 SVG（如播放/暂停、晴/雨），`iconTemplate` 仍保持系统自动着色。
+- **固定色图标**：`iconTemplate: false` 时保留原始颜色（Windows/Linux 浮动胶囊同样生效）。
+- **尺寸**：宿主按 36px（2x Retina）栅格化，SVG 建议 24×24 视口、线条 2px 左右，避免过细。
+- 清单里的 `icon` 属性仍用于应用列表；菜单栏图标请用 `tray.icon`。
+
+### MCP 图标工具
+
+- `bar_icon_prepare({ icon | svg | filePath | url | dataUrl, template, size, outputPath })`：把 Lucide 名称或任意图片源转换为 Retina PNG Data URL，并写出 `previewPath` 供肉眼检查；`size` 支持 16–128。
+- `bar_preview`：除 `lightPath` / `darkPath` 外，还会输出 `trayIconPath`（36px PNG）与 `trayIcon { kind, template, width, height, ok }`。
+- `bar_check`：静态校验 `tray.icon`，返回 `trayIcon.valid` 并在无效时写入 `warnings`。
+
+---
+
+## 4. 原生矢量地图 `$ui.worldMap` / `h("WorldMap")` 参数一览
 
 纯 Skia 离线绘制，无需任何外部瓦片或网络权限，自动适配浅色、深色与毛玻璃：
 
@@ -143,11 +180,11 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 ---
 
-## 4. 发布前自检清单（推荐走 MCP 闭环）
+## 5. 发布前自检清单（推荐走 MCP 闭环）
 
 1. **参考标杆模板**：运行 `bar_templates` / `bar_template_get("world-clock-map")` 或 `bar_template_get("native-glass")`；
 2. **静态与沙箱校验**：调用 `bar_check`（零警告）→ `bar_run` 测试点击钻取与返回；
-3. **明暗双主题视觉体检**：调用 `bar_preview` 检查 `lightPath` 与 `darkPath` 截图：
+3. **明暗双主题视觉体检**：调用 `bar_preview` 检查 `lightPath`、`darkPath` 截图与 `trayIconPath` 菜单栏图标：
    - 顶栏是否保持 26px 克制，无多余大色块按钮？
    - Hero 数字是否开启 `tnum`、字重轻盈、无裁切？
    - 是否去除了不必要的灰底嵌套小卡片？

@@ -118,6 +118,10 @@ func (a *app) menuItemActive(sc store.Script) bool {
 
 func barIconName(raw string) string {
 	s := strings.TrimSpace(raw)
+	ls := strings.ToLower(s)
+	if strings.HasPrefix(ls, "<svg") || strings.HasPrefix(ls, "svg:") || strings.HasPrefix(ls, "data:image/") || strings.HasPrefix(ls, "http://") || strings.HasPrefix(ls, "https://") {
+		return "layout-grid"
+	}
 	s = strings.TrimPrefix(s, "lucide:")
 	s = strings.ReplaceAll(s, ".", "-")
 	switch s {

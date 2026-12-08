@@ -2,9 +2,11 @@ package mcpsvc
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"net/http"
 	"os"
@@ -130,8 +132,27 @@ func barTools() []Tool {
 				"allowCommands":     boolProp("allow executing saved desktop commands (default false)"),
 				"waitScheduled": boolProp("wait for async scheduled(env) (default true)"),
 				"timeoutMs":     intProp("execution timeout in ms (500..15000, default 5000)"),
-				"actionID":      str("optional action ID to invoke before taking preview screenshot"),
-				"actionArg":     map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
+				"actionID":       str("optional action ID to invoke before taking preview screenshot"),
+				"actionArg":      map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
+				"offline":        boolProp("skip remote image/icon downloads during preview (default false)"),
+				"renderTrayIcon": boolProp("also render the menubar tray icon PNG to trayIconPath and validate it (default true)"),
+			}),
+		},
+		{
+			Name: "bar_icon_prepare",
+			Description: "Convert and validate a menubar tray icon from a Lucide name, inline SVG, local PNG/JPEG/WebP/SVG file, " +
+				"remote image URL, or data URL into a Retina menubar-ready PNG data URL (with optional macOS monochrome template conversion) " +
+				"and write a PNG preview file for visual inspection.",
+			InputSchema: obj(map[string]any{
+				"svg":        str("raw inline <svg>...</svg> or data:image/svg+xml string"),
+				"filePath":   str("absolute path to a local PNG/JPEG/WebP/GIF/SVG icon file"),
+				"url":        str("remote http(s):// icon URL to download and convert"),
+				"dataUrl":    str("existing data:image/... base64 URL to resize/normalize"),
+				"icon":       str("Lucide icon name such as film or lucide:film to rasterize"),
+				"referer":    str("optional Referer header when fetching url"),
+				"template":   boolProp("convert to monochrome alpha mask for macOS menubar auto dark/light tinting (default true)"),
+				"size":       intProp("target square pixel size 16..128 (default 36 = 2x Retina 18pt menubar)"),
+				"outputPath": str("optional PNG file path to write the visual preview (defaults to temp dir)"),
 			}),
 		},
 		{
@@ -366,10 +387,13 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		if err != nil {
 			return "", true, err
 		}
+		trayIconInfo, trayIconWarnings := barTrayIconValidation(sp, snap)
+		warnings = append(warnings, trayIconWarnings...)
 		payload := map[string]any{
 			"ok":       true,
 			"spec":     sp,
 			"warnings": warnings,
+			"trayIcon": trayIconInfo,
 			"preview": map[string]any{
 				"tray":       snap.Tray,
 				"panel":      snap.Panel,
@@ -436,6 +460,9 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 
 	case "bar_preview":
 		return s.callBarPreview(a)
+
+	case "bar_icon_prepare":
+		return s.callBarIconPrepare(a)
 
 	case "bar_cookies_get":
 		id := strings.TrimSpace(str("id"))
@@ -1300,6 +1327,7 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 
 	snap := sb.Instance.Snapshot()
 	actions := bar.CollectActions(snap)
+	runTrayIcon, _ := barTrayIconValidation(sb.Spec, snap)
 
 	cookieSummary := make([]map[string]any, 0)
 	for _, c := range sb.Jar.List() {
@@ -1321,6 +1349,7 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 		"settled":       sb.Settled,
 		"actionInvoked": sb.ActionInvoked,
 		"tray":          snap.Tray,
+		"trayIcon":      runTrayIcon,
 		"panel":         snap.Panel,
 		"panelTexts":    extractBarTexts(snap.Panel),
 		"actions":       actions,
@@ -1455,12 +1484,60 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 		audit.OK = false
 	}
 
+	renderTrayIcon := true
+	if v, ok := a["renderTrayIcon"].(bool); ok {
+		renderTrayIcon = v
+	}
+	var trayIconPath string
+	var trayIconInfo map[string]any
+	if renderTrayIcon {
+		iconSpec := sb.Spec.Icon
+		isTemplate := true
+		if primarySnap.Tray != nil {
+			if strings.TrimSpace(primarySnap.Tray.Icon) != "" {
+				iconSpec = primarySnap.Tray.Icon
+			}
+			isTemplate = primarySnap.Tray.IconTemplate
+		}
+		if strings.TrimSpace(iconSpec) != "" {
+			tctx, tcancel := context.WithTimeout(context.Background(), 10*time.Second)
+			tres := barui.RenderTrayIcon(tctx, iconSpec, barui.TrayIconOptions{
+				Size:         36,
+				Template:     isTemplate,
+				Ink:          color.NRGBA{A: 255},
+				CacheDir:     cacheDir,
+				Offline:      offline,
+				AllowNetwork: !offline,
+			})
+			tcancel()
+			trayIconInfo = map[string]any{
+				"kind":     string(tres.Kind),
+				"template": tres.Template,
+				"width":    tres.Width,
+				"height":   tres.Height,
+				"ok":       tres.Err == nil && len(tres.PNG) > 0,
+			}
+			if tres.Err != nil {
+				trayIconInfo["error"] = tres.Err.Error()
+				audit.Warnings = append(audit.Warnings, fmt.Sprintf("tray.icon (%s) failed to render: %v", tres.Kind, tres.Err))
+				audit.OK = false
+			} else if len(tres.PNG) > 0 {
+				tp := filepath.Join(outDir, safeID+"-tray.png")
+				if err := os.WriteFile(tp, tres.PNG, 0o644); err == nil {
+					trayIconPath = tp
+				}
+			}
+		}
+	}
+
 	payload := map[string]any{
 		"id":             sb.Spec.ID,
 		"settled":        sb.Settled,
 		"actionInvoked":  sb.ActionInvoked,
 		"darkPath":       darkPath,
 		"lightPath":      lightPath,
+		"trayIconPath":   trayIconPath,
+		"trayIcon":       trayIconInfo,
 		"width":          primaryRes.Width,
 		"height":         primaryRes.Height,
 		"measuredHeight": primaryRes.MeasuredHeight,
@@ -1477,4 +1554,193 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")
 	return string(b), true, nil
+}
+
+func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {
+	strArg := func(k string) string {
+		if v, ok := a[k].(string); ok {
+			return strings.TrimSpace(v)
+		}
+		return ""
+	}
+	svgIn := strArg("svg")
+	filePath := strArg("filePath")
+	remoteURL := strArg("url")
+	dataURL := strArg("dataUrl")
+	iconName := strArg("icon")
+	referer := strArg("referer")
+	outputPath := strArg("outputPath")
+
+	template := true
+	if v, ok := a["template"].(bool); ok {
+		template = v
+	}
+	size := 36
+	if v, ok := a["size"].(float64); ok && v > 0 {
+		size = int(v)
+	}
+	if size < 16 {
+		size = 16
+	}
+	if size > 128 {
+		size = 128
+	}
+
+	cacheDir := ""
+	if s.DataDir != "" {
+		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
+	}
+	ink := color.NRGBA{A: 255}
+
+	var pngBytes []byte
+	var cleanSVG string
+	var kind string
+
+	switch {
+	case svgIn != "":
+		kind = "svg"
+		if extracted, ok := barui.ExtractTraySVG(svgIn); ok {
+			cleanSVG = extracted
+		}
+		res := barui.RenderTrayIcon(context.Background(), svgIn, barui.TrayIconOptions{
+			Size:     size,
+			Template: template,
+			Ink:      ink,
+		})
+		if res.Err != nil {
+			return "", true, res.Err
+		}
+		pngBytes = res.PNG
+
+	case filePath != "":
+		kind = "file"
+		raw, err := os.ReadFile(filePath)
+		if err != nil {
+			return "", true, fmt.Errorf("read filePath: %w", err)
+		}
+		if len(raw) > 6<<20 {
+			return "", true, errors.New("icon file exceeds 6 MiB limit")
+		}
+		if extracted, ok := barui.ExtractTraySVG(string(raw)); ok {
+			cleanSVG = extracted
+		}
+		b, err := barui.RenderRawBytesToTrayPNG(raw, size, template, ink)
+		if err != nil {
+			return "", true, err
+		}
+		pngBytes = b
+
+	case dataURL != "":
+		kind = "data-url"
+		if extracted, ok := barui.ExtractTraySVG(dataURL); ok {
+			cleanSVG = extracted
+		}
+		res := barui.RenderTrayIcon(context.Background(), dataURL, barui.TrayIconOptions{
+			Size:     size,
+			Template: template,
+			Ink:      ink,
+		})
+		if res.Err != nil {
+			return "", true, res.Err
+		}
+		pngBytes = res.PNG
+
+	case remoteURL != "":
+		kind = "remote"
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		res := barui.RenderTrayIcon(ctx, remoteURL, barui.TrayIconOptions{
+			Size:         size,
+			Template:     template,
+			Ink:          ink,
+			CacheDir:     cacheDir,
+			Referer:      referer,
+			AllowNetwork: true,
+		})
+		if res.Err != nil {
+			return "", true, res.Err
+		}
+		pngBytes = res.PNG
+
+	case iconName != "":
+		kind = "lucide"
+		if barui.DefaultIcon(iconName) == nil {
+			return "", true, fmt.Errorf("未知 Lucide 图标 %q（用 icon_catalog 查看可用图标）", iconName)
+		}
+		res := barui.RenderTrayIcon(context.Background(), iconName, barui.TrayIconOptions{
+			Size:     size,
+			Template: template,
+			Ink:      ink,
+		})
+		if res.Err != nil {
+			return "", true, res.Err
+		}
+		pngBytes = res.PNG
+
+	default:
+		return "", true, errors.New("请提供 svg、filePath、url、dataUrl 或 icon 之一")
+	}
+
+	if outputPath == "" {
+		dir := filepath.Join(os.TempDir(), "scriptboard-bar-preview")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", true, err
+		}
+		outputPath = filepath.Join(dir, fmt.Sprintf("tray-icon-%d.png", time.Now().UnixNano()))
+	} else {
+		if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+			return "", true, err
+		}
+	}
+	if err := os.WriteFile(outputPath, pngBytes, 0o644); err != nil {
+		return "", true, err
+	}
+
+	payload := map[string]any{
+		"ok":          true,
+		"kind":        kind,
+		"template":    template,
+		"width":       size,
+		"height":      size,
+		"byteLength":  len(pngBytes),
+		"dataUrl":     "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes),
+		"previewPath": outputPath,
+	}
+	if cleanSVG != "" {
+		payload["svg"] = cleanSVG
+	}
+	var sb strings.Builder
+	enc := json.NewEncoder(&sb)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(payload)
+	return strings.TrimSpace(sb.String()), true, nil
+}
+
+// barTrayIconValidation reports the effective menubar icon spec (tray override
+// or manifest icon) and validates it without network access.
+func barTrayIconValidation(sp bar.Spec, snap bar.Snapshot) (map[string]any, []string) {
+	spec := sp.Icon
+	template := true
+	source := "manifest"
+	if snap.Tray != nil {
+		if strings.TrimSpace(snap.Tray.Icon) != "" {
+			spec = snap.Tray.Icon
+			source = "tray"
+		}
+		template = snap.Tray.IconTemplate
+	}
+	kind, err := barui.ValidateTrayIcon(spec, nil)
+	info := map[string]any{
+		"kind":     string(kind),
+		"template": template,
+		"valid":    err == nil,
+		"source":   source,
+	}
+	var warnings []string
+	if err != nil {
+		info["error"] = err.Error()
+		warnings = append(warnings, fmt.Sprintf("tray.icon (%s): %v", kind, err))
+	}
+	return info, warnings
 }

@@ -1,50 +1,67 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"fmt"
 	"image/color"
-	"image/png"
 	"log"
 	"runtime"
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/store"
 )
 
-var (
-	barTrayIconMu    sync.Mutex
-	barTrayIconCache = map[string][]byte{}
-)
-
-func barTrayIconPNG(name string, template bool) []byte {
-	ink := color.NRGBA{A: 255}
+func barTrayInk(template bool) color.NRGBA {
 	if !template && runtime.GOOS != "darwin" {
-		ink = color.NRGBA{R: 79, G: 124, B: 255, A: 255}
+		return color.NRGBA{R: 79, G: 124, B: 255, A: 255}
 	}
-	key := fmt.Sprintf("%s|%v|%02x%02x%02x", barIconName(name), template, ink.R, ink.G, ink.B)
-	barTrayIconMu.Lock()
-	if b, ok := barTrayIconCache[key]; ok {
-		barTrayIconMu.Unlock()
-		return b
-	}
-	barTrayIconMu.Unlock()
+	return color.NRGBA{A: 255}
+}
 
-	svg := icon(barIconName(name))
-	rgba := svg.Image(32, 32, ink)
-	var buf bytes.Buffer
-	if rgba != nil && png.Encode(&buf, rgba) == nil && buf.Len() > 0 {
-		out := buf.Bytes()
-		barTrayIconMu.Lock()
-		barTrayIconCache[key] = out
-		barTrayIconMu.Unlock()
-		return out
+func (a *app) barTrayIconPNG(scID, iconSpec, fallbackName string, template bool) []byte {
+	ink := barTrayInk(template)
+	lookup := func(name string) *ui.SVG { return icon(barIconName(name)) }
+
+	res := barui.RenderTrayIcon(context.Background(), iconSpec, barui.TrayIconOptions{
+		Size:       36,
+		Template:   template,
+		Ink:        ink,
+		IconLookup: lookup,
+		Client:     a.client,
+		CacheDir:   a.barImageCacheDir(),
+		Offline:    a.set.Offline,
+		OnReady: func(pngBytes []byte) {
+			if len(pngBytes) == 0 || scID == "" {
+				return
+			}
+			a.post(func() {
+				if t, ok := a.barTrays[scID]; ok && t != nil {
+					_ = t.SetIcon(pngBytes, template)
+				}
+			})
+		},
+	})
+	if res.Err == nil && len(res.PNG) > 0 {
+		return res.PNG
+	}
+
+	// Fallback while async remote icon is loading or if custom icon failed to parse.
+	if fallbackName != "" && fallbackName != iconSpec {
+		fb := barui.RenderTrayIcon(context.Background(), barIconName(fallbackName), barui.TrayIconOptions{
+			Size:       36,
+			Template:   template,
+			Ink:        ink,
+			IconLookup: lookup,
+		})
+		if fb.Err == nil && len(fb.PNG) > 0 {
+			return fb.PNG
+		}
 	}
 	return menuBarIcon()
 }
@@ -148,7 +165,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 			if a.barTraySig[sc.ID] == sig {
 				return
 			}
-			_ = t.SetIcon(barTrayIconPNG(iconName, isTemplate), isTemplate)
+			_ = t.SetIcon(a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate), isTemplate)
 			t.SetTitle(title)
 			t.SetToolTip(tip)
 			if mode == "menu" || runtime.GOOS == "linux" {
@@ -161,7 +178,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 
 	opts := mygo.TrayOptions{
 		ID:             "bar-" + sc.ID,
-		Icon:           barTrayIconPNG(iconName, isTemplate),
+		Icon:           a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate),
 		IconIsTemplate: isTemplate,
 		Title:          title,
 		ToolTip:        tip,

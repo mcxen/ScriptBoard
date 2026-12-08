@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -1341,7 +1342,19 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 		}
 
 		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-			renderTrayPreviewBar(p, barIconName(a.comm.sandboxBarSpec.Icon), trayTitle, m.Name, snap.Error != "", 0)
+			trayIcon := a.comm.sandboxBarSpec.Icon
+			trayTemplate := true
+			if snap.Tray != nil {
+				if strings.TrimSpace(snap.Tray.Icon) != "" {
+					trayIcon = snap.Tray.Icon
+				}
+				trayTemplate = snap.Tray.IconTemplate
+			}
+			renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, m.Name, snap.Error != "", 0, barui.RenderOptions{
+				ImageClient:   a.client,
+				ImageCacheDir: a.barImageCacheDir(),
+				Offline:       a.set.Offline,
+			})
 			a.barRenderPanel(snap, th, 300, a.comm.sandboxBarSpec.Material, "barui:community:"+m.ID, func(aid string) {
 				inst.InvokeAction(aid)
 				a.bump()

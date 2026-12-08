@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -121,6 +122,10 @@ func formatRefreshCadence(sec int) string {
 // renderTrayPreviewBar draws a compact simulated macOS menu bar pill showing
 // the live tray icon, title, health dot, and refresh cadence.
 func renderTrayPreviewBar(p palette, iconName, title, tooltip string, degraded bool, refreshSec int) {
+	renderTrayPreviewBarWithIcon(p, iconName, true, title, tooltip, degraded, refreshSec, barui.RenderOptions{})
+}
+
+func renderTrayPreviewBarWithIcon(p palette, iconSpec string, isTemplate bool, title, tooltip string, degraded bool, refreshSec int, imgOpts barui.RenderOptions) {
 	if strings.TrimSpace(title) == "" {
 		title = "--"
 	}
@@ -152,8 +157,10 @@ func renderTrayPreviewBar(p palette, iconName, title, tooltip string, degraded b
 				Style(s.Height(22), s.Padding(0, 8), s.Radius(6), s.Background(pillBG), s.Align(s.Center), s.Gap(5)).
 				Children(func() {
 					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dotCol))
-					if iconName != "" {
-						ui.Icon(icon(iconName)).Style(s.FontSize(12), s.TextColor(barFG))
+					if strings.TrimSpace(iconSpec) != "" {
+						barui.RenderTrayIconInline(iconSpec, isTemplate, 12, barFG, func(name string) *ui.SVG {
+							return icon(barIconName(name))
+						}, imgOpts)
 					}
 					ui.Text(title).Style(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(barFG), s.SingleLine(true), s.Ellipsis("…"))
 				})

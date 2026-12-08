@@ -18,10 +18,10 @@ A §.bar§ component is an XML bundle containing permissions, user-configurable 
 
 ## 1. Quick-Start Design Workflow (MCP Visual Loop)
 
-1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the 7 built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§, §world-clock-map§).
-2. **Validate structure & compilation**: call §bar_check§ before saving.
+1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§, §world-clock-map§, §wifi-permit§).
+2. **Validate structure & compilation**: call §bar_check§ before saving; it also reports §trayIcon§ kind/validity (including custom SVG and §iconTemplate§).
 3. **Test data, Cookies & interactions in sandbox**: call §bar_run§ (with §mockFetch§, §curl§/§cookieHeader§, §useSavedState§, §actionID§ + §actionArg§ for switches/tabs).
-4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§) and receive automatic contrast/overflow/layout audit warnings.
+4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§, plus the rasterized menubar glyph at §trayIconPath§) and receive automatic contrast/overflow/layout audit warnings.
 5. **Save & hot-reload live**: call §bar_save§; the running app automatically restarts updated components and reflects §material§ and placements immediately.
 
 ---
@@ -101,6 +101,34 @@ Export default object:
   - §env.theme§: §"dark"§ or §"light"§.
   - §env.vibrancy§: boolean indicating whether desktop translucent material is active.
   - §env.platform§: §"darwin"§, §"windows"§, or §"linux"§.
+
+---
+
+## 3.5. Tray Spec & Menubar Icon Formats
+
+§render(env)§ returns a §tray§ object that controls the macOS/Linux menubar item (and the desktop floating capsule):
+
+§§§js
+tray: {
+  title: "12",                         // short menubar text (keep <= 12 chars)
+  icon: TRAY_SVG,                      // see formats below
+  iconTemplate: true,                  // macOS auto monochrome tinting (default true)
+  tooltip: "Douban Daily Poster",
+  menu: [{ label: "刷新", action: () => refresh() }]
+}
+§§§
+
+§icon§ accepts four formats:
+- **Lucide name**: §"lucide:film"§ or §"film"§ (see §icon_catalog§).
+- **Inline SVG**: a full §<svg ...>...</svg>§ string (recommended §viewBox="0 0 24 24"§). Prefer §stroke="currentColor"§ so non-template rendering follows the theme.
+- **Data URL**: §"data:image/png;base64,..."§ / JPEG / WebP / GIF / SVG.
+- **Remote image URL**: §"https://..."§ — loaded asynchronously with RAM + disk cache, so the UI never blocks.
+
+§iconTemplate: true§ converts any raster/SVG source into an **alpha mask** that macOS tints automatically for light/dark menubars. Opaque logos (JPEG or solid-background PNG) are keyed against their corner background tone, so white or black backdrops become transparent. Set the manifest §icon§ attribute to a Lucide name for the app list; use §tray.icon§ for the rich menubar glyph.
+
+### Preparing & previewing a tray icon
+- §bar_icon_prepare§ — converts a Lucide §icon§ name, inline SVG, a local file (§filePath§), a remote §url§, or an existing §dataUrl§ into a 36px Retina PNG data URL plus a §previewPath§ PNG. Options: §template§ (default true), §size§ (16..128), §outputPath§.
+- §bar_preview§ — renders §trayIconPath§ (36px PNG) and returns §trayIcon { kind, template, width, height, ok }§ alongside the panel screenshots.
 
 ---
 
