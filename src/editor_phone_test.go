@@ -70,6 +70,8 @@ func TestPhoneTableEditor(t *testing.T) {
 	savePNG(t, tt, "p2b-cols")
 	click(t, tt, "完成")
 
+	tt.Scroll(ui.Point{X: 195, Y: 400}, 0, 240)
+	settle(tt)
 	click(t, tt, "+ 添加一行")
 	if rows := len(a.draft.Table.Rows); rows != 3 {
 		t.Fatalf("%d rows after adding one", rows)

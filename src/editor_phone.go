@@ -331,7 +331,7 @@ func (a *app) phoneTable() {
 					ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						textInput(&t.Rows[i][j], "", func() {
 							a.invalidate(draftKey)
-						})
+						}).Style(s.Width(s.Fill))
 					})
 				})
 			}
