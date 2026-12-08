@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.32
+
+- Async Remote Images & Douban Daily Poster `.bar` Component (`src/internal/barui/image.go`, `src/internal/bar/template_douban_poster.go`, `docs/examples/douban-daily-poster.bar`, `src/bar_render.go`):
+  - **Non-Blocking Multi-Tier Image Cache for `.bar` Popovers**: Enables `<Image src="https://...">` in menu bar dropdowns, floating bars, desktop widgets, and previews with zero UI-thread blocking, 4-worker concurrency limit, automatic cancellation on unmount/rapid switching, in-flight deduplication, 24 MiB / 64-entry scaled RAM LRU cache, 7-day atomic disk cache with offline fallback, and `Referer` / custom header support (auto-injecting Douban CDN Referer).
+  - **Douban Daily Poster (`douban-daily-poster`)**: New built-in `.bar` template and importable example showing live Douban movie poster covers, ratings, quotes, and synopses across Top 250, Hidden Gems, and Trending pools, with category switching, prev/next/random poster controls, and a full detail drill-down page.
+- Scroll Position Preservation Across Component Pages (`src/app.go`, `src/kit.go`, `src/pagewidth.go`, `src/editor.go`, `src/editor_phone.go`, `src/bar_view.go`, `src/fullview.go`, `src/home.go`, `src/community.go`):
+  - **Persistent `ui.ScrollState` Tracking**: Preserves user scroll offset across reactive state bumps and live data refreshes on `/edit`, `/bar`, `/full`, `/community`, `/feeds`, `/commands`, `/credentials`, and `/settings` pages instead of snapping back to top.
+- Desktop Widgets & Multilingual UI (`src/desktop_widget.go`, `src/internal/mcpsvc/tools_desktop.go`, `src/i18n_ja.go`, `src/i18n_ru.go`):
+  - **Pinned `.bar` Desktop Widgets**: Adds desktop widget pinning, glass/vibrancy/paper material support, MCP management tools, and `agy-resets-desktop` / anime `.bar` templates.
+  - **Japanese & Russian UI**: Adds full Japanese and Russian localizations with English fallback across app chrome, calendar, and built-in scripts.
+
 ## 0.1.31
 
 - MyGo 1.0 (`v1.0.0-beta.4`) Retained UI Migration & Cleanup (`go.mod`, `src/`, `src/internal/`):
