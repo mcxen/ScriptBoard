@@ -14,6 +14,7 @@ import (
 type Snapshot struct {
 	Tray       *TraySpec `json:"tray,omitempty"`
 	Panel      *Node     `json:"panel,omitempty"`
+	Detail     *Node     `json:"detail,omitempty"`
 	Refreshing bool      `json:"refreshing,omitempty"`
 	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 	Error      string    `json:"error,omitempty"`
@@ -95,6 +96,9 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 	} else if _, hasType := rootMap["type"]; hasType {
 		// Allow components that directly return a root Node without {tray, panel}.
 		snap.Panel = parseNode(rootMap, ac)
+	}
+	if detailRaw, ok := rootMap["detail"]; ok && detailRaw != nil {
+		snap.Detail = parseNode(detailRaw, ac)
 	}
 	return snap, ac.actions, nil
 }
@@ -364,6 +368,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		}
 	}
 	walk(snap.Panel)
+	walk(snap.Detail)
 	return out
 }
 

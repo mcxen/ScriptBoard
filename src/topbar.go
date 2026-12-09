@@ -356,6 +356,29 @@ func (a *app) topBarFullScene(p palette, path string) {
 		})
 		return
 	}
+	if sc.IsBar() {
+		sp, _ := a.barSpecOf(sc)
+		title := a.scriptDisplayName(sc)
+		iconName := barIconName(sp.Icon)
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.BackButton(a.router)
+			if iconName != "" {
+				ui.Icon(icon(iconName)).Style(style.FontSize(14), style.TextColor(p.muted), style.NoShrink(true))
+			}
+			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Spacer()
+		})
+		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			toolbarIconBtn("full-bar-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+				a.refreshBar(sc.ID)
+			})
+			toolbarIconBtn("full-bar-studio:"+sc.ID, "settings", tr("组件管理"), false, false).OnClick(func() {
+				a.router.Push("/bar/" + sc.ID)
+				a.bump()
+			})
+		})
+		return
+	}
 
 	meta, metaErr := a.metaOf(sc)
 	_, vals := a.viewOf(sc.ID, meta.Dims)
@@ -419,7 +442,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 				} else {
 					swAttrs = append(swAttrs, style.Hover(style.Background(p.hover)))
 				}
-				swBtn = ui.ButtonBase().Key("full-sw:"+sc.ID).Style(swAttrs...).Tooltip(tr("切换组件")).Label(title)
+				swBtn = ui.ButtonBase().Key("full-sw:" + sc.ID).Style(swAttrs...).Tooltip(tr("切换组件")).Label(title)
 			}
 			swBtn.Children(func() {
 				if icName != "" {

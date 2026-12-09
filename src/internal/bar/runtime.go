@@ -48,6 +48,7 @@ type Options struct {
 	OnUpdate    func(Snapshot)
 	OnOpenURL   func(string)
 	OnCopyText  func(string)
+	OnDetail    func()
 }
 
 // Instance runs a single parsed .bar component in its own moejs runtime and
@@ -68,6 +69,7 @@ type Instance struct {
 	onUpdate   func(Snapshot)
 	onOpenURL  func(string)
 	onCopyText func(string)
+	onDetail   func()
 
 	mu           sync.RWMutex
 	inputs       map[string]string
@@ -153,6 +155,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		onUpdate:   opts.OnUpdate,
 		onOpenURL:  opts.OnOpenURL,
 		onCopyText: opts.OnCopyText,
+		onDetail:   opts.OnDetail,
 		inputs:     MergeInputs(spec, opts.Inputs),
 		lang:       opts.Lang,
 		theme:      normalizeBarTheme(opts.Theme),
@@ -275,6 +278,11 @@ func (inst *Instance) installGlobals() error {
 			}
 		},
 		func() {
+			if inst.onDetail != nil {
+				inst.onDetail()
+			}
+		},
+		func() {
 			if inst.rendering {
 				return
 			}
@@ -303,6 +311,7 @@ func installBarGlobals(
 	creds *cred.Manager,
 	onCopy func(string),
 	onOpen func(string),
+	onDetail func(),
 	onInvalidate func(),
 	onLog func(string),
 ) error {
@@ -944,6 +953,12 @@ func installBarGlobals(
 				if (scheme == "http" || scheme == "https") && onOpen != nil {
 					onOpen(raw)
 				}
+			}
+			return moejs.Undefined(), nil
+		}),
+		"openDetail": rt.Function("openDetail", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			if onDetail != nil {
+				onDetail()
 			}
 			return moejs.Undefined(), nil
 		}),
@@ -1772,7 +1787,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	cookies, _ := NewCookieJar("")
 	storage, _ := NewKVStore("")
 	var logs []string
-	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, func(line string) {
+	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
 	}); err != nil {
 		return sp, Snapshot{}, warnings, err

@@ -61,6 +61,10 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 			})
 			return
 		}
+		if sc, ok := a.store.Script(id); ok && sc.IsBar() {
+			a.barFullDetailView(id, k.compact)
+			return
+		}
 		gap := float32(gapSection)
 		if k.compact {
 			gap = 12

@@ -21,6 +21,7 @@ func (a *app) ensureBuiltinBars() error {
 	}
 	defs := []builtinDef{
 		{src: bar.BuiltinPingBar, home: !isMobile()},
+		{src: bar.BuiltinRhythmBar, home: false},
 	}
 	for _, d := range defs {
 		spec, err := bar.Parse(d.src)
@@ -177,7 +178,7 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 		name = sc.Name
 	}
 	return engine.Meta{
-		Name:        name,
+		Name:        trMeta(name),
 		Icon:        barIconName(sp.Icon),
 		Version:     sp.Version,
 		Description: sp.Description,
@@ -284,6 +285,13 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 			if safeURL(rawURL) {
 				go func(u string) { _ = mygo.Shell.OpenExternal(u) }(rawURL)
 			}
+		},
+		OnDetail: func() {
+			a.post(func() {
+				if _, ok := a.store.Script(id); ok {
+					a.router.Push("/full/" + id)
+				}
+			})
 		},
 	})
 	if err != nil {

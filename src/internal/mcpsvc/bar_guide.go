@@ -18,7 +18,7 @@ A §.bar§ component is an XML bundle containing permissions, user-configurable 
 
 ## 1. Quick-Start Design Workflow (MCP Visual Loop)
 
-1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§, §world-clock-map§, §wifi-permit§).
+1. **Pick a reference style first**: call §bar_templates§ and §bar_template_get§ to inspect the built-in benchmark styles (§native-glass§, §bento-glass§, §quota-ring§, §utility-switchboard§, §ops-feed§, §matrix-minimal§, §world-clock-map§, §wifi-permit§, §sb-rhythm§).
 2. **Validate structure & compilation**: call §bar_check§ before saving; it also reports §trayIcon§ kind/validity (including custom SVG and §iconTemplate§).
 3. **Test data, Cookies & interactions in sandbox**: call §bar_run§ (with §mockFetch§, §curl§/§cookieHeader§, §useSavedState§, §actionID§ + §actionArg§ for switches/tabs).
 4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§, plus the rasterized menubar glyph at §trayIconPath§) and receive automatic contrast/overflow/layout audit warnings.
@@ -94,7 +94,7 @@ ScriptBoard's flagship visual aesthetic combines **Paper & Ink restraint** with 
 
 Export default object:
 - §async scheduled(env)§ (optional): runs on startup, §refresh§ timer, user refresh, and input/cookie updates. Call §$metrix.invalidate()§ when state updates.
-- §render(env)§ (required): synchronous function returning §{ tray, panel }§.
+- §render(env)§ (required): synchronous function returning §{ tray, panel, detail }§. §detail§ is optional: when present it becomes the component's full-window detail page (open it with §$metrix.openDetail()§ or the Menu Bar Manager's full-view action). Its root is any VDOM node, so a component can ship custom statistics, charts, calendars and focused sub-views instead of a generic panel.
 - §env§ fields:
   - §env.inputs§: typed map of resolved §<inputs>§ (§number§ parsed to number, §boolean§ to bool, others string).
   - §env.lang§: §"zh"§ or §"en"§.
@@ -262,7 +262,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 - **Automatic Persistent §CookieJar§** (§<dataDir>/bars/<id>/cookies.json§, §0600§): captures §Set-Cookie§ headers automatically and attaches cookies on subsequent requests; manageable via UI ("Manage cookies") or MCP (§bar_cookies_set/get/clear§).
 - **Unified Credential Provider (§<credentials>§ + Keychain Vault)**: Declare §<credentials><credential id="token-hub" type="cookie" origin="https://example.com" domains=".example.com" cookies="SSO_TOKEN,csrf" cookie-key="SSO_TOKEN" provider="webview" login-url="https://example.com/login" ready-url-includes="/bridge/" ready-cookies="SSO_TOKEN" refresh-on="401,403" /></credentials>§ (§origin§, §cookies§, §domains§, and §cookie-key§ are optional; omit §cookies§ to keep all cookies). On §refreshOn§ in §fetch()§, the host performs single-flight auth (isolated WebView / System Browser / Ego-CDP), encrypts secrets in OS Keychain + AES-256-GCM vault, syncs cookies to §CookieJar§, and retries once automatically. Scripts can also read or mutate credentials directly via §$metrix.credentials§: §status(id?)§, §get(id?)§, §cookies(id)§, §cookie(id, name)§, §header(id)§, §set(id, payload)§, and §await login(id)§, while assistants can manage them via §cred_list§ / §cred_get§ (supports §includeSecrets: true§) / §cred_save§ / §cred_import§ / §cred_sync_cdp§ / §cred_login§ / §cred_cancel§.
 - **§$metrix§**:
-  - §$metrix.invalidate()§, §$metrix.openURL(url)§, §$metrix.copy(text)§, §$metrix.log(...args)§
+  - §$metrix.invalidate()§, §$metrix.openURL(url)§, §$metrix.openDetail()§, §$metrix.copy(text)§, §$metrix.log(...args)§
   - §$metrix.storage§: §get(k)§, §set(k, v)§, §delete(k)§, §clear()§, §keys()§
   - §$metrix.cookies§ (permission-checked): §get(url)§, §header(url)§, §set(url, name, value, opts?)§, §delete(url, name)§, §clear(url?)§
   - §$metrix.command§ (requires §<command id="..."/>§ permission): §async run(id, params?)§ -> §Record§ (§{id, commandId, t, trigger, params, ok, exitCode, durationMs, stdout, stderr, json, extracted, error}§), §latest(id)§, §history(id, limit?)§, §style(id)§ -> custom §DisplayStyle§, §resolve(id, record?)§ -> §ResolvedCommand§ (resolves §format§ templates, §valueMap§, §fallback§, §thresholds§ & dot animations configurable via §cmd_style_set§ / §cmd_save§)

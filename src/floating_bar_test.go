@@ -78,10 +78,12 @@ func TestFloatingBarViewAndSettingsToggleEnglish(t *testing.T) {
 		t.Fatalf("persisted FloatingBar = %v, want true", got)
 	}
 
-	// Empty state (turn off default sb-ping menu bar).
-	pl := a.barPlacement("sb-ping")
-	pl.MenuBar = false
-	a.setBarPlacement("sb-ping", pl)
+	// Empty state (turn off the default menu bar components).
+	for _, id := range []string{"sb-ping", "sb-rhythm"} {
+		pl := a.barPlacement(id)
+		pl.MenuBar = false
+		a.setBarPlacement(id, pl)
+	}
 	tt := ui.NewTester(a.floatingBarView, 240, floatingBarHeight)
 	settle(tt)
 	requireText(t, tt, "点击配置菜单组件")
