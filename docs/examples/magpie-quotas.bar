@@ -1,0 +1,1146 @@
+<bar protocol-version="0"
+     version="1.0.0"
+     id="magpie-quotas"
+     title="Magpie 额度"
+     category="developer"
+     icon="gauge"
+     description="监控本地或共享 Magpie AI 网关的各供应商订阅窗口、余额、重置倒计时、请求并发与 7 日额度趋势（基于 yetone/magpie 开源 API）。"
+     homepage="https://github.com/yetone/magpie"
+     refresh="1m"
+     material="glass">
+  <permissions>
+    <network origin="http://127.0.0.1:3425" />
+    <network origin="http://localhost:3425" />
+    <network origin="http://*" />
+    <network origin="https://*" />
+  </permissions>
+  <inputs>
+    <input name="baseUrl" type="string" label="Magpie 网关地址" default="http://127.0.0.1:3425" help="支持本机、局域网或远程 Magpie 地址（如 http://127.0.0.1:3425 或 http://host:port/v1/），末尾 /v1 会自动识别" />
+    <input name="apiKey" type="password" label="网关密钥（可选）" default="" help="本机回环通常免密钥；连接远程共享 Magpie 或受限网关密钥时填写" />
+    <input name="queryMode" type="select" label="自动刷新策略" default="kept">
+      <option value="kept" label="缓存快照（?kept=1，低开销，手动刷新实时拉取）" />
+      <option value="live" label="实时查询（每次自动向上游供应商查询）" />
+    </input>
+    <input name="sortBy" type="select" label="排序方式" default="magpie">
+      <option value="magpie" label="Magpie 默认顺序" />
+      <option value="remaining_asc" label="剩余额度从低到高" />
+      <option value="remaining_desc" label="剩余额度从高到低" />
+    </input>
+    <input name="showBalances" type="boolean" label="显示余额型 Key" default="true" />
+    <input name="showAside" type="boolean" label="总览显示附属额度窗口" default="false" />
+  </inputs>
+  <script><![CDATA[
+    const DEFAULT_BASE_URL = "http://127.0.0.1:3425";
+    const CACHE_KEY = "magpie_quotas_cache_v1";
+    const TRAY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="M8 19h8"/></svg>';
+
+    const nav = $ui.createNav("overview");
+
+    let state = loadCached();
+    let loading = false;
+    let lastError = "";
+    let filterTab = "all"; // all | sub | bal | low
+    let historyMap = {};   // key: provider|user -> { loading, lines, error, fetchedAt }
+    let lastEnv = {};
+
+    function loadCached() {
+      try {
+        const raw = $metrix.storage.get(CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.quotas)) return parsed;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveCached(next) {
+      try {
+        $metrix.storage.set(CACHE_KEY, JSON.stringify(next));
+      } catch (_) {}
+    }
+
+    function pad2(n) {
+      return n < 10 ? "0" + n : String(n);
+    }
+
+    function normalizeBaseUrl(raw) {
+      let s = String(raw || DEFAULT_BASE_URL).trim();
+      if (!s) s = DEFAULT_BASE_URL;
+      while (s.endsWith("/")) s = s.slice(0, -1);
+      if (s.toLowerCase().endsWith("/v1")) {
+        s = s.slice(0, -3);
+        while (s.endsWith("/")) s = s.slice(0, -1);
+      }
+      return s || DEFAULT_BASE_URL;
+    }
+
+    function authHeaders(env) {
+      const key = String((env && env.inputs && env.inputs.apiKey) || "").trim();
+      if (!key) return { Accept: "application/json" };
+      return {
+        Accept: "application/json",
+        Authorization: "Bearer " + key
+      };
+    }
+
+    function clampPct(n) {
+      if (typeof n !== "number" || !isFinite(n)) return 0;
+      if (n < 0) return 0;
+      if (n > 100) return 100;
+      return n;
+    }
+
+    function fmtPct(n) {
+      if (typeof n !== "number" || !isFinite(n)) return "--";
+      const rounded = Math.round(n * 10) / 10;
+      if (Math.abs(rounded - Math.round(rounded)) < 0.05) {
+        return String(Math.round(rounded));
+      }
+      return rounded.toFixed(1);
+    }
+
+    function fmtCost(n) {
+      if (typeof n !== "number" || !isFinite(n)) return "--";
+      if (n >= 100) return "$" + n.toFixed(0);
+      if (n >= 10) return "$" + n.toFixed(1);
+      return "$" + n.toFixed(2);
+    }
+
+    function fmtTokens(n) {
+      if (typeof n !== "number" || !isFinite(n)) return "--";
+      if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+      if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+      return String(Math.round(n));
+    }
+
+    function formatRelative(iso, nowMs, en) {
+      if (!iso) return "";
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "";
+      const deltaSec = Math.round((ts - nowMs) / 1000);
+      const absSec = Math.abs(deltaSec);
+      if (absSec < 45) return en ? "now" : "刚刚";
+      const units = [
+        { s: 86400, zh: "天", en: "d" },
+        { s: 3600, zh: "小时", en: "h" },
+        { s: 60, zh: "分", en: "m" }
+      ];
+      for (let i = 0; i < units.length; i++) {
+        if (absSec >= units[i].s) {
+          const val = Math.max(1, Math.round(absSec / units[i].s));
+          if (deltaSec >= 0) {
+            return en ? (val + units[i].en) : (val + units[i].zh + "后");
+          }
+          return en ? (val + units[i].en + " ago") : (val + units[i].zh + "前");
+        }
+      }
+      return en ? "1m" : "1分后";
+    }
+
+    function formatClockShort(iso, nowMs) {
+      if (!iso) return "";
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "";
+      const d = new Date(ts);
+      const now = new Date(nowMs);
+      const sameDay =
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+      if (sameDay) {
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+      }
+      const diffHours = (ts - nowMs) / 3600000;
+      if (diffHours > 0 && diffHours < 48) {
+        return Math.round(diffHours) + "h";
+      }
+      return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return "--";
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "--";
+      const d = new Date(ts);
+      return (
+        d.getFullYear() + "-" +
+        pad2(d.getMonth() + 1) + "-" +
+        pad2(d.getDate()) + " " +
+        pad2(d.getHours()) + ":" +
+        pad2(d.getMinutes())
+      );
+    }
+
+    function formatUpdatedAt(iso, nowMs, en) {
+      if (!iso) return "";
+      const ts = Date.parse(iso);
+      if (isNaN(ts)) return "";
+      const mins = Math.max(0, Math.floor((nowMs - ts) / 60000));
+      if (mins === 0) return en ? "Updated just now" : "刚刚更新";
+      if (mins < 60) return en ? (mins + "m ago") : (mins + "分钟前更新");
+      const hrs = Math.floor(mins / 60);
+      return en ? (hrs + "h ago") : (hrs + "小时前更新");
+    }
+
+    function windowRemaining(w) {
+      if (!w) return 0;
+      if (typeof w.remaining === "number" && isFinite(w.remaining)) {
+        return clampPct(w.remaining);
+      }
+      if (typeof w.used === "number" && isFinite(w.used)) {
+        return clampPct(100 - w.used);
+      }
+      return 0;
+    }
+
+    function isPercentWindow(w) {
+      return !!(w && !w.text && !w.unlimited && w.balance == null);
+    }
+
+    function visibleWindows(card, includeAside) {
+      const ws = Array.isArray(card && card.windows) ? card.windows : [];
+      if (includeAside) return ws;
+      const main = ws.filter(function (w) { return !w.aside; });
+      return main.length > 0 ? main : ws;
+    }
+
+    function cardMinRemaining(card) {
+      const ws = visibleWindows(card, false).filter(isPercentWindow);
+      if (ws.length === 0) return null;
+      let minVal = 100;
+      for (let i = 0; i < ws.length; i++) {
+        const r = windowRemaining(ws[i]);
+        if (r < minVal) minVal = r;
+      }
+      return minVal;
+    }
+
+    function cardPrimaryWindow(card) {
+      const ws = visibleWindows(card, false);
+      if (ws.length === 0) return null;
+      const pctWs = ws.filter(isPercentWindow);
+      if (pctWs.length === 0) return ws[0];
+      // Prefer the tightest (lowest remaining) non-aside window as primary indicator.
+      let best = pctWs[0];
+      let bestRem = windowRemaining(best);
+      for (let i = 1; i < pctWs.length; i++) {
+        const r = windowRemaining(pctWs[i]);
+        if (r < bestRem) {
+          best = pctWs[i];
+          bestRem = r;
+        }
+      }
+      return best;
+    }
+
+    function toneForRemaining(rem, hasError) {
+      if (hasError) return "danger";
+      if (rem == null) return "accent";
+      if (rem <= 10) return "danger";
+      if (rem <= 30) return "warning";
+      return "success";
+    }
+
+    function shortProviderTag(provider, name) {
+      const p = String(provider || "").toLowerCase();
+      const map = {
+        codex: "CDX",
+        claude: "CLD",
+        workbuddy: "WB",
+        copilot: "CPL",
+        zcode: "ZC",
+        antigravity: "AGY",
+        gemini: "GEM",
+        deepseek: "DS",
+        openrouter: "OR",
+        moonshot: "KIMI",
+        minimax: "MM",
+        glm: "GLM",
+        zhipu: "ZHP",
+        cursor: "CUR",
+        kiro: "KRO"
+      };
+      if (map[p]) return map[p];
+      const raw = String(name || provider || "MGP").replace(/[^A-Za-z0-9]/g, "");
+      return (raw.slice(0, 3) || "MGP").toUpperCase();
+    }
+
+    function cardKey(card, idx) {
+      if (card && card.pin) return String(card.pin);
+      const p = (card && card.provider) || "unknown";
+      const u = (card && (card.alias || card.user || card.plan)) || String(idx || 0);
+      return p + "|" + u;
+    }
+
+    function cardIdentity(card) {
+      if (!card) return "";
+      const who = card.alias || card.user || card.seat || "";
+      if (card.from) return (who ? who + " · " : "") + "@" + card.from;
+      return who;
+    }
+
+    function holdsWhyText(why, en) {
+      const m = {
+        low: ["窗口用量不足 5%，暂不估算整窗总量", "Under 5% used; whole-window estimate deferred"],
+        clock: ["供应商未提供重置时间", "No reset clock from vendor"],
+        span: ["缺少窗口周期起点，无法估算总量", "Window span unknown"],
+        log: ["当前窗口早于 Magpie 日志起始时间", "Window started before Magpie usage log"],
+        none: ["当前窗口尚无通过 Magpie 路由的请求", "No requests routed in this window yet"],
+        credits: ["可能消耗了额外/赠送积分，未估算基础包", "Calls may have used extra credits"]
+      };
+      const pair = m[why];
+      if (!pair) return why || "";
+      return en ? pair[1] : pair[0];
+    }
+
+    function kindLabel(kind, en) {
+      if (kind === "balance") return en ? "Balance" : "余额";
+      if (kind === "plan") return en ? "Plan" : "套餐";
+      return en ? "Subscription" : "订阅";
+    }
+
+    function parseErrorBody(status, text, en) {
+      let msg = "";
+      let code = "";
+      try {
+        const j = JSON.parse(text);
+        if (j && j.error) {
+          msg = j.error.message || j.error || "";
+          code = j.error.code || j.code || "";
+        } else if (j && j.message) {
+          msg = j.message;
+          code = j.code || "";
+        }
+      } catch (_) {}
+      if (status === 401) {
+        return en ? "401 Unauthorized: set Gateway Key in inputs" : "401 未授权：请在组件参数中填写 Magpie 网关密钥";
+      }
+      if (status === 403) {
+        if (code === "gateway_key_held") {
+          return en
+            ? "403 Held key: run `magpie gateway-key quotas <id> on`"
+            : "403 受限密钥无权查看额度：请开启 `magpie gateway-key quotas <id> on`";
+        }
+        return msg || (en ? "403 Forbidden by Magpie gateway" : "403 Magpie 网关拒绝访问");
+      }
+      return msg ? ("HTTP " + status + ": " + msg) : ("HTTP " + status);
+    }
+
+    async function fetchJSON(url, opts, en) {
+      const resp = await fetch(url, opts);
+      const txt = await resp.text();
+      if (!resp.ok) {
+        throw new Error(parseErrorBody(resp.status, txt, en));
+      }
+      if (!txt) return {};
+      return JSON.parse(txt);
+    }
+
+    async function fetchAuxSafe(url, opts) {
+      try {
+        const resp = await fetch(url, opts);
+        if (!resp.ok) return null;
+        return await resp.json();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function refreshNow(forceLive) {
+      if (loading) return;
+      const env = lastEnv || {};
+      const en = env.lang === "en";
+      const base = normalizeBaseUrl(env.inputs && env.inputs.baseUrl);
+      const headers = authHeaders(env);
+      const mode = String((env.inputs && env.inputs.queryMode) || "kept");
+      const useKept = !forceLive && mode === "kept";
+      const quotasPath = useKept ? "/v1/magpie/quotas?kept=1" : "/v1/magpie/quotas";
+
+      loading = true;
+      lastError = "";
+      $metrix.invalidate();
+
+      try {
+        const [quotasRes, helloRes, concRes, usageRes] = await Promise.all([
+          fetchJSON(base + quotasPath, { method: "GET", headers: headers }, en),
+          fetchAuxSafe(base + "/api/hello", { method: "GET", headers: headers }),
+          fetchAuxSafe(base + "/v1/magpie/concurrency", { method: "GET", headers: headers }),
+          fetchAuxSafe(base + "/v1/magpie/usage", { method: "GET", headers: headers })
+        ]);
+
+        const list = Array.isArray(quotasRes && quotasRes.data) ? quotasRes.data : [];
+        const nextState = {
+          baseUrl: base,
+          quotas: list,
+          hello: helloRes,
+          concurrency: concRes,
+          usage: usageRes,
+          fetchedAt: new Date().toISOString(),
+          live: !useKept
+        };
+        state = nextState;
+        saveCached(nextState);
+        lastError = "";
+
+        // If currently viewing a detail card, refresh its 7d history as well.
+        if (nav.name === "detail" && nav.params && nav.params.provider) {
+          loadHistory(nav.params.provider, nav.params.user, true);
+        }
+      } catch (e) {
+        const errMsg = e && e.message ? e.message : String(e);
+        if (errMsg.indexOf("network origin") >= 0) {
+          lastError = en
+            ? errMsg + " (declare <network origin=\"...\" />)"
+            : errMsg + "（请在 <permissions> 添加该源）";
+        } else if (errMsg.indexOf("connection refused") >= 0 || errMsg.indexOf("dial tcp") >= 0 || errMsg.indexOf("Failed to fetch") >= 0) {
+          lastError = en
+            ? "Cannot reach Magpie at " + base + ". Is Magpie running?"
+            : "无法连接 Magpie (" + base + ")，请确认 Magpie 已启动";
+        } else {
+          lastError = errMsg;
+        }
+      } finally {
+        loading = false;
+        $metrix.invalidate();
+      }
+    }
+
+    async function loadHistory(provider, user, force) {
+      if (!provider) return;
+      const key = provider + "|" + (user || "");
+      const existing = historyMap[key];
+      if (!force && existing && (existing.loading || (existing.fetchedAt && Date.now() - existing.fetchedAt < 60000))) {
+        return;
+      }
+      const env = lastEnv || {};
+      const base = normalizeBaseUrl(env.inputs && env.inputs.baseUrl);
+      const headers = authHeaders(env);
+      historyMap[key] = Object.assign({}, existing || {}, { loading: true, error: "" });
+      $metrix.invalidate();
+      try {
+        let qs = "?days=7&provider=" + encodeURIComponent(provider);
+        if (user) qs += "&user=" + encodeURIComponent(user);
+        const res = await fetchJSON(base + "/v1/magpie/quotas/history" + qs, { method: "GET", headers: headers }, env.lang === "en");
+        const arr = Array.isArray(res && res.data) ? res.data : [];
+        const matched = arr.find(function (it) {
+          return it.provider === provider && (!user || !it.user || String(it.user).toLowerCase() === String(user).toLowerCase());
+        }) || arr[0];
+        historyMap[key] = {
+          loading: false,
+          lines: (matched && Array.isArray(matched.lines)) ? matched.lines : [],
+          fetchedAt: Date.now(),
+          error: ""
+        };
+      } catch (e) {
+        historyMap[key] = {
+          loading: false,
+          lines: (existing && existing.lines) || [],
+          fetchedAt: Date.now(),
+          error: e && e.message ? e.message : String(e)
+        };
+      }
+      $metrix.invalidate();
+    }
+
+    function openCardDetail(card, idx) {
+      if (!card) return;
+      nav.push("detail", {
+        key: cardKey(card, idx),
+        provider: card.provider || "",
+        user: card.user || ""
+      });
+      loadHistory(card.provider || "", card.user || "", false);
+    }
+
+    function pickHeroCard(cards) {
+      if (!cards || cards.length === 0) return null;
+      for (let i = 0; i < cards.length; i++) {
+        if (cards[i].last) return cards[i];
+      }
+      let best = cards[0];
+      let bestRem = cardMinRemaining(best);
+      for (let i = 1; i < cards.length; i++) {
+        const r = cardMinRemaining(cards[i]);
+        if (r != null && (bestRem == null || r < bestRem)) {
+          best = cards[i];
+          bestRem = r;
+        }
+      }
+      return best;
+    }
+
+    function sortAndFilterCards(rawCards, env) {
+      const showBalances = !(env && env.inputs && env.inputs.showBalances === false);
+      const sortBy = String((env && env.inputs && env.inputs.sortBy) || "magpie");
+      let list = (rawCards || []).filter(function (c) {
+        if (!showBalances && c.kind === "balance") return false;
+        return true;
+      });
+      if (filterTab === "sub") {
+        list = list.filter(function (c) { return c.kind !== "balance"; });
+      } else if (filterTab === "bal") {
+        list = list.filter(function (c) { return c.kind === "balance" || (Array.isArray(c.windows) && c.windows.some(function (w) { return w.balance != null; })); });
+      } else if (filterTab === "low") {
+        list = list.filter(function (c) {
+          if (c.error || c.readError) return true;
+          const r = cardMinRemaining(c);
+          return r != null && r <= 30;
+        });
+      }
+      if (sortBy === "remaining_asc" || sortBy === "remaining_desc") {
+        const asc = sortBy === "remaining_asc";
+        list = list.slice().sort(function (a, b) {
+          const ra = cardMinRemaining(a);
+          const rb = cardMinRemaining(b);
+          if (ra == null && rb == null) return 0;
+          if (ra == null) return 1;
+          if (rb == null) return -1;
+          return asc ? (ra - rb) : (rb - ra);
+        });
+      }
+      return list;
+    }
+
+    function renderWindowCompact(w, nowMs, en) {
+      const name = String(w.name || (en ? "Window" : "窗口"));
+      if (w.balance != null) {
+        const balTxt = w.balanceText || (String(Math.round(w.balance * 100) / 100) + (w.unit ? " " + w.unit : ""));
+        return h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Text", { fontSize: 11.5, textColor: "textMuted", width: 76, singleLine: true }, name),
+          h("Spacer"),
+          h("Text", { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", textColor: "accent", singleLine: true }, balTxt)
+        );
+      }
+      if (w.text || w.unlimited) {
+        const txt = w.unlimited ? (en ? "Unlimited" : "不限额") : String(w.display || "--");
+        return h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Text", { fontSize: 11.5, textColor: "textMuted", width: 76, singleLine: true }, name),
+          h("Spacer"),
+          h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "text", singleLine: true }, txt)
+        );
+      }
+      const rem = windowRemaining(w);
+      const tone = toneForRemaining(rem, false);
+      const resetTxt = w.resetsAt ? formatClockShort(w.resetsAt, nowMs) : (w.runsOutAt ? formatClockShort(w.runsOutAt, nowMs) : "");
+      return h("Column", { fillWidth: true, gap: 2 },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Text", { fontSize: 11.5, textColor: "textMuted", width: 72, singleLine: true, shrink: 0 }, name),
+          h("Box", { grow: 1, shrink: 1, minWidth: 36 },
+            h("Progress", { value: rem, max: 100, height: 4.5, style: "solid", color: tone })
+          ),
+          h("Text", { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", textColor: tone === "success" ? "text" : tone, width: 44, textAlign: "end", singleLine: true, shrink: 0 }, fmtPct(rem) + "%"),
+          resetTxt ? h("Text", { fontSize: 10.5, fontFeatures: "tnum", textColor: "textFaint", width: 40, textAlign: "end", singleLine: true, shrink: 0 }, resetTxt) : null
+        ),
+        w.display ? h("Row", { fillWidth: true, gap: 6 },
+          h("Text", { fontSize: 10.5, fontFeatures: "tnum", textColor: "textFaint", singleLine: true },
+            w.display + (w.unit ? " " + w.unit : "") + (w.runsOutAt ? " · " + (en ? "exp " : "到期 ") + formatClockShort(w.runsOutAt, nowMs) : "")
+          )
+        ) : null
+      );
+    }
+
+    function renderCardRow(card, idx, nowMs, en, includeAside) {
+      const minRem = cardMinRemaining(card);
+      const hasErr = !!(card.error || card.readError);
+      const dotTone = card.last ? "accent" : toneForRemaining(minRem, hasErr);
+      const subWho = cardIdentity(card);
+      const ws = visibleWindows(card, includeAside);
+
+      const children = [
+        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          $ui.dot(dotTone, card.last ? "pulse" : "none", 7),
+          h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, shrink: 0 }, String(card.name || card.provider || "Provider")),
+          card.plan ? h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true, shrink: 0 }, String(card.plan)) : null,
+          card.last ? $ui.badge(en ? "ACTIVE" : "当前", "accent", { shrink: 0 }) : null,
+          subWho
+            ? h("Text", { fontSize: 11, textColor: "textFaint", singleLine: true, grow: 1, shrink: 1, minWidth: 0, textAlign: "end" }, subWho)
+            : h("Spacer"),
+          h("Icon", { name: "chevron-right", fontSize: 12, width: 12, height: 12, shrink: 0, textColor: "textFaint" })
+        )
+      ];
+
+      if (card.kind === "balance" && card.balance) {
+        children.push(
+          h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+            h("Text", { fontSize: 11.5, textColor: "textMuted" }, en ? "Balance" : "可用余额"),
+            h("Spacer"),
+            h("Text", { fontSize: 13, fontWeight: 600, fontFeatures: "tnum", textColor: "accent" }, String(card.balance))
+          )
+        );
+      }
+
+      for (let i = 0; i < ws.length; i++) {
+        children.push(renderWindowCompact(ws[i], nowMs, en));
+      }
+
+      if (card.error || card.readError) {
+        children.push(
+          h("Text", { fontSize: 11, textColor: card.error ? "danger" : "warning", singleLine: true },
+            String(card.error || card.readError)
+          )
+        );
+      }
+
+      return h("Column", {
+        key: cardKey(card, idx),
+        fillWidth: true,
+        gap: 5,
+        padding: [7, 6],
+        radius: 8,
+        hover: { background: "surfaceHover" },
+        pressed: { background: "surfacePressed" },
+        onClick: function () { openCardDetail(card, idx); }
+      }, children);
+    }
+
+    function renderOverview(env, nowMs) {
+      const en = env.lang === "en";
+      const base = normalizeBaseUrl(env.inputs && env.inputs.baseUrl);
+      const includeAside = !!(env.inputs && env.inputs.showAside);
+      const rawQuotas = state && Array.isArray(state.quotas) ? state.quotas : [];
+      const version = state && state.hello && state.hello.version ? state.hello.version : "";
+      const conc = state && state.concurrency ? state.concurrency : null;
+      const usage = state && state.usage ? state.usage : null;
+      const activeReq = conc && typeof conc.requests === "number" ? conc.requests : 0;
+
+      const openWebBtn = $ui.iconButton({
+        icon: "external-link",
+        tooltip: en ? "Open Magpie (" + base + ")" : "打开 Magpie 控制台",
+        onClick: function () { $metrix.openURL(base); }
+      });
+      const fullBtn = $ui.iconButton({
+        icon: "maximize-2",
+        tooltip: en ? "Open Full View" : "打开完整看板",
+        onClick: function () { $metrix.openDetail(); }
+      });
+
+      const headerBar = $ui.topBar({
+        icon: "gauge",
+        title: "Magpie",
+        subtitle: version ? ("v" + version) : "",
+        badge: activeReq > 0 ? (activeReq + (en ? " live" : " 请求中")) : "",
+        badgeTone: "accent",
+        loading: loading,
+        refreshTip: en ? "Refresh live quotas from vendors" : "立即向供应商实时刷新额度",
+        onRefresh: function () { refreshNow(true); },
+        actions: [fullBtn, openWebBtn]
+      });
+
+      if (!state) {
+        if (loading) {
+          return h("Column", { fillWidth: true, grow: 1, gap: 12 },
+            headerBar,
+            $ui.divider(),
+            $ui.skeleton("hero")
+          );
+        }
+        return h("Column", { fillWidth: true, grow: 1, gap: 12 },
+          headerBar,
+          $ui.divider(),
+          $ui.empty({
+            icon: "gauge",
+            title: en ? "Magpie Not Connected" : "未连接到 Magpie",
+            subtitle: lastError || (en ? "Start Magpie locally at " + base : "请先启动本地 Magpie（默认端口 3425）"),
+            actionLabel: en ? "Retry" : "重新连接",
+            onAction: function () { refreshNow(true); }
+          })
+        );
+      }
+
+      const heroCard = pickHeroCard(rawQuotas);
+      const heroWin = heroCard ? cardPrimaryWindow(heroCard) : null;
+      const lowCount = rawQuotas.filter(function (c) {
+        const r = cardMinRemaining(c);
+        return (r != null && r <= 30) || !!c.error;
+      }).length;
+
+      let heroValue = "--";
+      let heroUnit = "";
+      let heroTone = "text";
+      let heroLabel = en ? "No providers configured" : "暂未配置供应商";
+      let heroSecondary = "";
+
+      if (heroCard) {
+        heroLabel = (heroCard.name || heroCard.provider || "") + (heroCard.plan ? " · " + heroCard.plan : "");
+        if (heroWin && isPercentWindow(heroWin)) {
+          const rem = windowRemaining(heroWin);
+          heroValue = fmtPct(rem);
+          heroUnit = "%";
+          heroTone = rem <= 10 ? "danger" : (rem <= 30 ? "warning" : "text");
+          const rst = heroWin.resetsAt ? formatRelative(heroWin.resetsAt, nowMs, en) : "";
+          heroSecondary = heroWin.name + (rst ? (" · " + (en ? "resets " : "重置 ") + rst) : "");
+        } else if (heroWin && heroWin.balance != null) {
+          heroValue = heroWin.balanceText || String(heroWin.balance);
+          heroSecondary = heroWin.name || "";
+        } else if (heroCard.balance) {
+          heroValue = String(heroCard.balance);
+          heroSecondary = cardIdentity(heroCard);
+        }
+      }
+
+      const heroMetrics = [
+        {
+          icon: "layers",
+          value: rawQuotas.length + (en ? " accts" : " 账号")
+        }
+      ];
+      if (lowCount > 0) {
+        heroMetrics.push({
+          icon: "bell",
+          tone: "warning",
+          iconColor: "warning",
+          value: lowCount + (en ? " low" : " 低额度")
+        });
+      }
+      if (usage && typeof usage.calls === "number") {
+        heroMetrics.push({
+          icon: "activity",
+          value: usage.calls + (en ? " /30d" : " 次/30d")
+        });
+      }
+      if (usage && typeof usage.cost === "number" && usage.cost > 0) {
+        heroMetrics.push({
+          icon: "coins",
+          value: fmtCost(usage.cost)
+        });
+      }
+
+      const heroNode = $ui.hero({
+        value: heroValue,
+        unit: heroUnit,
+        fontSize: heroValue.length > 5 ? 34 : 46,
+        tone: heroTone,
+        dot: heroCard ? { color: heroCard.last ? "accent" : toneForRemaining(cardMinRemaining(heroCard), !!heroCard.error), animation: heroCard.last ? "pulse" : "none" } : null,
+        label: heroLabel,
+        secondary: heroSecondary,
+        icon: "gauge",
+        iconSize: 38,
+        iconColor: "textMuted",
+        metrics: heroMetrics
+      });
+
+      const filterBar = h("Segmented", {
+        value: filterTab,
+        options: [
+          { value: "all", label: en ? "All" : "全部" },
+          { value: "sub", label: en ? "Plans" : "订阅" },
+          { value: "bal", label: en ? "Balance" : "余额" },
+          { value: "low", label: en ? "Low" : "低额" }
+        ],
+        onChange: function (v) {
+          filterTab = String(v || "all");
+          $metrix.invalidate();
+        }
+      });
+
+      const shown = sortAndFilterCards(rawQuotas, env);
+      const listChildren = [];
+      if (shown.length === 0) {
+        listChildren.push(
+          $ui.empty({
+            icon: "gauge",
+            title: en ? "No Matching Providers" : "当前筛选无匹配账号",
+            subtitle: en ? "Switch tabs or configure providers in Magpie." : "可切换上方标签或在 Magpie 中启用账号"
+          })
+        );
+      } else {
+        for (let i = 0; i < shown.length; i++) {
+          if (i > 0) listChildren.push($ui.divider());
+          listChildren.push(renderCardRow(shown[i], i, nowMs, en, includeAside));
+        }
+      }
+
+      const updatedText = formatUpdatedAt(state.fetchedAt, nowMs, en);
+      const modeTag = state.live ? (en ? "Live" : "实时") : (en ? "Cached" : "快照");
+
+      return h("Column", { fillWidth: true, grow: 1, minHeight: 0, gap: 10 },
+        headerBar,
+        lastError ? $ui.staleError(lastError) : null,
+        heroNode,
+        $ui.divider(),
+        filterBar,
+        h("Scroll", { fillWidth: true, grow: 1, minHeight: 0 },
+          h("Column", { fillWidth: true, gap: 2 }, listChildren)
+        ),
+        $ui.divider(),
+        $ui.footer(
+          updatedText ? (modeTag + " · " + updatedText) : modeTag,
+          h("Text", { fontSize: 11, textColor: "textFaint", singleLine: true },
+            en ? "Tap row for history" : "点击账号看明细"
+          )
+        )
+      );
+    }
+
+    function renderWindowDetailBlock(w, nowMs, en) {
+      const rem = windowRemaining(w);
+      const pctMode = isPercentWindow(w);
+      const tone = pctMode ? toneForRemaining(rem, false) : "accent";
+      const rows = [
+        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Text", { fontSize: 12.5, fontWeight: 600 }, String(w.name || (en ? "Window" : "窗口"))),
+          w.aside ? $ui.badge(en ? "Aside" : "附属池", "neutral") : null,
+          w.credits ? $ui.badge(en ? "Credits spillover" : "超额转积分", "accent") : null,
+          w.free ? $ui.badge(en ? "Free" : "赠送", "success") : null,
+          h("Spacer"),
+          pctMode
+            ? h("Text", { fontSize: 12.5, fontWeight: 600, fontFeatures: "tnum", textColor: tone },
+                (en ? "Left " : "剩余 ") + fmtPct(rem) + "%"
+              )
+            : h("Text", { fontSize: 12.5, fontWeight: 600, fontFeatures: "tnum", textColor: "accent" },
+                w.balance != null ? (w.balanceText || String(w.balance)) : (w.unlimited ? (en ? "Unlimited" : "不限额") : String(w.display || "--"))
+              )
+        )
+      ];
+
+      if (pctMode) {
+        rows.push(h("Progress", { value: rem, max: 100, height: 6, style: "solid", color: tone }));
+      }
+
+      if (w.display) {
+        rows.push($ui.kv(en ? "Usage" : "计量读数", w.display + (w.unit ? " " + w.unit : "")));
+      }
+      if (w.resetsAt) {
+        rows.push($ui.kv(en ? "Resets" : "重置时间", formatDateTime(w.resetsAt) + " (" + formatRelative(w.resetsAt, nowMs, en) + ")"));
+      }
+      if (w.runsOutAt) {
+        const expVal = formatDateTime(w.runsOutAt) + (w.runsOut ? " · " + w.runsOut.toFixed(1) : "");
+        rows.push($ui.kv(en ? "Expires" : "积分到期", expVal, { valueColor: "warning" }));
+      }
+      if (typeof w.outlasts === "number" && w.outlasts > 0) {
+        rows.push($ui.kv(en ? "Outlasts reset" : "跨周期结转", String(Math.round(w.outlasts * 100) / 100)));
+      }
+      if (w.holds) {
+        const hInfo = w.holds;
+        const holdParts = [];
+        if (typeof hInfo.tokens === "number") holdParts.push(fmtTokens(hInfo.tokens) + " tok");
+        if (hInfo.priced && typeof hInfo.cost === "number") holdParts.push(fmtCost(hInfo.cost));
+        if (holdParts.length > 0) {
+          rows.push($ui.kv(en ? "Window est." : "整窗估算", holdParts.join(" · "), { valueColor: "accent" }));
+        }
+        if (hInfo.routed && typeof hInfo.routed.calls === "number") {
+          const rTxt = hInfo.routed.calls + (en ? " calls · " : " 次 · ") + fmtTokens(hInfo.routed.tokens || 0) +
+            (hInfo.routed.cost ? " · " + fmtCost(hInfo.routed.cost) : "");
+          rows.push($ui.kv(en ? "Magpie routed" : "网关已路由", rTxt));
+        }
+      } else if (w.holdsWhy) {
+        rows.push(h("Text", { fontSize: 11, textColor: "textFaint", wrap: true }, holdsWhyText(w.holdsWhy, en)));
+      }
+
+      return h("Column", { fillWidth: true, gap: 5, padding: [6, 0] }, rows);
+    }
+
+    function renderDetailPage(params, env, nowMs) {
+      const en = env.lang === "en";
+      const quotas = state && Array.isArray(state.quotas) ? state.quotas : [];
+      const card = quotas.find(function (c, i) { return cardKey(c, i) === params.key; }) ||
+        quotas.find(function (c) { return c.provider === params.provider && (!params.user || c.user === params.user); }) ||
+        quotas[0];
+
+      if (!card) {
+        return {
+          title: "Magpie",
+          backLabel: en ? "Back" : "返回",
+          body: [$ui.empty({ icon: "gauge", title: en ? "Account not found" : "未找到该账号" })]
+        };
+      }
+
+      const primary = cardPrimaryWindow(card);
+      const minRem = cardMinRemaining(card);
+      const hasErr = !!(card.error || card.readError);
+
+      let heroVal = "--";
+      let heroUnit = "";
+      let heroSub = "";
+      if (primary && isPercentWindow(primary)) {
+        heroVal = fmtPct(windowRemaining(primary));
+        heroUnit = "%";
+        heroSub = primary.name + (primary.resetsAt ? (" · " + formatRelative(primary.resetsAt, nowMs, en)) : "");
+      } else if (primary && primary.balance != null) {
+        heroVal = primary.balanceText || String(primary.balance);
+        heroSub = primary.name || "";
+      } else if (card.balance) {
+        heroVal = String(card.balance);
+        heroSub = kindLabel(card.kind, en);
+      }
+
+      const metrics = [];
+      if (card.readAt) {
+        metrics.push({ icon: "clock", value: (en ? "Read " : "读取 ") + formatRelative(card.readAt, nowMs, en) });
+      }
+      if (card.lastServedAt) {
+        metrics.push({ icon: "activity", value: (en ? "Used " : "最近 ") + formatRelative(card.lastServedAt, nowMs, en) });
+      }
+      if (card.until) {
+        metrics.push({ icon: "calendar-days", value: (en ? "Until " : "到期 ") + card.until.slice(0, 10) });
+      }
+
+      const histKey = (card.provider || "") + "|" + (card.user || "");
+      const hist = historyMap[histKey];
+      let historyNode = null;
+      if (hist && Array.isArray(hist.lines) && hist.lines.length > 0) {
+        const line = hist.lines[0];
+        const pts = Array.isArray(line.points) ? line.points : [];
+        if (pts.length >= 2) {
+          const chartPts = pts.map(function (p, i) {
+            return { x: i, y: typeof p.left === "number" ? clampPct(p.left) : 0 };
+          });
+          historyNode = h("Column", { fillWidth: true, gap: 6 },
+            h("Row", { fillWidth: true, alignItems: "center" },
+              h("Text", { fontSize: 11.5, fontWeight: 600, textColor: "textMuted" },
+                (en ? "7D Remaining · " : "7 日剩余趋势 · ") + (line.name || "")
+              ),
+              h("Spacer"),
+              h("Text", { fontSize: 11, fontFeatures: "tnum", textColor: "textFaint" }, pts.length + (en ? " pts" : " 采样点"))
+            ),
+            h("Chart", {
+              type: "area",
+              height: 82,
+              curve: "monotone",
+              strokeWidth: 1.8,
+              series: [{ name: line.name || "Remaining", color: "accent", points: chartPts }]
+            })
+          );
+        }
+      }
+
+      const scrollChildren = [];
+      const ws = visibleWindows(card, true);
+      for (let i = 0; i < ws.length; i++) {
+        if (i > 0) scrollChildren.push($ui.divider());
+        scrollChildren.push(renderWindowDetailBlock(ws[i], nowMs, en));
+      }
+
+      if (Array.isArray(card.balanceSplit) && card.balanceSplit.length > 0) {
+        scrollChildren.push($ui.divider());
+        for (let i = 0; i < card.balanceSplit.length; i++) {
+          const part = card.balanceSplit[i];
+          scrollChildren.push($ui.kv(part.label || (en ? "Part" : "分项"), String(part.amount != null ? part.amount : (part.value || "--"))));
+        }
+      }
+      if (card.sharedBalance) {
+        scrollChildren.push($ui.kv(en ? "Shared wallet" : "共享余额", card.sharedBalance));
+      }
+      if (historyNode) {
+        scrollChildren.push($ui.divider());
+        scrollChildren.push(historyNode);
+      }
+
+      const actions = [];
+      if (card.pin) {
+        actions.push($ui.iconButton({
+          icon: "copy",
+          tooltip: en ? "Copy Pin (" + card.pin + ")" : "复制 Pin (" + card.pin + ")",
+          onClick: function () { $metrix.copy(card.pin); }
+        }));
+      }
+      actions.push($ui.iconButton({
+        icon: "refresh-cw",
+        spin: loading,
+        status: loading ? "loading" : "",
+        tooltip: en ? "Refresh live" : "实时刷新",
+        onClick: function () { refreshNow(true); }
+      }));
+
+      return {
+        title: String(card.name || card.provider || "Provider"),
+        subtitle: String(card.plan || kindLabel(card.kind, en)),
+        backLabel: en ? "Back" : "返回",
+        actions: actions,
+        body: [
+          card.error || card.readError ? $ui.staleError(String(card.error || card.readError)) : null,
+          $ui.hero({
+            value: heroVal,
+            unit: heroUnit,
+            fontSize: heroVal.length > 5 ? 32 : 44,
+            tone: toneForRemaining(minRem, hasErr),
+            dot: { color: card.last ? "accent" : toneForRemaining(minRem, hasErr), animation: card.last ? "pulse" : "none" },
+            label: cardIdentity(card) || (card.provider || ""),
+            secondary: heroSub,
+            icon: "gauge",
+            iconSize: 36,
+            iconColor: "textMuted",
+            metrics: metrics
+          }),
+          $ui.divider(),
+          h("Scroll", { fillWidth: true, grow: 1, minHeight: 0 },
+            h("Column", { fillWidth: true, gap: 4 }, scrollChildren)
+          )
+        ]
+      };
+    }
+
+    function renderFullDetail(env, nowMs) {
+      const en = env.lang === "en";
+      const quotas = state && Array.isArray(state.quotas) ? state.quotas : [];
+      const conc = state && state.concurrency ? state.concurrency : null;
+      const usage = state && state.usage ? state.usage : null;
+      const version = state && state.hello && state.hello.version ? state.hello.version : "";
+
+      if (!state) {
+        return h("Column", { fillWidth: true, padding: 24, gap: 16 },
+          $ui.topBar({
+            icon: "gauge",
+            title: "Magpie Quota Monitor",
+            loading: loading,
+            onRefresh: function () { refreshNow(true); }
+          }),
+          $ui.empty({
+            icon: "gauge",
+            title: en ? "Magpie Not Connected" : "未连接到 Magpie",
+            subtitle: lastError || (en ? "Start Magpie locally at 127.0.0.1:3425" : "请先启动本地 Magpie"),
+            actionLabel: en ? "Retry" : "重试",
+            onAction: function () { refreshNow(true); }
+          })
+        );
+      }
+
+      const activeReqs = conc && Array.isArray(conc.active) ? conc.active : [];
+      const statItems = [
+        { label: en ? "Providers / Accounts" : "供应商账号", value: String(quotas.length), icon: "layers", tone: "text" },
+        { label: en ? "Active Requests" : "当前并发请求", value: String(conc ? (conc.requests || 0) : 0), icon: "activity", tone: activeReqs.length > 0 ? "accent" : "text", dot: activeReqs.length > 0 ? "accent" : "", pulse: activeReqs.length > 0 },
+        { label: en ? "30d Calls" : "30 日请求数", value: usage && usage.calls != null ? String(usage.calls) : "--", icon: "zap", tone: "text" },
+        { label: en ? "30d Est. Cost" : "30 日估算成本", value: usage && typeof usage.cost === "number" ? fmtCost(usage.cost) : "--", icon: "coins", tone: "accent" }
+      ];
+
+      const cardBlocks = quotas.map(function (c, i) {
+        const ws = visibleWindows(c, true);
+        return h("Column", { key: cardKey(c, i), fillWidth: true, gap: 6, padding: [8, 0] },
+          h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
+            $ui.dot(c.last ? "accent" : toneForRemaining(cardMinRemaining(c), !!c.error), c.last ? "pulse" : "none", 8),
+            h("Text", { fontSize: 14, fontWeight: 600 }, String(c.name || c.provider)),
+            c.plan ? $ui.badge(String(c.plan), "neutral") : null,
+            c.last ? $ui.badge(en ? "ACTIVE" : "当前路由", "accent") : null,
+            h("Spacer"),
+            h("Text", { fontSize: 12, textColor: "textMuted" }, cardIdentity(c))
+          ),
+          ...ws.map(function (w) { return renderWindowDetailBlock(w, nowMs, en); }),
+          c.error || c.readError ? h("Text", { fontSize: 11.5, textColor: "danger" }, String(c.error || c.readError)) : null
+        );
+      });
+
+      return h("Scroll", { fillWidth: true, grow: 1 },
+        h("Column", { fillWidth: true, padding: 24, gap: 14 },
+          $ui.topBar({
+            icon: "gauge",
+            title: en ? "Magpie Provider Quotas" : "Magpie 供应商额度监控",
+            subtitle: version ? "v" + version : "",
+            loading: loading,
+            onRefresh: function () { refreshNow(true); }
+          }),
+          lastError ? $ui.staleError(lastError) : null,
+          $ui.statGrid(statItems, 4),
+          $ui.divider(),
+          activeReqs.length > 0 ? $ui.section(en ? "In-Flight Requests" : "进行中的请求",
+            ...activeReqs.map(function (r, idx) {
+              return $ui.kv(
+                (r.agent || "agent") + " · " + (r.model || r.provider || ""),
+                (r.phase || "active") + " · " + Math.round((r.ms || 0) / 100) / 10 + "s",
+                { key: "req-" + idx, badge: r.provider || "", badgeTone: "accent" }
+              );
+            })
+          ) : null,
+          activeReqs.length > 0 ? $ui.divider() : null,
+          ...cardBlocks.reduce(function (acc, blk, idx) {
+            if (idx > 0) acc.push($ui.divider());
+            acc.push(blk);
+            return acc;
+          }, [])
+        )
+      );
+    }
+
+    function buildTray(env, nowMs) {
+      const en = env.lang === "en";
+      const quotas = state && Array.isArray(state.quotas) ? state.quotas : [];
+      const active = pickHeroCard(quotas);
+      const conc = state && state.concurrency ? state.concurrency : null;
+      const reqs = conc && typeof conc.requests === "number" ? conc.requests : 0;
+
+      let title = "--";
+      let tip = "Magpie";
+      if (active) {
+        const tag = shortProviderTag(active.provider, active.name);
+        const pw = cardPrimaryWindow(active);
+        if (pw && isPercentWindow(pw)) {
+          const pct = Math.round(windowRemaining(pw)) + "%";
+          title = tag + " " + pct;
+        } else if (pw && pw.balance != null) {
+          title = String(pw.balanceText || pw.balance).slice(0, 10);
+        } else if (active.balance) {
+          title = String(active.balance).slice(0, 10);
+        } else {
+          title = tag;
+        }
+        const ver = state && state.hello && state.hello.version ? ("v" + state.hello.version + " · ") : "";
+        tip = "Magpie " + ver + quotas.length + (en ? " accounts" : " 账号") +
+          (reqs > 0 ? (" · " + reqs + (en ? " active" : " 请求中")) : "");
+      } else if (lastError) {
+        title = "OFF";
+        tip = "Magpie · " + lastError;
+      }
+
+      const menu = [];
+      for (let i = 0; i < Math.min(quotas.length, 6); i++) {
+        const c = quotas[i];
+        const pw = cardPrimaryWindow(c);
+        const who = cardIdentity(c);
+        const val = (pw && isPercentWindow(pw))
+          ? (fmtPct(windowRemaining(pw)) + "% (" + pw.name + ")")
+          : (c.balance || (pw && pw.display) || "--");
+        menu.push({
+          label: (c.last ? "● " : "") + (c.name || c.provider) + (who ? " · " + who : "") + " — " + val,
+          onClick: function () { openCardDetail(c, i); }
+        });
+      }
+      if (menu.length > 0) menu.push({ separator: true });
+      menu.push({
+        label: en ? "Refresh Live Quotas" : "实时刷新全部额度",
+        onClick: function () { refreshNow(true); }
+      });
+      menu.push({
+        label: en ? "Open Full View" : "打开完整面板",
+        onClick: function () { $metrix.openDetail(); }
+      });
+      menu.push({
+        label: en ? "Open Magpie Web" : "打开 Magpie Web",
+        onClick: function () { $metrix.openURL(normalizeBaseUrl(env.inputs && env.inputs.baseUrl)); }
+      });
+
+      return {
+        title: title,
+        icon: TRAY_SVG,
+        iconTemplate: true,
+        tooltip: tip,
+        menu: menu
+      };
+    }
+
+    export default {
+      async scheduled(env) {
+        lastEnv = env || lastEnv;
+        await refreshNow(false);
+      },
+
+      render(env) {
+        lastEnv = env || lastEnv;
+        const nowMs = Date.now();
+        return {
+          tray: buildTray(env || {}, nowMs),
+          panel: $ui.navStack(nav, {
+            overview: function () { return renderOverview(env || {}, nowMs); },
+            detail: function (params) { return renderDetailPage(params || {}, env || {}, nowMs); }
+          }, {
+            preferredWidth: 344,
+            preferredHeight: 500,
+            stableSize: true,
+            padding: [10, 16, 16, 16],
+            gap: 10,
+            safeArea: true
+          }),
+          detail: renderFullDetail(env || {}, nowMs)
+        };
+      }
+    };
+  ]]></script>
+</bar>

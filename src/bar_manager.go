@@ -239,6 +239,10 @@ func (a *app) setBarInput(id, key, val string) {
 	if err := a.store.SetSettings(a.set); err != nil {
 		a.set = a.store.Settings()
 	}
+	if a.barInputDrafts != nil && a.barInputDrafts[id] != nil {
+		a.barInputDrafts[id][key] = val
+	}
+	a.syncInputDraft("bar:"+id+":"+key, val)
 	if sc, ok := a.store.Script(id); ok {
 		if sp, err := a.barSpecOf(sc); err == nil {
 			if inst, ok := a.barInsts[id]; ok {
@@ -276,9 +280,9 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		Credentials: a.credMgr,
 		OnCopyText:  func(s string) { a.post(func() { copyText(s) }) },
 		OnUpdate: func(snap bar.Snapshot) {
-			a.post(func() {
+			a.postBar(func() {
 				a.onBarUpdate(id, snap)
-				a.syncBarMenuBar()
+				a.syncBarMenuBarFor(id)
 			})
 		},
 		OnOpenURL: func(rawURL string) {
@@ -476,6 +480,7 @@ func (a *app) deleteBarComponent(id string) error {
 		t.Destroy()
 		delete(a.barTrays, id)
 		delete(a.barTraySig, id)
+		delete(a.barTrayIconSig, id)
 	}
 	delete(a.barSpecs, id)
 	delete(a.barSourceSig, id)
@@ -619,6 +624,7 @@ func (a *app) closeBarInstances() {
 		t.Destroy()
 		delete(a.barTrays, id)
 		delete(a.barTraySig, id)
+		delete(a.barTrayIconSig, id)
 	}
 	for id, inst := range a.barInsts {
 		inst.Close()

@@ -58,8 +58,83 @@ func (a *app) setVar(sc store.Script, key, value string) {
 	if err := a.store.SetSettings(a.set); err != nil {
 		a.set = a.store.Settings()
 	}
+	if a.barInputDrafts != nil && a.barInputDrafts[sc.ID] != nil {
+		a.barInputDrafts[sc.ID][key] = value
+	}
+	a.syncInputDraft("var:"+sc.ID+":"+key, value)
 	a.invalidate(sc.ID)
 	a.invalidate(draftKey)
+}
+
+type inputDraft struct {
+	draft     *ui.Signal[string]
+	committed *ui.Signal[string]
+}
+
+func (a *app) ensureInputDraft(scopeKey, curVal string) *inputDraft {
+	if a.inputDrafts == nil {
+		a.inputDrafts = map[string]*inputDraft{}
+	}
+	st, ok := a.inputDrafts[scopeKey]
+	if !ok {
+		st = &inputDraft{
+			draft:     ui.NewSignal(curVal),
+			committed: ui.NewSignal(curVal),
+		}
+		a.inputDrafts[scopeKey] = st
+	}
+	return st
+}
+
+func (a *app) syncInputDraft(scopeKey, curVal string) {
+	if a.inputDrafts == nil {
+		return
+	}
+	st, ok := a.inputDrafts[scopeKey]
+	if !ok {
+		return
+	}
+	prev := st.committed.Peek()
+	if curVal != prev {
+		if st.draft.Peek() == prev {
+			st.draft.Set(curVal)
+		}
+		st.committed.Set(curVal)
+	}
+}
+
+func boundTextInput(sig *ui.Signal[string], placeholder string, password bool, onChange ...func()) *ui.TextInputElement {
+	if isMac() && !password {
+		var inp *ui.TextInputElement
+		macBevel(ui.Row().Style(s.Background(macWhite), s.Padding(0, 4), s.Height(26), s.Align(s.Center)), true).Children(func() {
+			inp = ui.TextInputBase(sig).Placeholder(placeholder).OnChange(func() {
+				callAll(onChange)
+			})
+			inp.Style(s.FontSize(fsBody), s.Grow(1), s.MinWidth(0))
+		})
+		return inp
+	}
+	inp := ui.TextInput(sig).Placeholder(placeholder).OnChange(func() {
+		callAll(onChange)
+	})
+	if password {
+		inp = inp.Password(true)
+	}
+	return inp
+}
+
+func varsSchemaKey(vars []engine.Var) string {
+	if len(vars) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, v := range vars {
+		fmt.Fprintf(&b, "%s|%s|%s|%s|%s|%d;", v.Key, v.Label, v.Type, v.Default, v.Placeholder, len(v.Options))
+		for _, o := range v.Options {
+			fmt.Fprintf(&b, "%s=%s,", o.Value, o.Label)
+		}
+	}
+	return b.String()
 }
 
 // varRow is the switch or text/password editor for each of the script's
@@ -87,11 +162,10 @@ func (a *app) varRow(sc store.Script, m engine.Meta) {
 		}
 		if len(v.Options) == 0 {
 			curVal := vals[v.Key]
-			if _, ok := drafts[v.Key]; !ok {
-				drafts[v.Key] = curVal
-			}
-			dVal := drafts[v.Key]
-			dirty := dVal != curVal
+			scopeKey := "var:" + sc.ID + ":" + v.Key
+			st := a.ensureInputDraft(scopeKey, curVal)
+			a.syncInputDraft(scopeKey, curVal)
+			drafts[v.Key] = st.draft.Peek()
 			ph := v.Placeholder
 			if ph == "" {
 				ph = v.Default
@@ -99,47 +173,53 @@ func (a *app) varRow(sc store.Script, m engine.Meta) {
 			ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 				onDraftChange := func() {
-					drafts[v.Key] = dVal
-					a.bump()
+					drafts[v.Key] = st.draft.Peek()
 				}
 				onDraftSubmit := func() {
-					drafts[v.Key] = dVal
-					a.setVar(sc, v.Key, dVal)
+					val := st.draft.Peek()
+					drafts[v.Key] = val
+					st.committed.Set(val)
+					a.setVar(sc, v.Key, val)
 				}
 				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					if v.Type == "password" {
-						passwordInput(&dVal, ph, onDraftChange).OnSubmit(onDraftSubmit).Key("var-in:"+sc.ID+":"+v.Key).Style(s.Width(s.Fill))
-					} else {
-						textInput(&dVal, ph, onDraftChange).OnSubmit(onDraftSubmit).Key("var-in:"+sc.ID+":"+v.Key).Style(s.Width(s.Fill))
-					}
+					boundTextInput(st.draft, ph, v.Type == "password", onDraftChange).
+						OnSubmit(onDraftSubmit).
+						Key("var-in:" + sc.ID + ":" + v.Key).
+						Style(s.Width(s.Fill))
 				})
-				if dirty {
+				ui.Show(func() bool {
+					return st.draft.Get() != st.committed.Get()
+				}, func() {
 					primaryBtn(tr("应用")).OnClick(func() {
-						a.setVar(sc, v.Key, drafts[v.Key])
+						onDraftSubmit()
 					})
-				}
+				})
 			})
 			continue
 		}
 
-		labels := make([]string, len(v.Options))
-		idx := 0
-		for i, o := range v.Options {
-			labels[i] = o.Label
-			if o.Value == vals[v.Key] {
-				idx = i
-			}
-		}
 		ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			onPick := func() {
-				a.setVar(sc, v.Key, v.Options[idx].Value)
-			}
-			if len(labels) > 4 {
-				dropdown(&idx, onPick, labels...)
-			} else {
-				choose(&idx, onPick, labels...)
-			}
+			ui.Dynamic(func() {
+				a.trackUI()
+				curVals := a.varsOf(sc, m)
+				labels := make([]string, len(v.Options))
+				idx := 0
+				for i, o := range v.Options {
+					labels[i] = o.Label
+					if o.Value == curVals[v.Key] {
+						idx = i
+					}
+				}
+				onPick := func() {
+					a.setVar(sc, v.Key, v.Options[idx].Value)
+				}
+				if len(labels) > 4 {
+					dropdown(&idx, onPick, labels...)
+				} else {
+					choose(&idx, onPick, labels...)
+				}
+			})
 		})
 	}
 }

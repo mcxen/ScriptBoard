@@ -83,11 +83,15 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 		}, 360, 560)
 	}
 
+	inst.SetAppearance("light", false)
+	inst.WaitIdle(5 * time.Second)
 	light := renderPanel(false)
 	light.Frame()
 	light.Frame()
 	saveBarTestPNG(t, light, "38-rhythm-panel-light")
 
+	inst.SetAppearance("dark", false)
+	inst.WaitIdle(5 * time.Second)
 	dark := renderPanel(true)
 	dark.Frame()
 	dark.Frame()
@@ -113,11 +117,15 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 		}, 1180, 900)
 	}
 
+	inst.SetAppearance("light", false)
+	inst.WaitIdle(5 * time.Second)
 	detailLight := renderDetail(false)
 	detailLight.Frame()
 	detailLight.Frame()
 	saveBarTestPNG(t, detailLight, "38-rhythm-detail-light")
 
+	inst.SetAppearance("dark", false)
+	inst.WaitIdle(5 * time.Second)
 	detailDark := renderDetail(true)
 	detailDark.Frame()
 	detailDark.Frame()

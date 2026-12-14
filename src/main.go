@@ -6,6 +6,7 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
@@ -67,6 +68,18 @@ func main() {
 		}))
 		a.keepRunning(w)
 		a.attach(w)
+		if os.Getenv("SCRIPTBOARD_FLYOUT_STRESS") != "" {
+			go func() {
+				for i := 0; i < 20; i++ {
+					time.Sleep(900 * time.Millisecond)
+					a.post(func() {
+						if t := a.barTrays["douban-daily-poster"]; t != nil {
+							a.toggleBarFlyout("douban-daily-poster", t)
+						}
+					})
+				}
+			}()
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

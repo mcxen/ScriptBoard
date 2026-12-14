@@ -321,7 +321,7 @@ func (a *app) showMain() {
 func (a *app) floatingBarView() {
 	a.ensureRev()
 	ui.Dynamic(func() {
-		a.trackUI()
+		a.trackBarUI()
 		applySkin()
 		p := pal()
 		items := a.floatingBarItems()
@@ -482,7 +482,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 			}
 		})
 		ui.Dynamic(func() {
-			a.trackUI()
+			a.trackBarUI()
 			applySkin()
 			th := barThemeFor(barThemeAuto)
 			if it.IsBar {

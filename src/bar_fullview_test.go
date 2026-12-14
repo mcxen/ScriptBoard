@@ -35,7 +35,7 @@ func TestRhythmBarFullDetailView(t *testing.T) {
 	}
 	openID := ""
 	for _, action := range bar.CollectActions(inst.Snapshot()) {
-		if action.Text == "查看统计详情" {
+		if action.Type == "Button" && action.Text == "统计详情" {
 			openID = action.ID
 			break
 		}

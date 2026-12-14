@@ -452,7 +452,7 @@ func (a *app) desktopWidgetView(id string) {
 	hovered := ui.NewSignal(false)
 
 	ui.Dynamic(func() {
-		a.trackUI()
+		a.trackBarUI()
 		applySkin()
 		p := pal()
 		sc, ok := a.store.Script(id)

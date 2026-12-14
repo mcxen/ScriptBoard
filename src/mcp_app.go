@@ -465,6 +465,7 @@ func (a *app) reloadFromMCP() {
 				t.Destroy()
 				delete(a.barTrays, id)
 				delete(a.barTraySig, id)
+				delete(a.barTrayIconSig, id)
 			}
 			if a.barOverlayID == id {
 				a.barOverlayID = ""

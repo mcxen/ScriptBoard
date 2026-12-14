@@ -244,8 +244,8 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 	tinyFontWarned := false
 	borderedCards := 0
 	actionsSeen := map[string]bool{}
-	var walk func(n *bar.Node, depth int)
-	walk = func(n *bar.Node, depth int) {
+	var walk func(n *bar.Node, depth int, inheritedRaw bool)
+	walk = func(n *bar.Node, depth int, inheritedRaw bool) {
 		if n == nil {
 			return
 		}
@@ -287,7 +287,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 			}
 		}
 
-		isRaw := propBool(n.Props, "rawColor", false)
+		isRaw := inheritedRaw || propBool(n.Props, "rawColor", false)
 		if v, ok := n.Props["adaptColors"].(bool); ok && !v {
 			isRaw = true
 		}
@@ -302,10 +302,10 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 			}
 		}
 		for _, ch := range n.Children {
-			walk(ch, depth+1)
+			walk(ch, depth+1, isRaw)
 		}
 	}
-	walk(snap.Panel, 1)
+	walk(snap.Panel, 1, false)
 
 	if snap.Tray != nil {
 		for _, m := range snap.Tray.Menu {

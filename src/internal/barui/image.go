@@ -43,6 +43,7 @@ const (
 	barImageSyncDataMaxLen = 24 * 1024 // larger data URLs decode asynchronously off UI thread
 	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 	barImageSlotLimit      = 32
+	barImageSlotMaxBytes   = 12 << 20 // 12 MiB max decoded pixel memory in slots
 )
 
 type cachedBarImage struct {
@@ -53,8 +54,9 @@ type cachedBarImage struct {
 // imageSlot remembers what one image slot showed last, so an uncached source
 // can keep the previous picture on screen until its replacement decodes.
 type imageSlot struct {
-	src string
-	img ui.ImageSource
+	src   string
+	img   ui.ImageSource
+	bytes int64
 }
 
 type imageFrame struct {
@@ -68,6 +70,10 @@ var (
 	imageSlotMu    sync.Mutex
 	imageSlots     = map[string]imageSlot{}
 	imageSlotOrder []string
+	// imageSlotBytes is what the slots hold decoded, counted like imgCache:
+	// counting them alone let a component that shuffles artwork pin tens of
+	// megabytes of bitmaps under the size the cache would allow.
+	imageSlotBytes int64
 )
 
 func lookupImageSlot(key string) (imageSlot, bool) {
@@ -86,14 +92,21 @@ func putImageSlot(key string, src string, img ui.ImageSource) {
 	}
 	imageSlotMu.Lock()
 	defer imageSlotMu.Unlock()
-	if _, exists := imageSlots[key]; !exists {
+	bytes := estimateImageBytes(img)
+	if old, exists := imageSlots[key]; exists {
+		imageSlotBytes -= old.bytes
+	} else {
 		imageSlotOrder = append(imageSlotOrder, key)
 	}
-	imageSlots[key] = imageSlot{src: src, img: img}
-	for len(imageSlotOrder) > barImageSlotLimit {
+	imageSlots[key] = imageSlot{src: src, img: img, bytes: bytes}
+	imageSlotBytes += bytes
+	for len(imageSlotOrder) > 1 && (len(imageSlotOrder) > barImageSlotLimit || imageSlotBytes > barImageSlotMaxBytes) {
 		ev := imageSlotOrder[0]
 		imageSlotOrder = imageSlotOrder[1:]
-		delete(imageSlots, ev)
+		if entry, ok := imageSlots[ev]; ok {
+			imageSlotBytes -= entry.bytes
+			delete(imageSlots, ev)
+		}
 	}
 }
 
@@ -159,6 +172,7 @@ func ClearImageCache() {
 	imageSlotMu.Lock()
 	imageSlots = map[string]imageSlot{}
 	imageSlotOrder = nil
+	imageSlotBytes = 0
 	imageSlotMu.Unlock()
 }
 

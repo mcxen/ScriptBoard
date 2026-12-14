@@ -631,7 +631,7 @@ func (a *app) componentDetailShell(compact bool) {
 
 	useTopBar := !compact
 
-	renderBarDetailForm := func(sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, instErr error) {
+	renderBarDetailFormSplit := func() {
 		codeRows := max(26, int((a.height-195)/17))
 		if compact {
 			codeRows = 16
@@ -643,69 +643,81 @@ func (a *app) componentDetailShell(compact bool) {
 		if a.barDetailTab >= len(tabs) {
 			a.barDetailTab = 0
 		}
-		if useTopBar {
-			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				sectionTitle(tr("编辑组件"))
-				ui.Spacer()
-				choose(&a.barDetailTab, func() { a.bump() }, tabs...)
-			})
-		} else {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-				sectionTitle(tr("组件设置"))
-				if a.draftDirty() {
-					chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
+		ui.Dynamic(func() {
+			a.trackUI()
+			cp := pal()
+			barSpec, _, _, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			if useTopBar {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					sectionTitle(tr("编辑组件"))
+					ui.Spacer()
+					choose(&a.barDetailTab, func() { a.bump() }, tabs...)
+				})
+			} else {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+					sectionTitle(tr("组件设置"))
+					if a.draftDirty() {
+						chip(tr("未保存"), cp.warn, cp.warn.Alpha(0.14))
+					}
+					ui.Spacer()
+					a.editorTopBarActions(cp)
+				})
+				if a.status != "" {
+					ui.Text(a.status).Style(s.FontSize(fsTiny), s.TextColor(cp.muted))
 				}
-				ui.Spacer()
-				a.editorTopBarActions(p)
-			})
-			if a.status != "" {
-				ui.Text(a.status).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+				choose(&a.barDetailTab, func() { a.bump() }, tabs...)
 			}
-			choose(&a.barDetailTab, func() { a.bump() }, tabs...)
-		}
-		a.transferPanel()
-		if instErr != nil {
-			ui.Text(instErr.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
-		}
-		a.specInfoAlerts(a.draft)
+			a.transferPanel()
+			if barInstErr != nil {
+				ui.Text(barInstErr.Error()).Style(s.FontSize(fsSmall), s.TextColor(cp.up))
+			}
+			a.specInfoAlerts(a.draft)
+			if a.barDetailTab == 0 {
+				if desc := strings.TrimSpace(barSpec.Description); desc != "" {
+					hint(desc)
+				}
+			}
+		})
 
 		switch a.barDetailTab {
 		case 1:
 			field(tr("源码"), tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本"), func() {
-				textArea(&a.draft.Source, "", codeRows).Style(s.Font("monospace"), s.FontSize(fsSmall))
+				textArea(&a.draft.Source, "", codeRows).Key("edit-bar-src:" + a.draft.ID).Style(s.Font("monospace"), s.FontSize(fsSmall))
 			})
 		case 2:
 			if compact {
-				a.barPreviewStage(p, sc, sp, snap, pl, true)
+				ui.Dynamic(func() {
+					a.trackBarUI()
+					barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+					barPl := a.barPlacement(a.draft.ID)
+					a.barPreviewStage(pal(), a.draft, barSpec, barSnap, barPl, true)
+				})
 			}
 		default:
-			if desc := strings.TrimSpace(sp.Description); desc != "" {
-				hint(desc)
-			}
 			field(tr("名称"), "", func() {
-				textInput(&a.draft.Name, tr("组件名称"))
+				textInput(&a.draft.Name, tr("组件名称")).Key("edit-bar-name:" + a.draft.ID)
 			})
-			homeSwitch(&a.draft.Home, func() { a.bump() })
-			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Text(tr("启用菜单栏与停靠能力")).Style(s.FontSize(fsBody), s.Grow(1))
-				enabled := pl.Enabled
-				sw(&enabled, func() {
-					pl.Enabled = enabled
-					a.setBarPlacement(sc.ID, pl)
-					a.bump()
+			ui.Dynamic(func() {
+				a.trackUI()
+				homeSwitch(&a.draft.Home, func() { a.bump() })
+				pl := a.barPlacement(a.draft.ID)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Text(tr("启用菜单栏与停靠能力")).Style(s.FontSize(fsBody), s.Grow(1))
+					enabled := pl.Enabled
+					sw(&enabled, func() {
+						pl.Enabled = enabled
+						a.setBarPlacement(a.draft.ID, pl)
+						a.bump()
+					})
 				})
 			})
-			if instErr == nil {
-				a.barInspectorSections(p, sc, sp, pl)
-			}
+			a.barInspectorSectionsSplit(p, a.draft.ID)
 		}
 	}
 
 	draft := func() {
 		if a.draft.IsBar() {
-			barSpec, _, barSnap, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
-			barPl := a.barPlacement(a.draft.ID)
-			renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
+			renderBarDetailFormSplit()
 			return
 		}
 		codeRows := max(26, int((a.height-195)/17))
@@ -751,14 +763,7 @@ func (a *app) componentDetailShell(compact bool) {
 		}
 	}
 
-	preview := func() {
-		if a.draft.IsBar() {
-			barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
-			barPl := a.barPlacement(a.draft.ID)
-			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
-			return
-		}
-		meta, err := a.metaOf(a.draft)
+	renderScriptPreviewHeader := func(meta engine.Meta, err error) {
 		if a.visual.previewSize >= 2 && (err != nil || !meta.Menubar) {
 			a.visual.previewSize = 0
 		}
@@ -772,39 +777,40 @@ func (a *app) componentDetailShell(compact bool) {
 			}
 		})
 		if err != nil {
-			ui.Text(err.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
+			ui.Text(err.Error()).Style(s.FontSize(fsSmall), s.TextColor(pal().up))
 			return
 		}
-		idx, vals := a.viewOf(draftKey, meta.Dims)
-		st := a.ensure(a.runKeyOf(draftKey, a.draft, meta, vals), a.draft, vals)
+		idx, _ := a.viewOf(draftKey, meta.Dims)
 		a.dimRow(idx, meta.Dims)
-		a.varRow(a.draft, meta)
+	}
 
+	renderScriptPreviewBody := func(meta engine.Meta, st *runState) {
+		cp := pal()
 		renderMenuPreview := func(showEntries bool) {
 			sum := a.resolveScriptMenuBar(a.draft, meta, st)
 			iconName := meta.Icon
 			if st.res.Icon != "" {
 				iconName = st.res.Icon
 			}
-			renderTrayPreviewBar(p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
+			renderTrayPreviewBar(cp, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Spacer()
-				a.barThemeSwitcher(p)
+				a.barThemeSwitcher(cp)
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(4, 0)).Children(func() {
 				a.renderScriptMenuCard(a.draft, st, meta, barThemeFor(a.barPreviewTheme), false)
 			})
 			if showEntries {
-				renderMenuEntriesPreview(p, sum.Entries)
+				renderMenuEntriesPreview(cp, sum.Entries)
 			}
 		}
 
 		renderCardPreview := func(pSize int, pHeight float32, pLimit int) {
 			switch {
 			case st.loading:
-				ui.Text(tr("运行中…")).Style(s.TextColor(p.muted))
+				ui.Text(tr("运行中…")).Style(s.TextColor(cp.muted))
 			case st.err != nil:
-				ui.Text(st.err.Error()).Style(s.FontSize(fsSmall), s.TextColor(p.up))
+				ui.Text(st.err.Error()).Style(s.FontSize(fsSmall), s.TextColor(cp.up))
 			default:
 				_, hasPB := progressBarOf(st.res)
 				if isCalendar(st.res.Chart) {
@@ -812,7 +818,7 @@ func (a *app) componentDetailShell(compact bool) {
 				} else {
 					selfHero := isSelfHeroResult(nil, st.res, pSize)
 					if st.res.Title != "" && !selfHero {
-						ui.Text(st.res.Title).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+						ui.Text(st.res.Title).Style(s.FontSize(fsSmall), s.TextColor(cp.muted))
 					}
 					if !selfHero && (st.res.Big != "" || (!hasPB && isPlotChart(st.res.Chart))) {
 						ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -827,7 +833,7 @@ func (a *app) componentDetailShell(compact bool) {
 						})
 					}
 					if st.res.Sub != "" && !selfHero {
-						ui.Text(st.res.Sub).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+						ui.Text(st.res.Sub).Style(s.FontSize(fsSmall), s.TextColor(cp.muted))
 					}
 					comp, viewRes, subStyle := resolveComponent(st.res, "")
 					if comp != nil {
@@ -843,17 +849,17 @@ func (a *app) componentDetailShell(compact bool) {
 						cardStats(st.res.Stats)
 					}
 					if st.res.Pager != nil {
-						a.renderCardPager(p, a.draft, *st.res.Pager)
+						a.renderCardPager(cp, a.draft, *st.res.Pager)
 					}
 					if len(st.res.Actions) > 0 {
-						a.renderCardActions(p, a.draft, st.res.Actions, nil, st.res.Pager)
+						a.renderCardActions(cp, a.draft, st.res.Actions, nil, st.res.Pager)
 					}
 				}
 				for _, line := range st.res.Lines {
-					ui.Text(line).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+					ui.Text(line).Style(s.FontSize(fsTiny), s.TextColor(cp.muted))
 				}
 				for _, l := range st.res.Logs {
-					ui.Text("log: "+l).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+					ui.Text("log: "+l).Style(s.FontSize(fsTiny), s.TextColor(cp.muted))
 				}
 			}
 		}
@@ -863,10 +869,10 @@ func (a *app) componentDetailShell(compact bool) {
 			return
 		}
 		if a.visual.previewSize == 3 && meta.Menubar {
-			ui.Text(tr("首页卡片样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
+			ui.Text(tr("首页卡片样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(cp.muted))
 			renderCardPreview(1, 110, 3)
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
-			ui.Text(tr("菜单栏样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(cp.hairline))
+			ui.Text(tr("菜单栏样式")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(cp.muted))
 			renderMenuPreview(false)
 			return
 		}
@@ -875,6 +881,24 @@ func (a *app) componentDetailShell(compact bool) {
 			pSize, pHeight, pLimit = 2, 185, 0
 		}
 		renderCardPreview(pSize, pHeight, pLimit)
+	}
+
+	preview := func() {
+		if a.draft.IsBar() {
+			barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			barPl := a.barPlacement(a.draft.ID)
+			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
+			return
+		}
+		meta, err := a.metaOf(a.draft)
+		renderScriptPreviewHeader(meta, err)
+		if err != nil {
+			return
+		}
+		_, vals := a.viewOf(draftKey, meta.Dims)
+		st := a.ensure(a.runKeyOf(draftKey, a.draft, meta, vals), a.draft, vals)
+		a.varRow(a.draft, meta)
+		renderScriptPreviewBody(meta, st)
 	}
 
 	// A data table is edited as a table; a script or .bar widget, as settings + source.
@@ -898,13 +922,9 @@ func (a *app) componentDetailShell(compact bool) {
 			a.pageTracked(fmt.Sprintf("edit:bar:%s:%d", a.draft.ID, a.barDetailTab), true, func() {
 				ui.Dynamic(func() {
 					a.trackUI()
-					barSpec, _, barSnap, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
-					barPl := a.barPlacement(a.draft.ID)
 					subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), nil)
-					card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
-						renderBarDetailForm(a.draft, barSpec, barSnap, barPl, barInstErr)
-					})
 				})
+				card().Style(s.Padding(14), s.Gap(gapItem)).Children(renderBarDetailFormSplit)
 			})
 			return
 		}
@@ -912,36 +932,86 @@ func (a *app) componentDetailShell(compact bool) {
 		return
 	}
 
-	previewCard := func() {
+	renderPreviewStageSplit := func() {
 		if a.draft.IsBar() {
-			preview()
+			ui.Dynamic(func() {
+				a.trackBarUI()
+				preview()
+			})
 			return
 		}
-		card().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(preview)
+		card().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			type previewVarsKey struct {
+				skin   string
+				mode   string
+				lang   string
+				id     string
+				schema string
+			}
+			ui.Dynamic(func() {
+				a.trackUI()
+				meta, err := a.metaOf(a.draft)
+				renderScriptPreviewHeader(meta, err)
+			})
+
+			ui.DynamicOn(func() previewVarsKey {
+				a.trackUI()
+				meta, err := a.metaOf(a.draft)
+				k := previewVarsKey{
+					skin: skinSig.Get(),
+					mode: themeModeSig.Get(),
+					lang: langSig.Get(),
+					id:   a.draft.ID,
+				}
+				if err == nil {
+					k.schema = varsSchemaKey(meta.Vars)
+				}
+				return k
+			}, func(k previewVarsKey) {
+				if k.schema == "" {
+					return
+				}
+				meta, err := a.metaOf(a.draft)
+				if err == nil && len(meta.Vars) > 0 {
+					a.varRow(a.draft, meta)
+				}
+			})
+
+			ui.Dynamic(func() {
+				a.trackUI()
+				meta, err := a.metaOf(a.draft)
+				if err != nil {
+					return
+				}
+				_, vals := a.viewOf(draftKey, meta.Dims)
+				st := a.ensure(a.runKeyOf(draftKey, a.draft, meta, vals), a.draft, vals)
+				renderScriptPreviewBody(meta, st)
+			})
+		})
 	}
 
 	formScroll := a.scrollState(fmt.Sprintf("edit:form:%s:%d:%d", a.draft.ID, a.editMode, a.barDetailTab))
 	previewScroll := a.scrollState("edit:preview:" + a.draft.ID)
 	splitSig := bindFloat32Sig(&a.editorFormPercent, nil)
+	renderFormBody := func() {
+		if a.draft.IsBar() {
+			form()
+			return
+		}
+		ui.Dynamic(func() {
+			a.trackUI()
+			form()
+		})
+	}
 	if isMac() {
 		formPane := func() {
 			ui.ScrollView().TrackScroll(formScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				card().Style(s.Padding(20), s.Gap(gapItem)).Children(func() {
-					ui.Dynamic(func() {
-						a.trackUI()
-						form()
-					})
-				})
+				card().Style(s.Padding(20), s.Gap(gapItem)).Children(renderFormBody)
 			})
 		}
 		previewPane := func() {
 			ui.ScrollView().TrackScroll(previewScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Gap(16)).Children(func() {
-					ui.Dynamic(func() {
-						a.trackUI()
-						previewCard()
-					})
-				})
+				ui.Column().Style(s.Gap(16)).Children(renderPreviewStageSplit)
 			})
 		}
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(16)).Children(func() {
@@ -952,22 +1022,12 @@ func (a *app) componentDetailShell(compact bool) {
 
 	formPane := func() {
 		ui.ScrollView().TrackScroll(formScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(gapItem)).Children(func() {
-				ui.Dynamic(func() {
-					a.trackUI()
-					form()
-				})
-			})
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(gapItem)).Children(renderFormBody)
 		})
 	}
 	previewPane := func() {
 		ui.ScrollView().TrackScroll(previewScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(p.sidebar), s.BorderColor(p.hairline), s.BorderWidth(0, 0, 0, 1)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(12)).Children(func() {
-				ui.Dynamic(func() {
-					a.trackUI()
-					previewCard()
-				})
-			})
+			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 16), s.Gap(12)).Children(renderPreviewStageSplit)
 		})
 	}
 	ui.SplitPercent(splitSig, formPane, previewPane).Reset(64).Style(s.Grow(1), s.MinHeight(0))

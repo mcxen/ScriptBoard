@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -23,6 +24,12 @@ import (
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
 )
+
+// barFetchTimeout bounds one network read a component's script awaits. The
+// host's client may allow longer, but a .bar fetch feeds a menu bar popover:
+// on a bad network it has to give up early and let the script draw its cached
+// state, rather than hold a spinner for the host's full timeout.
+const barFetchTimeout = 8 * time.Second
 
 // CommandBridge connects .bar components to host-managed CLI/shell commands and history.
 type CommandBridge interface {
@@ -84,6 +91,11 @@ type Instance struct {
 	rendering    bool
 	schedRunning bool
 	schedWaiters []chan struct{}
+	// renderQueued is set while a coalesced re-render waits for the loop:
+	// script code invalidates several times per update (a fetch settling, a
+	// nav push, a detail merge), and each render costs the host a panel
+	// rebuild.
+	renderQueued atomic.Bool
 
 	// Loop-goroutine-only references kept rooted via AddLiveRoots.
 	defObj  moejs.Value
@@ -136,9 +148,15 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	baseClient := opts.Client
 	if baseClient == nil {
-		baseClient = &http.Client{Timeout: 15 * time.Second}
+		baseClient = &http.Client{Timeout: barFetchTimeout}
 	}
 	clientCopy := *baseClient
+	// A component's fetches are background reads drawn in a popover: on a bad
+	// network they must give up early and let the script show its cached state
+	// instead of holding the "refreshing" spinner for the host's full timeout.
+	if clientCopy.Timeout <= 0 || clientCopy.Timeout > barFetchTimeout {
+		clientCopy.Timeout = barFetchTimeout
+	}
 	clientCopy.Jar = cookies
 
 	instCtx, cancel := context.WithCancel(context.Background())
@@ -282,13 +300,7 @@ func (inst *Instance) installGlobals() error {
 				inst.onDetail()
 			}
 		},
-		func() {
-			if inst.rendering {
-				return
-			}
-			inst.renderNow(inst.rt)
-			inst.notifyUpdate()
-		},
+		inst.requestRender,
 		func(line string) {
 			inst.mu.Lock()
 			inst.logs = append(inst.logs, line)
@@ -1163,6 +1175,35 @@ func (inst *Instance) Snapshot() Snapshot {
 	return inst.snap
 }
 
+// requestRender asks for one re-render of the component, coalescing the
+// invalidate calls of a burst into the next loop turn. A script invalidates
+// several times per update (one $metrix.invalidate() per fetch settling, per
+// nav push, per detail merge); rendering each of them synchronously is what
+// made a slow network stall the menu bar, as every render costs the host a
+// full panel rebuild.
+func (inst *Instance) requestRender() {
+	if inst == nil || inst.loop == nil {
+		return
+	}
+	if !inst.renderQueued.CompareAndSwap(false, true) {
+		return
+	}
+	inst.mu.RLock()
+	closed := inst.closed
+	inst.mu.RUnlock()
+	if closed {
+		inst.renderQueued.Store(false)
+		return
+	}
+	if !inst.loop.RunOnLoop(func(r *moejs.Runtime) {
+		inst.renderQueued.Store(false)
+		inst.renderNow(r)
+		inst.notifyUpdate()
+	}) {
+		inst.renderQueued.Store(false)
+	}
+}
+
 // RefreshRender re-renders the current snapshot on the event loop without invoking scheduled(env).
 func (inst *Instance) RefreshRender() {
 	if inst == nil || inst.loop == nil {
@@ -1180,12 +1221,15 @@ func (inst *Instance) RefreshRender() {
 	})
 }
 
-// Refresh asks scheduled(env) to fetch fresh data on the event loop.
+// Refresh asks scheduled(env) to fetch fresh data on the event loop. A run
+// already in flight wins: a fetch that a slow network stretches to its
+// timeout must not queue another one behind it.
 func (inst *Instance) Refresh() {
 	inst.mu.RLock()
 	closed := inst.closed
+	running := inst.schedRunning
 	inst.mu.RUnlock()
-	if closed || inst.loop == nil {
+	if closed || running || inst.loop == nil {
 		return
 	}
 	inst.loop.RunOnLoop(func(r *moejs.Runtime) {

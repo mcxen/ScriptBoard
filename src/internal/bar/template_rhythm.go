@@ -39,6 +39,8 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     const MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     let lang = "zh";
+    let themeName = "dark";
+    let pal = paletteFor("dark");
     let state = loadState();
     let rangeDays = Number($metrix.storage.get(RANGE_KEY)) || 14;
     let viewMode = $metrix.storage.get(VIEW_KEY) || "curves";
@@ -47,6 +49,79 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
     if (rangeDays !== 7 && rangeDays !== 14 && rangeDays !== 30) rangeDays = 14;
     if (viewMode !== "curves" && viewMode !== "calendar" && viewMode !== "log") viewMode = "curves";
+
+    function paletteFor(mode) {
+      if (mode === "light") {
+        return {
+          bg: "#f1f1f1",
+          panel0: "#ffffff",
+          panel1: "#fafafa",
+          panel2: "#ffffff",
+          well0: "#f4f4f4",
+          well1: "#fbfbfb",
+          well2: "#ffffff",
+          border: "#e4e4e4",
+          borderStrong: "#d4d4d4",
+          text: "#0d0d0d",
+          secondary: "#4b4b4b",
+          muted: "#6a6a6a",
+          chip: "#ececec",
+          chip2: "#e8e8e8",
+          water: "#0a7d55",
+          stand: "#b25c15",
+          waterSoft: "#edf2ee",
+          standSoft: "#f6efe9"
+        };
+      }
+      return {
+        bg: "#000000",
+        panel0: "#0d0d0d",
+        panel1: "#141414",
+        panel2: "#191919",
+        well0: "#101010",
+        well1: "#151515",
+        well2: "#191919",
+        border: "#1c1c1c",
+        borderStrong: "#262626",
+        text: "#f5f5f5",
+        secondary: "#a1a1a1",
+        muted: "#737373",
+        chip: "#212121",
+        chip2: "#191919",
+        water: "#34d399",
+        stand: "#ffb37a",
+        waterSoft: "#161a17",
+        standSoft: "#1f1a15"
+      };
+    }
+
+    function panelGradient() {
+      return {
+        from: pal.panel0,
+        to: pal.panel2,
+        angle: 100,
+        oklab: false,
+        stops: [
+          { color: pal.panel0, at: 0 },
+          { color: pal.panel1, at: 0.55 },
+          { color: pal.panel2, at: 1 }
+        ]
+      };
+    }
+
+    function wellGradient() {
+      return {
+        from: pal.well0,
+        to: pal.well2,
+        angle: 100,
+        oklab: false,
+        stops: [
+          { color: pal.well0, at: 0 },
+          { color: pal.well1, at: 0.6 },
+          { color: pal.well2, at: 1 }
+        ]
+      };
+    }
 
     function tl(zh, en) { return lang === "en" ? en : zh; }
 
@@ -261,75 +336,122 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     }
 
     function kicker(text) {
-      return h("Text", { fontSize: 10, fontWeight: 600, letterSpacing: 0.6, textColor: "textFaint", singleLine: true }, text);
+      return h("Text", { fontSize: 12, fontWeight: 600, letterSpacing: 0.4, textColor: pal.muted, singleLine: true }, text);
     }
 
-    function metricCard(label, value, unit, sub, tone) {
-      return h("Column", {
-        grow: 1,
-        basis: 150,
-        minWidth: 120,
-        background: "surfaceCard",
+    function pill(text) {
+      return h("Row", {
+        padding: [3, 8],
+        background: pal.chip,
         borderWidth: 1,
-        borderColor: "border",
-        radius: 11,
-        padding: [10, 12],
-        gap: 3
+        borderColor: pal.border,
+        radius: 999,
+        alignItems: "center"
       },
-        h("Text", { fontSize: 10.5, fontWeight: 600, textColor: "textMuted", singleLine: true }, label),
-        h("Row", { alignItems: "end", gap: 4 },
-          h("Text", { fontSize: 22, fontWeight: 500, fontFeatures: "tnum", letterSpacing: -0.5, textColor: tone || "text", singleLine: true }, String(value)),
-          unit ? h("Text", { fontSize: 10.5, textColor: "textMuted", padding: [0, 0, 3, 0], singleLine: true }, unit) : null
-        ),
-        sub ? h("Text", { fontSize: 10, textColor: "textFaint", singleLine: true }, sub) : null
+        h("Text", { fontSize: 12, fontWeight: 500, textColor: pal.secondary, singleLine: true }, text)
       );
     }
 
-    function habitCard(opts) {
-      return h("Column", {
-        grow: 1,
-        basis: 0,
-        minWidth: 0,
-        background: "surfaceCard",
+    function statusPill(text, color) {
+      return h("Row", {
+        padding: [3, 8],
+        background: pal.chip,
         borderWidth: 1,
-        borderColor: "border",
-        radius: 12,
-        padding: [10, 10],
-        gap: 7,
-        alignItems: "center"
+        borderColor: pal.border,
+        radius: 999,
+        alignItems: "center",
+        gap: 4
       },
-        h("Row", { fillWidth: true, alignItems: "center", gap: 4 },
-          h("Icon", { name: opts.icon, fontSize: 12, textColor: opts.color }),
-          h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted", singleLine: true }, opts.title),
-          h("Spacer"),
-          h("Text", { fontSize: 10, fontFeatures: "tnum", textColor: "textFaint", singleLine: true }, opts.goal)
+        h("Box", { width: 6, height: 6, radius: 3, background: color }),
+        h("Text", { fontSize: 12, fontWeight: 500, textColor: pal.secondary, singleLine: true }, text)
+      );
+    }
+
+    function protocolCard(props) {
+      var merged = Object.assign({
+        fillWidth: true,
+        adaptColors: false,
+        gradient: panelGradient(),
+        borderWidth: 1,
+        borderColor: pal.border,
+        radius: 20,
+        padding: [16, 16],
+        gap: 14
+      }, props || {});
+      var args = ["Column", merged];
+      for (var i = 1; i < arguments.length; i++) args.push(arguments[i]);
+      return h.apply(null, args);
+    }
+
+    function paramRow(label, value, secondary, last, compact) {
+      return h("Row", {
+        fillWidth: true,
+        alignItems: "center",
+        gap: 8,
+        padding: compact ? [9, 1] : [11, 2],
+        borderWidth: last ? 0 : [0, 0, 1, 0],
+        borderColor: pal.border
+      },
+        h("Row", { alignItems: "center", gap: 3, shrink: 1, minWidth: 0 },
+          h("Text", { fontSize: 14, textColor: pal.muted, singleLine: true }, label),
+          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted, shrink: 0 })
         ),
-        h("Ring", {
-          value: opts.ratio * 100,
-          max: 100,
-          size: 72,
-          thickness: 7,
-          style: "solid",
-          color: opts.color,
-          label: opts.ringLabel,
-          sublabel: opts.ringSublabel
-        }),
-        h("Text", { fontSize: 11, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, opts.detail),
-        h("Row", { fillWidth: true, gap: 5 },
-          h("Button", { grow: 1, variant: "soft", onClick: opts.onMinus }, "−"),
-          h("Button", { grow: 1, variant: "soft", onClick: opts.onPlus }, opts.plusLabel)
+        h("Spacer"),
+        h("Row", { alignItems: "center", gap: 4, shrink: 0 },
+          h("Text", { fontSize: 14, fontWeight: 500, fontFeatures: "tnum", textColor: pal.text, singleLine: true }, value),
+          secondary ? h("Text", { fontSize: 14, fontFeatures: "tnum", textColor: pal.muted, singleLine: true }, secondary) : null
         )
       );
     }
 
-    function eventRow(e) {
-      const water = e.k === "w";
-      const amount = (e.a > 0 ? "+" : "−") + Math.abs(e.a) + (water ? " ml" : "");
-      return h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-        h("Text", { width: 42, fontSize: 10.5, fontFeatures: "tnum", textColor: "textFaint", singleLine: true }, formatTime(e.t)),
-        h("Icon", { name: water ? "droplet" : "person-standing", fontSize: 11, textColor: water ? "accent" : "success" }),
-        h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", grow: 1, singleLine: true }, amount),
-        h("Text", { fontSize: 10, textColor: "textFaint", singleLine: true }, water ? tl("喝水", "Water") : tl("站立", "Stand"))
+    function gaugeBlock(opts) {
+      var ringSize = opts.ringSize || 56;
+      var valueSize = opts.valueSize || 20;
+      var colProps = {
+        minWidth: opts.minWidth || 0,
+        fillWidth: !!opts.fullWidth,
+        gap: 8
+      };
+      if (opts.fullWidth) {
+        colProps.shrink = 0;
+      } else {
+        colProps.grow = 1;
+        colProps.basis = opts.basis || 0;
+      }
+      return h("Column", colProps,
+        h("Row", { fillWidth: true, alignItems: "center", gap: 4, minWidth: 0 },
+          h("Icon", { name: opts.icon, fontSize: 13, textColor: pal.text, shrink: 0 }),
+          h("Text", { fontSize: 12, fontWeight: 500, textColor: pal.muted, singleLine: true, shrink: 1, minWidth: 0 }, opts.label),
+          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted, shrink: 0 }),
+          h("Spacer"),
+          opts.actions || null
+        ),
+        h("Row", { alignItems: "center", gap: 8, fillWidth: true },
+          h("Ring", {
+            value: opts.ratio * 100,
+            max: 100,
+            size: ringSize,
+            thickness: opts.thickness || 5,
+            style: "solid",
+            color: opts.color,
+            label: Math.round(opts.ratio * 100) + "%"
+          }),
+          h("Column", { grow: 1, minWidth: 0, gap: 1 },
+            h("Row", { alignItems: "baseline", gap: 3, wrap: true },
+              h("Text", {
+                fontSize: valueSize,
+                fontWeight: 600,
+                fontFeatures: "tnum",
+                contentTransition: { numeric: true },
+                textColor: pal.text,
+                singleLine: true
+              }, String(opts.value)),
+              h("Text", { fontSize: valueSize, textColor: pal.muted, singleLine: true }, opts.ofLabel),
+              h("Text", { fontSize: valueSize, fontWeight: 600, fontFeatures: "tnum", textColor: pal.text, singleLine: true }, String(opts.goal))
+            ),
+            h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, opts.sub)
+          )
+        )
       );
     }
 
@@ -340,70 +462,86 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       const goalCups = Math.ceil(c.waterGoal / c.cup);
       const waterRatio = clamp(b.w / c.waterGoal, 0, 1);
       const standRatio = clamp(b.s / c.standGoal, 0, 1);
-      const events = b.ev.slice(0, 4);
       const showLast = lastAction && lastActionAt > startOfDay(new Date()).getTime();
+      const seven = summarize(rangeSeries(7, c), c);
+      const waterPct = Math.round(waterRatio * 100);
+      const standPct = Math.round(standRatio * 100);
+      const curW = currentStreak("w", c);
+      const curS = currentStreak("s", c);
 
-      return h("Column", { preferredWidth: 324, padding: [12, 16, 16, 16], gap: 12, safeArea: true },
+      return protocolCard({ preferredWidth: 324, padding: [16, 16, 16, 16], gap: 16, safeArea: true },
         h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-          h("Icon", { name: "activity", fontSize: 14, textColor: "accent" }),
+          h("Icon", { name: "activity", fontSize: 14, textColor: pal.text }),
           h("Column", { grow: 1, gap: 0, minWidth: 0 },
-            h("Text", { fontSize: 13, fontWeight: 650, singleLine: true }, tl("今日节律", "Daily rhythm")),
-            h("Text", { fontSize: 10.5, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, formatDate(new Date()))
+            h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("今日节律", "Daily rhythm")),
+            h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, formatDate(new Date()))
           ),
           $ui.iconButton({
             icon: "chart-line",
-            color: "textMuted",
+            color: pal.muted,
             tooltip: tl("统计详情", "Insights"),
             onClick: function () { $metrix.openDetail(); }
           })
         ),
-        h("Row", { fillWidth: true, gap: 8, alignItems: "stretch" },
-          habitCard({
-            icon: "droplet",
-            color: "accent",
-            title: tl("喝水", "Water"),
-            goal: c.waterGoal + " ml",
-            ratio: waterRatio,
-            ringLabel: cups + "/" + goalCups,
-            ringSublabel: tl("杯", "cups"),
-            detail: b.w + " / " + c.waterGoal + " ml",
-            plusLabel: "+" + c.cup,
-            onMinus: function () { changeWater(-c.cup, c); },
-            onPlus: function () { changeWater(c.cup, c); }
-          }),
-          habitCard({
-            icon: "person-standing",
-            color: "success",
-            title: tl("站立", "Stand"),
-            goal: c.standGoal + " " + tl("次", ""),
-            ratio: standRatio,
-            ringLabel: b.s + "/" + c.standGoal,
-            ringSublabel: tl("次", "times"),
-            detail: b.s + " / " + c.standGoal + " " + tl("次", ""),
-            plusLabel: "+1",
-            onMinus: function () { changeStand(-1, c); },
-            onPlus: function () { changeStand(1, c); }
-          })
+        gaugeBlock({
+          icon: "droplet",
+          color: pal.water,
+          label: tl("喝水", "Water"),
+          ratio: waterRatio,
+          value: b.w,
+          ofLabel: tl(" / ", " of "),
+          goal: c.waterGoal + " ml",
+          sub: cups + " / " + goalCups + " " + tl("杯", "cups"),
+          fullWidth: true,
+          actions: h("Row", { gap: 4, shrink: 0 },
+            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeWater(-c.cup, c); } }, "−"),
+            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeWater(c.cup, c); } }, "+" + c.cup)
+          )
+        }),
+        gaugeBlock({
+          icon: "person-standing",
+          color: pal.stand,
+          label: tl("站立", "Stand"),
+          ratio: standRatio,
+          value: b.s,
+          ofLabel: tl(" / ", " of "),
+          goal: c.standGoal + " " + tl("次", ""),
+          sub: standPct + "%",
+          fullWidth: true,
+          actions: h("Row", { gap: 4, shrink: 0 },
+            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeStand(-1, c); } }, "−"),
+            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeStand(1, c); } }, "+1")
+          )
+        }),
+        h("Column", {
+          fillWidth: true,
+          gradient: wellGradient(),
+          borderWidth: 1,
+          borderColor: pal.border,
+          radius: 16,
+          padding: [6, 12],
+          gap: 0
+        },
+          paramRow(tl("喝水进度", "Water"), b.w + " / " + c.waterGoal + " ml", waterPct + "%", false, true),
+          paramRow(tl("站立进度", "Stand"), b.s + " / " + c.standGoal + " " + tl("次", "×"), standPct + "%", false, true),
+          paramRow(tl("连续达标", "Streak"), curW + " / " + curS + " " + tl("天", "d"), tl("最佳 ", "best ") + bestStreak("w", c) + " / " + bestStreak("s", c), true, true)
         ),
-        showLast ? h("Row", { fillWidth: true, alignItems: "center", gap: 5 },
-          h("Icon", { name: "check", fontSize: 11, textColor: "success" }),
-          h("Text", { fontSize: 10.5, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, lastAction + " · " + formatTime(lastActionAt))
-        ) : null,
-        $ui.divider(),
-        h("Column", { fillWidth: true, gap: 5 },
-          kicker(tl("最近记录", "Recent")),
-          events.length
-            ? events.map(eventRow)
-            : h("Text", { fontSize: 11, textColor: "textFaint", wrap: true },
-                (b.w || b.s)
-                  ? tl("今天的加减记录会显示在这里。", "Today's entries will appear here.")
-                  : tl("点 +250 ml 或 +1 开始今天的节律。", "Tap +250 ml or +1 to start today's rhythm."))
-        ),
-        h("Button", {
-          variant: "soft",
-          icon: "chart-line",
-          onClick: function () { $metrix.openDetail(); }
-        }, tl("查看统计详情", "Open insights"))
+        h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
+          h("Column", { grow: 1, minWidth: 0, gap: 1 },
+            h("Text", { fontSize: 12, textColor: pal.secondary, fontFeatures: "tnum", singleLine: true },
+              showLast
+                ? tl("最近 ", "Latest ") + formatTime(lastActionAt) + " · " + lastAction
+                : tl("近 7 天平均 ", "7-day avg ") + seven.wAvg + " ml · " + seven.wRate + "%"),
+            h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true },
+              tl("参数来自喝水与站立记录", "Parameters from water and stand logs"))
+          ),
+          h("Button", {
+            background: pal.chip,
+            textColor: pal.text,
+            icon: "chart-line",
+            onClick: function () { $metrix.openDetail(); }
+          }, tl("统计详情", "Insights"))
+        )
       );
     }
 
@@ -412,32 +550,32 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         grow: 1,
         basis: 420,
         minWidth: 300,
-        background: "surfaceCard",
+        adaptColors: false,
+        gradient: panelGradient(),
         borderWidth: 1,
-        borderColor: "border",
-        radius: 12,
-        padding: [14, 16],
-        gap: 9
+        borderColor: pal.border,
+        radius: 20,
+        padding: [20, 20],
+        gap: 12
       },
         h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
           h("Icon", { name: opts.icon, fontSize: 13, textColor: opts.color }),
-          h("Text", { fontSize: 12.5, fontWeight: 600, singleLine: true }, opts.title),
+          h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, opts.title),
           h("Spacer"),
-          $ui.badge(opts.goal, opts.tone || "accent")
+          pill(opts.goal)
         ),
         h("Row", { alignItems: "end", gap: 4 },
           h("Text", {
-            fontSize: 30,
-            fontWeight: 350,
-            letterSpacing: -1,
+            fontSize: 20,
+            fontWeight: 600,
             fontFeatures: "tnum",
             contentTransition: { numeric: true },
-            textColor: opts.color,
+            textColor: pal.text,
             singleLine: true
           }, String(opts.value)),
-          h("Text", { fontSize: 12, textColor: "textMuted", padding: [0, 0, 4, 0], singleLine: true }, opts.unit),
+          h("Text", { fontSize: 12, textColor: pal.muted, padding: [0, 0, 3, 0], singleLine: true }, opts.unit),
           h("Spacer"),
-          h("Text", { fontSize: 10.5, textColor: "textFaint", singleLine: true }, opts.sub)
+          h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true }, opts.sub)
         ),
         opts.chart,
         opts.axis
@@ -452,7 +590,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       if (picked[picked.length - 1] !== days[days.length - 1]) picked.push(days[days.length - 1]);
       return h("Row", { fillWidth: true, justify: "spaceBetween" },
         picked.map(function (d) {
-          return h("Text", { fontSize: 9.5, textColor: "textFaint", fontFeatures: "tnum", singleLine: true }, shortDate(d.date));
+          return h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, shortDate(d.date));
         })
       );
     }
@@ -465,10 +603,10 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         curve: "monotone",
         strokeWidth: 2,
         xDomain: [0, Math.max(1, days.length - 1)],
-        referenceLine: { value: c.waterGoal, color: "textMuted" },
+        referenceLine: { value: c.waterGoal, color: pal.muted },
         series: [{
           name: "Water",
-          color: "accent",
+          color: pal.water,
           fill: { from: 0.22, to: 0 },
           points: days.map(function (d, i) { return { x: i, y: d.w }; })
         }]
@@ -481,10 +619,10 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         height: 116,
         fillWidth: true,
         xDomain: [0, Math.max(1, days.length - 1)],
-        referenceLine: { value: c.standGoal, color: "textMuted" },
+        referenceLine: { value: c.standGoal, color: pal.muted },
         series: [{
           name: "Stand",
-          color: "success",
+          color: pal.stand,
           points: days.map(function (d, i) { return { x: i, y: d.s }; })
         }]
       });
@@ -498,27 +636,28 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       function row(iconName, tone, label, cur, best) {
         return h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
           h("Icon", { name: iconName, fontSize: 13, textColor: tone }),
-          h("Text", { fontSize: 12, fontWeight: 500, grow: 1, singleLine: true }, label),
-          h("Text", { fontSize: 24, fontWeight: 400, fontFeatures: "tnum", textColor: tone, singleLine: true }, String(cur)),
-          h("Text", { fontSize: 10.5, textColor: "textMuted", padding: [0, 0, 3, 0], singleLine: true }, tl("天", "d")),
-          h("Text", { fontSize: 10.5, textColor: "textFaint", fontFeatures: "tnum", singleLine: true }, tl("最佳 ", "best ") + best + tl(" 天", "d"))
+          h("Text", { fontSize: 14, fontWeight: 500, textColor: pal.muted, grow: 1, singleLine: true }, label),
+          h("Text", { fontSize: 20, fontWeight: 600, fontFeatures: "tnum", textColor: pal.text, singleLine: true }, String(cur)),
+          h("Text", { fontSize: 12, textColor: pal.muted, padding: [0, 0, 3, 0], singleLine: true }, tl("天", "d")),
+          h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, tl("最佳 ", "best ") + best + tl(" 天", "d"))
         );
       }
       return h("Column", {
         grow: 1,
         basis: 300,
         minWidth: 260,
-        background: "surfaceCard",
+        adaptColors: false,
+        gradient: panelGradient(),
         borderWidth: 1,
-        borderColor: "border",
-        radius: 12,
-        padding: [14, 16],
-        gap: 10
+        borderColor: pal.border,
+        radius: 20,
+        padding: [20, 20],
+        gap: 12
       },
         kicker(tl("连续达标", "Streaks")),
-        row("droplet", "accent", tl("喝水", "Water"), curW, bestW),
-        $ui.divider(),
-        row("person-standing", "success", tl("站立", "Stand"), curS, bestS)
+        row("droplet", pal.water, tl("喝水", "Water"), curW, bestW),
+        h("Box", { fillWidth: true, height: 1, background: pal.border }),
+        row("person-standing", pal.stand, tl("站立", "Stand"), curS, bestS)
       );
     }
 
@@ -528,25 +667,26 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         grow: 1,
         basis: 300,
         minWidth: 260,
-        background: "surfaceCard",
+        adaptColors: false,
+        gradient: panelGradient(),
         borderWidth: 1,
-        borderColor: "border",
-        radius: 12,
-        padding: [14, 16],
-        gap: 10
+        borderColor: pal.border,
+        radius: 20,
+        padding: [20, 20],
+        gap: 12
       },
         kicker(tl("近 7 天节奏", "Last 7 days")),
         h("Row", { fillWidth: true, gap: 8, alignItems: "end", height: 96 },
           days.map(function (d) {
             const hgt = Math.max(4, Math.round(50 * d.waterRatio));
             return h("Column", { grow: 1, basis: 0, alignItems: "center", gap: 4 },
-              h("Box", { fillWidth: true, height: hgt, radius: 3, background: "accent", opacity: 0.9 }),
-              h("Box", { width: 5, height: 5, radius: 3, background: d.standDone ? "success" : "border" }),
-              h("Text", { fontSize: 9.5, textColor: "textFaint", fontFeatures: "tnum", singleLine: true }, weekdayShort(d.date))
+              h("Box", { fillWidth: true, height: hgt, radius: 3, background: pal.water, opacity: 0.9 }),
+              h("Box", { width: 5, height: 5, radius: 3, background: d.standDone ? pal.stand : pal.borderStrong }),
+              h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, weekdayShort(d.date))
             );
           })
         ),
-        h("Text", { fontSize: 10, textColor: "textFaint", singleLine: true },
+        h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true },
           tl("柱高为喝水完成度，圆点为站立达标", "Bars show water progress; dots mark stand goals"))
       );
     }
@@ -554,7 +694,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     function legendItem(color, label) {
       return h("Row", { alignItems: "center", gap: 4 },
         h("Box", { width: 5, height: 5, radius: 3, background: color }),
-        h("Text", { fontSize: 10.5, textColor: "textMuted", singleLine: true }, label)
+        h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true }, label)
       );
     }
 
@@ -579,17 +719,17 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
             padding: [4, 5],
             gap: 3,
             radius: 7,
-            background: inMonth ? "surfaceSubtle" : "transparent",
+            background: inMonth ? pal.chip2 : "transparent",
             borderWidth: 1,
-            borderColor: isToday ? "accent" : "transparent",
+            borderColor: isToday ? pal.water : "transparent",
             tooltip: inMonth
               ? shortDate(d) + " · " + tl("水 ", "Water ") + st.w + "/" + c.waterGoal + " ml · " + tl("站 ", "Stand ") + st.s + "/" + c.standGoal
               : null
           },
-            inMonth ? h("Text", { fontSize: 10.5, fontFeatures: "tnum", textColor: isToday ? "accent" : "textMuted", singleLine: true }, String(d.getDate())) : null,
+            inMonth ? h("Text", { fontSize: 12, fontFeatures: "tnum", textColor: isToday ? pal.water : pal.muted, singleLine: true }, String(d.getDate())) : null,
             inMonth ? h("Row", { gap: 3 },
-              h("Box", { width: 5, height: 5, radius: 3, background: st.waterDone ? "accent" : "border" }),
-              h("Box", { width: 5, height: 5, radius: 3, background: st.standDone ? "success" : "border" })
+              h("Box", { width: 5, height: 5, radius: 3, background: st.waterDone ? pal.water : pal.borderStrong }),
+              h("Box", { width: 5, height: 5, radius: 3, background: st.standDone ? pal.stand : pal.borderStrong })
             ) : null
           ));
         }
@@ -597,7 +737,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       }
       const head = h("Row", { fillWidth: true, gap: 4 },
         WEEK_ZH.map(function (_, i) {
-          return h("Text", { grow: 1, basis: 0, fontSize: 9.5, textColor: "textFaint", textAlign: "center", singleLine: true }, lang === "en" ? WEEK_EN[i] : WEEK_ZH[i]);
+          return h("Text", { grow: 1, basis: 0, fontSize: 12, textColor: pal.muted, textAlign: "center", singleLine: true }, lang === "en" ? WEEK_EN[i] : WEEK_ZH[i]);
         })
       );
       return h("Column", { fillWidth: true, gap: 4 }, head, weeks);
@@ -605,28 +745,28 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
     function logRow(d, c) {
       const both = d.waterDone && d.standDone;
-      const tone = both ? "success" : d.waterDone ? "accent" : d.standDone ? "success" : "neutral";
+      const tone = both ? pal.water : d.waterDone ? pal.water : d.standDone ? pal.stand : pal.muted;
       const status = both ? tl("双达标", "Both") : d.waterDone ? tl("喝水", "Water") : d.standDone ? tl("站立", "Stand") : "--";
       return h("Row", {
         fillWidth: true,
         alignItems: "center",
         gap: 9,
-        padding: [8, 2],
+        padding: [11, 2],
         borderWidth: [0, 0, 1, 0],
-        borderColor: "border"
+        borderColor: pal.border
       },
-        h("Text", { width: 50, fontSize: 11, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, shortDate(d.date)),
+        h("Text", { width: 54, fontSize: 12, fontFeatures: "tnum", textColor: pal.muted, singleLine: true }, shortDate(d.date)),
         h("Column", { grow: 1, gap: 2, minWidth: 0 },
-          h("Row", { alignItems: "center", gap: 4 },
-            h("Icon", { name: "droplet", fontSize: 10, textColor: "accent" }),
-            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "text", singleLine: true }, d.w + " / " + c.waterGoal + " ml")
+          h("Row", { alignItems: "center", gap: 5 },
+            h("Icon", { name: "droplet", fontSize: 12, textColor: pal.water }),
+            h("Text", { fontSize: 14, fontFeatures: "tnum", textColor: pal.text, singleLine: true }, d.w + " / " + c.waterGoal + " ml")
           ),
-          h("Row", { alignItems: "center", gap: 4 },
-            h("Icon", { name: "person-standing", fontSize: 10, textColor: "success" }),
-            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, d.s + " / " + c.standGoal + " " + tl("次", ""))
+          h("Row", { alignItems: "center", gap: 5 },
+            h("Icon", { name: "person-standing", fontSize: 12, textColor: pal.stand }),
+            h("Text", { fontSize: 13, fontFeatures: "tnum", textColor: pal.muted, singleLine: true }, d.s + " / " + c.standGoal + " " + tl("次", ""))
           )
         ),
-        $ui.badge(status, tone)
+        statusPill(status, tone)
       );
     }
 
@@ -661,7 +801,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           }
         }),
         h("Spacer"),
-        h("Text", { fontSize: 10.5, textColor: "textFaint", singleLine: true },
+        h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true },
           tl("今日 ", "Today ") + formatTime(Date.now()) + " · " + c.waterGoal + " ml / " + c.standGoal + " " + tl("次", "stands"))
       );
     }
@@ -673,8 +813,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         h("Row", { fillWidth: true, wrap: true, gap: 12, alignItems: "stretch" },
           chartCard({
             icon: "droplet",
-            color: "accent",
-            tone: "accent",
+            color: pal.water,
             title: tl("喝水曲线", "Water curve"),
             goal: tl("目标 ", "Goal ") + c.waterGoal + " ml",
             value: today.w,
@@ -685,8 +824,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           }),
           chartCard({
             icon: "person-standing",
-            color: "success",
-            tone: "success",
+            color: pal.stand,
             title: tl("站立节律", "Stand rhythm"),
             goal: tl("目标 ", "Goal ") + c.standGoal + " " + tl("次", ""),
             value: today.s,
@@ -709,24 +847,25 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           grow: 1,
           basis: 560,
           minWidth: 320,
-          background: "surfaceCard",
+          adaptColors: false,
+          gradient: panelGradient(),
           borderWidth: 1,
-          borderColor: "border",
-          radius: 12,
-          padding: [14, 16],
-          gap: 10
+          borderColor: pal.border,
+          radius: 20,
+          padding: [20, 20],
+          gap: 12
         },
           h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-            h("Icon", { name: "calendar-days", fontSize: 13, textColor: "accent" }),
-            h("Text", { fontSize: 12.5, fontWeight: 600, singleLine: true }, tl("本月节律", "This month")),
+            h("Icon", { name: "calendar-days", fontSize: 14, textColor: pal.text }),
+            h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("本月节律", "This month")),
             h("Spacer"),
-            h("Text", { fontSize: 10.5, textColor: "textFaint", fontFeatures: "tnum", singleLine: true },
+            h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true },
               new Date().getFullYear() + " · " + pad2(new Date().getMonth() + 1))
           ),
           monthCalendar(c),
           h("Row", { gap: 12, alignItems: "center" },
-            legendItem("accent", tl("喝水达标", "Water met")),
-            legendItem("success", tl("站立达标", "Stand met"))
+            legendItem(pal.water, tl("喝水达标", "Water met")),
+            legendItem(pal.stand, tl("站立达标", "Stand met"))
           )
         ),
         streakCard(c)
@@ -736,21 +875,114 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     function logView(c, days) {
       return h("Column", {
         fillWidth: true,
-        background: "surfaceCard",
+        adaptColors: false,
+        gradient: panelGradient(),
         borderWidth: 1,
-        borderColor: "border",
-        radius: 12,
-        padding: [14, 16],
-        gap: 6
+        borderColor: pal.border,
+        radius: 20,
+        padding: [20, 20],
+        gap: 8
       },
         h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-          h("Icon", { name: "chart-bar-big", fontSize: 13, textColor: "accent" }),
-          h("Text", { fontSize: 12.5, fontWeight: 600, singleLine: true }, tl("最近 ", "Last ") + rangeDays + tl(" 天记录", " days")),
+          h("Icon", { name: "chart-bar-big", fontSize: 14, textColor: pal.text }),
+          h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("最近 ", "Last ") + rangeDays + tl(" 天记录", " days")),
           h("Spacer"),
-          h("Text", { fontSize: 10.5, textColor: "textFaint", singleLine: true }, tl("按日查看", "By day"))
+          h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true }, tl("按日查看", "By day"))
         ),
         h("Column", { fillWidth: true, gap: 0 },
           days.slice().reverse().map(function (d) { return logRow(d, c); })
+        )
+      );
+    }
+
+    function protocolSummary(c, today) {
+      const seven = summarize(rangeSeries(7, c), c);
+      const curW = currentStreak("w", c);
+      const curS = currentStreak("s", c);
+      const bestW = bestStreak("w", c);
+      const bestS = bestStreak("s", c);
+      const waterPct = Math.round(today.waterRatio * 100);
+      const standPct = Math.round(today.standRatio * 100);
+      const cups = Math.floor(today.w / c.cup);
+      const goalCups = Math.ceil(c.waterGoal / c.cup);
+
+      return protocolCard({ padding: [24, 24], gap: 24, radius: 20, maxWidth: 768 },
+        h("Row", { fillWidth: true, alignItems: "end", gap: 12, wrap: true },
+          h("Column", { grow: 1, minWidth: 240, gap: 4 },
+            h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("节律统计", "Rhythm insights")),
+            h("Text", { fontSize: 12, textColor: pal.muted, wrap: true },
+              tl("今日参数来自喝水与站立两类记录。", "Today's parameters come from water and standing logs."))
+          ),
+          h("Row", { gap: 6, alignItems: "center" },
+            h("Button", { background: pal.chip, textColor: pal.text, icon: "droplet", onClick: function () { changeWater(c.cup, c); } }, "+" + c.cup + " ml"),
+            h("Button", { background: pal.chip, textColor: pal.text, icon: "person-standing", onClick: function () { changeStand(1, c); } }, tl("+1 次", "+1 stand"))
+          )
+        ),
+        h("Row", { fillWidth: true, wrap: true, gap: 20, alignItems: "stretch" },
+          gaugeBlock({
+            icon: "droplet",
+            color: pal.water,
+            label: tl("喝水", "Water"),
+            ratio: today.waterRatio,
+            value: today.w,
+            ofLabel: tl(" / ", " of "),
+            goal: c.waterGoal + " ml",
+            sub: cups + " / " + goalCups + " " + tl("杯", "cups"),
+            ringSize: 56,
+            thickness: 5,
+            valueSize: 20,
+            basis: 300,
+            minWidth: 240
+          }),
+          gaugeBlock({
+            icon: "person-standing",
+            color: pal.stand,
+            label: tl("站立", "Stand"),
+            ratio: today.standRatio,
+            value: today.s,
+            ofLabel: tl(" / ", " of "),
+            goal: c.standGoal + " " + tl("次", ""),
+            sub: standPct + "%",
+            ringSize: 56,
+            thickness: 5,
+            valueSize: 20,
+            basis: 300,
+            minWidth: 240
+          })
+        ),
+        h("Row", {
+          fillWidth: true,
+          wrap: true,
+          gap: 32,
+          alignItems: "stretch",
+          gradient: wellGradient(),
+          borderWidth: 1,
+          borderColor: pal.border,
+          radius: 16,
+          padding: [20, 24]
+        },
+          h("Column", {
+            grow: 1,
+            basis: 300,
+            minWidth: 240,
+            gap: 0
+          },
+            paramRow(tl("喝水目标", "Water goal"), c.waterGoal + " ml", goalCups + tl(" 杯", " cups"), false, false),
+            paramRow(tl("今日喝水", "Water today"), today.w + " ml", waterPct + "%", false, false),
+            paramRow(tl("喝水连续", "Water streak"), curW + " " + tl("天", "d"), tl("最佳 ", "best ") + bestW + tl(" 天", "d"), false, false),
+            paramRow(tl("近 7 天平均", "7-day avg"), seven.wAvg + " ml", seven.wRate + "%", true, false)
+          ),
+          h("Column", {
+            grow: 1,
+            basis: 300,
+            minWidth: 240,
+            gap: 0
+          },
+            paramRow(tl("站立目标", "Stand goal"), c.standGoal + " " + tl("次", "×"), tl("今日 ", "today ") + today.s + " " + tl("次", "×"), false, false),
+            paramRow(tl("今日站立", "Stands today"), today.s + " " + tl("次", "×"), standPct + "%", false, false),
+            paramRow(tl("站立连续", "Stand streak"), curS + " " + tl("天", "d"), tl("最佳 ", "best ") + bestS + tl(" 天", "d"), false, false),
+            paramRow(tl("近 7 天达标", "7-day rate"), seven.sRate + "%", tl("平均 ", "avg ") + seven.sAvg + " " + tl("次", "×"), true, false)
+          )
         )
       );
     }
@@ -760,30 +992,11 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       const days = rangeSeries(rangeDays, c);
       const today = dayStats(todayKey(), c);
       const hasAny = days.some(function (d) { return d.w > 0 || d.s > 0; });
-      const curW = currentStreak("w", c);
-      const curS = currentStreak("s", c);
       return h("Column", { fillWidth: true, gap: 16 },
-        h("Row", { fillWidth: true, alignItems: "end", gap: 12, wrap: true },
-          h("Column", { grow: 1, minWidth: 240, gap: 4 },
-            kicker("RHYTHM INSIGHTS"),
-            h("Text", { fontSize: 26, fontWeight: 600, letterSpacing: -0.65, singleLine: true }, tl("节律统计", "Rhythm insights")),
-            h("Text", { fontSize: 12, textColor: "textMuted", singleLine: true },
-              formatDate(new Date()) + " · " + tl("喝水连续 ", "Water streak ") + curW + tl(" 天", "d") + " · " + tl("站立连续 ", "Stand streak ") + curS + tl(" 天", "d"))
-          ),
-          h("Row", { gap: 6, alignItems: "center" },
-            h("Button", { variant: "soft", icon: "droplet", onClick: function () { changeWater(c.cup, c); } }, "+" + c.cup + " ml"),
-            h("Button", { variant: "soft", icon: "person-standing", onClick: function () { changeStand(1, c); } }, tl("+1 次", "+1 stand"))
-          )
-        ),
-        h("Row", { fillWidth: true, wrap: true, gap: 10, alignItems: "stretch" },
-          metricCard(tl("今日喝水", "Water today"), today.w, "ml", tl("目标 ", "goal ") + c.waterGoal + " ml", "accent"),
-          metricCard(tl("喝水连续", "Water streak"), curW, tl("天", "d"), tl("最佳 ", "best ") + bestStreak("w", c) + tl(" 天", "d"), "accent"),
-          metricCard(tl("今日站立", "Stands today"), today.s, tl("次", "×"), tl("目标 ", "goal ") + c.standGoal, "success"),
-          metricCard(tl("站立连续", "Stand streak"), curS, tl("天", "d"), tl("最佳 ", "best ") + bestStreak("s", c) + tl(" 天", "d"), "success")
-        ),
-        hasAny ? null : h("Row", { fillWidth: true, alignItems: "center", gap: 6, padding: [8, 10], background: "surfaceSubtle", radius: 8 },
-          h("Icon", { name: "info", fontSize: 12, textColor: "textMuted" }),
-          h("Text", { fontSize: 11.5, textColor: "textMuted", wrap: true },
+        h("Row", { fillWidth: true, justify: "center" }, protocolSummary(c, today)),
+        hasAny ? null : h("Row", { fillWidth: true, adaptColors: false, alignItems: "center", gap: 8, padding: [12, 16], background: pal.chip, borderWidth: 1, borderColor: pal.border, radius: 16 },
+          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted }),
+          h("Text", { fontSize: 12, textColor: pal.muted, wrap: true },
             tl("还没有记录。用右上角的 +250 ml 和 +1 开始今天的节律。", "No entries yet. Use +250 ml and +1 above to start today's rhythm."))
         ),
         controlsRow(c),
@@ -797,6 +1010,8 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       },
       render(env) {
         lang = env && env.lang === "en" ? "en" : "zh";
+        themeName = env && env.theme === "light" ? "light" : "dark";
+        pal = paletteFor(themeName);
         const c = config(env);
         const b = bucket(todayKey(), false);
         const cups = Math.floor(b.w / c.cup);
@@ -829,13 +1044,13 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 var rhythmTrackerTemplate = Template{
 	ID:               "sb-rhythm",
 	Name:             "Water & Stand Rhythm Tracker",
-	Style:            "Native Glass / Health Habit Menu Bar",
+	Style:            "Protocol Parameters / Native Glass Habit Card",
 	Category:         "life",
 	Icon:             "droplet",
 	Description:      "Record water and standing breaks from the menu bar, with streak tiles, 7/14/30-day curves, a month calendar and a daily log on a custom full-window detail page.",
 	RecommendedWidth: 324,
 	Tags:             []string{"health", "water", "standing", "habit", "count", "streak", "charts"},
-	Features:         []string{"material=\"glass\"", "Ring", "Chart(area)", "Chart(bar)", "$metrix.storage", "custom detail page", "$metrix.openDetail", "Segmented", "month calendar"},
-	DesignNotes:      "Daily totals live in one JSON document (400 days cap), with +/− logging from the panel and actions that also work on the full detail page. The detail page reuses Paper & Ink tokens and offers three inspection styles: curves with goal reference lines, a completion month calendar, and a compact daily log.",
+	Features:         []string{"material=\"glass\"", "gradient panel", "donut gauges", "inset parameter well", "Ring", "Chart(area)", "Chart(bar)", "$metrix.storage", "custom detail page", "$metrix.openDetail", "Segmented", "month calendar"},
+	DesignNotes:      "Adapted from the UImaxxing Protocol Parameters card: a single gradient panel, two donut gauges with tnum values, and an inset parameter well instead of nested cards. The narrow menubar keeps compact rows and quick +/− controls; the full detail page expands the same hierarchy into two gauges, two-column parameter wells, curves, calendar and log.",
 	Source:           BuiltinRhythmBar,
 }

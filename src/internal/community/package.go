@@ -176,6 +176,11 @@ func writeBundleEntries(zw *zip.Writer, prefix string, b WidgetBundle) error {
 			return err
 		}
 	}
+	if rm := strings.TrimSpace(b.Detail.Readme); rm != "" {
+		if err := writeZipFile(zw, prefix+"README.md", []byte(rm+"\n")); err != nil {
+			return err
+		}
+	}
 	if cl := strings.TrimSpace(b.Detail.Changelog); cl != "" {
 		if err := writeZipFile(zw, prefix+"CHANGELOG.md", []byte(cl+"\n")); err != nil {
 			return err
@@ -280,6 +285,11 @@ func parseBundleFromFiles(prefix string, files map[string][]byte) (WidgetBundle,
 	}
 	if sBytes, ok := files[prefix+srcName]; ok {
 		out.Detail.Source = string(sBytes)
+	}
+	if rmBytes, ok := files[prefix+"README.md"]; ok {
+		out.Detail.Readme = strings.TrimSpace(string(rmBytes))
+	} else if rmBytes, ok := files[prefix+"readme.md"]; ok {
+		out.Detail.Readme = strings.TrimSpace(string(rmBytes))
 	}
 	if clBytes, ok := files[prefix+"CHANGELOG.md"]; ok {
 		out.Detail.Changelog = strings.TrimSpace(string(clBytes))

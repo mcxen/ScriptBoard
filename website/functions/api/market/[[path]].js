@@ -152,10 +152,11 @@ async function getWidget(env, repo, branch, id, origin) {
   }
   const manifest = await manifestRes.json();
   const file = manifest.file || (manifest.kind === "bar" ? "widget.bar" : "widget.js");
-  const [srcRes, clRes, mockRes] = await Promise.all([
+  const [srcRes, clRes, mockRes, readmeRes] = await Promise.all([
     ghRaw(env, repo, `widgets/${id}/${file}`, branch),
     ghRaw(env, repo, `widgets/${id}/CHANGELOG.md`, branch),
     ghRaw(env, repo, `widgets/${id}/mock.json`, branch),
+    ghRaw(env, repo, `widgets/${id}/README.md`, branch),
   ]);
   if (!srcRes.ok) {
     return fail(502, `读取组件源码失败 (${srcRes.status})`);
@@ -170,6 +171,10 @@ async function getWidget(env, repo, branch, id, origin) {
   if (clRes.ok) {
     const clText = (await clRes.text()).trim();
     if (clText) payload.changelog = clText;
+  }
+  if (readmeRes.ok) {
+    const rmText = (await readmeRes.text()).trim();
+    if (rmText) payload.readme = rmText;
   }
   if (mockRes.ok) {
     try {
@@ -330,6 +335,7 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
     return fail(400, err.message);
   }
   const changelog = String(body.changelog ?? "").trim().slice(0, 32 * 1024);
+  const customReadme = String(body.readme ?? "").trim().slice(0, 64 * 1024);
   let mockText = "";
   if (body.mock !== undefined && body.mock !== null && body.mock !== "") {
     mockText = typeof body.mock === "string" ? body.mock.trim() : JSON.stringify(body.mock, null, 2);
@@ -446,6 +452,25 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
         content: changelog + "\n",
       });
     }
+    const readmeText = customReadme || buildWidgetReadme({
+      id,
+      kind,
+      name,
+      version,
+      author,
+      category,
+      permissions,
+      description,
+      changelog,
+      preview: manifest.preview || "",
+      previewDark: manifest.preview_dark || "",
+    });
+    treeItems.push({
+      path: `widgets/${id}/README.md`,
+      mode: "100644",
+      type: "blob",
+      content: readmeText.trimEnd() + "\n",
+    });
     if (mockText) {
       treeItems.push({
         path: `widgets/${id}/mock.json`,
@@ -682,6 +707,43 @@ function randomHex(bytes) {
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function buildWidgetReadme({ id, kind, name, version, author, category, permissions, description, changelog, preview, previewDark }) {
+  const lines = [
+    `# ${name}`,
+    "",
+  ];
+  if (description) {
+    lines.push(description, "");
+  }
+  lines.push(
+    "| Field | Value |",
+    "| --- | --- |",
+    `| ID | \`${id}\` |`,
+    `| Kind | \`${kind}\` |`,
+    `| Version | \`${version}\` |`,
+    `| Author | ${author} |`,
+    `| Category | \`${category}\` |`,
+    `| Permissions | ${permissions.length ? permissions.map((p) => `\`${p}\``).join(", ") : "none"} |`,
+    "",
+  );
+  if (preview || previewDark) {
+    lines.push("## Preview", "");
+    if (preview) lines.push(`![Light Preview](./${preview})`);
+    if (previewDark) lines.push(`![Dark Preview](./${previewDark})`);
+    lines.push("");
+  }
+  lines.push(
+    "## Install",
+    "",
+    `Open **ScriptBoard → 社区 (Community)**, search for \`${id}\` (or **${name}**), and click **安装到本地 (Install)**.`,
+    "",
+  );
+  if (changelog) {
+    lines.push("## Changelog", "", changelog, "");
+  }
+  return lines.join("\n");
 }
 
 function allowRate(ip) {

@@ -13,7 +13,7 @@ const barDetailMaxWidth float32 = 1120
 func (a *app) barFullDetailView(id string, compact bool) {
 	a.pageFullTracked("full:bar:"+id, compact, func() {
 		ui.Dynamic(func() {
-			a.trackUI()
+			a.trackBarUI()
 			sc, ok := a.store.Script(id)
 			if !ok {
 				card().Children(func() {

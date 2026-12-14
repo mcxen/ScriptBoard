@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -313,6 +314,9 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 	cursor := mygo.Screen.CursorScreenPoint()
 	trayBounds := t.Bounds()
 	_, useAnchoredFlyout, pos := resolveTargetDisplay(displays, pref, cursor, trayBounds, panelW, panelH)
+	if os.Getenv("SCRIPTBOARD_FLYOUT_FORCE") != "" {
+		useAnchoredFlyout = true
+	}
 
 	vib := barMaterialVibrancy(material)
 	if useAnchoredFlyout {

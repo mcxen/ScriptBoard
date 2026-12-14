@@ -38,7 +38,10 @@ import (
 // with post, so the view never waits for the network.
 type app struct {
 	rev *ui.Signal[uint64] // reactive revision bumped on state changes
-	win *mygo.Window       // nil in tests, where runs happen inline
+	// barRev is the revision of the .bar surfaces alone, so a component's own
+	// refresh repaints its panel without rebuilding the rest of the app.
+	barRev *ui.Signal[uint64]
+	win    *mygo.Window // nil in tests, where runs happen inline
 	// bars are the icons of the cards in the menu bar, by script ID, and barSig
 	// what each shows, so that an unchanged icon is not drawn again.
 	bars   map[string]*mygo.Tray
@@ -221,6 +224,7 @@ type app struct {
 	barSourceSig          map[string]string
 	barTrays              map[string]*mygo.Tray
 	barTraySig            map[string]string
+	barTrayIconSig        map[string]string
 	barFlyouts            map[string]*mygo.Window
 	barFlyoutActive       map[string]bool
 	barFlyoutClosedAt     map[string]time.Time
@@ -239,6 +243,7 @@ type app struct {
 	barOverlayID          string
 	barMoreOpen           bool
 	barInputDrafts        map[string]map[string]string
+	inputDrafts           map[string]*inputDraft
 	barCookieOpen         bool
 	barCookieURL          string
 	barCookieInput        string
@@ -343,10 +348,12 @@ func newApp(dir string, offline bool) (*app, error) {
 		barSourceSig:      map[string]string{},
 		barTrays:          map[string]*mygo.Tray{},
 		barTraySig:        map[string]string{},
+		barTrayIconSig:    map[string]string{},
 		barFlyouts:        map[string]*mygo.Window{},
 		barFlyoutActive:   map[string]bool{},
 		barFlyoutClosedAt: map[string]time.Time{},
 		barInputDrafts:    map[string]map[string]string{},
+		inputDrafts:       map[string]*inputDraft{},
 		desktopWins:       map[string]*mygo.Window{},
 		desktopWinSig:     map[string]string{},
 	}
@@ -581,6 +588,19 @@ func (a *app) syncAppearanceState(updateNative bool) {
 
 // post runs fn on the main thread.
 func (a *app) post(fn func()) {
+	a.postWaking(fn, a.bump)
+}
+
+// postBar runs fn on the main thread for a .bar component update and wakes
+// only the bar surfaces. A component living in the menu bar refreshes on its
+// own timer; waking the app's whole revision for that rebuilt the main window
+// and every other view on each fetch settling, which is what made a component
+// with a slow or half-failing network stall the app.
+func (a *app) postBar(fn func()) {
+	a.postWaking(fn, a.bumpBar)
+}
+
+func (a *app) postWaking(fn func(), wake func()) {
 	if a.win == nil {
 		a.headlessMu.Lock()
 		if a.headlessClosed {
@@ -595,13 +615,13 @@ func (a *app) post(fn func()) {
 		a.headlessMu.Unlock()
 		fn()
 		if a.revMounted.Load() {
-			a.bump()
+			wake()
 		}
 		return
 	}
 	a.win.Update(func() {
 		fn()
-		a.bump()
+		wake()
 	})
 }
 

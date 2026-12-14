@@ -95,7 +95,7 @@ func (a *app) barView(compact bool) {
 	}
 
 	ui.DynamicOn(func() barShellKey {
-		a.trackUI()
+		a.trackBarUI()
 		_, selected := resolveSelection()
 		k := barShellKey{
 			skin:    skinSig.Get(),
@@ -130,7 +130,7 @@ func (a *app) barView(compact bool) {
 			}
 			sc.Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Dynamic(func() {
-					a.trackUI()
+					a.trackBarUI()
 					all, _ := resolveSelection()
 					filtered := filterScripts(all)
 					ui.Column().Style(s.Width(s.Fill), s.Padding(pad(true)), s.Gap(12)).Children(func() {
@@ -155,7 +155,7 @@ func (a *app) barView(compact bool) {
 		}, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Dynamic(func() {
-					a.trackUI()
+					a.trackBarUI()
 					if a.barImportOpen {
 						ui.Column().Style(s.Padding(16, 20, 0, 20)).Children(func() {
 							a.barImportBox(p)
@@ -183,7 +183,7 @@ func (a *app) barRailShell(p palette, resolveSelection func() ([]store.Script, *
 		ui.Text(tr("概览")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
 		ui.Spacer()
 		ui.Dynamic(func() {
-			a.trackUI()
+			a.trackBarUI()
 			all, _ := resolveSelection()
 			ui.Textf("%d", len(all)).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 		})
@@ -191,7 +191,7 @@ func (a *app) barRailShell(p palette, resolveSelection func() ([]store.Script, *
 
 	ui.ScrollView().TrackScroll(a.scrollState("bar:rail")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 		ui.Dynamic(func() {
-			a.trackUI()
+			a.trackBarUI()
 			all, _ := resolveSelection()
 			filtered := filterScripts(all)
 			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
@@ -507,20 +507,13 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		a.barPreviewStageWithMeta(p, curSC, curSp, curSnap, curPl, curSub, compact)
 	}
 
-	inspector := func() {
-		curSC, ok := a.store.Script(sc.ID)
-		if !ok {
-			curSC = sc
-		}
-		curSp, _, _, _ := a.barSnapshotForTheme(curSC, a.barPreviewTheme)
-		curPl := a.barPlacement(curSC.ID)
-		a.barInspectorSections(p, curSC, curSp, curPl)
-	}
-
 	if compact {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
-			previewStage()
-			inspector()
+			ui.Dynamic(func() {
+				a.trackBarUI()
+				previewStage()
+			})
+			a.barInspectorSectionsSplit(p, sc.ID)
 		})
 		return
 	}
@@ -532,17 +525,14 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(func() {
 				ui.Dynamic(func() {
-					a.trackUI()
+					a.trackBarUI()
 					previewStage()
 				})
 			})
 		}, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:" + sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
-					ui.Dynamic(func() {
-						a.trackUI()
-						inspector()
-					})
+					a.barInspectorSectionsSplit(p, sc.ID)
 				})
 			})
 		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -612,6 +602,108 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 				Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Padding(10, 0, 0, 0))
 		}
 	})
+}
+
+// barInspectorSectionsSplit renders each inspector section with isolated reactivity so
+// background component refreshes never rebuild active text/password input fields.
+func (a *app) barInspectorSectionsSplit(p palette, scID string) {
+	resolveSpec := func() (store.Script, bar.Spec, bool) {
+		curSC, ok := a.store.Script(scID)
+		if !ok && a.draft.ID == scID {
+			curSC, ok = a.draft, true
+		}
+		if !ok {
+			return store.Script{}, bar.Spec{}, false
+		}
+		curSp, err := a.barSpecOf(curSC)
+		if err != nil {
+			return store.Script{}, bar.Spec{}, false
+		}
+		return curSC, curSp, true
+	}
+
+	resolve := func() (store.Script, bar.Spec, store.BarPlacement, bool) {
+		curSC, ok := a.store.Script(scID)
+		if !ok && a.draft.ID == scID {
+			curSC, ok = a.draft, true
+		}
+		if !ok {
+			return store.Script{}, bar.Spec{}, store.BarPlacement{}, false
+		}
+		curSp, _, _, instErr := a.barSnapshotForTheme(curSC, a.barPreviewTheme)
+		if instErr != nil {
+			return store.Script{}, bar.Spec{}, store.BarPlacement{}, false
+		}
+		curPl := a.barPlacement(curSC.ID)
+		return curSC, curSp, curPl, true
+	}
+
+	ui.Dynamic(func() {
+		a.trackBarUI()
+		curSC, _, curPl, ok := resolve()
+		if ok && curPl.Enabled {
+			a.barPlacementSection(pal(), curSC.ID, curPl)
+		}
+	})
+
+	type barInputsKey struct {
+		skin   string
+		mode   string
+		lang   string
+		id     string
+		schema string
+	}
+	ui.DynamicOn(func() barInputsKey {
+		a.trackBarUI()
+		_, curSp, ok := resolveSpec()
+		k := barInputsKey{
+			skin: skinSig.Get(),
+			mode: themeModeSig.Get(),
+			lang: langSig.Get(),
+			id:   scID,
+		}
+		if ok {
+			k.schema = barInputsSchemaKey(curSp.Inputs)
+		}
+		return k
+	}, func(k barInputsKey) {
+		if k.schema == "" {
+			return
+		}
+		curSC, curSp, _, ok := resolve()
+		if ok && len(curSp.Inputs) > 0 {
+			a.barInputsSection(pal(), curSC.ID, curSp)
+		}
+	})
+
+	ui.Dynamic(func() {
+		a.trackBarUI()
+		curSC, curSp, _, ok := resolve()
+		if !ok {
+			return
+		}
+		if len(curSp.Credentials) > 0 {
+			a.barCredentialsSection(p, curSC.ID, curSp)
+		}
+		if len(curSp.Permissions) > 0 || a.barCookieCount(curSC.ID) > 0 {
+			a.barCookiesSection(p, curSC.ID, curSp)
+		}
+		a.barSourceSection(p, curSC, curSp)
+	})
+}
+
+func barInputsSchemaKey(inputs []bar.InputSpec) string {
+	if len(inputs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, in := range inputs {
+		fmt.Fprintf(&b, "%s|%s|%s|%s|%s|%v|%d;", in.Name, in.Type, in.Label, in.Default, in.Help, in.Required, len(in.Options))
+		for _, o := range in.Options {
+			fmt.Fprintf(&b, "%s=%s,", o.Value, o.Label)
+		}
+	}
+	return b.String()
 }
 
 // barInspectorSections renders placement, inputs, credentials, cookies, and source sections for a .bar component.
@@ -928,58 +1020,64 @@ func (a *app) barInputsSection(p palette, id string, sp bar.Spec) {
 					switch in.Type {
 					case "select":
 						if len(in.Options) > 0 {
-							selIdx := 0
-							labels := make([]string, len(in.Options))
-							for i, opt := range in.Options {
-								labels[i] = trMeta(opt.Label)
-								if opt.Value == curVal {
-									selIdx = i
+							ui.Dynamic(func() {
+								a.trackBarUI()
+								liveVal := a.barInputs(id, sp)[in.Name]
+								selIdx := 0
+								labels := make([]string, len(in.Options))
+								for i, opt := range in.Options {
+									labels[i] = trMeta(opt.Label)
+									if opt.Value == liveVal {
+										selIdx = i
+									}
 								}
-							}
-							dropdown(&selIdx, func() {
-								a.setBarInput(id, in.Name, in.Options[selIdx].Value)
-								a.bump()
-							}, labels...)
+								dropdown(&selIdx, func() {
+									a.setBarInput(id, in.Name, in.Options[selIdx].Value)
+									a.bump()
+								}, labels...)
+							})
 						}
 					case "boolean":
-						on := strings.EqualFold(curVal, "true") || curVal == "1"
-						sw(&on, func() {
-							v := "false"
-							if on {
-								v = "true"
-							}
-							a.setBarInput(id, in.Name, v)
-							a.bump()
+						ui.Dynamic(func() {
+							a.trackBarUI()
+							liveVal := a.barInputs(id, sp)[in.Name]
+							on := strings.EqualFold(liveVal, "true") || liveVal == "1"
+							sw(&on, func() {
+								v := "false"
+								if on {
+									v = "true"
+								}
+								a.setBarInput(id, in.Name, v)
+								a.bump()
+							})
 						})
 					default:
-						if _, ok := drafts[in.Name]; !ok {
-							drafts[in.Name] = curVal
-						}
-						dVal := drafts[in.Name]
-						dirty := dVal != curVal
+						scopeKey := "bar:" + id + ":" + in.Name
+						st := a.ensureInputDraft(scopeKey, curVal)
+						a.syncInputDraft(scopeKey, curVal)
+						drafts[in.Name] = st.draft.Peek()
 						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 							onCh := func() {
-								drafts[in.Name] = dVal
-								a.bump()
+								drafts[in.Name] = st.draft.Peek()
 							}
 							onSub := func() {
-								drafts[in.Name] = dVal
-								a.setBarInput(id, in.Name, dVal)
+								val := st.draft.Peek()
+								drafts[in.Name] = val
+								st.committed.Set(val)
+								a.setBarInput(id, in.Name, val)
 								a.bump()
 							}
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								if in.Type == "password" {
-									passwordInput(&dVal, in.Default, onCh).OnSubmit(onSub).Style(s.Width(s.Fill))
-								} else {
-									textInput(&dVal, in.Default, onCh).OnSubmit(onSub).Style(s.Width(s.Fill))
-								}
+								boundTextInput(st.draft, in.Default, in.Type == "password", onCh).
+									OnSubmit(onSub).
+									Key("bar-in-field:" + id + ":" + in.Name).
+									Style(s.Width(s.Fill))
 							})
-							if dirty {
-								primaryBtn(tr("应用")).OnClick(func() {
-									a.setBarInput(id, in.Name, dVal)
-									a.bump()
-								})
-							}
+							ui.Show(func() bool {
+								return st.draft.Get() != st.committed.Get()
+							}, func() {
+								primaryBtn(tr("应用")).OnClick(onSub)
+							})
 						})
 					}
 
@@ -1095,8 +1193,8 @@ func (a *app) componentCookiesSection(p palette, id, defaultURL string) {
 		})
 
 		if a.barCookieOpen {
-			textInput(&a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）"), a.bump).Key("bar-cookie-url:" + id).Style(s.Width(s.Fill))
-			textArea(&a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3, a.bump).Key("bar-cookie-in:" + id).Style(s.Font("monospace"), s.FontSize(fsSmall))
+			textInput(&a.barCookieURL, tr("目标地址（粘贴 curl 时可留空）"), nil).Key("bar-cookie-url:" + id).Style(s.Width(s.Fill))
+			textArea(&a.barCookieInput, tr("粘贴 curl 命令或 Cookie 字符串（如 a=1; b=2）"), 3, nil).Key("bar-cookie-in:" + id).Style(s.Font("monospace"), s.FontSize(fsSmall))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 				primaryBtn(tr("导入并刷新")).OnClick(func() {
 					n, err := a.importBarCookies(id, a.barCookieURL, a.barCookieInput)
@@ -1418,41 +1516,144 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 		})
 	}
 
-	inspector := func() {
-		curSC, meta, _, idx, _, st, pl, inBar, _, _ := resolveScriptState()
+	if compact {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
+			ui.Dynamic(func() {
+				a.trackBarUI()
+				previewStage()
+			})
+			a.scriptMenuInspectorSplit(p, sc.ID)
+		})
+		return
+	}
+
+	if a.barStagePercent <= 0 {
+		a.barStagePercent = 68
+	}
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 20)).Children(func() {
+		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(func() {
+				ui.Dynamic(func() {
+					a.trackBarUI()
+					previewStage()
+				})
+			})
+		}, func() {
+			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:" + sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
+					a.scriptMenuInspectorSplit(p, sc.ID)
+				})
+			})
+		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
+	})
+}
+
+// scriptMenuInspectorSplit isolates varRow from background bar UI refreshes so
+// typing into script parameter fields never loses focus.
+func (a *app) scriptMenuInspectorSplit(p palette, scID string) {
+	resolve := func() (store.Script, engine.Meta, []int, *runState, store.BarPlacement, bool, bool) {
+		curSC, ok := a.store.Script(scID)
+		if !ok {
+			return store.Script{}, engine.Meta{}, nil, nil, store.BarPlacement{}, false, false
+		}
+		meta, metaErr := a.metaOf(curSC)
+		idx, vals := a.viewOf(curSC.ID, meta.Dims)
+		st := &runState{err: metaErr}
+		if metaErr == nil {
+			st = a.ensure(a.runKeyOf(curSC.ID, curSC, meta, vals), curSC, vals)
+		}
+		pl := a.scriptDockPlacement(curSC.ID)
+		inBar := a.menuBarOn(curSC.ID)
+		return curSC, meta, idx, st, pl, inBar, true
+	}
+
+	ui.Dynamic(func() {
+		a.trackBarUI()
+		curSC, _, _, st, pl, inBar, ok := resolve()
+		if !ok {
+			return
+		}
+		a.scriptMenuPlacementSection(pal(), curSC, st.res, pl, inBar)
+	})
+
+	resolveMeta := func() (store.Script, engine.Meta, bool) {
+		curSC, ok := a.store.Script(scID)
+		if !ok {
+			return store.Script{}, engine.Meta{}, false
+		}
+		meta, _ := a.metaOf(curSC)
+		return curSC, meta, true
+	}
+
+	type varsBlockKey struct {
+		skin    string
+		mode    string
+		lang    string
+		id      string
+		schema  string
+		hasDims bool
+	}
+	ui.DynamicOn(func() varsBlockKey {
+		a.trackBarUI()
+		_, meta, ok := resolveMeta()
+		k := varsBlockKey{
+			skin: skinSig.Get(),
+			mode: themeModeSig.Get(),
+			lang: langSig.Get(),
+			id:   scID,
+		}
+		if ok {
+			k.schema = varsSchemaKey(meta.Vars)
+			k.hasDims = len(meta.Dims) > 0
+		}
+		return k
+	}, func(k varsBlockKey) {
+		if k.schema == "" && !k.hasDims {
+			return
+		}
+		cp := pal()
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(tr("输入参数")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(cp.muted))
+			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(cp.card), s.BorderWidth(1), s.BorderColor(cp.border), s.Padding(12), s.Gap(10)).Children(func() {
+				if k.schema != "" {
+					curSC, meta, _, _, _, _, ok := resolve()
+					if ok && len(meta.Vars) > 0 {
+						a.varRow(curSC, meta)
+					}
+				}
+				if k.hasDims {
+					ui.Dynamic(func() {
+						a.trackBarUI()
+						_, meta, idx, _, _, _, ok := resolve()
+						if ok && len(meta.Dims) > 0 {
+							a.dimRow(idx, meta.Dims)
+						}
+					})
+				}
+			})
+		})
+	})
+
+	ui.Dynamic(func() {
+		a.trackBarUI()
+		curSC, meta, _, _, _, _, ok := resolve()
+		if !ok {
+			return
+		}
+		cp := pal()
+		if len(meta.Sources) > 0 || a.barCookieCount(curSC.ID) > 0 {
+			a.componentCookiesSection(cp, curSC.ID, firstSourceURL(meta))
+		}
 		ver := meta.Version
 		if ver == "" {
 			ver = "1.0"
 		}
-		a.scriptMenuPlacementSection(p, curSC, st.res, pl, inBar)
-
-		// Inputs: script vars and dimensions
-		if len(meta.Vars) > 0 || len(meta.Dims) > 0 {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Text(tr("输入参数")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
-				ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(10)).Children(func() {
-					if len(meta.Vars) > 0 {
-						a.varRow(curSC, meta)
-					}
-					if len(meta.Dims) > 0 {
-						a.dimRow(idx, meta.Dims)
-					}
-				})
-			})
-		}
-
-		// Cookie session (unified with .bar components)
-		if len(meta.Sources) > 0 || a.barCookieCount(curSC.ID) > 0 {
-			a.componentCookiesSection(p, curSC.ID, firstSourceURL(meta))
-		}
-
-		// Source info
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
-			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(cp.muted))
+			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(cp.card), s.BorderWidth(1), s.BorderColor(cp.border), s.Padding(12), s.Gap(8)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 					ui.Textf("%s · v%s", originLabel(a.originOf(curSC)), ver).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Grow(1), s.MinWidth(0))
-					chip(tr("脚本"), p.muted, p.chip)
+					chip(tr("脚本"), cp.muted, cp.chip)
 					toggleLbl := tr("展开")
 					if a.barSourceOpen {
 						toggleLbl = tr("收起")
@@ -1466,7 +1667,7 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 					return
 				}
 				if meta.Description != "" {
-					ui.Text(meta.Description).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+					ui.Text(meta.Description).Style(s.FontSize(fsTiny), s.TextColor(cp.muted))
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 					btn(tr("在组件管理中编辑")).OnClick(func() {
@@ -1480,37 +1681,6 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 				})
 			})
 		})
-	}
-
-	if compact {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
-			previewStage()
-			inspector()
-		})
-		return
-	}
-
-	if a.barStagePercent <= 0 {
-		a.barStagePercent = 68
-	}
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 20)).Children(func() {
-		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(func() {
-				ui.Dynamic(func() {
-					a.trackUI()
-					previewStage()
-				})
-			})
-		}, func() {
-			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:" + sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
-					ui.Dynamic(func() {
-						a.trackUI()
-						inspector()
-					})
-				})
-			})
-		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 

@@ -57,6 +57,7 @@ type IndexResponse struct {
 type WidgetDetail struct {
 	Manifest  Widget          `json:"manifest"`
 	Source    string          `json:"source"`
+	Readme    string          `json:"readme,omitempty"`
 	Changelog string          `json:"changelog,omitempty"`
 	Mock      json.RawMessage `json:"mock,omitempty"`
 	GitHubURL string          `json:"github_url,omitempty"`
@@ -73,6 +74,7 @@ type PublishRequest struct {
 	Icon           string          `json:"icon,omitempty"`
 	Description    string          `json:"description,omitempty"`
 	Source         string          `json:"source"`
+	Readme         string          `json:"readme,omitempty"`
 	Changelog      string          `json:"changelog,omitempty"`
 	Mock           json.RawMessage `json:"mock,omitempty"`
 	PreviewPNG     string          `json:"preview_png,omitempty"`
@@ -201,6 +203,9 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 			return out, err
 		}
 		out.Source = string(sData)
+		if rmData, err := c.fetchURL(ctx, http.MethodGet, base+"/README.md", nil, "text/plain, */*"); err == nil {
+			out.Readme = string(rmData)
+		}
 		if clData, err := c.fetchURL(ctx, http.MethodGet, base+"/CHANGELOG.md", nil, "text/plain, */*"); err == nil {
 			out.Changelog = string(clData)
 		}

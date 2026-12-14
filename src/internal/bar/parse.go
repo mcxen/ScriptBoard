@@ -398,10 +398,19 @@ func OriginAllowed(rawURL string, allowed []string) error {
 			continue
 		}
 		aScheme := strings.ToLower(au.Scheme)
-		if aScheme != scheme || effectivePort(aScheme, au.Port()) != port {
+		if aScheme != scheme {
 			continue
 		}
 		aHost := strings.ToLower(au.Hostname())
+		if aHost == "*" {
+			if p := au.Port(); p != "" && p != port {
+				continue
+			}
+			return nil
+		}
+		if effectivePort(aScheme, au.Port()) != port {
+			continue
+		}
 		if strings.HasPrefix(aHost, "*.") {
 			suffix := aHost[1:]
 			if len(suffix) > 1 && strings.HasSuffix(host, suffix) && len(host) > len(suffix) {

@@ -83,6 +83,7 @@ func (a *app) syncBarMenuBar() {
 	if a.barTrays == nil {
 		a.barTrays = map[string]*mygo.Tray{}
 		a.barTraySig = map[string]string{}
+		a.barTrayIconSig = map[string]string{}
 	}
 	if a.barFlyouts == nil {
 		a.barFlyouts = map[string]*mygo.Window{}
@@ -110,6 +111,42 @@ func (a *app) syncBarMenuBar() {
 		}
 	}
 	a.syncFloatingBar()
+}
+
+// syncBarMenuBarFor refreshes the menu bar item of one component after it
+// reported a new snapshot. The full pass above runs when the set of placed
+// components changes; a component that refreshes on a timer or a slow network
+// must not walk every component's tray, nor redraw the icons of the others.
+func (a *app) syncBarMenuBarFor(id string) {
+	if a.win == nil || id == "" {
+		return
+	}
+	if a.barTrays == nil {
+		a.barTrays = map[string]*mygo.Tray{}
+		a.barTraySig = map[string]string{}
+		a.barTrayIconSig = map[string]string{}
+	}
+	if a.barFlyouts == nil {
+		a.barFlyouts = map[string]*mygo.Window{}
+	}
+	sc, ok := a.store.Script(id)
+	if !ok || !sc.IsBar() {
+		return
+	}
+	pl := a.barPlacement(id)
+	if !pl.Enabled || !pl.MenuBar {
+		if t, ok := a.barTrays[id]; ok {
+			t.Destroy()
+			delete(a.barTrays, id)
+			delete(a.barTraySig, id)
+			if f, ok := a.barFlyouts[id]; ok {
+				f.Close()
+				delete(a.barFlyouts, id)
+			}
+		}
+		return
+	}
+	a.showBarInMenuBar(sc, pl)
 }
 
 func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
@@ -148,12 +185,17 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 
 	kind := mode + "\x00"
 	sig := fmt.Sprintf("%s%q|%q|%q|%v|%s|%v", kind, title, tip, iconName, isTemplate, menuSig.String(), a.set.Offline)
+	// iconSig covers the icon alone: a component whose title or tooltip follows
+	// its data (a rating, a quote) would otherwise rebuild the status item's
+	// image on every refresh, which is native memory the app never gets back.
+	iconSig := fmt.Sprintf("%q|%v|%v", iconName, isTemplate, a.set.Offline)
 
 	if t, ok := a.barTrays[sc.ID]; ok {
 		if !strings.HasPrefix(a.barTraySig[sc.ID], kind) {
 			t.Destroy()
 			delete(a.barTrays, sc.ID)
 			delete(a.barTraySig, sc.ID)
+			delete(a.barTrayIconSig, sc.ID)
 			if f, ok := a.barFlyouts[sc.ID]; ok {
 				f.Close()
 				delete(a.barFlyouts, sc.ID)
@@ -165,7 +207,10 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 			if a.barTraySig[sc.ID] == sig {
 				return
 			}
-			_ = t.SetIcon(a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate), isTemplate)
+			if a.barTrayIconSig[sc.ID] != iconSig {
+				_ = t.SetIcon(a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate), isTemplate)
+				a.barTrayIconSig[sc.ID] = iconSig
+			}
 			t.SetTitle(title)
 			t.SetToolTip(tip)
 			if mode == "menu" || runtime.GOOS == "linux" {
@@ -188,6 +233,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 		log.Printf("bar menu bar: %v", err)
 		return
 	}
+	log.Printf("DEBUG tray created id=%s bounds=%+v", sc.ID, t.Bounds())
 	if mode == "menu" || runtime.GOOS == "linux" {
 		// Linux AppIndicator only supports menus (no click callbacks).
 		t.SetMenu(a.barTrayMenu(sc.ID, t, mode != "menu"))
@@ -205,6 +251,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 	}
 	a.barTrays[sc.ID] = t
 	a.barTraySig[sc.ID] = sig
+	a.barTrayIconSig[sc.ID] = iconSig
 }
 
 func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.Menu {
@@ -297,6 +344,9 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	if a.barFlyouts == nil {
 		a.barFlyouts = map[string]*mygo.Window{}
 	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	log.Printf("DEBUG toggle %s existing=%v heap=%dMB goroutines=%d", id, a.barFlyouts[id] != nil, ms.HeapAlloc>>20, runtime.NumGoroutine())
 	if f, ok := a.barFlyouts[id]; ok {
 		f.Close()
 		return
@@ -327,7 +377,7 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 		vib := c.Vibrancy()
 		c.Root().Style(s.Background(s.Transparent))
 		ui.Dynamic(func() {
-			a.trackUI()
+			a.trackBarUI()
 			applySkin()
 			sc, ok := a.store.Script(id)
 			if !ok {

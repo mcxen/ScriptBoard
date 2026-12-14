@@ -91,6 +91,26 @@ func TestOriginAllowed(t *testing.T) {
 			t.Errorf("expected rejected for %s", u)
 		}
 	}
+
+	wild := []string{"http://*", "https://*:8443"}
+	for _, u := range []string{
+		"http://127.0.0.1:3425/v1/magpie/quotas",
+		"http://121.40.88.21:6342/v1/magpie/quotas",
+		"http://example.com/api",
+		"https://magpie.example.com:8443/v1/magpie/quotas",
+	} {
+		if err := OriginAllowed(u, wild); err != nil {
+			t.Errorf("expected wildcard allowed for %s, got %v", u, err)
+		}
+	}
+	for _, u := range []string{
+		"https://magpie.example.com/v1/magpie/quotas",
+		"file:///etc/passwd",
+	} {
+		if err := OriginAllowed(u, wild); err == nil {
+			t.Errorf("expected wildcard rejected for %s", u)
+		}
+	}
 }
 
 func mockOpenMeteoClient(calls *atomic.Int32) *http.Client {

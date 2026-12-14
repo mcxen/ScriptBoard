@@ -24,6 +24,8 @@
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
     const POSTER_REFERER = "https://movie.douban.com/";
     const STORAGE_KEY = "douban_daily_poster_cache_v1";
+    const FETCH_TIMEOUT_MS = 6000;
+    const DETAIL_FAIL_BACKOFF_MS = 3 * 60 * 1000;
     const DOUBAN_TRAY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5H19.5"/><rect x="6.5" y="8.8" width="11" height="5.4" rx="1.1"/><path d="M9.2 14.4L10.4 18.8"/><path d="M14.8 14.4L13.6 18.8"/><path d="M3.5 19H20.5"/></svg>';
 
     const OFFLINE_SAMPLES = [
@@ -160,6 +162,8 @@
     let usingSample = false;
     let detailCache = {};
     let detailLoading = {};
+    let detailActive = 0;
+    let detailFailedAt = {};
     let loadedStorage = false;
     let lastLang = "zh";
     let lastOffline = false;
@@ -346,13 +350,20 @@
     }
 
     async function fetchDoubanJSON(url, referer) {
-      const res = await fetch(url, {
+      const opts = {
         headers: {
           "User-Agent": UA,
           "Referer": referer || "https://m.douban.com/movie/",
           "Accept": "application/json, text/plain, */*"
         }
-      });
+      };
+      // Cap each read below the host's own timeout: on a bad network a stalled
+      // socket has to give up and fall back to the cached card, not keep the
+      // panel spinning.
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+        opts.signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+      }
+      const res = await fetch(url, opts);
       if (!res.ok) {
         throw new Error("HTTP " + res.status);
       }
@@ -364,7 +375,15 @@
       const existing = detailCache[movie.id];
       if (existing && existing.intro) return;
       if (detailLoading[movie.id]) return;
+      // One detail read at a time: pressing "next" on a slow network would
+      // otherwise pile up a request per press, each finishing minutes later and
+      // repainting the card for a movie the user has already scrolled past.
+      if (detailActive >= 1) return;
+      const failedAt = detailFailedAt[movie.id];
+      if (failedAt && Date.now() - failedAt < DETAIL_FAIL_BACKOFF_MS) return;
+      detailActive++;
       detailLoading[movie.id] = true;
+      let merged = false;
       try {
         const url = "https://m.douban.com/rexxar/api/v2/movie/" + encodeURIComponent(movie.id);
         const j = await fetchDoubanJSON(url, "https://m.douban.com/movie/subject/" + movie.id + "/");
@@ -381,13 +400,19 @@
             rating: (j.rating && j.rating.value) ? Number(j.rating.value) : movie.rating,
             ratingCount: (j.rating && j.rating.count) ? Number(j.rating.count) : movie.ratingCount
           };
+          delete detailFailedAt[movie.id];
+          merged = true;
           saveCacheToStorage();
         }
       } catch (_) {
-        // Detail enrichment is best-effort; card still shows quote & subtitle.
+        // Detail enrichment is best-effort; the card still shows quote & subtitle.
+        detailFailedAt[movie.id] = Date.now();
       } finally {
+        detailActive--;
         detailLoading[movie.id] = false;
-        $metrix.invalidate();
+        // Only a merge changes what the panel shows; an invalidate per failed
+        // attempt was a repaint per request on a network that never answers.
+        if (merged) $metrix.invalidate();
       }
     }
 
@@ -420,6 +445,7 @@
           for (let i = 0; i < arr.length; i++) {
             const m = normalizeMovie(arr[i], pool);
             if (!m || seen[m.id]) continue;
+            // Filter out unrated items unless in hot list
             if (pool !== "hot" && m.rating > 0 && m.rating < 7.5) continue;
             seen[m.id] = true;
             target.push(m);
@@ -431,6 +457,7 @@
         collect(results[2], "fun", funList);
         collect(results[3], "hot", hotList);
 
+        // Interleave top / fun / hot so "all" feels varied and lively
         const tShuf = shuffleArray(topList);
         const fShuf = shuffleArray(funList);
         const hShuf = shuffleArray(hotList);
@@ -445,6 +472,9 @@
         if (merged.length > 0) {
           movies = merged;
           usingSample = false;
+          // The catalog came back: whatever failed to enrich before is worth
+          // another try.
+          detailFailedAt = {};
           const list = visibleList();
           if (forceRandom && list.length > 1) {
             currentIndex = Math.floor(Math.random() * list.length);
@@ -589,6 +619,7 @@
       const synopsis = m.intro || m.quote || m.subtitle || tr("点击查看豆瓣影片详情。", "Tap to inspect full movie details.");
       const loadingDetail = !!detailLoading[m.id] && !m.intro;
 
+      // Editorial split: vertical poster cover (left) + rating & metadata (right)
       children.push(
         h("Row", { fillWidth: true, gap: 14, alignItems: "start" },
           h("Image", {
@@ -648,6 +679,7 @@
 
       children.push($ui.divider());
 
+      // Synopsis block
       children.push(
         h("Column", { fillWidth: true, gap: 4 },
           h("Row", { fillWidth: true, alignItems: "center" },
@@ -666,6 +698,7 @@
 
       children.push($ui.divider());
 
+      // Bottom switcher bar: Prev / index / Next + Random + Detail
       children.push(
         h("Row", { fillWidth: true, alignItems: "center", gap: 4 },
           $ui.iconButton({
