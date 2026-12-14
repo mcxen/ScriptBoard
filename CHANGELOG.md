@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.35
+
+- Stable Input Focus While Editing Component Parameters (`src/vars_app.go`, `src/bar_view.go`, `src/editor.go`, `src/bar_manager.go`, `src/app.go`, `src/bar_inputs_focus_test.go`):
+  - **Persistent Draft Signals & Isolated Splits**: `.bar` `<inputs>`, `.js` `vars`, and Cookie input fields keep persistent draft signals, toggle the Apply button in-place without calling `a.bump()` per keystroke, and isolate input sections from background component refreshes across `/bar` and `/edit`.
+- Magpie Monitor Widgets & Wildcard Network Permissions (`docs/examples/magpie-quotas.bar`, `docs/examples/magpie-quotas.js`, `src/internal/bar/parse.go`, `src/internal/barui/magpie_quotas_test.go`):
+  - **Magpie Quota Monitors**: Added `.bar` and `.js` Magpie provider quota monitors with local and remote gateway URL/key inputs, pool drill-down, and 7-day trend chart.
+  - **Wildcard Scheme Origins**: `.bar` `<network>` permissions now support `http://*` and `https://*` alongside exact/wildcard host patterns.
+- Community Market `README.md` Support (`website/functions/api/market/[[path]].js`, `src/internal/community/client.go`, `src/internal/community/package.go`):
+  - Generates and preserves `README.md` when publishing or packaging community widgets.
+- Rhythm & Desktop Widget Refinements (`src/internal/bar/template_rhythm.go`, `src/bar_menubar.go`, `src/floating_bar.go`, `README.ru.md`):
+  - Includes water/stand rhythm tracker updates, Douban poster/UI polish, and Russian README translation.
+
 ## 0.1.34
 
 - Stable Panel Size for Refresh (`src/internal/barui/render.go`, `src/bar_menubar.go`, `src/floating_bar.go`, `src/internal/bar/uikit.go`):
