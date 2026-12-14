@@ -638,8 +638,27 @@ func (a *app) barInspectorSectionsSplit(p palette, scID string) {
 		return curSC, curSp, curPl, true
 	}
 
-	ui.Dynamic(func() {
-		a.trackBarUI()
+	type barPlacementKey struct {
+		skin    string
+		mode    string
+		lang    string
+		id      string
+		enabled bool
+	}
+	ui.DynamicOn(func() barPlacementKey {
+		a.trackUI()
+		pl := a.barPlacement(scID)
+		return barPlacementKey{
+			skin:    skinSig.Get(),
+			mode:    themeModeSig.Get(),
+			lang:    langSig.Get(),
+			id:      scID,
+			enabled: pl.Enabled,
+		}
+	}, func(k barPlacementKey) {
+		if !k.enabled {
+			return
+		}
 		curSC, _, curPl, ok := resolve()
 		if ok && curPl.Enabled {
 			a.barPlacementSection(pal(), curSC.ID, curPl)
@@ -682,13 +701,15 @@ func (a *app) barInspectorSectionsSplit(p palette, scID string) {
 		if !ok {
 			return
 		}
+		cp := pal()
 		if len(curSp.Credentials) > 0 {
-			a.barCredentialsSection(p, curSC.ID, curSp)
+			a.barCredentialsSection(cp, curSC.ID, curSp)
 		}
 		if len(curSp.Permissions) > 0 || a.barCookieCount(curSC.ID) > 0 {
-			a.barCookiesSection(p, curSC.ID, curSp)
+			a.barCookiesSection(cp, curSC.ID, curSp)
 		}
-		a.barSourceSection(p, curSC, curSp)
+		a.barSourceSection(cp, curSC, curSp)
+		a.barDebugSection(cp, curSC.ID)
 	})
 }
 
@@ -775,25 +796,35 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 			// Menu bar row with mode selector (mode picker only shown when enabled).
 			a.barPlacementRow(p, barMenuBarSVG, tr("菜单栏"), true, func() {
-				if pl.MenuBar {
-					modeIdx := 0
-					if pl.MenuBarMode == "menu" {
-						modeIdx = 1
-					}
-					dropdown(&modeIdx, func() {
-						if modeIdx == 1 {
-							pl.MenuBarMode = "menu"
-						} else {
-							pl.MenuBarMode = "panel"
+				ui.Show(func() bool {
+					a.trackUI()
+					return a.barPlacement(id).MenuBar
+				}, func() {
+					labels := []string{tr("浮动面板"), tr("下拉菜单")}
+					a.boundSelect("bar-mode:"+id, labels, func() int {
+						a.trackUI()
+						if a.barPlacement(id).MenuBarMode == "menu" {
+							return 1
 						}
-						a.setBarPlacement(id, pl)
+						return 0
+					}, func(modeIdx int) {
+						next := a.barPlacement(id)
+						if modeIdx == 1 {
+							next.MenuBarMode = "menu"
+						} else {
+							next.MenuBarMode = "panel"
+						}
+						a.setBarPlacement(id, next)
 						a.bump()
-					}, tr("浮动面板"), tr("下拉菜单"))
-				}
-				on := pl.MenuBar
-				sw(&on, func() {
-					pl.MenuBar = on
-					a.setBarPlacement(id, pl)
+					})
+				})
+				a.boundSwitch("bar-menu-on:"+id, func() bool {
+					a.trackUI()
+					return a.barPlacement(id).MenuBar
+				}, func(on bool) {
+					next := a.barPlacement(id)
+					next.MenuBar = on
+					a.setBarPlacement(id, next)
 					a.bump()
 				})
 			})
@@ -806,18 +837,23 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 }
 
 func (a *app) desktopWidgetPlacementRow(p palette, id string) {
-	enabled := a.isDesktopWidgetEnabled(id)
-	cfg := a.desktopWidgetOf(id)
 	a.barPlacementRow(p, desktopPinSVG, tr("桌面悬浮窗"), true, func() {
-		if enabled {
-			matIdx := 0
-			switch cfg.Material {
-			case "vibrancy":
-				matIdx = 1
-			case "glass":
-				matIdx = 2
-			}
-			dropdown(&matIdx, func() {
+		ui.Show(func() bool {
+			a.trackUI()
+			return a.isDesktopWidgetEnabled(id)
+		}, func() {
+			labels := []string{tr("纸墨"), tr("毛玻璃"), tr("液态玻璃")}
+			a.boundSelect("dw-mat:"+id, labels, func() int {
+				a.trackUI()
+				switch a.desktopWidgetOf(id).Material {
+				case "vibrancy":
+					return 1
+				case "glass":
+					return 2
+				default:
+					return 0
+				}
+			}, func(matIdx int) {
 				next := a.desktopWidgetOf(id)
 				switch matIdx {
 				case 1:
@@ -828,10 +864,12 @@ func (a *app) desktopWidgetPlacementRow(p palette, id string) {
 					next.Material = "paper"
 				}
 				a.setDesktopWidget(id, next)
-			}, tr("纸墨"), tr("毛玻璃"), tr("液态玻璃"))
-		}
-		on := enabled
-		sw(&on, func() {
+			})
+		})
+		a.boundSwitch("dw-on:"+id, func() bool {
+			a.trackUI()
+			return a.isDesktopWidgetEnabled(id)
+		}, func(on bool) {
 			if on != a.isDesktopWidgetEnabled(id) {
 				a.toggleDesktopWidget(id)
 			}
@@ -849,88 +887,100 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 			activeCount++
 		}
 	}
-	openSig := bindBoolSig(&a.barPlacementsMoreOpen, a.bump)
+	openSig := ui.NewSignal(a.barPlacementsMoreOpen)
+	ui.Watch(openSig.Get, func(v, _ bool) {
+		a.barPlacementsMoreOpen = v
+	})
 	disc := ui.CollapsibleBase(openSig)
 	hdrAttrs := []s.Attr{
 		s.Width(s.Fill), s.Align(s.Center), s.Padding(9, 12), s.Gap(8),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 	}
-	if openSig.Peek() {
-		hdrAttrs = append(hdrAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
-	}
 	disc.Trigger.Key("bar-place-more:" + id).Style(hdrAttrs...).Children(func() {
-		deg := float32(0)
-		if openSig.Peek() {
-			deg = 90
-		}
-		ui.Icon(icon("chevron-right")).Style(s.FontSize(11), s.TextColor(p.muted), s.Rotate(deg))
+		ui.Icon(icon("chevron-right")).Style(s.FontSize(11), s.TextColor(p.muted), s.Dynamic(func() s.Attr {
+			if openSig.Get() {
+				return s.Rotate(90)
+			}
+			return s.Rotate(0)
+		}))
 		ui.Text(tr("显示器、侧栏与快捷键")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 		ui.Spacer()
 		if activeCount > 0 {
 			chip(fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
 		}
-		toggleLbl := tr("展开")
-		if a.barPlacementsMoreOpen {
-			toggleLbl = tr("收起")
-		}
-		ui.Text(toggleLbl).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
+		ui.Text(func() string {
+			if openSig.Get() {
+				return tr("收起")
+			}
+			return tr("展开")
+		}).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 	})
 	disc.Panel(func(panel ui.Element) {
 		a.barDisplayRow(p, id, pl, displayExtra)
-		a.barPlacementRow(p, barDockLeftSVG, tr("左侧栏"), true, func() {
-			on := pl.LeftSidebar
+		readPl := func() store.BarPlacement {
 			if enableOnToggle {
-				on = pl.Enabled && pl.LeftSidebar
+				return a.scriptDockPlacement(id)
 			}
-			sw(&on, func() {
+			return a.barPlacement(id)
+		}
+		a.barPlacementRow(p, barDockLeftSVG, tr("左侧栏"), true, func() {
+			a.boundSwitch("bar-left:"+id, func() bool {
+				a.trackUI()
+				cur := readPl()
+				return (!enableOnToggle || cur.Enabled) && cur.LeftSidebar
+			}, func(on bool) {
+				next := readPl()
 				if enableOnToggle {
-					pl.Enabled = true
+					next.Enabled = true
 				}
-				pl.LeftSidebar = on
-				a.setBarPlacement(id, pl)
+				next.LeftSidebar = on
+				a.setBarPlacement(id, next)
 				a.bump()
 			})
 		})
 		a.barPlacementRow(p, barDockRightSVG, tr("右侧栏"), true, func() {
-			on := pl.RightSidebar
-			if enableOnToggle {
-				on = pl.Enabled && pl.RightSidebar
-			}
-			sw(&on, func() {
+			a.boundSwitch("bar-right:"+id, func() bool {
+				a.trackUI()
+				cur := readPl()
+				return (!enableOnToggle || cur.Enabled) && cur.RightSidebar
+			}, func(on bool) {
+				next := readPl()
 				if enableOnToggle {
-					pl.Enabled = true
+					next.Enabled = true
 				}
-				pl.RightSidebar = on
-				a.setBarPlacement(id, pl)
+				next.RightSidebar = on
+				a.setBarPlacement(id, next)
 				a.bump()
 			})
 		})
 		a.barPlacementRow(p, barDockBottomSVG, tr("底部侧栏"), true, func() {
-			on := pl.BottomBar
-			if enableOnToggle {
-				on = pl.Enabled && pl.BottomBar
-			}
-			sw(&on, func() {
+			a.boundSwitch("bar-bottom:"+id, func() bool {
+				a.trackUI()
+				cur := readPl()
+				return (!enableOnToggle || cur.Enabled) && cur.BottomBar
+			}, func(on bool) {
+				next := readPl()
 				if enableOnToggle {
-					pl.Enabled = true
+					next.Enabled = true
 				}
-				pl.BottomBar = on
-				a.setBarPlacement(id, pl)
+				next.BottomBar = on
+				a.setBarPlacement(id, next)
 				a.bump()
 			})
 		})
 		a.barPlacementRow(p, barKeySVG, tr("快捷键"), false, func() {
 			chip("Alt+W", p.muted, p.chip)
-			on := pl.Shortcut
-			if enableOnToggle {
-				on = pl.Enabled && pl.Shortcut
-			}
-			sw(&on, func() {
+			a.boundSwitch("bar-shortcut:"+id, func() bool {
+				a.trackUI()
+				cur := readPl()
+				return (!enableOnToggle || cur.Enabled) && cur.Shortcut
+			}, func(on bool) {
+				next := readPl()
 				if enableOnToggle {
-					pl.Enabled = true
+					next.Enabled = true
 				}
-				pl.Shortcut = on
-				a.setBarPlacement(id, pl)
+				next.Shortcut = on
+				a.setBarPlacement(id, next)
 				a.bump()
 			})
 		})
@@ -945,29 +995,40 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 }
 
 func (a *app) barDisplayRow(p palette, id string, pl store.BarPlacement, extra func()) {
-	dispIdx := 0
-	switch pl.Display {
-	case "internal":
-		dispIdx = 1
-	case "external":
-		dispIdx = 2
+	readPl := func() store.BarPlacement {
+		if extra != nil {
+			return a.scriptDockPlacement(id)
+		}
+		return a.barPlacement(id)
 	}
+	labels := []string{tr("跟随点击"), tr("内接显示器"), tr("外接显示器")}
 	a.barPlacementRow(p, barDisplaySVG, tr("显示器"), true, func() {
-		dropdown(&dispIdx, func() {
+		a.boundSelect("bar-disp:"+id, labels, func() int {
+			a.trackUI()
+			switch readPl().Display {
+			case "internal":
+				return 1
+			case "external":
+				return 2
+			default:
+				return 0
+			}
+		}, func(dispIdx int) {
+			next := readPl()
 			switch dispIdx {
 			case 1:
-				pl.Display = "internal"
+				next.Display = "internal"
 			case 2:
-				pl.Display = "external"
+				next.Display = "external"
 			default:
-				pl.Display = ""
+				next.Display = ""
 			}
-			a.setBarPlacement(id, pl)
+			a.setBarPlacement(id, next)
 			if extra != nil {
 				extra()
 			}
 			a.bump()
-		}, tr("跟随点击"), tr("内接显示器"), tr("外接显示器"))
+		})
 	})
 }
 
@@ -1020,36 +1081,36 @@ func (a *app) barInputsSection(p palette, id string, sp bar.Spec) {
 					switch in.Type {
 					case "select":
 						if len(in.Options) > 0 {
-							ui.Dynamic(func() {
+							labels := make([]string, len(in.Options))
+							for i, opt := range in.Options {
+								labels[i] = trMeta(opt.Label)
+							}
+							a.boundSelect("bar-in-sel:"+id+":"+in.Name, labels, func() int {
 								a.trackBarUI()
 								liveVal := a.barInputs(id, sp)[in.Name]
-								selIdx := 0
-								labels := make([]string, len(in.Options))
 								for i, opt := range in.Options {
-									labels[i] = trMeta(opt.Label)
 									if opt.Value == liveVal {
-										selIdx = i
+										return i
 									}
 								}
-								dropdown(&selIdx, func() {
-									a.setBarInput(id, in.Name, in.Options[selIdx].Value)
-									a.bump()
-								}, labels...)
+								return 0
+							}, func(selIdx int) {
+								a.setBarInput(id, in.Name, in.Options[selIdx].Value)
+								a.bump()
 							})
 						}
 					case "boolean":
-						ui.Dynamic(func() {
+						a.boundSwitch("bar-in-sw:"+id+":"+in.Name, func() bool {
 							a.trackBarUI()
 							liveVal := a.barInputs(id, sp)[in.Name]
-							on := strings.EqualFold(liveVal, "true") || liveVal == "1"
-							sw(&on, func() {
-								v := "false"
-								if on {
-									v = "true"
-								}
-								a.setBarInput(id, in.Name, v)
-								a.bump()
-							})
+							return strings.EqualFold(liveVal, "true") || liveVal == "1"
+						}, func(on bool) {
+							v := "false"
+							if on {
+								v = "true"
+							}
+							a.setBarInput(id, in.Name, v)
+							a.bump()
 						})
 					default:
 						scopeKey := "bar:" + id + ":" + in.Name
@@ -1285,6 +1346,199 @@ func (a *app) barSourceSection(p palette, sc store.Script, sp bar.Spec) {
 	})
 }
 
+func (a *app) barDebugSection(p palette, scID string) {
+	var snap bar.Snapshot
+	var instErr string
+	if curSC, ok := a.store.Script(scID); ok {
+		if inst, _, err := a.ensureBarInstance(curSC); err != nil {
+			instErr = err.Error()
+		} else if inst != nil {
+			snap = inst.Snapshot()
+		}
+	} else if a.draft.ID == scID {
+		if inst, _, err := a.ensureBarInstance(a.draft); err != nil {
+			instErr = err.Error()
+		} else if inst != nil {
+			snap = inst.Snapshot()
+		}
+	}
+	errs := []string{}
+	for _, candidate := range []string{instErr, snap.Error} {
+		c := strings.TrimSpace(candidate)
+		if c != "" && !containsString(errs, c) {
+			errs = append(errs, c)
+		}
+	}
+	if st := a.refreshStateOf(scID); st.phase == refreshError && strings.TrimSpace(st.errMsg) != "" {
+		c := strings.TrimSpace(st.errMsg)
+		if !containsString(errs, c) {
+			errs = append(errs, c)
+		}
+	}
+	if len(errs) == 0 {
+		if logErr := latestLogError(snap.Logs); logErr != "" {
+			errs = append(errs, logErr)
+		}
+	}
+	errMsg := strings.Join(errs, "\n")
+	var clearFn func()
+	if inst, ok := a.barInsts[scID]; ok && inst != nil && len(snap.Logs) > 0 {
+		clearFn = func() {
+			inst.ClearLogs()
+			a.bumpBar()
+		}
+	}
+	a.componentDebugSection(p, "bar:"+scID, errMsg != "", errMsg, snap.Logs, func() {
+		a.refreshBar(scID)
+	}, clearFn)
+}
+
+func (a *app) scriptDebugSection(p palette, sc store.Script, st *runState) {
+	errs := []string{}
+	if st != nil && st.err != nil {
+		errs = append(errs, st.err.Error())
+	}
+	if rf := a.refreshStateOf(sc.ID); rf.phase == refreshError && strings.TrimSpace(rf.errMsg) != "" {
+		if !containsString(errs, strings.TrimSpace(rf.errMsg)) {
+			errs = append(errs, strings.TrimSpace(rf.errMsg))
+		}
+	}
+	var logs []string
+	if st != nil {
+		logs = st.res.Logs
+	}
+	if len(errs) == 0 {
+		if logErr := latestLogError(logs); logErr != "" {
+			errs = append(errs, logErr)
+		}
+	}
+	errMsg := strings.Join(errs, "\n")
+	a.componentDebugSection(p, "sc:"+sc.ID, errMsg != "", errMsg, logs, func() {
+		a.refreshScript(sc)
+		a.syncMenuBar()
+	}, nil)
+}
+
+func latestLogError(logs []string) string {
+	for i := len(logs) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(logs[i])
+		if strings.HasPrefix(line, "OK ") {
+			return ""
+		}
+		if strings.HasPrefix(line, "[error]") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "[error]"))
+		}
+	}
+	return ""
+}
+
+func containsString(list []string, target string) bool {
+	for _, it := range list {
+		if it == target {
+			return true
+		}
+	}
+	return false
+}
+
+// componentDebugSection renders runtime errors and captured console/$metrix.log
+// lines for a Menubar component so users can diagnose fetch or script failures.
+func (a *app) componentDebugSection(p palette, keyPrefix string, hasErr bool, errMsg string, logs []string, onRefresh func(), onClearLogs func()) {
+	c := ui.Current()
+	openSig := ui.NewSignal(a.barDebugOpen || hasErr)
+	ui.Watch(openSig.Get, func(v, _ bool) {
+		a.barDebugOpen = v
+	})
+
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("调试日志")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				if hasErr {
+					chip(tr("报错"), p.up, p.up.Alpha(0.14))
+				} else {
+					chip(tr("正常"), p.down, p.down.Alpha(0.12))
+				}
+				if len(logs) > 0 {
+					chip(fmt.Sprintf(tr("%d 条日志"), len(logs)), p.muted, p.chip)
+				}
+				ui.Spacer()
+				ui.Dynamic(func() {
+					lbl := tr("展开")
+					if openSig.Get() {
+						lbl = tr("收起")
+					}
+					btn(lbl).OnClick(func() {
+						openSig.Set(!openSig.Peek())
+					})
+				})
+			})
+
+			ui.Show(openSig.Get, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					if errMsg != "" {
+						ui.Column().Style(s.Width(s.Fill), s.Radius(8), s.Padding(8, 10), s.Background(p.up.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(p.up.Alpha(0.28)), s.Gap(3)).Children(func() {
+							ui.Text(tr("错误详情")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.up))
+							ui.Text(errMsg).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.up))
+						})
+					}
+					if len(logs) > 0 {
+						ui.Column().Style(s.Width(s.Fill), s.Radius(8), s.Padding(8, 10), s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline), s.Gap(3)).Children(func() {
+							start := 0
+							if len(logs) > 40 {
+								start = len(logs) - 40
+							}
+							for i := start; i < len(logs); i++ {
+								line := logs[i]
+								col := p.muted
+								if strings.HasPrefix(line, "[error]") || strings.Contains(strings.ToLower(line), "error") {
+									col = p.up
+								}
+								ui.Text(line).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(col))
+							}
+						})
+					} else if errMsg == "" {
+						ui.Text(tr("暂无运行日志")).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
+					}
+
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+						if errMsg != "" || len(logs) > 0 {
+							btn(tr("复制日志")).OnClick(func() {
+								var b strings.Builder
+								if errMsg != "" {
+									b.WriteString("ERROR:\n")
+									b.WriteString(errMsg)
+									b.WriteString("\n")
+								}
+								if len(logs) > 0 {
+									if b.Len() > 0 {
+										b.WriteString("\nLOGS:\n")
+									}
+									for _, l := range logs {
+										b.WriteString(l)
+										b.WriteByte('\n')
+									}
+								}
+								copyText(strings.TrimSpace(b.String()))
+								if c != nil {
+									c.Toast(tr("已复制调试日志"))
+								}
+							})
+						}
+						if onClearLogs != nil {
+							btn(tr("清空")).OnClick(onClearLogs)
+						}
+						ui.Spacer()
+						if onRefresh != nil {
+							btn(tr("重试刷新")).OnClick(onRefresh)
+						}
+					})
+				})
+			})
+		})
+	})
+}
+
 func barCategoryLabel(cat string) string {
 	switch strings.ToLower(strings.TrimSpace(cat)) {
 	case "":
@@ -1398,7 +1652,7 @@ func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, b
 	inst, sp, err := a.ensureBarInstance(sc)
 	var snap bar.Snapshot
 	if err == nil && inst != nil {
-		inst.SetAppearance(themeStr, false)
+		inst.SetTheme(themeStr)
 		snap = inst.Snapshot()
 	} else if err != nil {
 		snap.Error = err.Error()
@@ -1567,13 +1821,30 @@ func (a *app) scriptMenuInspectorSplit(p palette, scID string) {
 		return curSC, meta, idx, st, pl, inBar, true
 	}
 
-	ui.Dynamic(func() {
-		a.trackBarUI()
+	type scriptPlacementKey struct {
+		skin string
+		mode string
+		lang string
+		id   string
+	}
+	ui.DynamicOn(func() scriptPlacementKey {
+		a.trackUI()
+		return scriptPlacementKey{
+			skin: skinSig.Get(),
+			mode: themeModeSig.Get(),
+			lang: langSig.Get(),
+			id:   scID,
+		}
+	}, func(k scriptPlacementKey) {
 		curSC, _, _, st, pl, inBar, ok := resolve()
 		if !ok {
 			return
 		}
-		a.scriptMenuPlacementSection(pal(), curSC, st.res, pl, inBar)
+		var res engine.Result
+		if st != nil {
+			res = st.res
+		}
+		a.scriptMenuPlacementSection(pal(), curSC, res, pl, inBar)
 	})
 
 	resolveMeta := func() (store.Script, engine.Meta, bool) {
@@ -1636,7 +1907,7 @@ func (a *app) scriptMenuInspectorSplit(p palette, scID string) {
 
 	ui.Dynamic(func() {
 		a.trackBarUI()
-		curSC, meta, _, _, _, _, ok := resolve()
+		curSC, meta, _, st, _, _, ok := resolve()
 		if !ok {
 			return
 		}
@@ -1681,6 +1952,7 @@ func (a *app) scriptMenuInspectorSplit(p palette, scID string) {
 				})
 			})
 		})
+		a.scriptDebugSection(cp, curSC, st)
 	})
 }
 
@@ -1694,34 +1966,46 @@ func (a *app) scriptMenuPlacementSection(p palette, sc store.Script, res engine.
 			return
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-			modeStr, _ := a.scriptMenuBarKind(sc, res)
-			modeIdx := 0
-			switch modeStr {
-			case "menu":
-				modeIdx = 1
-			case "open":
-				modeIdx = 2
-			}
+			labels := []string{tr("浮动面板"), tr("下拉菜单"), tr("打开详情")}
 			a.barPlacementRow(p, barMenuBarSVG, tr("菜单栏"), true, func() {
-				if inBar {
-					dropdown(&modeIdx, func() {
+				ui.Show(func() bool {
+					a.trackUI()
+					return a.menuBarOn(sc.ID)
+				}, func() {
+					a.boundSelect("sc-mode:"+sc.ID, labels, func() int {
+						a.trackUI()
+						modeStr, _ := a.scriptMenuBarKind(sc, res)
+						switch modeStr {
+						case "menu":
+							return 1
+						case "open":
+							return 2
+						default:
+							return 0
+						}
+					}, func(modeIdx int) {
+						next := a.scriptDockPlacement(sc.ID)
 						switch modeIdx {
 						case 0:
-							pl.MenuBarMode = "panel"
+							next.MenuBarMode = "panel"
 						case 1:
-							pl.MenuBarMode = "menu"
+							next.MenuBarMode = "menu"
 						case 2:
-							pl.MenuBarMode = "open"
+							next.MenuBarMode = "open"
 						}
-						a.setBarPlacement(sc.ID, pl)
+						a.setBarPlacement(sc.ID, next)
 						a.syncMenuBar()
 						a.bump()
-					}, tr("浮动面板"), tr("下拉菜单"), tr("打开详情"))
-				}
-				on := inBar
-				sw(&on, func() {
-					a.toggleMenuBar(sc.ID)
-					a.bump()
+					})
+				})
+				a.boundSwitch("sc-menu-on:"+sc.ID, func() bool {
+					a.trackUI()
+					return a.menuBarOn(sc.ID)
+				}, func(on bool) {
+					if on != a.menuBarOn(sc.ID) {
+						a.toggleMenuBar(sc.ID)
+						a.bump()
+					}
 				})
 			})
 			a.desktopWidgetPlacementRow(p, sc.ID)

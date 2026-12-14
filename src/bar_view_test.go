@@ -432,8 +432,8 @@ export function render() {
 		}
 		return band
 	}
-	// Search inside preview stage area (right of left sidebar & component list).
-	stageArea := image.Rect(b.Min.X+b.Dx()/3, b.Min.Y, b.Max.X, b.Max.Y)
+	// Search inside preview stage area (between component rail and right inspector).
+	stageArea := image.Rect(b.Min.X+b.Dx()/3, b.Min.Y, b.Min.X+b.Dx()*3/4, b.Max.Y)
 	cardBox, ok := boundingBoxOfRGB(imgLight, stageArea, lightCard)
 	if !ok {
 		t.Fatalf("could not locate white preview card (%v) in dark window", lightCard)

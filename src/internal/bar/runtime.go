@@ -301,15 +301,33 @@ func (inst *Instance) installGlobals() error {
 			}
 		},
 		inst.requestRender,
-		func(line string) {
-			inst.mu.Lock()
-			inst.logs = append(inst.logs, line)
-			if len(inst.logs) > 64 {
-				inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
-			}
-			inst.mu.Unlock()
-		},
+		inst.appendLog,
 	)
+}
+
+func (inst *Instance) appendLog(line string) {
+	if inst == nil {
+		return
+	}
+	inst.mu.Lock()
+	inst.logs = append(inst.logs, line)
+	if len(inst.logs) > 64 {
+		inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
+	}
+	inst.snap.Logs = append([]string(nil), inst.logs...)
+	inst.mu.Unlock()
+}
+
+// ClearLogs empties captured debug logs on the running instance and updates its snapshot.
+func (inst *Instance) ClearLogs() {
+	if inst == nil {
+		return
+	}
+	inst.mu.Lock()
+	inst.logs = nil
+	inst.snap.Logs = nil
+	inst.mu.Unlock()
+	inst.notifyUpdate()
 }
 
 func installBarGlobals(
@@ -1266,6 +1284,28 @@ func (inst *Instance) SetOffline(offline bool) {
 	inst.mu.Unlock()
 }
 
+// SetTheme updates only the effective host theme ("dark"|"light") while
+// preserving the component's current vibrancy state, re-rendering only if the
+// theme actually changed.
+func (inst *Instance) SetTheme(theme string) {
+	if inst == nil || inst.loop == nil {
+		return
+	}
+	theme = normalizeBarTheme(theme)
+	inst.mu.Lock()
+	if inst.closed || inst.theme == theme {
+		inst.mu.Unlock()
+		return
+	}
+	inst.theme = theme
+	inst.mu.Unlock()
+
+	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
+		inst.renderNow(r)
+		inst.notifyUpdate()
+	})
+}
+
 // SetAppearance updates the effective host theme ("dark"|"light") and vibrancy
 // flag and re-renders the component if either changed.
 func (inst *Instance) SetAppearance(theme string, vibrancy bool) {
@@ -1547,6 +1587,10 @@ func (inst *Instance) finishScheduled(r *moejs.Runtime, asyncErr string) {
 	inst.mu.Lock()
 	if asyncErr != "" {
 		inst.asyncErr = asyncErr
+		inst.logs = append(inst.logs, "[error] "+asyncErr)
+		if len(inst.logs) > 64 {
+			inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
+		}
 	}
 	inst.schedRunning = false
 	inst.snap.Refreshing = false
@@ -1729,6 +1773,19 @@ func extractJSError(r *moejs.Runtime, realm *moejs.Realm, args []moejs.Value) st
 		} else if s, err := realm.ToString(args[0]); err == nil {
 			msg = s.GoString()
 		}
+		if cVal, err := r.Get(args[0], "cause"); err == nil && !cVal.IsUndefined() && !cVal.IsNull() {
+			causeStr := ""
+			if cm, err := r.Get(cVal, "message"); err == nil && !cm.IsUndefined() {
+				if s, err := realm.ToString(cm); err == nil {
+					causeStr = s.GoString()
+				}
+			} else if s, err := realm.ToString(cVal); err == nil {
+				causeStr = s.GoString()
+			}
+			if causeStr != "" && !strings.Contains(msg, causeStr) {
+				msg += ": " + causeStr
+			}
+		}
 	}
 	return msg
 }
@@ -1737,12 +1794,25 @@ func (inst *Instance) setErrorSnapshot(msg string) {
 	inst.mu.Lock()
 	inst.snap.Error = msg
 	inst.snap.UpdatedAt = time.Now()
+	if msg != "" {
+		inst.logs = append(inst.logs, "[error] "+msg)
+		if len(inst.logs) > 64 {
+			inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
+		}
+		inst.snap.Logs = append([]string(nil), inst.logs...)
+	}
 	inst.mu.Unlock()
 }
 
 func (inst *Instance) recordError(msg string) {
 	inst.mu.Lock()
 	inst.asyncErr = msg
+	if msg != "" {
+		inst.logs = append(inst.logs, "[error] "+msg)
+		if len(inst.logs) > 64 {
+			inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
+		}
+	}
 	inst.mu.Unlock()
 	inst.renderNow(inst.rt)
 	inst.notifyUpdate()

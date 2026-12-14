@@ -12,7 +12,7 @@ export function meta(a) {
       "监控本地 Magpie AI 网关的各供应商订阅窗口、余额、重置时间与 30 日调用统计",
       "Monitor local Magpie AI gateway provider quota windows, balances, reset times, and 30d usage"
     ),
-    version: "1.0.0",
+    version: "1.0.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "gauge",
@@ -248,6 +248,7 @@ export function render(ctx) {
 
   if (!qSrc || qSrc.error || !Array.isArray(qSrc.data)) {
     const errMsg = (qSrc && qSrc.error) || t(`无法连接 ${gatewayUrl}`, `Cannot reach ${gatewayUrl}`);
+    if (typeof log === "function") log("[error] " + gatewayUrl + " -> " + errMsg);
     return {
       title: t("Magpie 额度", "Magpie Quotas"),
       icon: "gauge",
@@ -258,6 +259,7 @@ export function render(ctx) {
       layout: { title: "show" },
     };
   }
+  if (typeof log === "function") log("OK " + gatewayUrl + " -> " + qSrc.data.length + " accounts");
 
   const cards = qSrc.data;
   const active = cards.find((c) => c.last) || cards[0] || null;

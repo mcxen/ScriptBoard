@@ -237,6 +237,7 @@ type app struct {
 	barStagePercent       float32
 	barPlacementsMoreOpen bool
 	barSourceOpen         bool
+	barDebugOpen          bool
 	barImportOpen         bool
 	barImportText         string
 	barImportErr          string

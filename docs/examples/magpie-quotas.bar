@@ -1,5 +1,5 @@
 <bar protocol-version="0"
-     version="1.0.0"
+     version="1.0.1"
      id="magpie-quotas"
      title="Magpie 额度"
      category="developer"
@@ -326,10 +326,23 @@
       return msg ? ("HTTP " + status + ": " + msg) : ("HTTP " + status);
     }
 
+    function formatFetchError(e) {
+      const msg = e && e.message ? String(e.message) : String(e || "unknown error");
+      let cause = "";
+      if (e && e.cause) {
+        cause = e.cause.message ? String(e.cause.message) : String(e.cause);
+      }
+      if (cause && msg.indexOf(cause) < 0) {
+        return msg + ": " + cause;
+      }
+      return msg;
+    }
+
     async function fetchJSON(url, opts, en) {
       const resp = await fetch(url, opts);
       const txt = await resp.text();
       if (!resp.ok) {
+        $metrix.log("[HTTP " + resp.status + "] " + url + (txt ? " -> " + txt.slice(0, 160) : ""));
         throw new Error(parseErrorBody(resp.status, txt, en));
       }
       if (!txt) return {};
@@ -339,9 +352,13 @@
     async function fetchAuxSafe(url, opts) {
       try {
         const resp = await fetch(url, opts);
-        if (!resp.ok) return null;
+        if (!resp.ok) {
+          $metrix.log("[aux HTTP " + resp.status + "] " + url);
+          return null;
+        }
         return await resp.json();
-      } catch (_) {
+      } catch (e) {
+        $metrix.log("[aux err] " + url + " -> " + formatFetchError(e));
         return null;
       }
     }
@@ -355,14 +372,16 @@
       const mode = String((env.inputs && env.inputs.queryMode) || "kept");
       const useKept = !forceLive && mode === "kept";
       const quotasPath = useKept ? "/v1/magpie/quotas?kept=1" : "/v1/magpie/quotas";
+      const reqUrl = base + quotasPath;
 
       loading = true;
       lastError = "";
+      $metrix.log((useKept ? "GET " : "GET(live) ") + reqUrl);
       $metrix.invalidate();
 
       try {
         const [quotasRes, helloRes, concRes, usageRes] = await Promise.all([
-          fetchJSON(base + quotasPath, { method: "GET", headers: headers }, en),
+          fetchJSON(reqUrl, { method: "GET", headers: headers }, en),
           fetchAuxSafe(base + "/api/hello", { method: "GET", headers: headers }),
           fetchAuxSafe(base + "/v1/magpie/concurrency", { method: "GET", headers: headers }),
           fetchAuxSafe(base + "/v1/magpie/usage", { method: "GET", headers: headers })
@@ -381,21 +400,27 @@
         state = nextState;
         saveCached(nextState);
         lastError = "";
+        $metrix.log("OK " + reqUrl + " -> " + list.length + " accounts");
 
         // If currently viewing a detail card, refresh its 7d history as well.
         if (nav.name === "detail" && nav.params && nav.params.provider) {
           loadHistory(nav.params.provider, nav.params.user, true);
         }
       } catch (e) {
-        const errMsg = e && e.message ? e.message : String(e);
-        if (errMsg.indexOf("network origin") >= 0) {
+        const errMsg = formatFetchError(e);
+        $metrix.log("[error] " + reqUrl + " -> " + errMsg);
+        if (errMsg.indexOf("offline mode") >= 0) {
+          lastError = en
+            ? "Offline mode is enabled (" + errMsg + ")"
+            : "当前处于离线模式（" + errMsg + "）";
+        } else if (errMsg.indexOf("network origin") >= 0) {
           lastError = en
             ? errMsg + " (declare <network origin=\"...\" />)"
             : errMsg + "（请在 <permissions> 添加该源）";
-        } else if (errMsg.indexOf("connection refused") >= 0 || errMsg.indexOf("dial tcp") >= 0 || errMsg.indexOf("Failed to fetch") >= 0) {
+        } else if (errMsg.indexOf("connection refused") >= 0 || errMsg.indexOf("dial tcp") >= 0 || errMsg.indexOf("Failed to fetch") >= 0 || errMsg.indexOf("ECONNREFUSED") >= 0) {
           lastError = en
-            ? "Cannot reach Magpie at " + base + ". Is Magpie running?"
-            : "无法连接 Magpie (" + base + ")，请确认 Magpie 已启动";
+            ? "Cannot reach Magpie at " + base + ": " + errMsg
+            : "无法连接 Magpie (" + base + ")：" + errMsg;
         } else {
           lastError = errMsg;
         }

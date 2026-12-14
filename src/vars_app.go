@@ -123,6 +123,90 @@ func boundTextInput(sig *ui.Signal[string], placeholder string, password bool, o
 	return inp
 }
 
+// boundSelect renders a persistent select control whose selection signal is
+// created with the current value and synchronized via ui.Watch so background UI
+// bumps never tear down an open dropdown popup while the user is choosing.
+func (a *app) boundSelect(_ string, labels []string, liveIdx func() int, onPick func(int)) ui.Element {
+	if len(labels) == 0 {
+		return ui.Row()
+	}
+	clampIdx := func(i int) int {
+		if i < 0 || i >= len(labels) {
+			return 0
+		}
+		return i
+	}
+	sig := ui.NewSignal(labels[clampIdx(liveIdx())])
+	ui.Watch(func() int {
+		return clampIdx(liveIdx())
+	}, func(i, _ int) {
+		want := labels[clampIdx(i)]
+		if sig.Peek() != want {
+			sig.Set(want)
+		}
+	})
+	if isMac() {
+		return ui.Row().Children(func() {
+			ui.Dynamic(func() {
+				cur := sig.Get()
+				idx := 0
+				for i, lbl := range labels {
+					if lbl == cur {
+						idx = i
+						break
+					}
+				}
+				macSegmented(&idx, func() {
+					sig.Set(labels[clampIdx(idx)])
+					if onPick != nil {
+						onPick(idx)
+					}
+				}, labels...)
+			})
+		})
+	}
+	return ui.Select(sig, labels).OnChange(func() {
+		picked := sig.Peek()
+		for i, lbl := range labels {
+			if lbl == picked {
+				if onPick != nil {
+					onPick(i)
+				}
+				break
+			}
+		}
+	}).Style(s.Height(28), s.MaxWidth(s.Fill))
+}
+
+// boundSwitch renders a toggle whose signal syncs reactively via ui.Watch
+// without tearing down the element on unrelated background updates.
+func (a *app) boundSwitch(_ string, liveVal func() bool, onToggle func(bool)) ui.Element {
+	sig := ui.NewSignal(liveVal())
+	ui.Watch(liveVal, func(v, _ bool) {
+		if sig.Peek() != v {
+			sig.Set(v)
+		}
+	})
+	if isMac() {
+		return ui.Row().Children(func() {
+			ui.Dynamic(func() {
+				cur := sig.Get()
+				macCheck(&cur, func() {
+					sig.Set(cur)
+					if onToggle != nil {
+						onToggle(cur)
+					}
+				})
+			})
+		})
+	}
+	return ui.Switch(sig, "").OnChange(func() {
+		if onToggle != nil {
+			onToggle(sig.Peek())
+		}
+	})
+}
+
 func varsSchemaKey(vars []engine.Var) string {
 	if len(vars) == 0 {
 		return ""
@@ -200,26 +284,32 @@ func (a *app) varRow(sc store.Script, m engine.Meta) {
 
 		ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			ui.Dynamic(func() {
+			labels := make([]string, len(v.Options))
+			for i, o := range v.Options {
+				labels[i] = o.Label
+			}
+			liveIdx := func() int {
 				a.trackUI()
 				curVals := a.varsOf(sc, m)
-				labels := make([]string, len(v.Options))
-				idx := 0
 				for i, o := range v.Options {
-					labels[i] = o.Label
 					if o.Value == curVals[v.Key] {
-						idx = i
+						return i
 					}
 				}
-				onPick := func() {
+				return 0
+			}
+			if len(labels) > 4 {
+				a.boundSelect("var-sel:"+sc.ID+":"+v.Key, labels, liveIdx, func(idx int) {
 					a.setVar(sc, v.Key, v.Options[idx].Value)
-				}
-				if len(labels) > 4 {
-					dropdown(&idx, onPick, labels...)
-				} else {
-					choose(&idx, onPick, labels...)
-				}
-			})
+				})
+			} else {
+				ui.Dynamic(func() {
+					idx := liveIdx()
+					choose(&idx, func() {
+						a.setVar(sc, v.Key, v.Options[idx].Value)
+					}, labels...)
+				})
+			}
 		})
 	}
 }
