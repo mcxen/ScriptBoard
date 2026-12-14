@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.36
+
+- Menubar Settings Stability & `SetTheme` Isolation (`src/vars_app.go`, `src/bar_view.go`, `src/internal/bar/runtime.go`, `src/bar_controls_debug_test.go`):
+  - **Persistent Select & Switch Bindings**: Replaced rebuilding `ui.Dynamic(a.trackBarUI)` wrappers in `barPlacementSection`, `scriptMenuPlacementSection`, `barInputsSection` (`select`/`boolean`), and `varRow` option pickers with `boundSelect` / `boundSwitch` (`ui.Watch`-synced signals) and structural `ui.DynamicOn` splits so background `.bar` refreshes cannot close open dropdowns or cancel switch clicks.
+  - **Preview Theme Isolation**: Added `Instance.SetTheme` and switched `barSnapshotForTheme` to preserve `vibrancy`, stopping `SetAppearance` update loops when Menubar flyouts or desktop widgets are active.
+- Menubar Debug Logs & Detailed `fetch` Errors (`src/bar_view.go`, `src/internal/bar/runtime.go`, `docs/examples/magpie-quotas.bar`, `docs/examples/magpie-quotas.js`):
+  - **Debug Logs Inspector Card**: Added collapsible `调试日志` (`Debug logs`) section in Menubar views displaying runtime/network error details (`snap.Error`, `st.err`, refresh errors, `[error]` log lines), captured `$metrix.log` / `console` / `log` entries, and Copy / Clear / Retry actions.
+  - **Root-Cause Error Unwrapping**: `extractJSError` and `magpie-quotas.bar` now unwrap `Error.cause` (e.g. `offline mode is enabled`, `network origin`, `ECONNREFUSED`) instead of hiding behind generic `fetch failed`.
+
 ## 0.1.35
 
 - Stable Input Focus While Editing Component Parameters (`src/vars_app.go`, `src/bar_view.go`, `src/editor.go`, `src/bar_manager.go`, `src/app.go`, `src/bar_inputs_focus_test.go`):
