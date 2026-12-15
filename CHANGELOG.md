@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.37
+
+- Menubar Scroll Preservation & Per-Component Reactivity (`src/bar_menubar.go`, `src/internal/barui/render.go`, `src/desktop_widget.go`, `src/reactivity.go`, `src/app.go`, `src/bar_scroll_preservation_test.go`):
+  - **Persistent Outer ScrollView & `TrackScroll`**: Hoisted the Menubar flyout's outer `ui.ScrollView()` outside the inner content `ui.Dynamic` via `ui.DynamicOn` and attached persistent `ScrollState` across `barFlyoutView`, `barui.RenderPanel` (`stableSize`), and `desktopWidgetView`, preventing long Menubar panels from jumping back to the top on refreshes.
+  - **Per-Component Bar Signals & Quiet Schedulers**: Isolated `.bar` flyout and preview stage reactivity with `barItemRevs` / `postBarFor` / `trackBarComponentUI(id)`, switched idle `barLoop` and `menuBarLoop` checks to `postQuiet`, and removed vibrancy ping-pong calls in docked/floating bar views.
+- Automatic Network Debug Logs & True Manual Live Refresh (`src/internal/bar/runtime.go`, `src/bar_manager.go`, `src/bar_view.go`, `src/internal/engine/fetch.go`, `docs/examples/magpie-quotas.bar`, `src/bar_magpie_refresh_logs_test.go`):
+  - **Automatic Request & Error Logging**: Added sanitized HTTP transport and permission-block logging to `.bar` runtimes and source fetch logging (plus cache-fallback log preservation) to `.js` scripts so fetch failures always surface in `调试日志` even when scripts catch errors internally. Fixed `engine.doRequest` to retain the primary URL's error rather than overwriting it with malformed fallback parse errors.
+  - **True Manual Live Refresh**: Added `Instance.RefreshManual()` (`env.manual = true`), monotonic `RefreshSeq` completion tracking, `pendingManual` queueing, 25s `.bar` fetch timeout, `ActionID` inclusion in tray `menuSig`, and updated `magpie-quotas.bar` (`v1.0.2`) so clicking any Refresh button forces a real live `/v1/magpie/quotas` fetch with `Cache-Control: no-cache` instead of returning `?kept=1` snapshots.
+
 ## 0.1.36
 
 - Menubar Settings Stability & `SetTheme` Isolation (`src/vars_app.go`, `src/bar_view.go`, `src/internal/bar/runtime.go`, `src/bar_controls_debug_test.go`):
