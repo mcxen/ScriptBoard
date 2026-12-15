@@ -41,6 +41,12 @@ func (a *app) selectBarComponent(id string) {
 	a.barCookieURL = ""
 	a.barCookieInput = ""
 	a.barCookieNote = ""
+	// The import box and the debug panel belong to the component that was
+	// showing: carrying another component's source, or its logs, into this one
+	// reads as a bug.
+	a.barImportText = ""
+	a.barImportErr = ""
+	a.barDebugOpen = false
 	a.bump()
 }
 
@@ -269,18 +275,32 @@ func (a *app) barRailListBody(p palette, filtered []store.Script) {
 			} else {
 				rowAttrs = append(rowAttrs, s.Hover(s.Background(p.hover)))
 			}
-			ui.Row().Key("bar-item:"+sc.ID).
+			status, live := a.componentStatus(sc)
+			dotCol := p.faint.Alpha(0.45)
+			if live {
+				dotCol = p.accent
+			}
+			row := ui.Row().Key("bar-item:"+sc.ID).
 				Style(rowAttrs...).
 				Children(func() {
 					ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(p.text))
 					ui.Text(title).Style(s.FontSize(fsSmall), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-					dotCol := p.faint.Alpha(0.45)
-					if a.menuItemActive(sc) {
-						dotCol = p.accent
-					}
-					ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(dotCol))
+					// The dot said nothing on its own: it now names the places
+					// the component takes, on hover.
+					ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(dotCol)).Tooltip(status)
 				}).OnClick(func() {
 				a.selectBarComponent(sc.ID)
+			})
+			// Right-clicking an item is where most people look for edit and
+			// delete; the rail used to offer nothing at all.
+			ctxOpen := a.cardMenuOpen("baritem:" + sc.ID)
+			ui.ContextMenuBase(row, bindOpenSig(ctxOpen, a.bump)).Popup(func(panel ui.Element) {
+				paperPopoverPanel(p, panel, 196).Children(func() {
+					a.componentMoreItems(p, sc, func() {
+						*ctxOpen = false
+						a.bump()
+					})
+				})
 			})
 		}
 		renderGroup := func(key, label string, list []store.Script) {
@@ -319,6 +339,10 @@ func (a *app) barRailListBody(p palette, filtered []store.Script) {
 		if len(filtered) == 0 {
 			ui.Text(tr("没有匹配的组件")).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.Padding(8))
 		}
+		// Say why a script the user wrote is not here, instead of leaving them
+		// to wonder where it went.
+		ui.Text(tr("脚本需在 meta() 里声明 menubar: true 才会出现在这里")).
+			Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.Padding(10, 8, 4, 8), s.LineHeight(1.4))
 }
 
 func (a *app) barImportBox(p palette) {
@@ -336,6 +360,8 @@ func (a *app) barImportBox(p palette) {
 			}
 		})
 		hint(tr("选择一个标杆样式一键创建，或粘贴/导入自定义 .bar XML。"))
+		// Say where a new component lands before it lands there.
+		hint(tr("导入后会立即出现在菜单栏，可在「显示位置」里改。"))
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.Text(tr("参考样式模板")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
@@ -445,7 +471,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 						pl.Enabled = enabled
 						a.setBarPlacement(sc.ID, pl)
 						a.bump()
-					})
+					}).Tooltip(tr("启用菜单栏与停靠能力"))
 					a.refreshGhostButton("bar-ws-ref:"+sc.ID, sc.ID, func() {
 						a.refreshBar(sc.ID)
 					})
@@ -455,36 +481,11 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 						a.bump()
 					})
 					ui.PopoverBase(moreBtn, bindOpenSig(&a.barMoreOpen, a.bump), func(panel ui.Element) {
-						paperPopoverPanel(p, panel, 188).Children(func() {
-							paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
-								a.barMoreOpen = false
-								a.router.Push("/edit/" + sc.ID)
-								a.bump()
-							})
-							homeLbl := tr("显示在首页")
-							if sc.Home {
-								homeLbl = tr("从首页移除")
-							}
-							paperMenuRow("layout-grid", nil, homeLbl, sc.Home, false).OnClick(func() {
-								a.toggleScriptHome(sc)
+						paperPopoverPanel(p, panel, 196).Children(func() {
+							a.componentMoreItems(p, sc, func() {
 								a.barMoreOpen = false
 								a.bump()
 							})
-							paperMenuRow("download", nil, tr("导出 .bar 源码"), false, false).OnClick(func() {
-								a.barImportOpen = true
-								a.barImportText = sc.Source
-								a.barImportErr = ""
-								a.barMoreOpen = false
-								a.bump()
-							})
-							if a.originOf(sc) != store.OriginBuiltin {
-								paperMenuDivider(p)
-								paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
-									_ = a.deleteBarComponent(sc.ID)
-									a.barMoreOpen = false
-									a.bump()
-								})
-							}
 						})
 					})
 				})
@@ -600,7 +601,7 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 			})
 		})
 		if !pl.Enabled {
-			ui.Text(tr("组件已停用，开启右上角开关后在对应位置显示")).
+			ui.Text(tr("组件已停用：打开后才会出现在设定的位置")).
 				Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Padding(10, 0, 0, 0))
 		}
 	})
@@ -658,11 +659,10 @@ func (a *app) barInspectorSectionsSplit(p palette, scID string) {
 			enabled: pl.Enabled,
 		}
 	}, func(k barPlacementKey) {
-		if !k.enabled {
-			return
-		}
+		// The section stays visible when the component is stopped: the user
+		// still needs to see where it is set to appear, and to change that.
 		curSC, _, curPl, ok := resolve()
-		if ok && curPl.Enabled {
+		if ok {
 			a.barPlacementSection(pal(), curSC.ID, curPl)
 		}
 	})
@@ -795,37 +795,44 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 			})
 			return
 		}
+		if !pl.Enabled {
+			// Short enough for a narrow inspector: a long sentence here was
+			// cut off at the panel edge.
+			ui.Text(tr("组件已停用，下列位置暂不生效")).
+				Style(s.FontSize(fsTiny), s.TextColor(p.warn), s.Padding(0, 2))
+		}
 		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-			// Menu bar row with mode selector (mode picker only shown when enabled).
-			a.barPlacementRow(p, barMenuBarSVG, tr("菜单栏"), true, func() {
-				ui.Show(func() bool {
+			// Menu bar row; the mode selector sits under it while it is on.
+			a.barPlacementToggleRow(p, barMenuBarSVG, tr("菜单栏"), true, func() bool {
+				a.trackUI()
+				return a.barPlacement(id).MenuBar
+			}, func(on bool) {
+				if sc, ok := a.store.Script(id); ok {
+					a.setComponentInMenuBar(sc, on)
+					return
+				}
+				next := a.barPlacement(id)
+				next.MenuBar = on
+				if on {
+					next.Enabled = true
+				}
+				a.setBarPlacement(id, next)
+				a.bump()
+			}, func() {
+				labels := []string{tr("浮动面板"), tr("下拉菜单")}
+				a.boundSelect("bar-mode:"+id, labels, func() int {
 					a.trackUI()
-					return a.barPlacement(id).MenuBar
-				}, func() {
-					labels := []string{tr("浮动面板"), tr("下拉菜单")}
-					a.boundSelect("bar-mode:"+id, labels, func() int {
-						a.trackUI()
-						if a.barPlacement(id).MenuBarMode == "menu" {
-							return 1
-						}
-						return 0
-					}, func(modeIdx int) {
-						next := a.barPlacement(id)
-						if modeIdx == 1 {
-							next.MenuBarMode = "menu"
-						} else {
-							next.MenuBarMode = "panel"
-						}
-						a.setBarPlacement(id, next)
-						a.bump()
-					})
-				})
-				a.boundSwitch("bar-menu-on:"+id, func() bool {
-					a.trackUI()
-					return a.barPlacement(id).MenuBar
-				}, func(on bool) {
+					if a.barPlacement(id).MenuBarMode == "menu" {
+						return 1
+					}
+					return 0
+				}, func(modeIdx int) {
 					next := a.barPlacement(id)
-					next.MenuBar = on
+					if modeIdx == 1 {
+						next.MenuBarMode = "menu"
+					} else {
+						next.MenuBarMode = "panel"
+					}
 					a.setBarPlacement(id, next)
 					a.bump()
 				})
@@ -839,11 +846,15 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 }
 
 func (a *app) desktopWidgetPlacementRow(p palette, id string) {
-	a.barPlacementRow(p, desktopPinSVG, tr("桌面悬浮窗"), true, func() {
-		ui.Show(func() bool {
-			a.trackUI()
-			return a.isDesktopWidgetEnabled(id)
-		}, func() {
+	a.barPlacementToggleRow(p, desktopPinSVG, tr("桌面悬浮窗"), true, func() bool {
+		a.trackUI()
+		return a.isDesktopWidgetEnabled(id)
+	}, func(on bool) {
+		if on != a.isDesktopWidgetEnabled(id) {
+			a.toggleDesktopWidget(id)
+		}
+	}, func() {
+		{
 			labels := []string{tr("纸墨"), tr("毛玻璃"), tr("液态玻璃")}
 			a.boundSelect("dw-mat:"+id, labels, func() int {
 				a.trackUI()
@@ -867,25 +878,19 @@ func (a *app) desktopWidgetPlacementRow(p palette, id string) {
 				}
 				a.setDesktopWidget(id, next)
 			})
-		})
-		a.boundSwitch("dw-on:"+id, func() bool {
-			a.trackUI()
-			return a.isDesktopWidgetEnabled(id)
-		}, func(on bool) {
-			if on != a.isDesktopWidgetEnabled(id) {
-				a.toggleDesktopWidget(id)
-			}
-		})
+		}
 	})
 }
 
 func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement, enableOnToggle bool, displayExtra func()) {
+	// Count what is saved, not what is live: a stopped component still shows
+	// how many places it is set to take.
 	activeCount := 0
 	if pl.Display != "" {
 		activeCount++
 	}
 	for _, on := range []bool{pl.LeftSidebar, pl.RightSidebar, pl.BottomBar, pl.Shortcut} {
-		if (!enableOnToggle || pl.Enabled) && on {
+		if on {
 			activeCount++
 		}
 	}
@@ -905,17 +910,24 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 			}
 			return s.Rotate(0)
 		}))
-		ui.Text(tr("显示器、侧栏与快捷键")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
+		// A short title: the row also carries the saved count and 展开.
+		ui.Text(tr("更多位置")).
+			Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted), s.NoWrap(true), s.Shrink(1), s.MinWidth(0))
 		ui.Spacer()
 		if activeCount > 0 {
-			chip(fmt.Sprintf(tr("已启用 %d 项"), activeCount), p.accent, p.accentSoft)
+			// A stopped component has places saved, not running.
+			countLbl := tr("已保存 %d 项")
+			if pl.Enabled {
+				countLbl = tr("已启用 %d 项")
+			}
+			chip(fmt.Sprintf(countLbl, activeCount), p.accent, p.accentSoft)
 		}
 		ui.Text(func() string {
 			if openSig.Get() {
 				return tr("收起")
 			}
 			return tr("展开")
-		}).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
+		}).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.NoShrink(true), s.NoWrap(true))
 	})
 	disc.Panel(func(panel ui.Element) {
 		a.barDisplayRow(p, id, pl, displayExtra)
@@ -928,11 +940,14 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 		a.barPlacementRow(p, barDockLeftSVG, tr("左侧栏"), true, func() {
 			a.boundSwitch("bar-left:"+id, func() bool {
 				a.trackUI()
-				cur := readPl()
-				return (!enableOnToggle || cur.Enabled) && cur.LeftSidebar
+				// The saved value, whatever the master switch says: otherwise a
+				// stopped component looks like it has no places at all.
+				return readPl().LeftSidebar
 			}, func(on bool) {
 				next := readPl()
-				if enableOnToggle {
+				if on {
+					// Choosing a place is also starting the component, so the
+					// switch the user just flipped shows something at once.
 					next.Enabled = true
 				}
 				next.LeftSidebar = on
@@ -943,11 +958,14 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 		a.barPlacementRow(p, barDockRightSVG, tr("右侧栏"), true, func() {
 			a.boundSwitch("bar-right:"+id, func() bool {
 				a.trackUI()
-				cur := readPl()
-				return (!enableOnToggle || cur.Enabled) && cur.RightSidebar
+				// The saved value, whatever the master switch says: otherwise a
+				// stopped component looks like it has no places at all.
+				return readPl().RightSidebar
 			}, func(on bool) {
 				next := readPl()
-				if enableOnToggle {
+				if on {
+					// Choosing a place is also starting the component, so the
+					// switch the user just flipped shows something at once.
 					next.Enabled = true
 				}
 				next.RightSidebar = on
@@ -958,11 +976,14 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 		a.barPlacementRow(p, barDockBottomSVG, tr("底部侧栏"), true, func() {
 			a.boundSwitch("bar-bottom:"+id, func() bool {
 				a.trackUI()
-				cur := readPl()
-				return (!enableOnToggle || cur.Enabled) && cur.BottomBar
+				// The saved value, whatever the master switch says: otherwise a
+				// stopped component looks like it has no places at all.
+				return readPl().BottomBar
 			}, func(on bool) {
 				next := readPl()
-				if enableOnToggle {
+				if on {
+					// Choosing a place is also starting the component, so the
+					// switch the user just flipped shows something at once.
 					next.Enabled = true
 				}
 				next.BottomBar = on
@@ -974,11 +995,14 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 			chip("Alt+W", p.muted, p.chip)
 			a.boundSwitch("bar-shortcut:"+id, func() bool {
 				a.trackUI()
-				cur := readPl()
-				return (!enableOnToggle || cur.Enabled) && cur.Shortcut
+				// The saved value, whatever the master switch says: otherwise a
+				// stopped component looks like it has no places at all.
+				return readPl().Shortcut
 			}, func(on bool) {
 				next := readPl()
-				if enableOnToggle {
+				if on {
+					// Choosing a place is also starting the component, so the
+					// switch the user just flipped shows something at once.
 					next.Enabled = true
 				}
 				next.Shortcut = on
@@ -1049,10 +1073,35 @@ func (a *app) barPlacementRow(p palette, svg *ui.SVG, lbl string, divider bool, 
 		rAttrs = append(rAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
 	ui.Row().Style(rAttrs...).Children(func() {
-		ui.Icon(svg).Style(s.FontSize(15), s.TextColor(p.muted))
-		ui.Text(lbl).Style(s.FontSize(fsSmall), s.FontWeight(500))
+		ui.Icon(svg).Style(s.FontSize(15), s.TextColor(p.muted), s.NoShrink(true))
+		ui.Text(lbl).Style(s.FontSize(fsSmall), s.FontWeight(500), s.NoWrap(true), s.Shrink(1))
 		ui.Spacer()
 		right()
+	})
+}
+
+// barPlacementToggleRow is one place a component can take: its name and switch
+// on a line, and the options of that place underneath while it is on. Putting
+// the options beside the name turned the name into a vertical strip a character
+// wide on a narrow inspector, and pushed the switch off the edge.
+func (a *app) barPlacementToggleRow(p palette, svg *ui.SVG, lbl string, divider bool, read func() bool, write func(bool), extra func()) {
+	rAttrs := []s.Attr{s.Width(s.Fill), s.Padding(10, 12), s.Gap(8)}
+	if divider {
+		rAttrs = append(rAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
+	}
+	ui.Column().Style(rAttrs...).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Icon(svg).Style(s.FontSize(15), s.TextColor(p.muted), s.NoShrink(true))
+			ui.Text(lbl).Style(s.FontSize(fsSmall), s.FontWeight(500), s.NoWrap(true), s.Shrink(1))
+			ui.Spacer()
+			on := read()
+			sw(&on, func() {
+				write(on)
+			})
+		})
+		if extra != nil {
+			ui.Show(read, extra)
+		}
 	})
 }
 
@@ -1705,8 +1754,7 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 					})
 					enabled := inBar
-					sw(&enabled, func() {
-						a.toggleMenuBar(curSC.ID)
+					a.menuBarSwitch(&enabled, curSC, "sc-ws-menu:"+curSC.ID, func() {
 						a.bump()
 					})
 					a.refreshGhostButton("sc-ws-ref:"+curSC.ID, curSC.ID, func() {
@@ -1719,23 +1767,8 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 						a.bump()
 					})
 					ui.PopoverBase(moreBtn, bindOpenSig(&a.barMoreOpen, a.bump), func(panel ui.Element) {
-						paperPopoverPanel(p, panel, 188).Children(func() {
-							paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
-								a.barMoreOpen = false
-								a.router.Push("/edit/" + curSC.ID)
-								a.bump()
-							})
-							paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
-								a.barMoreOpen = false
-								a.router.Push("/full/" + curSC.ID)
-								a.bump()
-							})
-							homeLbl := tr("显示在首页")
-							if curSC.Home {
-								homeLbl = tr("从首页移除")
-							}
-							paperMenuRow("layout-grid", nil, homeLbl, curSC.Home, false).OnClick(func() {
-								a.toggleScriptHome(curSC)
+						paperPopoverPanel(p, panel, 196).Children(func() {
+							a.componentMoreItems(p, curSC, func() {
 								a.barMoreOpen = false
 								a.bump()
 							})

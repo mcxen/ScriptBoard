@@ -906,12 +906,11 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 	// The menu bar: offered when the script asks for it, and the user
 	// chooses whether the card is there.
 	if hasBar {
-		barLbl := tr("在菜单栏显示")
-		if a.menuBarOn(sc.ID) {
-			barLbl = tr("从菜单栏移除")
-		}
-		paperMenuRow("", nil, barLbl, a.menuBarOn(sc.ID), false).OnClick(func() {
-			a.toggleMenuBar(sc.ID)
+		// A fixed label with a check: ✓ next to "从菜单栏移除" read as if the
+		// item would remove it when ticked.
+		inBar := a.componentInMenuBar(sc)
+		paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
+			a.setComponentInMenuBar(sc, !inBar)
 			closeMenu()
 		})
 	}
@@ -1207,8 +1206,19 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 			closeMenu()
 		})
 	}
+	// A .bar card is the one people see most, so the menu bar switch has to be
+	// here too, with the same wording as everywhere else.
 	if !isMobile() {
 		paperMenuDivider(p)
+		inBar := a.componentInMenuBar(sc)
+		barLbl := tr("在菜单栏显示")
+		if inBar {
+			barLbl = tr("从菜单栏移除")
+		}
+		paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
+			closeMenu()
+			a.setComponentInMenuBar(sc, !inBar)
+		})
 		deskLbl := tr("固定到桌面")
 		if a.isDesktopWidgetEnabled(sc.ID) {
 			deskLbl = tr("取消桌面固定")
@@ -1219,6 +1229,17 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		})
 	}
 	paperMenuDivider(p)
+	exportLbl := tr("导出 .bar 源码")
+	paperMenuRow("download", nil, exportLbl, false, false).OnClick(func() {
+		closeMenu()
+		a.exportComponent(sc)
+	})
+	if a.canDelete(sc) {
+		paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
+			closeMenu()
+			a.askDelete(sc)
+		})
+	}
 	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
 		closeMenu()
 		a.removeFromHome(sc)

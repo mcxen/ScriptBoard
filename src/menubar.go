@@ -61,7 +61,19 @@ func (a *app) menuBarActive() bool { return len(a.set.MenuBar) > 0 || a.barMenuB
 // toggleMenuBar puts a card in the menu bar, or takes it out, and keeps the
 // choice. When the last card leaves, the window comes back.
 func (a *app) toggleMenuBar(id string) {
-	if a.menuBarOn(id) {
+	a.setMenuBarOn(id, !a.menuBarOn(id))
+}
+
+// setMenuBarOn puts a card in the menu bar, or takes it out, to a known state.
+// Components and scripts both end up here, so a script's switch on any page
+// reads and writes the same list.
+func (a *app) setMenuBarOn(id string, on bool) {
+	if a.menuBarOn(id) == on {
+		return
+	}
+	if on {
+		a.set.MenuBar = append(a.set.MenuBar, id)
+	} else {
 		kept := a.set.MenuBar[:0:0]
 		for _, x := range a.set.MenuBar {
 			if x != id {
@@ -69,8 +81,6 @@ func (a *app) toggleMenuBar(id string) {
 			}
 		}
 		a.set.MenuBar = kept
-	} else {
-		a.set.MenuBar = append(a.set.MenuBar, id)
 	}
 	if err := a.store.SetSettings(a.set); err != nil {
 		a.set = a.store.Settings()

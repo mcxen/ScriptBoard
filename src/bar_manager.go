@@ -114,14 +114,6 @@ func (a *app) scriptDockPlacement(id string) store.BarPlacement {
 	}
 }
 
-func (a *app) menuItemActive(sc store.Script) bool {
-	if sc.IsBar() {
-		pl := a.barPlacement(sc.ID)
-		return pl.Enabled && (pl.MenuBar || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut)
-	}
-	pl := a.scriptDockPlacement(sc.ID)
-	return a.menuBarOn(sc.ID) || (pl.Enabled && (pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut))
-}
 
 func barIconName(raw string) string {
 	s := strings.TrimSpace(raw)

@@ -221,51 +221,6 @@ func (a *app) canDelete(sc store.Script) bool {
 	return o == store.OriginUser || o == store.OriginCommunity
 }
 
-// deleteDraft removes the draft's script, after a second click to confirm.
-func (a *app) deleteDraft() {
-	if !a.canDelete(a.draft) {
-		return
-	}
-	if a.confirmDelete != a.draft.ID {
-		a.confirmDelete = a.draft.ID
-		a.status = tr("再点一次「确认删除」才会删除")
-		a.bump()
-		return
-	}
-	id := a.draft.ID
-	isBar := a.draft.IsBar()
-	a.confirmDelete = ""
-	var err error
-	if isBar {
-		err = a.deleteBarComponent(id)
-	} else {
-		err = a.store.DeleteScript(id)
-	}
-	if err != nil {
-		a.status = tr("删除失败：") + err.Error()
-		return
-	}
-	if !isBar {
-		a.cleanupDeletedScript(id)
-	}
-	a.invalidate(id)
-	a.editorID = ""
-	a.editorRouteID = ""
-	if a.compact || strings.HasPrefix(a.router.Path(), "/edit/") {
-		// Back to the component list: nothing is open.
-		a.draft = store.Script{}
-		a.router.Replace("/edit")
-		a.status = ""
-		return
-	}
-	if list := a.store.Scripts(); len(list) > 0 {
-		a.openEditor(list[0].ID)
-	} else {
-		a.newScript()
-	}
-	a.status = tr("已删除")
-}
-
 // restoreDraft puts a built-in script back to the source that shipped with the
 // app, after the user changed it.
 func (a *app) restoreDraft() {

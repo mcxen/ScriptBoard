@@ -639,6 +639,10 @@ func (a *app) topBarBarScene(p palette, _ string) {
 			sc := *selected
 			ui.Text("·").Style(style.FontSize(12.5), style.TextColor(p.faint), style.NoShrink(true))
 			ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+			// One pill per component, and it means the same thing on both
+			// kinds: whether the component is running in the menu bar. A .bar
+			// component says 已启用/已停用 for its master switch; a script says
+			// 菜单栏/不在菜单栏.
 			if sc.IsBar() {
 				pl := a.barPlacement(sc.ID)
 				lbl := tr("已停用")
@@ -651,13 +655,13 @@ func (a *app) topBarBarScene(p palette, _ string) {
 					a.bump()
 				})
 			} else {
-				inBar := a.menuBarOn(sc.ID)
-				lbl := tr("未固定")
+				inBar := a.componentInMenuBar(sc)
+				lbl := tr("不在菜单栏")
 				if inBar {
 					lbl = tr("菜单栏")
 				}
 				topBarPillToggle("bar-top-pin:"+sc.ID, nil, lbl, inBar, false).OnClick(func() {
-					a.toggleMenuBar(sc.ID)
+					a.setComponentInMenuBar(sc, !inBar)
 				})
 			}
 		}
@@ -705,33 +709,22 @@ func (a *app) topBarBarScene(p palette, _ string) {
 			toolbarIconBtn("bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {
 				a.router.Push("/edit/" + sc.ID)
 			})
-			if sc.IsBar() {
-				moreBtn := topBarSVGIconBtn("bar-top-more:"+sc.ID, barMoreSVG, tr("更多操作"), false, a.barMoreOpen)
-				moreBtn.OnClick(func() {
-					a.barMoreOpen = !a.barMoreOpen
-					a.bump()
-				})
-				moreOpenSig := bindOpenSig(&a.barMoreOpen, a.bump)
-				ui.PopoverBase(moreBtn, moreOpenSig, func(panel ui.Element) {
-					paperPopoverPanel(p, panel, 188).Children(func() {
-						paperMenuRow("download", nil, tr("导出 .bar 源码"), false, false).OnClick(func() {
-							a.barImportOpen = true
-							a.barImportText = sc.Source
-							a.barImportErr = ""
-							a.barMoreOpen = false
-							a.bump()
-						})
-						if a.originOf(sc) != store.OriginBuiltin {
-							paperMenuDivider(p)
-							paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
-								_ = a.deleteBarComponent(sc.ID)
-								a.barMoreOpen = false
-								a.bump()
-							})
-						}
+			// The same "more" menu on both kinds, so a script can be exported
+			// and deleted here too instead of only in the editor.
+			moreBtn := topBarSVGIconBtn("bar-top-more:"+sc.ID, barMoreSVG, tr("更多操作"), false, a.barMoreOpen)
+			moreBtn.OnClick(func() {
+				a.barMoreOpen = !a.barMoreOpen
+				a.bump()
+			})
+			moreOpenSig := bindOpenSig(&a.barMoreOpen, a.bump)
+			ui.PopoverBase(moreBtn, moreOpenSig, func(panel ui.Element) {
+				paperPopoverPanel(p, panel, 196).Children(func() {
+					a.componentMoreItems(p, sc, func() {
+						a.barMoreOpen = false
+						a.bump()
 					})
 				})
-			}
+			})
 			topBarDivider(p)
 		}
 		toolbarIconBtn("bar-top-import", "plus", tr("导入 .bar 组件"), false, a.barImportOpen).OnClick(func() {

@@ -92,7 +92,7 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 	}
 
 	// 5. Verify secondary placement collapsible & Display dropdown remain clickable.
-	click(t, tt, "显示器、侧栏与快捷键")
+	click(t, tt, "更多位置")
 	settle(tt)
 	click(t, tt, "跟随点击")
 	settle(tt)

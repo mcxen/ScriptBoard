@@ -50,7 +50,6 @@ func (a *app) openEditor(id string) {
 	a.barCookieURL = ""
 	a.barCookieInput = ""
 	a.barCookieNote = ""
-	a.confirmDelete = ""
 	a.loadBound(&a.draft)
 	a.afterOpenTable()
 }
@@ -514,20 +513,15 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
 			item(tr("显示在首页"), sc.Home, func() {
-				sc.Home = !sc.Home
-				_ = a.store.SaveScript(sc)
+				a.toggleScriptHome(sc)
 			})
 			if sc.IsBar() || meta.Menubar {
-				inBar := a.menuItemActive(sc)
-				item(tr("菜单栏显示"), inBar, func() {
-					if sc.IsBar() {
-						pl := a.barPlacement(sc.ID)
-						pl.Enabled = !inBar
-						pl.MenuBar = !inBar
-						a.setBarPlacement(sc.ID, pl)
-					} else {
-						a.toggleMenuBar(sc.ID)
-					}
+				// Checked means "in the menu bar" — the same state the menu
+				// manager and the card show. It used to count the sidebars too,
+				// so unchecking it also switched off places it never showed.
+				inBar := a.componentInMenuBar(sc)
+				item(tr("在菜单栏显示"), inBar, func() {
+					a.setComponentInMenuBar(sc, !inBar)
 				})
 				item(tr("在菜单管理中配置"), false, func() {
 					a.router.Push("/bar/" + sc.ID)
@@ -540,12 +534,7 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				c.Toast(tr("已复制"))
 			})
 			item(tr("导出"), false, func() {
-				a.panel, a.transferErr = "export", ""
-				if sc.IsBar() {
-					a.transferText = sc.Source
-				} else {
-					a.transferText = exportScript(sc)
-				}
+				a.exportComponent(sc)
 			})
 			if a.originOf(sc) == store.OriginBuiltin && !sc.IsBar() && !sc.IsTable() {
 				item(tr("还原"), false, func() {
@@ -555,13 +544,11 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				})
 			}
 			if a.canDelete(sc) {
-				item(tr("删除"), false, func() {
-					if sc.IsBar() {
-						_ = a.deleteBarComponent(sc.ID)
-					} else {
-						_ = a.store.DeleteScript(sc.ID)
-					}
-					c.Toast(tr("已删除"))
+				item(tr("删除组件"), false, func() {
+					// Through the same confirmation as every other delete: the
+					// old one deleted at once and left the menu bar, the home
+					// views and the caches pointing at a script that was gone.
+					a.askDelete(sc)
 				})
 			}
 		})

@@ -274,31 +274,11 @@ func (a *app) editorTopBarActions(p palette) {
 }
 
 func (a *app) editorTopBarDeleteBtn(p palette) {
-	c := ui.Current()
 	if !a.canDelete(a.draft) {
 		return
 	}
-	if a.confirmDelete == a.draft.ID {
-		b := ui.ButtonBase().Key("tb-del:"+a.draft.ID).
-			Style(
-				s.Height(28), s.Padding(0, 9), s.Radius(radControl),
-				s.Background(p.up.Alpha(0.13)), s.BorderWidth(1), s.BorderColor(p.up.Alpha(0.45)),
-				s.Align(s.Center), s.Gap(5), s.Cursor(s.CursorPointer),
-			).
-			Tooltip(tr("确认删除")).Label(tr("确认删除"))
-		b.Children(func() {
-			ui.Icon(icon("trash-2")).Style(s.FontSize(13), s.TextColor(p.up))
-			ui.Text(tr("确认删除")).Style(s.FontSize(11.5), s.FontWeight(600), s.TextColor(p.up), s.NoWrap(true))
-		}).OnClick(func() {
-			a.deleteDraft()
-			c.Toast(tr("已删除"))
-			a.bump()
-		})
-		return
-	}
 	toolbarIconBtn("tb-del:"+a.draft.ID, "trash-2", tr("删除"), true, false).OnClick(func() {
-		a.deleteDraft()
-		a.bump()
+		a.askDelete(a.draft)
 	})
 }
 

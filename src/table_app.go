@@ -493,13 +493,8 @@ func (a *app) tableForm(compact bool, gridW float32) {
 			})
 			ui.Spacer()
 			if a.canDelete(a.draft) {
-				label := tr("删除")
-				if a.confirmDelete == a.draft.ID {
-					label = tr("确认删除")
-				}
-				btn(label).OnClick(func() {
-					a.deleteDraft()
-					a.bump()
+				btn(tr("删除")).OnClick(func() {
+					a.askDelete(a.draft)
 				})
 			}
 			primaryBtn(tr("保存")).OnClick(func() {

@@ -295,6 +295,7 @@ func (a *app) view() {
 						a.trackUI()
 						a.barShortcutOverlay(pal())
 						a.homeOverlays(compact)
+						a.componentDeleteDialog(compact)
 					})
 					return
 				}
@@ -339,6 +340,7 @@ func (a *app) view() {
 					a.trackUI()
 					a.barShortcutOverlay(pal())
 					a.homeOverlays(compact)
+					a.componentDeleteDialog(compact)
 				})
 			})
 		})

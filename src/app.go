@@ -109,7 +109,6 @@ type app struct {
 	editorRailWidth   float32
 	editorFormPercent float32
 	editorMoreOpen    bool
-	confirmDelete     string
 	draft             store.Script
 	tablePage         int    // the page of rows the table editor shows
 	tableAppend       int    // an import: 0 replaces the rows, 1 joins them
@@ -250,6 +249,8 @@ type app struct {
 	barImportErr          string
 	barOverlayID          string
 	barMoreOpen           bool
+	deleteConfirmID       string
+	deleteOpen            bool
 	barInputDrafts        map[string]map[string]string
 	inputDrafts           map[string]*inputDraft
 	barCookieOpen         bool

@@ -188,19 +188,14 @@ func (a *app) phoneScriptActions() {
 	a.transferPanel()
 }
 
-// deleteButton is Delete, which asks for a second click, when the draft can be
-// deleted.
+// deleteButton is Delete, which opens the confirmation dialog, when the draft
+// can be deleted.
 func (a *app) deleteButton() {
 	if !a.canDelete(a.draft) {
 		return
 	}
-	label := tr("删除")
-	if a.confirmDelete == a.draft.ID {
-		label = tr("确认删除")
-	}
-	btn(label).OnClick(func() {
-		a.deleteDraft()
-		a.bump()
+	btn(tr("删除")).OnClick(func() {
+		a.askDelete(a.draft)
 	})
 }
 

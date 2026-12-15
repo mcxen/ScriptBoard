@@ -387,13 +387,15 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 	// 6. Deleting a script cleans up HomeViews, SizeBoxes, ticks, and open preview state.
 	a.homePreviewID = createdID
 	ticks["hero:"+createdID] = &tickState{shown: 42}
-	a.deleteDraft()
-	a.deleteDraft()
+	if sc, ok := a.store.Script(createdID); ok {
+		a.askDelete(sc)
+	}
+	a.confirmDeleteComponent()
 	if a.homePreviewID != "" {
-		t.Fatalf("deleteDraft left stale homePreviewID=%q", a.homePreviewID)
+		t.Fatalf("deleting left stale homePreviewID=%q", a.homePreviewID)
 	}
 	if _, ok := ticks["hero:"+createdID]; ok {
-		t.Fatalf("deleteDraft left stale tick state for %q", createdID)
+		t.Fatalf("deleting left stale tick state for %q", createdID)
 	}
 	for _, v := range a.set.HomeViews {
 		for _, id := range v.Scripts {

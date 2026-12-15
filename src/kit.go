@@ -139,6 +139,24 @@ func primaryBtn(text string) ui.Element {
 	})
 }
 
+// dangerBtn is the button that carries out a destructive action, such as the
+// delete a confirmation dialog asks about.
+func dangerBtn(text string) ui.Element {
+	if isMac() {
+		return macButton(text, true)
+	}
+	p := pal()
+	return ui.ButtonBase().Style(
+		s.Height(28), s.Padding(0, 12), s.Radius(radControl),
+		s.Background(p.up.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(p.up.Alpha(0.45)),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(p.up.Alpha(0.20))),
+		s.Pressed(s.Background(p.up.Alpha(0.28))),
+	).Label(text).Children(func() {
+		ui.Text(text).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(p.up), s.NoWrap(true))
+	})
+}
+
 // actionIcon renders a compact square icon button (replacing lobe action.ActionIcon).
 func actionIcon(svg *ui.SVG, tip string, active bool) ui.Element {
 	p := pal()

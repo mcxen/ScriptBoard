@@ -1081,9 +1081,6 @@ func (a *app) cleanupDeletedScript(id string) {
 	if a.barOverlayID == id {
 		a.barOverlayID = ""
 	}
-	if a.confirmDelete == id {
-		a.confirmDelete = ""
-	}
 	if a.confirmReset == id {
 		a.confirmReset = ""
 	}

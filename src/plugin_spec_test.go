@@ -112,13 +112,13 @@ func TestDeleteAndRestore(t *testing.T) {
 	a.saveDraft()
 	id := a.draft.ID
 	before := len(a.store.Scripts())
-	a.deleteDraft() // the first click only asks
+	a.askDelete(a.draft) // the click only opens the confirmation
 	if len(a.store.Scripts()) != before {
-		t.Fatalf("deleted at the first click")
+		t.Fatalf("deleted on the click that only asks")
 	}
-	a.deleteDraft()
+	a.confirmDeleteComponent()
 	if _, ok := a.store.Script(id); ok || len(a.store.Scripts()) != before-1 {
-		t.Errorf("not deleted after the second click")
+		t.Errorf("not deleted after the confirmation")
 	}
 }
 
