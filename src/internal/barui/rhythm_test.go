@@ -70,17 +70,30 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 	renderPanel := func(dark bool) *ui.Tester {
 		th := ThemeFor(dark, false)
 		return ui.NewTester(func() {
-			RenderPanel(inst.Snapshot(), th, RenderOptions{
-				Width:    324,
-				Material: "glass",
-				OnAction: func(id string) {
-					_, _ = inst.InvokeActionSync(id, 3*time.Second)
-				},
-				OnActionArg: func(id string, arg any) {
-					_, _ = inst.InvokeActionSyncWithArg(id, arg, 3*time.Second)
-				},
+			bg := style.Hex("#0B0D12")
+			if !dark {
+				bg = style.Hex("#E7ECF3")
+			}
+			ui.Column().Style(
+				style.Width(style.Fill),
+				style.Height(style.Fill),
+				style.Background(bg),
+				style.Padding(16),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+			).Children(func() {
+				RenderPanel(inst.Snapshot(), th, RenderOptions{
+					Width:    332,
+					Material: sp.Material,
+					OnAction: func(id string) {
+						_, _ = inst.InvokeActionSync(id, 3*time.Second)
+					},
+					OnActionArg: func(id string, arg any) {
+						_, _ = inst.InvokeActionSyncWithArg(id, arg, 3*time.Second)
+					},
+				})
 			})
-		}, 360, 560)
+		}, 364, 420)
 	}
 
 	inst.SetAppearance("light", false)
@@ -96,6 +109,82 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 	dark.Frame()
 	dark.Frame()
 	saveBarTestPNG(t, dark, "38-rhythm-panel-dark")
+
+	// Also render an in-progress mid-day state floating directly over an
+	// atmospheric desktop wallpaper gradient to verify the dark translucent
+	// glass gradient (material="hud") with vibrancy active.
+	midDays := map[string]any{}
+	for k, v := range days {
+		midDays[k] = v
+	}
+	midDays[now.Format("2006-01-02")] = map[string]any{
+		"w": 1250,
+		"s": 4,
+		"ev": []any{
+			map[string]any{"k": "w", "a": 250, "t": now.UnixMilli()},
+		},
+	}
+	midRaw, err := json.Marshal(map[string]any{"v": 1, "days": midDays})
+	if err != nil {
+		t.Fatal(err)
+	}
+	midStore, err := bar.NewKVStore(filepath.Join(t.TempDir(), "storage-mid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := midStore.Set("rhythm_v1", string(midRaw)); err != nil {
+		t.Fatal(err)
+	}
+	midInst, err := bar.NewInstance(sp, bar.Options{
+		DataDir: t.TempDir(),
+		Storage: midStore,
+		Offline: true,
+		Lang:    "zh",
+		Theme:   "dark",
+	})
+	if err != nil {
+		t.Fatalf("NewInstance mid: %v", err)
+	}
+	defer midInst.Close()
+	midInst.SetAppearance("dark", true)
+	if !midInst.WaitIdle(5 * time.Second) {
+		t.Fatal("midInst WaitIdle timed out")
+	}
+	vib := ui.NewTester(func() {
+		ui.Column().Style(
+			style.Width(style.Fill),
+			style.Height(style.Fill),
+			ui.GradientFill(ui.LinearGradient{
+				From:  style.Hex("#1E3A5F"),
+				To:    style.Hex("#3B1D4A"),
+				Angle: 135,
+				Oklab: true,
+				Stops: []ui.GradientStop{
+					{Color: style.Hex("#1A3B5C"), At: 0},
+					{Color: style.Hex("#1F4E5F"), At: 0.42},
+					{Color: style.Hex("#4A2B4C"), At: 0.78},
+					{Color: style.Hex("#1B1F30"), At: 1},
+				},
+			}),
+			style.Padding(18),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+		).Children(func() {
+			ui.Box().Style(
+				style.Width(332),
+				style.Radius(14),
+				style.Overflow(style.Clip),
+				style.Shadow(style.BoxShadow{X: 0, Y: 14, Blur: 32, Color: style.RGBA(0, 0, 0, 0.42)}),
+			).Children(func() {
+				RenderNode(midInst.Snapshot().Panel, ThemeFor(true, true), RenderOptions{
+					Material: sp.Material,
+				})
+			})
+		})
+	}, 368, 428)
+	vib.Frame()
+	vib.Frame()
+	saveBarTestPNG(t, vib, "38-rhythm-panel-vibrancy")
 
 	renderDetail := func(dark bool) *ui.Tester {
 		th := ThemeFor(dark, false)

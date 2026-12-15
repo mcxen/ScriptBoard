@@ -414,8 +414,17 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		panel = &cp
 	}
 	surface := th.Surface
-	if th.Vibrancy {
-		switch strings.ToLower(strings.TrimSpace(opts.Material)) {
+	borderCol := th.Border
+	mat := strings.ToLower(strings.TrimSpace(opts.Material))
+	if mat == "hud" {
+		if th.Vibrancy {
+			surface = mygostyle.RGBA(10, 11, 15, 0.78)
+		} else {
+			surface = mygostyle.RGBA(10, 11, 15, 0.94)
+		}
+		borderCol = mygostyle.RGBA(255, 255, 255, 0.12)
+	} else if th.Vibrancy {
+		switch mat {
 		case "solid":
 			surface = th.Surface
 		default:
@@ -431,7 +440,7 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		mygostyle.Background(surface),
 		mygostyle.Radius(14),
 		mygostyle.BorderWidth(1),
-		mygostyle.BorderColor(th.Border),
+		mygostyle.BorderColor(borderCol),
 		mygostyle.Overflow(mygostyle.Clip),
 	}
 	if prefH > 0 {
@@ -787,10 +796,20 @@ func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		fg = th.Resolve(tc, colortheme.RoleText, btnPal, st.rawColor, fg)
 	}
 
+	rad := float32(8)
+	if rv, ok := PropFloat(props, "radius"); ok && rv >= 0 {
+		rad = rv
+	}
 	attrs := []mygostyle.Attr{
-		mygostyle.Padding(6, 12), mygostyle.Radius(8), mygostyle.Gap(5),
+		mygostyle.Padding(6, 12), mygostyle.Radius(rad), mygostyle.Gap(5),
 		mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
 		mygostyle.Background(baseBG),
+	}
+	if bw, ok := PropFloatSlice(props, "borderWidth"); ok && len(bw) > 0 {
+		attrs = append(attrs, mygostyle.BorderWidth(bw[0], bw[1:]...))
+	}
+	if bc, ok := PropString(props, "borderColor"); ok {
+		attrs = append(attrs, mygostyle.BorderColor(th.Resolve(bc, colortheme.RoleBorder, st.pal, st.rawColor, st.pal.Border)))
 	}
 	solidFill := variant == "primary" || (hasBG && !colortheme.IsNeutral(baseBG) && baseBG.A >= 180)
 	if !disabled {
@@ -800,7 +819,23 @@ func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			hoverBG = baseBG.Alpha(0.90)
 			pressBG = baseBG.Alpha(0.82)
 		}
-		attrs = append(attrs, mygostyle.Hover(mygostyle.Background(hoverBG)), mygostyle.Pressed(mygostyle.Background(pressBG)))
+		hAttrs := []mygostyle.Attr{mygostyle.Background(hoverBG)}
+		if hm, ok := props["hover"].(map[string]any); ok {
+			if custom, _ := parseStateStyleAttrs(hm, th, st, baseBG); len(custom) > 0 {
+				hAttrs = custom
+			}
+		}
+		pAttrs := []mygostyle.Attr{mygostyle.Background(pressBG), mygostyle.Scale(0.97)}
+		if pm, ok := props["pressed"].(map[string]any); ok {
+			if custom, _ := parseStateStyleAttrs(pm, th, st, baseBG); len(custom) > 0 {
+				pAttrs = custom
+			}
+		}
+		attrs = append(attrs,
+			mygostyle.Hover(hAttrs...),
+			mygostyle.Pressed(pAttrs...),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
+		)
 	} else {
 		attrs = append(attrs, mygostyle.Opacity(0.5))
 	}
@@ -961,6 +996,8 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 			}
 		}
 		lit := int(math.Round(float64(frac) * float64(segs)))
+		_, hasToCol := PropString(props, "toColor")
+		animateSeg := propBool(props, "animate", false)
 		rowAttrs := []mygostyle.Attr{mygostyle.Height(h), mygostyle.Gap(3), mygostyle.Align(mygostyle.Stretch)}
 		if propBool(props, "fillWidth", true) {
 			rowAttrs = append(rowAttrs, mygostyle.Width(mygostyle.Fill))
@@ -970,9 +1007,21 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 			for i := 0; i < segs; i++ {
 				col := trackCol
 				if i < lit {
-					col = fillCol
+					if hasToCol && segs > 1 {
+						t := float32(i) / float32(segs-1)
+						col = fillCol.Mix(toCol, t)
+					} else {
+						col = fillCol
+					}
 				}
-				ui.Box().Key(fmt.Sprintf("pseg-%d", i)).Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Height(mygostyle.Fill), mygostyle.Radius(rad), mygostyle.Background(col))
+				segAttrs := []mygostyle.Attr{
+					mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
+					mygostyle.Height(mygostyle.Fill), mygostyle.Radius(rad), mygostyle.Background(col),
+				}
+				if animateSeg {
+					segAttrs = append(segAttrs, ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true}))
+				}
+				ui.Box().Key(fmt.Sprintf("pseg-%d", i)).Style(segAttrs...)
 			}
 		})
 		return
@@ -1182,17 +1231,27 @@ func renderRing(n *bar.Node, th Theme, st renderState) {
 			if style == "matrix" {
 				txtCol = mygostyle.Hex("#F1F4F9")
 			}
+			if lc, ok := PropString(props, "labelColor"); ok {
+				txtCol = th.Resolve(lc, colortheme.RoleText, effPal, st.rawColor, txtCol)
+			}
 			mutedCol := st.pal.TextMuted
 			if style == "matrix" {
 				mutedCol = mygostyle.Hex("#9AA3B5")
 			}
+			if sc, ok := PropString(props, "sublabelColor"); ok {
+				mutedCol = th.Resolve(sc, colortheme.RoleText, effPal, st.rawColor, mutedCol)
+			}
+			ct := parseContentTransition(props["contentTransition"])
 			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(1)).Children(func() {
 				if label != "" {
 					fs := clampF(size*0.22, 12, 22)
-					ui.Text(label).Style(mygostyle.FontSize(fs), mygostyle.FontWeight(700), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(txtCol), mygostyle.NoWrap(true))
+					lblEl := ui.Text(label).Style(mygostyle.FontSize(fs), mygostyle.FontWeight(700), mygostyle.LetterSpacing(-0.4), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(txtCol), mygostyle.NoWrap(true))
+					if ct != nil {
+						lblEl = lblEl.ContentTransition(*ct)
+					}
 				}
 				if sublabel != "" {
-					ui.Text(sublabel).Style(mygostyle.FontSize(9), mygostyle.FontWeight(600), mygostyle.LetterSpacing(0.4), mygostyle.TextColor(mutedCol), mygostyle.NoWrap(true))
+					ui.Text(sublabel).Style(mygostyle.FontSize(9), mygostyle.FontWeight(600), mygostyle.LetterSpacing(0.3), mygostyle.TextColor(mutedCol), mygostyle.NoWrap(true))
 				}
 			})
 		}
@@ -1856,73 +1915,156 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 		attrs = append(attrs, mygostyle.Shadow(mygostyle.BoxShadow{X: x, Y: y, Blur: blur, Spread: spread, Color: sc}))
 	}
 
-	if gm, ok := props["gradient"].(map[string]any); ok {
-		baseTh := st.themeFor(th)
-		fromCol := baseTh.Accent
-		if fs, ok := PropString(gm, "from"); ok {
-			fromCol = th.Resolve(fs, colortheme.RoleSurface, st.pal, st.rawColor, fromCol)
-		}
-		toCol := baseTh.Cyan
-		if ts, ok := PropString(gm, "to"); ok {
-			toCol = th.Resolve(ts, colortheme.RoleSurface, st.pal, st.rawColor, toCol)
-		}
-		angle := float32(135)
-		if av, ok := PropFloat(gm, "angle"); ok {
-			angle = av
-		}
-		lg := ui.LinearGradient{
-			From:  fromCol,
-			To:    toCol,
-			Angle: angle,
-			Oklab: propBool(gm, "oklab", true),
-		}
-		if rawStops, ok := gm["stops"].([]any); ok && len(rawStops) > 0 {
-			for _, rs := range rawStops {
-				if stMap, ok := rs.(map[string]any); ok {
-					sc := baseTh.Accent
-					if cs, ok := PropString(stMap, "color"); ok {
-						sc = th.Resolve(cs, colortheme.RoleSurface, st.pal, st.rawColor, sc)
-					}
-					at, _ := PropFloat(stMap, "at")
-					lg.Stops = append(lg.Stops, ui.GradientStop{Color: sc, At: at})
-				}
-			}
-		}
-		childPal = st.pal.WithSurface(fromCol.Mix(toCol, 0.5))
-		attrs = append(attrs, ui.GradientFill(lg))
-		return el.Style(attrs...), childPal
+	if bgm, ok := props["borderGradient"].(map[string]any); ok {
+		lg, _, _ := parseLinearGradient(bgm, colortheme.RoleBorder, th, st)
+		attrs = append(attrs, ui.BorderGradient(lg))
 	}
 
 	var bg mygostyle.Color
 	hasBG := false
-	if bs, ok := PropString(props, "background"); ok {
-		bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, mygostyle.Transparent)
-		hasBG = true
-	}
-	if hasBG {
-		attrs = append(attrs, mygostyle.Background(bg))
-		if bg.A > 0 {
-			childPal = st.pal.WithSurface(bg)
+	if gm, ok := props["gradient"].(map[string]any); ok {
+		lg, fromCol, toCol := parseLinearGradient(gm, colortheme.RoleSurface, th, st)
+		childPal = st.pal.WithSurface(fromCol.Mix(toCol, 0.5))
+		attrs = append(attrs, ui.GradientFill(lg))
+	} else {
+		if bs, ok := PropString(props, "background"); ok {
+			bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, mygostyle.Transparent)
+			hasBG = true
+		}
+		if hasBG {
+			attrs = append(attrs, mygostyle.Background(bg))
+			if bg.A > 0 {
+				childPal = st.pal.WithSurface(bg)
+			}
 		}
 	}
+
+	hasPoseState := false
 	if clickable || props["hover"] != nil || props["pressed"] != nil {
 		if hm, ok := props["hover"].(map[string]any); ok {
-			if bs, ok := PropString(hm, "background"); ok {
-				hbg := th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
-				attrs = append(attrs, mygostyle.Hover(mygostyle.Background(hbg)))
+			hAttrs, pose := parseStateStyleAttrs(hm, th, st, bg)
+			if pose {
+				hasPoseState = true
+			}
+			if len(hAttrs) > 0 {
+				attrs = append(attrs, mygostyle.Hover(hAttrs...))
 			}
 		}
 		if pm, ok := props["pressed"].(map[string]any); ok {
-			if bs, ok := PropString(pm, "background"); ok {
-				pbg := th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, bg)
-				attrs = append(attrs, mygostyle.Pressed(mygostyle.Background(pbg)))
+			pAttrs, pose := parseStateStyleAttrs(pm, th, st, bg)
+			if pose {
+				hasPoseState = true
+			}
+			if len(pAttrs) > 0 {
+				attrs = append(attrs, mygostyle.Pressed(pAttrs...))
 			}
 		}
+	}
+	if tr := parseBoxTransition(props["animate"]); tr != nil {
+		attrs = append(attrs, ui.Animate(tr))
+	} else if hasPoseState {
+		attrs = append(attrs, ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}))
 	}
 	if len(attrs) > 0 {
 		el = el.Style(attrs...)
 	}
 	return el, childPal
+}
+
+func parseLinearGradient(gm map[string]any, role colortheme.Role, th Theme, st renderState) (ui.LinearGradient, mygostyle.Color, mygostyle.Color) {
+	baseTh := st.themeFor(th)
+	fromCol := baseTh.Accent
+	if fs, ok := PropString(gm, "from"); ok {
+		fromCol = th.Resolve(fs, role, st.pal, st.rawColor, fromCol)
+	}
+	toCol := baseTh.Cyan
+	if ts, ok := PropString(gm, "to"); ok {
+		toCol = th.Resolve(ts, role, st.pal, st.rawColor, toCol)
+	}
+	angle := float32(135)
+	if av, ok := PropFloat(gm, "angle"); ok {
+		angle = av
+	}
+	lg := ui.LinearGradient{
+		From:  fromCol,
+		To:    toCol,
+		Angle: angle,
+		Oklab: propBool(gm, "oklab", true),
+	}
+	if rawStops, ok := gm["stops"].([]any); ok && len(rawStops) > 0 {
+		for _, rs := range rawStops {
+			if stMap, ok := rs.(map[string]any); ok {
+				sc := baseTh.Accent
+				if cs, ok := PropString(stMap, "color"); ok {
+					sc = th.Resolve(cs, role, st.pal, st.rawColor, sc)
+				}
+				at, _ := PropFloat(stMap, "at")
+				lg.Stops = append(lg.Stops, ui.GradientStop{Color: sc, At: at})
+			}
+		}
+	}
+	return lg, fromCol, toCol
+}
+
+func parseStateStyleAttrs(m map[string]any, th Theme, st renderState, fallbackBG mygostyle.Color) ([]mygostyle.Attr, bool) {
+	var out []mygostyle.Attr
+	pose := false
+	if bs, ok := PropString(m, "background"); ok {
+		out = append(out, mygostyle.Background(th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, fallbackBG)))
+	}
+	if bc, ok := PropString(m, "borderColor"); ok {
+		out = append(out, mygostyle.BorderColor(th.Resolve(bc, colortheme.RoleBorder, st.pal, st.rawColor, st.pal.Border)))
+	}
+	if sc, ok := PropFloat(m, "scale"); ok && sc > 0 {
+		out = append(out, mygostyle.Scale(sc))
+		pose = true
+	}
+	if y, ok := PropFloat(m, "y"); ok {
+		out = append(out, mygostyle.Y(y))
+		pose = true
+	}
+	if op, ok := PropFloat(m, "opacity"); ok {
+		out = append(out, mygostyle.Opacity(op))
+	}
+	return out, pose
+}
+
+func parseBoxTransition(v any) *ui.Transition {
+	switch x := v.(type) {
+	case bool:
+		if x {
+			return &ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}
+		}
+	case string:
+		switch strings.ToLower(strings.TrimSpace(x)) {
+		case "snappy":
+			return &ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}
+		case "smooth":
+			return &ui.Transition{Animation: ui.Smooth, Colors: true, Opacity: true, Pose: true}
+		case "bouncy":
+			return &ui.Transition{Animation: ui.Bouncy, Colors: true, Opacity: true, Pose: true}
+		}
+	case map[string]any:
+		tr := &ui.Transition{Animation: ui.Snappy}
+		if ms, ok := PropFloat(x, "duration"); ok && ms > 0 {
+			tr.Animation = ui.Animation{Duration: time.Duration(ms) * time.Millisecond, Ease: ui.EaseOut}
+		} else if preset, ok := PropString(x, "preset"); ok {
+			switch strings.ToLower(strings.TrimSpace(preset)) {
+			case "smooth":
+				tr.Animation = ui.Smooth
+			case "bouncy":
+				tr.Animation = ui.Bouncy
+			}
+		}
+		tr.Colors = propBool(x, "colors", true)
+		tr.Opacity = propBool(x, "opacity", true)
+		tr.Pose = propBool(x, "pose", true)
+		tr.Size = propBool(x, "size", false)
+		tr.Width = propBool(x, "width", false)
+		tr.Height = propBool(x, "height", false)
+		return tr
+	}
+	return nil
 }
 
 func applySizeProps(el ui.Element, props map[string]any) ui.Element {

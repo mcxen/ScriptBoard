@@ -9,14 +9,14 @@ func init() {
 // page owns a full-window statistics view with curves, a month calendar and a
 // daily log.
 const BuiltinRhythmBar = `<bar protocol-version="0"
-     version="1.0.0"
+     version="1.1.0"
      id="sb-rhythm"
      title="节律"
      category="life"
      icon="droplet"
      description="Log water and standing breaks from the menu bar, with streaks, 7/14/30-day curves, a month calendar and a daily log."
      refresh="60s"
-     material="glass">
+     material="hud">
   <inputs>
     <input name="waterGoal" type="number" label="Daily water goal (ml)" default="2000" />
     <input name="standGoal" type="number" label="Daily stands" default="6" />
@@ -74,24 +74,101 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         };
       }
       return {
-        bg: "#000000",
-        panel0: "#0d0d0d",
-        panel1: "#141414",
-        panel2: "#191919",
-        well0: "#101010",
-        well1: "#151515",
-        well2: "#191919",
-        border: "#1c1c1c",
-        borderStrong: "#262626",
-        text: "#f5f5f5",
-        secondary: "#a1a1a1",
-        muted: "#737373",
-        chip: "#212121",
-        chip2: "#191919",
-        water: "#34d399",
-        stand: "#ffb37a",
-        waterSoft: "#161a17",
-        standSoft: "#1f1a15"
+        bg: "#050608",
+        panel0: "rgba(18, 21, 28, 0.88)",
+        panel1: "rgba(10, 12, 16, 0.78)",
+        panel2: "rgba(6, 7, 10, 0.92)",
+        well0: "rgba(255, 255, 255, 0.045)",
+        well1: "rgba(255, 255, 255, 0.025)",
+        well2: "rgba(255, 255, 255, 0.015)",
+        border: "rgba(255, 255, 255, 0.085)",
+        borderStrong: "rgba(255, 255, 255, 0.16)",
+        text: "#f6f7f9",
+        secondary: "#a1a8b3",
+        muted: "#747b87",
+        chip: "rgba(255, 255, 255, 0.075)",
+        chip2: "rgba(255, 255, 255, 0.045)",
+        water: "#38bdf8",
+        waterTo: "#34d399",
+        stand: "#f59e0b",
+        standTo: "#fde68a",
+        waterSoft: "rgba(56, 189, 248, 0.14)",
+        standSoft: "rgba(245, 158, 11, 0.14)"
+      };
+    }
+
+    function hudPalette(mode) {
+      const lightAmbient = mode === "light";
+      return {
+        bg0: lightAmbient ? "rgba(20, 23, 31, 0.84)" : "rgba(18, 21, 28, 0.84)",
+        bg1: lightAmbient ? "rgba(11, 13, 19, 0.66)" : "rgba(9, 11, 15, 0.60)",
+        bg2: lightAmbient ? "rgba(6, 7, 11, 0.90)" : "rgba(4, 5, 8, 0.92)",
+        rimTop: "rgba(255, 255, 255, 0.18)",
+        rimMid: "rgba(255, 255, 255, 0.07)",
+        rimBot: "rgba(255, 255, 255, 0.03)",
+        text: "#f6f8fb",
+        secondary: "rgba(241, 245, 249, 0.72)",
+        muted: "rgba(226, 232, 240, 0.44)",
+        track: "rgba(255, 255, 255, 0.085)",
+        wellTop: "rgba(255, 255, 255, 0.05)",
+        wellBot: "rgba(255, 255, 255, 0.016)",
+        wellRimTop: "rgba(255, 255, 255, 0.12)",
+        wellRimBot: "rgba(255, 255, 255, 0.03)",
+        ghostBg: "rgba(255, 255, 255, 0.055)",
+        ghostHover: "rgba(255, 255, 255, 0.115)",
+        ghostPress: "rgba(255, 255, 255, 0.15)",
+        ghostBorder: "rgba(255, 255, 255, 0.09)",
+        ghostBorderHover: "rgba(255, 255, 255, 0.18)",
+        waterFrom: "#0ea5e9",
+        waterTo: "#34d399",
+        waterAccent: "#38bdf8",
+        waterText: "#e0f2fe",
+        waterPct: "#7dd3fc",
+        waterDone: "#6ee7b7",
+        waterTint: "rgba(56, 189, 248, 0.115)",
+        waterBtnBg: "rgba(56, 189, 248, 0.16)",
+        waterBtnHover: "rgba(56, 189, 248, 0.26)",
+        waterBtnPress: "rgba(56, 189, 248, 0.34)",
+        waterBtnBorder: "rgba(56, 189, 248, 0.30)",
+        waterBtnBorderHover: "rgba(125, 211, 252, 0.48)",
+        standFrom: "#f59e0b",
+        standTo: "#fde68a",
+        standAccent: "#fbbf24",
+        standText: "#fef3c7",
+        standPct: "#fcd34d",
+        standDone: "#fde68a",
+        standTint: "rgba(245, 158, 11, 0.105)",
+        standBtnBg: "rgba(245, 158, 11, 0.16)",
+        standBtnHover: "rgba(245, 158, 11, 0.26)",
+        standBtnPress: "rgba(245, 158, 11, 0.34)",
+        standBtnBorder: "rgba(245, 158, 11, 0.30)",
+        standBtnBorderHover: "rgba(252, 211, 77, 0.48)"
+      };
+    }
+
+    function hudBackdropGradient(hp) {
+      return {
+        from: hp.bg0,
+        to: hp.bg2,
+        angle: 155,
+        oklab: true,
+        stops: [
+          { color: hp.bg0, at: 0 },
+          { color: hp.bg1, at: 0.44 },
+          { color: hp.bg2, at: 1 }
+        ]
+      };
+    }
+
+    function rimGradient(top, mid, bot) {
+      return {
+        from: top,
+        to: bot,
+        angle: 180,
+        oklab: false,
+        stops: mid
+          ? [{ color: top, at: 0 }, { color: mid, at: 0.34 }, { color: bot, at: 1 }]
+          : [{ color: top, at: 0 }, { color: bot, at: 1 }]
       };
     }
 
@@ -392,10 +469,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         borderWidth: last ? 0 : [0, 0, 1, 0],
         borderColor: pal.border
       },
-        h("Row", { alignItems: "center", gap: 3, shrink: 1, minWidth: 0 },
-          h("Text", { fontSize: 14, textColor: pal.muted, singleLine: true }, label),
-          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted, shrink: 0 })
-        ),
+        h("Text", { fontSize: 14, textColor: pal.muted, singleLine: true, shrink: 1, minWidth: 0 }, label),
         h("Spacer"),
         h("Row", { alignItems: "center", gap: 4, shrink: 0 },
           h("Text", { fontSize: 14, fontWeight: 500, fontFeatures: "tnum", textColor: pal.text, singleLine: true }, value),
@@ -419,21 +493,22 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         colProps.basis = opts.basis || 0;
       }
       return h("Column", colProps,
-        h("Row", { fillWidth: true, alignItems: "center", gap: 4, minWidth: 0 },
-          h("Icon", { name: opts.icon, fontSize: 13, textColor: pal.text, shrink: 0 }),
+        h("Row", { fillWidth: true, alignItems: "center", gap: 5, minWidth: 0 },
+          h("Icon", { name: opts.icon, fontSize: 13, textColor: opts.color, shrink: 0 }),
           h("Text", { fontSize: 12, fontWeight: 500, textColor: pal.muted, singleLine: true, shrink: 1, minWidth: 0 }, opts.label),
-          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted, shrink: 0 }),
           h("Spacer"),
           opts.actions || null
         ),
-        h("Row", { alignItems: "center", gap: 8, fillWidth: true },
+        h("Row", { alignItems: "center", gap: 10, fillWidth: true },
           h("Ring", {
             value: opts.ratio * 100,
             max: 100,
             size: ringSize,
             thickness: opts.thickness || 5,
-            style: "solid",
+            style: "gradient",
             color: opts.color,
+            toColor: opts.toColor || opts.color,
+            contentTransition: { numeric: true },
             label: Math.round(opts.ratio * 100) + "%"
           }),
           h("Column", { grow: 1, minWidth: 0, gap: 1 },
@@ -457,87 +532,389 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
     function renderPanel(env) {
       const c = config(env);
+      const hp = hudPalette(themeName);
       const b = bucket(todayKey(), false);
       const cups = Math.floor(b.w / c.cup);
       const goalCups = Math.ceil(c.waterGoal / c.cup);
       const waterRatio = clamp(b.w / c.waterGoal, 0, 1);
       const standRatio = clamp(b.s / c.standGoal, 0, 1);
+      const waterPct = Math.round((b.w / c.waterGoal) * 100);
+      const standPct = Math.round((b.s / c.standGoal) * 100);
+      const waterDone = b.w >= c.waterGoal;
+      const standDone = b.s >= c.standGoal;
+      const bothDone = waterDone && standDone;
+      const overallPct = Math.round(((waterRatio + standRatio) / 2) * 100);
       const showLast = lastAction && lastActionAt > startOfDay(new Date()).getTime();
-      const seven = summarize(rangeSeries(7, c), c);
-      const waterPct = Math.round(waterRatio * 100);
-      const standPct = Math.round(standRatio * 100);
+      const days7 = rangeSeries(7, c);
+      const seven = summarize(days7, c);
       const curW = currentStreak("w", c);
       const curS = currentStreak("s", c);
+      const todayK = todayKey();
+      const now = new Date();
+      const dateShort = (now.getMonth() + 1) + "/" + now.getDate() + " · " + (lang === "en" ? WEEK_EN[(now.getDay() + 6) % 7] : "周" + WEEK_ZH[(now.getDay() + 6) % 7]);
 
-      return protocolCard({ preferredWidth: 324, padding: [16, 16, 16, 16], gap: 16, safeArea: true },
-        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-          h("Icon", { name: "activity", fontSize: 14, textColor: pal.text }),
-          h("Column", { grow: 1, gap: 0, minWidth: 0 },
-            h("Text", { fontSize: 16, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("今日节律", "Daily rhythm")),
-            h("Text", { fontSize: 12, textColor: pal.muted, fontFeatures: "tnum", singleLine: true }, formatDate(new Date()))
+      function tactileMinus(onClick, tooltip) {
+        return h("Row", {
+          width: 28,
+          height: 28,
+          radius: 8,
+          alignItems: "center",
+          justify: "center",
+          background: hp.ghostBg,
+          borderWidth: 1,
+          borderColor: hp.ghostBorder,
+          hover: { background: hp.ghostHover, borderColor: hp.ghostBorderHover },
+          pressed: { scale: 0.92, background: hp.ghostPress },
+          animate: "snappy",
+          tooltip: tooltip,
+          onClick: onClick
+        },
+          h("Icon", { name: "minus", fontSize: 12, textColor: hp.secondary })
+        );
+      }
+
+      function tactileAdd(opts) {
+        return h("Button", {
+          grow: 1,
+          height: 28,
+          radius: 8,
+          background: opts.bg,
+          borderWidth: 1,
+          borderColor: opts.border,
+          textColor: opts.textColor,
+          hover: { background: opts.hoverBg, borderColor: opts.hoverBorder, y: -0.5 },
+          pressed: { scale: 0.96, background: opts.pressBg, y: 0 },
+          onClick: opts.onClick
+        }, opts.label);
+      }
+
+      function metricTile(opts) {
+        return h("Column", {
+          grow: 1,
+          basis: 0,
+          minWidth: 0,
+          adaptColors: false,
+          radius: 13,
+          padding: [11, 11, 10, 11],
+          gap: 9,
+          borderWidth: 1,
+          borderGradient: rimGradient(opts.done ? opts.rimDone : opts.rimTop, null, hp.rimBot),
+          gradient: {
+            from: opts.tint,
+            to: "rgba(255, 255, 255, 0.012)",
+            angle: 160,
+            oklab: true,
+            stops: [
+              { color: opts.tint, at: 0 },
+              { color: "rgba(255, 255, 255, 0.03)", at: 0.48 },
+              { color: "rgba(255, 255, 255, 0.012)", at: 1 }
+            ]
+          }
+        },
+          h("Row", { fillWidth: true, alignItems: "center", gap: 5 },
+            h("Icon", { name: opts.icon, fontSize: 12, textColor: opts.accent, shrink: 0 }),
+            h("Text", { fontSize: 12, fontWeight: 500, textColor: hp.secondary, singleLine: true }, opts.title),
+            h("Spacer"),
+            h("Text", {
+              fontSize: 11.5,
+              fontWeight: 600,
+              fontFeatures: "tnum",
+              contentTransition: { numeric: true },
+              textColor: opts.done ? opts.doneColor : opts.pctColor,
+              singleLine: true
+            }, opts.pct + "%")
           ),
-          $ui.iconButton({
-            icon: "chart-line",
-            color: pal.muted,
-            tooltip: tl("统计详情", "Insights"),
-            onClick: function () { $metrix.openDetail(); }
+          h("Row", { fillWidth: true, justify: "center", padding: [2, 0, 1, 0] },
+            h("Ring", {
+              value: opts.ratio * 100,
+              max: 100,
+              size: 76,
+              thickness: 6,
+              style: "gradient",
+              color: opts.from,
+              toColor: opts.to,
+              trackColor: hp.track,
+              label: String(opts.value),
+              sublabel: opts.goalSub,
+              labelColor: hp.text,
+              sublabelColor: hp.muted,
+              contentTransition: { numeric: true }
+            })
+          ),
+          h("Row", { fillWidth: true, padding: [0, 1] },
+            h("Progress", {
+              value: opts.segValue,
+              max: opts.segMax,
+              style: "segmented",
+              segments: opts.segments,
+              height: 3.5,
+              radius: 2,
+              color: opts.from,
+              toColor: opts.to,
+              trackColor: hp.track,
+              animate: true
+            })
+          ),
+          h("Row", { fillWidth: true, gap: 6, alignItems: "center" },
+            tactileMinus(opts.onMinus, opts.minusTip),
+            tactileAdd({
+              label: opts.addLabel,
+              bg: opts.btnBg,
+              hoverBg: opts.btnHover,
+              pressBg: opts.btnPress,
+              border: opts.btnBorder,
+              hoverBorder: opts.btnBorderHover,
+              textColor: opts.btnText,
+              onClick: opts.onPlus
+            })
+          )
+        );
+      }
+
+      const headerBadge = bothDone
+        ? h("Row", {
+            padding: [3, 8],
+            radius: 999,
+            alignItems: "center",
+            gap: 4,
+            background: "rgba(52, 211, 153, 0.13)",
+            borderWidth: 1,
+            borderColor: "rgba(52, 211, 153, 0.28)"
+          },
+            h("Icon", { name: "check", fontSize: 10, textColor: hp.waterDone }),
+            h("Text", { fontSize: 11, fontWeight: 600, fontFeatures: "tnum", textColor: hp.waterDone, singleLine: true },
+              tl("今日双达标", "All met"))
+          )
+        : h("Row", {
+            padding: [3, 8],
+            radius: 999,
+            alignItems: "center",
+            gap: 4,
+            background: hp.ghostBg,
+            borderWidth: 1,
+            borderColor: hp.ghostBorder
+          },
+            h("Text", {
+              fontSize: 11,
+              fontWeight: 600,
+              fontFeatures: "tnum",
+              contentTransition: { numeric: true },
+              textColor: hp.secondary,
+              singleLine: true
+            }, overallPct + "%")
+          );
+
+      const undoBtn = b.ev.length > 0
+        ? h("Row", {
+            width: 24,
+            height: 24,
+            radius: 7,
+            alignItems: "center",
+            justify: "center",
+            background: hp.ghostBg,
+            borderWidth: 1,
+            borderColor: hp.ghostBorder,
+            hover: { background: hp.ghostHover, borderColor: hp.ghostBorderHover },
+            pressed: { scale: 0.90, background: hp.ghostPress },
+            animate: "snappy",
+            tooltip: tl("撤销上一条", "Undo last"),
+            onClick: function () { undoLast(); }
+          },
+            h("Icon", { name: "rotate-ccw", fontSize: 11, textColor: hp.secondary })
+          )
+        : null;
+
+      const weekStrip = h("Column", {
+        fillWidth: true,
+        adaptColors: false,
+        radius: 12,
+        padding: [9, 11, 8, 11],
+        gap: 7,
+        borderWidth: 1,
+        borderGradient: rimGradient(hp.wellRimTop, null, hp.wellRimBot),
+        gradient: {
+          from: hp.wellTop,
+          to: hp.wellBot,
+          angle: 180,
+          oklab: false
+        }
+      },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
+          h("Text", { fontSize: 11, fontWeight: 500, textColor: hp.muted, singleLine: true }, tl("近 7 天节律", "7-day rhythm")),
+          h("Spacer"),
+          h("Text", { fontSize: 10.5, textColor: hp.muted, singleLine: true }, tl("连续", "Streak")),
+          h("Row", { alignItems: "center", gap: 3, tooltip: tl("喝水连续达标", "Water streak") },
+            h("Box", { width: 5, height: 5, radius: 3, background: hp.waterAccent }),
+            h("Text", { fontSize: 11, fontWeight: 500, fontFeatures: "tnum", textColor: hp.secondary, singleLine: true },
+              curW + tl("天", "d"))
+          ),
+          h("Row", { alignItems: "center", gap: 3, tooltip: tl("站立连续达标", "Stand streak") },
+            h("Box", { width: 5, height: 5, radius: 3, background: hp.standAccent }),
+            h("Text", { fontSize: 11, fontWeight: 500, fontFeatures: "tnum", textColor: hp.secondary, singleLine: true },
+              curS + tl("天", "d"))
+          )
+        ),
+        h("Row", { fillWidth: true, gap: 4, alignItems: "stretch" },
+          days7.map(function (d) {
+            const isToday = d.key === todayK;
+            const barH = d.w > 0 ? Math.max(5, Math.round(28 * d.waterRatio)) : 3;
+            const standCol = d.standDone ? hp.standAccent : (d.s > 0 ? "rgba(251, 191, 36, 0.36)" : "rgba(255, 255, 255, 0.12)");
+            const colProps = {
+              grow: 1,
+              basis: 0,
+              alignItems: "center",
+              gap: 4,
+              padding: [4, 2, 3, 2],
+              radius: 8,
+              background: isToday ? "rgba(255, 255, 255, 0.065)" : "transparent",
+              borderWidth: isToday ? 1 : 0,
+              borderColor: "rgba(255, 255, 255, 0.10)",
+              tooltip: shortDate(d.date) + " · " + tl("喝水 ", "Water ") + d.w + "/" + c.waterGoal + " ml · " + tl("站立 ", "Stand ") + d.s + "/" + c.standGoal
+            };
+            if (isToday) {
+              colProps.borderGradient = rimGradient("rgba(255, 255, 255, 0.22)", null, "rgba(255, 255, 255, 0.04)");
+            }
+            return h("Column", colProps,
+              h("Column", {
+                width: 10,
+                height: 28,
+                radius: 5,
+                background: hp.track,
+                justify: "end",
+                alignItems: "stretch",
+                overflow: "clip"
+              },
+                h("Box", {
+                  fillWidth: true,
+                  height: barH,
+                  radius: 5,
+                  opacity: d.w > 0 ? (isToday ? 1 : (d.waterDone ? 0.92 : 0.65)) : 0.24,
+                  gradient: d.waterDone
+                    ? { from: hp.waterTo, to: hp.waterFrom, angle: 180, oklab: true }
+                    : { from: hp.waterAccent, to: "#0284c7", angle: 180, oklab: true }
+                })
+              ),
+              h("Box", { width: 5, height: 5, radius: 3, background: standCol }),
+              h("Text", {
+                fontSize: 10.5,
+                fontWeight: isToday ? 600 : 400,
+                fontFeatures: "tnum",
+                textColor: isToday ? hp.text : hp.muted,
+                singleLine: true
+              }, weekdayShort(d.date))
+            );
+          })
+        )
+      );
+
+      return h("Column", {
+        preferredWidth: 332,
+        fillWidth: true,
+        adaptColors: false,
+        gradient: hudBackdropGradient(hp),
+        borderWidth: 1,
+        borderGradient: rimGradient(hp.rimTop, hp.rimMid, hp.rimBot),
+        radius: 14,
+        padding: [13, 13, 12, 13],
+        gap: 11,
+        safeArea: true
+      },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 7 },
+          h("StatusDot", {
+            size: 6,
+            animation: "pulse",
+            color: bothDone ? hp.waterTo : (waterDone ? hp.waterAccent : hp.standAccent)
+          }),
+          h("Row", { grow: 1, minWidth: 0, alignItems: "baseline", gap: 6 },
+            h("Text", { fontSize: 13.5, fontWeight: 600, letterSpacing: -0.2, textColor: hp.text, singleLine: true }, tl("今日节律", "Daily rhythm")),
+            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: hp.muted, singleLine: true }, dateShort)
+          ),
+          headerBadge,
+          undoBtn
+        ),
+        h("Row", { fillWidth: true, gap: 9, alignItems: "stretch" },
+          metricTile({
+            icon: "droplet",
+            title: tl("喝水", "Water"),
+            accent: hp.waterAccent,
+            from: hp.waterFrom,
+            to: hp.waterTo,
+            tint: hp.waterTint,
+            rimTop: "rgba(125, 211, 252, 0.22)",
+            rimDone: "rgba(52, 211, 153, 0.36)",
+            pctColor: hp.waterPct,
+            doneColor: hp.waterDone,
+            done: waterDone,
+            pct: waterPct,
+            ratio: waterRatio,
+            value: b.w,
+            goalSub: "/ " + c.waterGoal + " ml",
+            segValue: cups,
+            segMax: goalCups,
+            segments: clamp(goalCups, 4, 10),
+            addLabel: "+" + c.cup,
+            btnBg: hp.waterBtnBg,
+            btnHover: hp.waterBtnHover,
+            btnPress: hp.waterBtnPress,
+            btnBorder: hp.waterBtnBorder,
+            btnBorderHover: hp.waterBtnBorderHover,
+            btnText: hp.waterText,
+            minusTip: tl("减少一杯", "Remove cup"),
+            onMinus: function () { changeWater(-c.cup, c); },
+            onPlus: function () { changeWater(c.cup, c); }
+          }),
+          metricTile({
+            icon: "person-standing",
+            title: tl("站立", "Stand"),
+            accent: hp.standAccent,
+            from: hp.standFrom,
+            to: hp.standTo,
+            tint: hp.standTint,
+            rimTop: "rgba(252, 211, 77, 0.20)",
+            rimDone: "rgba(253, 230, 138, 0.36)",
+            pctColor: hp.standPct,
+            doneColor: hp.standDone,
+            done: standDone,
+            pct: standPct,
+            ratio: standRatio,
+            value: b.s,
+            goalSub: "/ " + c.standGoal + " " + tl("次", "×"),
+            segValue: b.s,
+            segMax: c.standGoal,
+            segments: clamp(c.standGoal, 4, 12),
+            addLabel: "+1",
+            btnBg: hp.standBtnBg,
+            btnHover: hp.standBtnHover,
+            btnPress: hp.standBtnPress,
+            btnBorder: hp.standBtnBorder,
+            btnBorderHover: hp.standBtnBorderHover,
+            btnText: hp.standText,
+            minusTip: tl("减少一次", "Remove stand"),
+            onMinus: function () { changeStand(-1, c); },
+            onPlus: function () { changeStand(1, c); }
           })
         ),
-        gaugeBlock({
-          icon: "droplet",
-          color: pal.water,
-          label: tl("喝水", "Water"),
-          ratio: waterRatio,
-          value: b.w,
-          ofLabel: tl(" / ", " of "),
-          goal: c.waterGoal + " ml",
-          sub: cups + " / " + goalCups + " " + tl("杯", "cups"),
-          fullWidth: true,
-          actions: h("Row", { gap: 4, shrink: 0 },
-            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeWater(-c.cup, c); } }, "−"),
-            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeWater(c.cup, c); } }, "+" + c.cup)
-          )
-        }),
-        gaugeBlock({
-          icon: "person-standing",
-          color: pal.stand,
-          label: tl("站立", "Stand"),
-          ratio: standRatio,
-          value: b.s,
-          ofLabel: tl(" / ", " of "),
-          goal: c.standGoal + " " + tl("次", ""),
-          sub: standPct + "%",
-          fullWidth: true,
-          actions: h("Row", { gap: 4, shrink: 0 },
-            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeStand(-1, c); } }, "−"),
-            h("Button", { background: pal.chip, textColor: pal.text, onClick: function () { changeStand(1, c); } }, "+1")
-          )
-        }),
-        h("Column", {
-          fillWidth: true,
-          gradient: wellGradient(),
-          borderWidth: 1,
-          borderColor: pal.border,
-          radius: 16,
-          padding: [6, 12],
-          gap: 0
-        },
-          paramRow(tl("喝水进度", "Water"), b.w + " / " + c.waterGoal + " ml", waterPct + "%", false, true),
-          paramRow(tl("站立进度", "Stand"), b.s + " / " + c.standGoal + " " + tl("次", "×"), standPct + "%", false, true),
-          paramRow(tl("连续达标", "Streak"), curW + " / " + curS + " " + tl("天", "d"), tl("最佳 ", "best ") + bestStreak("w", c) + " / " + bestStreak("s", c), true, true)
-        ),
-        h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
-          h("Column", { grow: 1, minWidth: 0, gap: 1 },
-            h("Text", { fontSize: 12, textColor: pal.secondary, fontFeatures: "tnum", singleLine: true },
+        weekStrip,
+        h("Row", { fillWidth: true, alignItems: "center", gap: 8, padding: [1, 1, 0, 1] },
+          h("Row", { grow: 1, minWidth: 0, alignItems: "center", gap: 5 },
+            showLast
+              ? h("Box", { width: 5, height: 5, radius: 3, background: hp.waterTo, shrink: 0 })
+              : null,
+            h("Text", {
+              fontSize: 11.5,
+              fontFeatures: "tnum",
+              textColor: showLast ? hp.secondary : hp.muted,
+              singleLine: true
+            },
               showLast
-                ? tl("最近 ", "Latest ") + formatTime(lastActionAt) + " · " + lastAction
-                : tl("近 7 天平均 ", "7-day avg ") + seven.wAvg + " ml · " + seven.wRate + "%"),
-            h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true },
-              tl("参数来自喝水与站立记录", "Parameters from water and stand logs"))
+                ? lastAction + " · " + formatTime(lastActionAt)
+                : tl("7日均 ", "7d avg ") + seven.wAvg + " ml · " + cups + "/" + goalCups + tl("杯", " cups"))
           ),
           h("Button", {
-            background: pal.chip,
-            textColor: pal.text,
+            background: hp.ghostBg,
+            borderWidth: 1,
+            borderColor: hp.ghostBorder,
+            textColor: hp.text,
             icon: "chart-line",
             onClick: function () { $metrix.openDetail(); }
           }, tl("统计详情", "Insights"))
@@ -922,6 +1299,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           gaugeBlock({
             icon: "droplet",
             color: pal.water,
+            toColor: pal.waterTo || pal.water,
             label: tl("喝水", "Water"),
             ratio: today.waterRatio,
             value: today.w,
@@ -937,6 +1315,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           gaugeBlock({
             icon: "person-standing",
             color: pal.stand,
+            toColor: pal.standTo || pal.stand,
             label: tl("站立", "Stand"),
             ratio: today.standRatio,
             value: today.s,
@@ -1044,13 +1423,13 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 var rhythmTrackerTemplate = Template{
 	ID:               "sb-rhythm",
 	Name:             "Water & Stand Rhythm Tracker",
-	Style:            "Protocol Parameters / Native Glass Habit Card",
+	Style:            "Obsidian Translucent Glass / Tactile Rhythm HUD",
 	Category:         "life",
 	Icon:             "droplet",
 	Description:      "Record water and standing breaks from the menu bar, with streak tiles, 7/14/30-day curves, a month calendar and a daily log on a custom full-window detail page.",
-	RecommendedWidth: 324,
+	RecommendedWidth: 332,
 	Tags:             []string{"health", "water", "standing", "habit", "count", "streak", "charts"},
-	Features:         []string{"material=\"glass\"", "gradient panel", "donut gauges", "inset parameter well", "Ring", "Chart(area)", "Chart(bar)", "$metrix.storage", "custom detail page", "$metrix.openDetail", "Segmented", "month calendar"},
-	DesignNotes:      "Adapted from the UImaxxing Protocol Parameters card: a single gradient panel, two donut gauges with tnum values, and an inset parameter well instead of nested cards. The narrow menubar keeps compact rows and quick +/− controls; the full detail page expands the same hierarchy into two gauges, two-column parameter wells, curves, calendar and log.",
+	Features:         []string{"material=\"hud\"", "translucent obsidian gradient", "specular borderGradient", "gradient Ring", "segmented Progress", "spring tactile controls", "StatusDot(pulse)", "7-day rhythm strip", "Chart(area)", "Chart(bar)", "$metrix.storage", "custom detail page", "$metrix.openDetail", "Segmented", "month calendar"},
+	DesignNotes:      "Designed with Emil Kowalski's motion & optical-precision philosophy: a dark translucent obsidian gradient with specular top-lit hairline borders, concentric radii, dual side-by-side gradient Ring tiles with animated segmented cup/stand tracks, snappy spring press feedback, tabular numeric transitions, and a compact 7-day cadence strip.",
 	Source:           BuiltinRhythmBar,
 }

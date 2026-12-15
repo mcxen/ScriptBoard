@@ -44,6 +44,12 @@ func (a *app) ensureBuiltinBars() error {
 				sc.Name = spec.Title
 				changed = true
 			}
+			// Auto-upgrade unmodified shipped sb-rhythm v1.0.0 to v1.1.0 (obsidian translucent HUD redesign).
+			if sc.ID == "sb-rhythm" && sc.Origin == store.OriginBuiltin && strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`) {
+				sc.Source = d.src
+				sc.Name = spec.Title
+				changed = true
+			}
 			if changed {
 				if err := a.store.SaveScript(sc); err != nil {
 					return err
