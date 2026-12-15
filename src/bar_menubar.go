@@ -381,6 +381,17 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	})
 }
 
+// barFlyoutScrollKey scopes the flyout's outer scroll container to the page the
+// component is showing, so a sub page opens at its own offset and going back
+// restores the previous page's offset. Components without $ui.navStack keep the
+// plain key and behave exactly as before.
+func barFlyoutScrollKey(id, pageKey string) string {
+	if pageKey == "" {
+		return "barui:" + id + ":flyout:panel"
+	}
+	return "barui:" + id + ":flyout:" + pageKey + ":panel"
+}
+
 // barFlyoutView builds the reactive UI inside a .bar menu bar flyout window.
 // The outer scroll container lives outside the inner content ui.Dynamic via
 // ui.DynamicOn AND attaches a persistent ScrollState via TrackScroll so
@@ -409,6 +420,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 		hasPanel    bool
 		stable      bool
 		outerScroll bool
+		pageKey     string
 	}
 
 	ui.DynamicOn(func() flyoutShellKey {
@@ -459,6 +471,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			hasPanel:    snap.Panel != nil,
 			stable:      isStable,
 			outerScroll: outerScroll,
+			pageKey:     barui.PanelPageKey(snap),
 		}
 	}, func(k flyoutShellKey) {
 		applySkin()
@@ -504,7 +517,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				if k.outerScroll {
 					ui.ScrollView().
-						TrackScroll(a.scrollState("barui:" + id + ":flyout:panel")).
+						TrackScroll(a.scrollState(barFlyoutScrollKey(id, k.pageKey))).
 						Style(s.Width(s.Fill), s.Height(s.Fill)).
 						Children(func() {
 							ui.Dynamic(func() {
@@ -525,7 +538,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 		}
 		if !k.stable && k.outerScroll {
 			ui.ScrollView().
-				TrackScroll(a.scrollState("barui:" + id + ":flyout:panel")).
+				TrackScroll(a.scrollState(barFlyoutScrollKey(id, k.pageKey))).
 				Style(s.Width(s.Fill), s.Height(s.Fill)).
 				Children(func() {
 					ui.Dynamic(func() {

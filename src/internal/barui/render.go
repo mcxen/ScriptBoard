@@ -341,6 +341,35 @@ type RenderOptions struct {
 	ImageClient   *http.Client
 	ImageCacheDir string
 	Offline       bool
+	// PageKey is the navigation page a nav-stack panel is showing. When set,
+	// scroll states are scoped to it, so a sub page opens at the top and going
+	// back restores the page's own offset instead of inheriting a sibling's.
+	PageKey string
+}
+
+// pageScrollKey scopes a scroll key to the page currently on screen.
+func (o RenderOptions) pageScrollKey(key string) string {
+	if o.PageKey == "" {
+		return key
+	}
+	return o.PageKey + ":" + key
+}
+
+// PanelPageKey reports the navigation page name a snapshot's panel is showing.
+// It is empty for panels that do not use $ui.navStack.
+func PanelPageKey(snap bar.Snapshot) string {
+	return NodePageKey(snap.Panel)
+}
+
+// NodePageKey reports the navigation page name carried by n's root props.
+func NodePageKey(n *bar.Node) string {
+	if n == nil {
+		return ""
+	}
+	if k, ok := PropString(n.Props, "pageKey"); ok {
+		return strings.TrimSpace(k)
+	}
+	return ""
 }
 
 func (o RenderOptions) lookupIcon(name string) *ui.SVG {
@@ -452,7 +481,7 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
 			if opts.ScrollState != nil {
-				if ss := opts.ScrollState("panel"); ss != nil {
+				if ss := opts.ScrollState(opts.pageScrollKey("panel")); ss != nil {
 					sv = sv.TrackScroll(ss)
 				}
 			}
@@ -586,7 +615,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				}
 				key = fmt.Sprintf("scroll:%d", seq)
 			}
-			if ss := opts.ScrollState(key); ss != nil {
+			if ss := opts.ScrollState(opts.pageScrollKey(key)); ss != nil {
 				el = el.TrackScroll(ss)
 			}
 		}

@@ -906,10 +906,33 @@ const barUIKitJS = `(function () {
     return h("ListRow", merged);
   }
 
+  // navPageHash folds a page signature down to a short stable token so scroll
+  // positions can be remembered per page without keys growing with the params.
+  function navPageHash(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = (h * 16777619) >>> 0;
+    }
+    return h.toString(36);
+  }
+
+  function navPageKey(name, params) {
+    var sig = "";
+    try {
+      sig = JSON.stringify(params || {});
+    } catch (e) {
+      sig = "";
+    }
+    if (!sig || sig === "{}") return "page:" + name;
+    return "page:" + name + ":" + navPageHash(sig);
+  }
+
   function navStack(nav, routes, opts) {
     opts = opts || {};
     routes = routes || {};
     var cur = nav && nav.current ? nav.current : { name: "index", params: {} };
+    var curPageKey = navPageKey(cur.name, cur.params);
     var handler = routes[cur.name];
     if (typeof handler !== "function") {
       var keys = Object.keys(routes);
@@ -974,6 +997,9 @@ const barUIKitJS = `(function () {
     if (Object.keys(shortcuts).length > 0) {
       rootProps.shortcuts = shortcuts;
     }
+    // The host reads this to keep one scroll position per page: a sub page
+    // opens at its own offset and going back restores the previous one.
+    rootProps.pageKey = curPageKey;
     return h("Column", rootProps, children);
   }
 

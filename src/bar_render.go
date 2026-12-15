@@ -108,6 +108,7 @@ func (a *app) barRenderPanelSized(snap bar.Snapshot, th barTheme, width, height 
 		PanelHeight:   height,
 		StableSize:    stable,
 		KeyPrefix:     scrollPrefix,
+		PageKey:       barui.PanelPageKey(snap),
 		Material:      material,
 		LoadingText:   tr("加载中…"),
 		IconLookup:    icon,
@@ -132,6 +133,7 @@ func (a *app) barRenderNode(n *bar.Node, th barTheme, vibrancy bool, scrollPrefi
 	}
 	opts := barui.RenderOptions{
 		KeyPrefix:     scrollPrefix,
+		PageKey:       barui.NodePageKey(n),
 		LoadingText:   tr("加载中…"),
 		IconLookup:    icon,
 		OnAction:      onAction,
@@ -163,6 +165,7 @@ func renderBarPanelTracked(snap bar.Snapshot, th barTheme, width float32, materi
 	}
 	return barui.RenderPanel(snap, th.toBarUI(false), barui.RenderOptions{
 		Width:       reqW,
+		PageKey:     barui.PanelPageKey(snap),
 		Material:    material,
 		LoadingText: tr("加载中…"),
 		IconLookup:  icon,
@@ -182,6 +185,7 @@ func renderBarNodeInteractive(n *bar.Node, th barTheme, vibrancy bool, onAction 
 
 func renderBarNodeTracked(n *bar.Node, th barTheme, vibrancy bool, scrollState func(string) *ui.ScrollState, onAction func(string), onActionArg func(string, any)) {
 	barui.RenderNode(n, th.toBarUI(vibrancy), barui.RenderOptions{
+		PageKey:     barui.NodePageKey(n),
 		LoadingText: tr("加载中…"),
 		IconLookup:  icon,
 		OnAction:    onAction,
