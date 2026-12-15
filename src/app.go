@@ -11,8 +11,10 @@ import (
 	"image/png"
 	"math"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,9 +40,13 @@ import (
 // with post, so the view never waits for the network.
 type app struct {
 	rev *ui.Signal[uint64] // reactive revision bumped on state changes
-	// barRev is the revision of the .bar surfaces alone, so a component's own
-	// refresh repaints its panel without rebuilding the rest of the app.
-	barRev *ui.Signal[uint64]
+	// barRev is the global revision of .bar surfaces (explicit refreshes,
+	// settings/offline changes, imports/deletes). barItemRevs tracks updates
+	// per component ID so a component's background refresh only wakes its own
+	// flyout/preview, and barAnyRev wakes multi-component surfaces (rail, floating bar).
+	barRev      *ui.Signal[uint64]
+	barAnyRev   *ui.Signal[uint64]
+	barItemRevs map[string]*ui.Signal[uint64]
 	win    *mygo.Window // nil in tests, where runs happen inline
 	// bars are the icons of the cards in the menu bar, by script ID, and barSig
 	// what each shows, so that an unchanged icon is not drawn again.
@@ -228,6 +234,7 @@ type app struct {
 	barFlyouts            map[string]*mygo.Window
 	barFlyoutActive       map[string]bool
 	barFlyoutClosedAt     map[string]time.Time
+	barRefreshWaitSeq     map[string]uint64
 	barPreviewTheme       int
 	barSearch             string
 	barSelectedID         string
@@ -575,7 +582,7 @@ func (a *app) syncAppearanceState(updateNative bool) {
 			inst.SetAppearance(themeName, a.barFlyoutActive[id])
 		}
 	}
-	a.post(func() {})
+	a.post(func() { a.bumpBar() })
 	if a.settingsWin != nil {
 		a.settingsWin.Update(func() {})
 	}
@@ -592,6 +599,13 @@ func (a *app) post(fn func()) {
 	a.postWaking(fn, a.bump)
 }
 
+// postQuiet runs fn on the main thread without bumping app or bar revisions
+// unless fn triggers one itself. Used by periodic scheduler checks that may
+// have no due work.
+func (a *app) postQuiet(fn func()) {
+	a.postWaking(fn, func() {})
+}
+
 // postBar runs fn on the main thread for a .bar component update and wakes
 // only the bar surfaces. A component living in the menu bar refreshes on its
 // own timer; waking the app's whole revision for that rebuilt the main window
@@ -599,6 +613,13 @@ func (a *app) post(fn func()) {
 // with a slow or half-failing network stall the app.
 func (a *app) postBar(fn func()) {
 	a.postWaking(fn, a.bumpBar)
+}
+
+// postBarFor runs fn on the main thread for one .bar component and wakes only
+// that component's surfaces plus multi-component summaries, avoiding rebuilds
+// of other open menu bar flyouts or previews.
+func (a *app) postBarFor(id string, fn func()) {
+	a.postWaking(fn, func() { a.bumpBarFor(id) })
 }
 
 func (a *app) postWaking(fn func(), wake func()) {
@@ -609,20 +630,27 @@ func (a *app) postWaking(fn func(), wake func()) {
 			return
 		}
 		if a.revMounted.Load() && (isHeadlessMainGoroutine == nil || !isHeadlessMainGoroutine(a)) {
-			a.headlessPosts = append(a.headlessPosts, fn)
+			a.headlessPosts = append(a.headlessPosts, func() {
+				fn()
+				if wake != nil {
+					wake()
+				}
+			})
 			a.headlessMu.Unlock()
 			return
 		}
 		a.headlessMu.Unlock()
 		fn()
-		if a.revMounted.Load() {
+		if a.revMounted.Load() && wake != nil {
 			wake()
 		}
 		return
 	}
 	a.win.Update(func() {
 		fn()
-		wake()
+		if wake != nil {
+			wake()
+		}
 	})
 }
 
@@ -645,7 +673,6 @@ func (a *app) drainHeadlessPosts() {
 		for _, fn := range posts {
 			fn()
 		}
-		a.bump()
 	}
 }
 
@@ -841,8 +868,17 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 			var failMsg string
 			if (err != nil || ((len(meta.Sources) > 0 || meta.NetProbe != nil) && !hasResult(res))) && st.old && hasResult(saved) {
 				st.res, st.res.Stale = saved, true
+				// Preserve diagnostic logs from the failed attempt instead of
+				// overwriting them with the older successful cached run's logs.
+				if len(res.Logs) > 0 {
+					st.res.Logs = append([]string(nil), res.Logs...)
+				} else if err != nil {
+					st.res.Logs = append(append([]string(nil), saved.Logs...), fmt.Sprintf("[%s] [error] %s", a.now().Format("15:04:05"), err.Error()))
+				}
 				if err != nil {
 					failMsg = err.Error()
+				} else if logErr := latestLogError(res.Logs); logErr != "" {
+					failMsg = logErr
 				} else {
 					failMsg = tr("请求失败，已保留缓存")
 				}
@@ -862,7 +898,13 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 				case err != nil:
 					failMsg = err.Error()
 				case res.Stale && !a.currentSettings().Offline:
-					failMsg = tr("部分数据源刷新失败")
+					if logErr := latestLogError(res.Logs); logErr != "" {
+						failMsg = logErr
+					} else {
+						failMsg = tr("部分数据源刷新失败")
+					}
+				case latestLogError(res.Logs) != "":
+					failMsg = latestLogError(res.Logs)
 				default:
 					if rst, ok := a.refreshStates[sc.ID]; ok && rst.feedErr != "" {
 						failMsg = rst.feedErr
@@ -1133,7 +1175,72 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 		}
 		res.Images = a.keepImages(sc, res.Images, now)
 	}
+	if len(reqs) > 0 {
+		okLogs, errLogs := buildSourceFetchLogs(reqs, info, now)
+		if len(okLogs) > 0 || len(errLogs) > 0 {
+			combined := make([]string, 0, len(okLogs)+len(res.Logs)+len(errLogs))
+			combined = append(combined, okLogs...)
+			combined = append(combined, res.Logs...)
+			combined = append(combined, errLogs...)
+			if len(combined) > 64 {
+				combined = combined[len(combined)-64:]
+			}
+			res.Logs = combined
+		}
+	}
 	return res, err
+}
+
+func buildSourceFetchLogs(reqs map[string]engine.Request, info map[string]engine.SourceInfo, now time.Time) (okLogs, errLogs []string) {
+	if len(reqs) == 0 {
+		return nil, nil
+	}
+	names := make([]string, 0, len(reqs))
+	for name := range reqs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	ts := now.Format("15:04:05")
+	for _, name := range names {
+		r := reqs[name]
+		in := info[name]
+		uStr := sanitizeScriptLogURL(r.URL)
+		if strings.TrimSpace(in.Error) != "" {
+			suffix := ""
+			if in.Cached {
+				suffix = " (using cache)"
+			}
+			errLogs = append(errLogs, fmt.Sprintf("[%s] [error] %s %s -> %s%s", ts, name, uStr, strings.TrimSpace(in.Error), suffix))
+		} else if in.Cached {
+			okLogs = append(okLogs, fmt.Sprintf("[%s] %s %s -> cached", ts, name, uStr))
+		} else {
+			okLogs = append(okLogs, fmt.Sprintf("[%s] OK %s %s", ts, name, uStr))
+		}
+	}
+	return okLogs, errLogs
+}
+
+func sanitizeScriptLogURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.User = nil
+	if u.RawQuery != "" {
+		q := u.Query()
+		changed := false
+		for k := range q {
+			lk := strings.ToLower(k)
+			if strings.Contains(lk, "key") || strings.Contains(lk, "token") || strings.Contains(lk, "secret") || strings.Contains(lk, "pass") || strings.Contains(lk, "auth") {
+				q.Set(k, "***")
+				changed = true
+			}
+		}
+		if changed {
+			u.RawQuery = q.Encode()
+		}
+	}
+	return u.String()
 }
 
 // persistSettings writes the working settings copy to disk and redraws both
@@ -1155,6 +1262,7 @@ func (a *app) persistSettings() {
 func (a *app) saveSettings() {
 	a.persistSettings()
 	a.invalidateAll()
+	a.bumpBar()
 }
 
 // fmtTime formats a Unix millisecond time for lists: local month, day, hour

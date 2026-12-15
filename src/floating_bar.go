@@ -482,7 +482,11 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 			}
 		})
 		ui.Dynamic(func() {
-			a.trackBarUI()
+			if it.IsBar {
+				a.trackBarComponentUI(id)
+			} else {
+				a.trackUI()
+			}
 			applySkin()
 			th := barThemeFor(barThemeAuto)
 			if it.IsBar {
@@ -497,7 +501,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 					if !th.dark {
 						themeName = "light"
 					}
-					inst.SetAppearance(themeName, false)
+					inst.SetTheme(themeName)
 					snap = inst.Snapshot()
 				} else if err != nil {
 					snap.Error = err.Error()

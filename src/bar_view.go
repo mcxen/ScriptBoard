@@ -510,7 +510,8 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 	if compact {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
 			ui.Dynamic(func() {
-				a.trackBarUI()
+				a.trackBarComponentUI(sc.ID)
+				_ = a.ensureRev().Get()
 				previewStage()
 			})
 			a.barInspectorSectionsSplit(p, sc.ID)
@@ -525,7 +526,8 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		ui.SplitPercent(bindFloat32Sig(&a.barStagePercent, nil), func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10), s.Padding(0, 14, 0, 0)).Children(func() {
 				ui.Dynamic(func() {
-					a.trackBarUI()
+					a.trackBarComponentUI(sc.ID)
+					_ = a.ensureRev().Get()
 					previewStage()
 				})
 			})
@@ -1422,6 +1424,9 @@ func (a *app) scriptDebugSection(p palette, sc store.Script, st *runState) {
 func latestLogError(logs []string) string {
 	for i := len(logs) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(logs[i])
+		if len(line) >= 11 && line[0] == '[' && line[3] == ':' && line[6] == ':' && line[9] == ']' {
+			line = strings.TrimSpace(line[10:])
+		}
 		if strings.HasPrefix(line, "OK ") {
 			return ""
 		}
@@ -2120,7 +2125,7 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 	if sc.IsBar() {
 		inst, sp, err := a.ensureBarInstance(sc)
 		if err == nil && inst != nil {
-			inst.SetAppearance(themeName, false)
+			inst.SetTheme(themeName)
 			snap = inst.Snapshot()
 		} else if err != nil {
 			snap.Error = trErr(err)

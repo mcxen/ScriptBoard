@@ -643,11 +643,15 @@ func (a *app) menuBarLoop() {
 	last := map[string]time.Time{}
 	for now := range time.Tick(15 * time.Second) {
 		now := now
-		a.post(func() { a.refreshMenuBarDue(now, last) })
+		a.postQuiet(func() {
+			if a.refreshMenuBarDue(now, last) {
+				a.bump()
+			}
+		})
 	}
 }
 
-func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) {
+func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) bool {
 	any := false
 	for _, id := range a.set.MenuBar {
 		every := menuBarEvery
@@ -664,6 +668,7 @@ func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) {
 	if any {
 		a.syncMenuBar()
 	}
+	return any
 }
 
 // refreshMenuBar drops the bar's runs, so that each card runs again (its cache

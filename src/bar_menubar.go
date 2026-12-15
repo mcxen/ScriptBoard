@@ -179,7 +179,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 		}
 		isTemplate = snap.Tray.IconTemplate
 		for _, m := range snap.Tray.Menu {
-			menuSig.WriteString(fmt.Sprintf("%v|%s|%v;", m.Separator, m.Label, m.Disabled))
+			menuSig.WriteString(fmt.Sprintf("%v|%s|%s|%v;", m.Separator, m.Label, m.ActionID, m.Disabled))
 		}
 	}
 
@@ -372,13 +372,99 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	}
 
 	pl := a.barPlacement(id)
+	if a.barFlyoutActive == nil {
+		a.barFlyoutActive = map[string]bool{}
+	}
+	a.barFlyoutActive[id] = barMaterialVibrancy(material) != mygo.VibrancyNone
 	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, panelW, panelH, material, func() {
-		c := ui.Current()
-		vib := c.Vibrancy()
+		a.barFlyoutView(id, panelW, panelH, stable)
+	})
+}
+
+// barFlyoutView builds the reactive UI inside a .bar menu bar flyout window.
+// The outer scroll container lives outside the inner content ui.Dynamic via
+// ui.DynamicOn AND attaches a persistent ScrollState via TrackScroll so
+// background refreshes never destroy or reset the user's scroll position.
+func (a *app) barFlyoutView(id string, panelW, panelH int, initialStable bool) {
+	a.barFlyoutViewWithVibrancy(id, panelW, panelH, initialStable, nil)
+}
+
+func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialStable bool, vibOverride ui.Reader[bool]) {
+	c := ui.Current()
+	vib := vibOverride
+	if c != nil {
+		if vib == nil {
+			vib = c.Vibrancy()
+		}
 		c.Root().Style(s.Background(s.Transparent))
-		ui.Dynamic(func() {
-			a.trackBarUI()
-			applySkin()
+	}
+
+	type flyoutShellKey struct {
+		skin        string
+		mode        string
+		lang        string
+		hasVib      bool
+		dark        bool
+		material    string
+		hasPanel    bool
+		stable      bool
+		outerScroll bool
+	}
+
+	ui.DynamicOn(func() flyoutShellKey {
+		a.trackBarComponentUI(id)
+		hasVib := vib != nil && vib.Get()
+		sk := skinSig.Get()
+		mode := themeModeSig.Get()
+		lang := langSig.Get()
+		dark := a.effectiveDark()
+		if sk != skinMac9 && mode == themeSystem && c != nil {
+			dark = c.Theme().Dark
+		}
+		sc, ok := a.store.Script(id)
+		if !ok {
+			return flyoutShellKey{
+				skin:   sk,
+				mode:   mode,
+				lang:   lang,
+				hasVib: hasVib,
+				dark:   dark,
+			}
+		}
+		inst, sp, err := a.ensureBarInstance(sc)
+		if err != nil {
+			return flyoutShellKey{
+				skin:   sk,
+				mode:   mode,
+				lang:   lang,
+				hasVib: hasVib,
+				dark:   dark,
+			}
+		}
+		mat := strings.ToLower(strings.TrimSpace(sp.Material))
+		if hasVib && mat == "hud" {
+			dark = true
+		}
+		snap := inst.Snapshot()
+		_, _, snapStable := barui.PanelSizeHints(snap)
+		isStable := initialStable || snapStable
+		outerScroll := isStable || (snap.Panel != nil && !barui.HasScrollNode(snap.Panel) && !barui.NodeFillsHeight(snap.Panel))
+		return flyoutShellKey{
+			skin:        sk,
+			mode:        mode,
+			lang:        lang,
+			hasVib:      hasVib,
+			dark:        dark,
+			material:    mat,
+			hasPanel:    snap.Panel != nil,
+			stable:      isStable,
+			outerScroll: outerScroll,
+		}
+	}, func(k flyoutShellKey) {
+		applySkin()
+		onAct := func(aid string) { a.invokeBarAction(id, aid) }
+		onActArg := func(aid string, arg any) { a.invokeBarActionWithArg(id, aid, arg) }
+		renderContent := func(vibrant bool) {
 			sc, ok := a.store.Script(id)
 			if !ok {
 				return
@@ -387,40 +473,73 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 			if err != nil {
 				return
 			}
-			hasVib := vib.Get()
 			th := barThemeFor(barThemeAuto)
-			if hasVib && strings.EqualFold(strings.TrimSpace(sp.Material), "hud") {
+			if vibrant && strings.EqualFold(strings.TrimSpace(sp.Material), "hud") {
 				th = barThemeFor(barThemeDark)
 			}
 			themeStr := "dark"
 			if !th.dark {
 				themeStr = "light"
 			}
-			inst.SetAppearance(themeStr, hasVib)
+			inst.SetAppearance(themeStr, vibrant)
 			snap := inst.Snapshot()
-			onAct := func(aid string) { a.invokeBarAction(id, aid) }
-			onActArg := func(aid string, arg any) { a.invokeBarActionWithArg(id, aid, arg) }
-			if hasVib && snap.Panel != nil && !strings.EqualFold(sp.Material, "solid") {
-				uiTh := ui.LightTheme()
-				if th.dark {
-					uiTh = ui.DarkTheme()
-				}
-				ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					if stable {
-						ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-							a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
-						})
-						return
-					}
-					a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
-				})
+			if vibrant && snap.Panel != nil {
+				a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
 				return
 			}
+			_, _, snapStable := barui.PanelSizeHints(snap)
+			isStable := initialStable || snapStable
 			cardH := float32(0)
-			if stable {
+			if isStable {
 				cardH = float32(panelH)
 			}
-			a.barRenderPanelSized(snap, th, float32(panelW), cardH, stable, sp.Material, "barui:"+id+":flyout", onAct, onActArg)
+			a.barRenderPanelSized(snap, th, float32(panelW), cardH, isStable, sp.Material, "barui:"+id+":flyout", onAct, onActArg)
+		}
+
+		if k.hasVib && k.hasPanel && k.material != "solid" {
+			uiTh := ui.LightTheme()
+			if k.dark {
+				uiTh = ui.DarkTheme()
+			}
+			ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				if k.outerScroll {
+					ui.ScrollView().
+						TrackScroll(a.scrollState("barui:" + id + ":flyout:panel")).
+						Style(s.Width(s.Fill), s.Height(s.Fill)).
+						Children(func() {
+							ui.Dynamic(func() {
+								a.trackBarComponentUI(id)
+								applySkin()
+								renderContent(true)
+							})
+						})
+					return
+				}
+				ui.Dynamic(func() {
+					a.trackBarComponentUI(id)
+					applySkin()
+					renderContent(true)
+				})
+			})
+			return
+		}
+		if !k.stable && k.outerScroll {
+			ui.ScrollView().
+				TrackScroll(a.scrollState("barui:" + id + ":flyout:panel")).
+				Style(s.Width(s.Fill), s.Height(s.Fill)).
+				Children(func() {
+					ui.Dynamic(func() {
+						a.trackBarComponentUI(id)
+						applySkin()
+						renderContent(false)
+					})
+				})
+			return
+		}
+		ui.Dynamic(func() {
+			a.trackBarComponentUI(id)
+			applySkin()
+			renderContent(false)
 		})
 	})
 }

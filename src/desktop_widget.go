@@ -582,7 +582,7 @@ func (a *app) desktopWidgetView(id string) {
 				_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
 				// Root owns the single window surface + hairline border, so render
 				// the .bar panel frameless ("glass") to avoid nested card-in-card borders.
-				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Scrollbars(false).Children(func() {
+				ui.ScrollView().TrackScroll(a.scrollState("desktop:bar:" + sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Scrollbars(false).Children(func() {
 					ui.Column().Style(s.Width(s.Fill)).Children(func() {
 						a.barRenderPanel(snap, th, float32(dw), "glass", "barui:"+sc.ID+":desktop", func(aid string) {
 							a.invokeBarAction(sc.ID, aid)

@@ -356,7 +356,7 @@ func doRequest(ctx context.Context, client *http.Client, r Request) ([]byte, int
 	for i, req := range candidates {
 		body, err := tryOne(req)
 		if err != nil {
-			if i == 0 || lastErr != nil {
+			if lastErr == nil {
 				lastErr = err
 			}
 			continue

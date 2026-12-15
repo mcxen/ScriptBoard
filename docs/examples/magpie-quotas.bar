@@ -1,5 +1,5 @@
 <bar protocol-version="0"
-     version="1.0.1"
+     version="1.0.2"
      id="magpie-quotas"
      title="Magpie 额度"
      category="developer"
@@ -38,6 +38,7 @@
 
     let state = loadCached();
     let loading = false;
+    let pendingForceLive = false;
     let lastError = "";
     let filterTab = "all"; // all | sub | bal | low
     let historyMap = {};   // key: provider|user -> { loading, lines, error, fetchedAt }
@@ -364,11 +365,20 @@
     }
 
     async function refreshNow(forceLive) {
-      if (loading) return;
+      if (loading) {
+        if (forceLive) {
+          pendingForceLive = true;
+        }
+        return;
+      }
       const env = lastEnv || {};
       const en = env.lang === "en";
       const base = normalizeBaseUrl(env.inputs && env.inputs.baseUrl);
       const headers = authHeaders(env);
+      if (forceLive) {
+        headers["Cache-Control"] = "no-cache";
+        headers["Pragma"] = "no-cache";
+      }
       const mode = String((env.inputs && env.inputs.queryMode) || "kept");
       const useKept = !forceLive && mode === "kept";
       const quotasPath = useKept ? "/v1/magpie/quotas?kept=1" : "/v1/magpie/quotas";
@@ -427,6 +437,10 @@
       } finally {
         loading = false;
         $metrix.invalidate();
+        if (pendingForceLive) {
+          pendingForceLive = false;
+          await refreshNow(true);
+        }
       }
     }
 
@@ -457,11 +471,13 @@
           error: ""
         };
       } catch (e) {
+        const histErr = formatFetchError(e);
+        $metrix.log("[error] history " + provider + " -> " + histErr);
         historyMap[key] = {
           loading: false,
           lines: (existing && existing.lines) || [],
           fetchedAt: Date.now(),
-          error: e && e.message ? e.message : String(e)
+          error: histErr
         };
       }
       $metrix.invalidate();
@@ -1144,7 +1160,7 @@
     export default {
       async scheduled(env) {
         lastEnv = env || lastEnv;
-        await refreshNow(false);
+        await refreshNow(!!(env && env.manual));
       },
 
       render(env) {

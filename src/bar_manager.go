@@ -250,6 +250,7 @@ func (a *app) setBarInput(id, key, val string) {
 			}
 		}
 	}
+	a.bumpBarFor(id)
 }
 
 func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error) {
@@ -280,7 +281,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		Credentials: a.credMgr,
 		OnCopyText:  func(s string) { a.post(func() { copyText(s) }) },
 		OnUpdate: func(snap bar.Snapshot) {
-			a.postBar(func() {
+			a.postBarFor(id, func() {
 				a.onBarUpdate(id, snap)
 				a.syncBarMenuBarFor(id)
 			})
@@ -307,7 +308,18 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 
 func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
 	if !snap.Refreshing && a.refreshing[id] {
-		a.finishRefresh(id, snap.Error == "", snap.Error)
+		waitSeq := uint64(0)
+		if a.barRefreshWaitSeq != nil {
+			waitSeq = a.barRefreshWaitSeq[id]
+		}
+		if snap.RefreshSeq >= waitSeq {
+			delete(a.barRefreshWaitSeq, id)
+			errMsg := strings.TrimSpace(snap.Error)
+			if errMsg == "" {
+				errMsg = latestLogError(snap.Logs)
+			}
+			a.finishRefresh(id, errMsg == "", errMsg)
+		}
 	}
 	if w := a.desktopWins[id]; w != nil {
 		w.Update(func() {})
@@ -330,7 +342,15 @@ func (a *app) refreshBar(id string) {
 		return
 	}
 	inst.SetOffline(a.set.Offline)
-	inst.Refresh()
+	seq := inst.RefreshManual()
+	if seq == 0 {
+		a.finishRefresh(id, false, tr("组件实例未就绪"))
+		return
+	}
+	if a.barRefreshWaitSeq == nil {
+		a.barRefreshWaitSeq = map[string]uint64{}
+	}
+	a.barRefreshWaitSeq[id] = seq
 	if a.win == nil && a.set.Offline {
 		inst.WaitIdle(5 * time.Second)
 		a.onBarUpdate(id, inst.Snapshot())
@@ -464,6 +484,7 @@ func (a *app) importBarSource(raw string) (store.Script, error) {
 	a.barSpecs[sc.ID] = sp
 	a.barSourceSig[sc.ID] = raw
 	a.barSelectedID = sc.ID
+	a.bumpBarFor(sc.ID)
 	return sc, nil
 }
 
@@ -508,6 +529,7 @@ func (a *app) deleteBarComponent(id string) error {
 		}
 	}
 	a.syncBarMenuBar()
+	a.bumpBarFor(id)
 	return nil
 }
 
@@ -576,7 +598,7 @@ func (a *app) barLoop() {
 			continue
 		}
 		now := now
-		a.post(func() { a.refreshBarsDue(now, last) })
+		a.postQuiet(func() { a.refreshBarsDue(now, last) })
 	}
 }
 

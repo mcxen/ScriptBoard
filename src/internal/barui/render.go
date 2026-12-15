@@ -441,7 +441,13 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
-			ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
+			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
+			if opts.ScrollState != nil {
+				if ss := opts.ScrollState("panel"); ss != nil {
+					sv = sv.TrackScroll(ss)
+				}
+			}
+			sv.Children(func() {
 				renderNodeWith(panel, th, opts, st)
 			})
 		}
@@ -2145,6 +2151,30 @@ func PanelSizeHints(snap bar.Snapshot) (width, height float32, stable bool) {
 	}
 	stable = PropBool(snap.Panel.Props, "stableSize", false)
 	return width, height, stable
+}
+
+// HasScrollNode reports whether n or any descendant is a Scroll container.
+func HasScrollNode(n *bar.Node) bool {
+	if n == nil {
+		return false
+	}
+	if n.Type == "Scroll" {
+		return true
+	}
+	for _, ch := range n.Children {
+		if HasScrollNode(ch) {
+			return true
+		}
+	}
+	return false
+}
+
+// NodeFillsHeight reports whether n declares fill or fillHeight on itself.
+func NodeFillsHeight(n *bar.Node) bool {
+	if n == nil || n.Props == nil {
+		return false
+	}
+	return PropBool(n.Props, "fill", false) || PropBool(n.Props, "fillHeight", false)
 }
 
 // PropFloatSlice reads either a single number or a numeric array from a VDOM prop map.

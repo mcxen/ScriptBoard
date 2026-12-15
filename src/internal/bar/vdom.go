@@ -16,6 +16,7 @@ type Snapshot struct {
 	Panel      *Node     `json:"panel,omitempty"`
 	Detail     *Node     `json:"detail,omitempty"`
 	Refreshing bool      `json:"refreshing,omitempty"`
+	RefreshSeq uint64    `json:"refreshSeq,omitempty"`
 	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	Logs       []string  `json:"logs,omitempty"`

@@ -234,6 +234,7 @@ func (a *app) recentlyClosedFlyout(id string) bool {
 
 func (a *app) markFlyoutClosed(id string) {
 	delete(a.barFlyouts, id)
+	delete(a.barFlyoutActive, id)
 	if a.barFlyoutClosedAt == nil {
 		a.barFlyoutClosedAt = map[string]time.Time{}
 	}
