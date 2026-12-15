@@ -19,26 +19,33 @@ import (
 
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
-	ProtocolVersion string      `json:"protocolVersion,omitempty"`
-	Version         string      `json:"version,omitempty"`
-	ID              string      `json:"id"`
-	Title           string      `json:"title"`
-	Category        string      `json:"category,omitempty"`
-	Icon            string      `json:"icon,omitempty"`
-	Description     string      `json:"description,omitempty"`
-	License         string      `json:"license,omitempty"`
-	Homepage        string      `json:"homepage,omitempty"`
-	Refresh         string      `json:"refresh,omitempty"`
-	Material        string      `json:"material,omitempty"`
-	Permissions     []string    `json:"permissions,omitempty"`
-	CommandPerms    []string    `json:"commandPerms,omitempty"`
-	CookieDomains   []string    `json:"cookieDomains,omitempty"`
-	StoragePerm     bool        `json:"storage,omitempty"`
-	ClipboardPerm   bool        `json:"clipboard,omitempty"`
-	Credentials     []cred.Spec `json:"credentials,omitempty"`
-	Inputs          []InputSpec `json:"inputs,omitempty"`
-	Script          string      `json:"-"`
-	ScriptAPIs      []string    `json:"scriptAPIs,omitempty"`
+	source           string
+	ProtocolVersion  string      `json:"protocolVersion,omitempty"`
+	Version          string      `json:"version,omitempty"`
+	ID               string      `json:"id"`
+	Title            string      `json:"title"`
+	Category         string      `json:"category,omitempty"`
+	Icon             string      `json:"icon,omitempty"`
+	Description      string      `json:"description,omitempty"`
+	License          string      `json:"license,omitempty"`
+	Homepage         string      `json:"homepage,omitempty"`
+	Refresh          string      `json:"refresh,omitempty"`
+	Material         string      `json:"material,omitempty"`
+	Permissions      []string    `json:"permissions,omitempty"`
+	CommandPerms     []string    `json:"commandPerms,omitempty"`
+	CookieDomains    []string    `json:"cookieDomains,omitempty"`
+	CookiePerm       bool        `json:"cookies,omitempty"`
+	StoragePerm      bool        `json:"storage,omitempty"`
+	ClipboardPerm    bool        `json:"clipboard,omitempty"`
+	NotificationPerm bool        `json:"notifications,omitempty"`
+	Credentials      []cred.Spec `json:"credentials,omitempty"`
+	Inputs           []InputSpec `json:"inputs,omitempty"`
+	Script           string      `json:"-"`
+	ScriptAPIs       []string    `json:"scriptAPIs,omitempty"`
+}
+
+func (sp Spec) MatchesSource(source string) bool {
+	return sp.source != "" && sp.source == source
 }
 
 // InputSpec describes one configurable input parameter declared in <inputs>.
@@ -78,11 +85,12 @@ type xmlBar struct {
 }
 
 type xmlPermissions struct {
-	Networks  []xmlNetwork     `xml:"network"`
-	Commands  []xmlCommandPerm `xml:"command"`
-	Cookies   []xmlCookiePerm  `xml:"cookies"`
-	Storage   *struct{}        `xml:"storage"`
-	Clipboard *struct{}        `xml:"clipboard"`
+	Networks      []xmlNetwork     `xml:"network"`
+	Commands      []xmlCommandPerm `xml:"command"`
+	Cookies       []xmlCookiePerm  `xml:"cookies"`
+	Storage       *struct{}        `xml:"storage"`
+	Clipboard     *struct{}        `xml:"clipboard"`
+	Notifications *struct{}        `xml:"notifications"`
 }
 
 type xmlNetwork struct {
@@ -173,6 +181,7 @@ func Parse(source string) (Spec, error) {
 		title = doc.ID
 	}
 	spec := Spec{
+		source:          source,
 		ProtocolVersion: doc.ProtocolVersion,
 		Version:         doc.Version,
 		ID:              strings.TrimSpace(doc.ID),
@@ -204,6 +213,7 @@ func Parse(source string) (Spec, error) {
 				spec.CommandPerms = append(spec.CommandPerms, cid)
 			}
 		}
+		spec.CookiePerm = len(doc.Permissions.Cookies) > 0
 		for _, ck := range doc.Permissions.Cookies {
 			if dom := strings.TrimSpace(ck.Domain); dom != "" {
 				spec.CookieDomains = append(spec.CookieDomains, dom)
@@ -211,6 +221,7 @@ func Parse(source string) (Spec, error) {
 		}
 		spec.StoragePerm = doc.Permissions.Storage != nil
 		spec.ClipboardPerm = doc.Permissions.Clipboard != nil
+		spec.NotificationPerm = doc.Permissions.Notifications != nil
 	}
 	if doc.Credentials != nil {
 		for _, xc := range doc.Credentials.Items {

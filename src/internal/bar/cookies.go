@@ -263,7 +263,19 @@ func (j *CookieJar) List() []StoredCookie {
 
 // Count returns the number of non-expired cookies.
 func (j *CookieJar) Count() int {
-	return len(j.List())
+	if j == nil {
+		return 0
+	}
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	now := j.now()
+	count := 0
+	for _, cookie := range j.cookies {
+		if cookie.Expires.IsZero() || cookie.Expires.After(now) {
+			count++
+		}
+	}
+	return count
 }
 
 // Set inserts or replaces a cookie and persists to disk.

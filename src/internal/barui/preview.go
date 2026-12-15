@@ -253,7 +253,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 		if depth > a.MaxDepth {
 			a.MaxDepth = depth
 		}
-		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID} {
+		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID} {
 			if id != "" && !actionsSeen[id] {
 				actionsSeen[id] = true
 				a.ActionCount++
@@ -268,7 +268,10 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 			}
 		case "Ring", "Progress", "Chart":
 			a.HasVisualization = true
-		case "Button", "Segmented", "Switch", "ListRow", "Input":
+		case "Table":
+			a.HasVisualization = true
+			a.HasInteractive = a.HasInteractive || n.OnSortID != "" || n.OnChangeID != ""
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider":
 			a.HasInteractive = true
 		}
 

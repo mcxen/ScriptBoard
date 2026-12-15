@@ -113,3 +113,26 @@ func TestMCPPromptIncludesAllRegisteredTools(t *testing.T) {
 		}
 	}
 }
+
+func TestBarSourceInspectionDoesNotReuseOldRuntime(t *testing.T) {
+	app := newTestApp(t)
+	sc, err := app.importBarSource(`<bar id="changed"><script><![CDATA[export default {render(){return {tray:{title:"old"}}}}]]></script></bar>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _, err := app.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Source = strings.Replace(sc.Source, `"old"`, `"new"`, 1)
+	if _, err := app.barSpecOf(sc); err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := app.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == old || next.Snapshot().Tray.Title != "new" {
+		t.Fatal("reading new metadata made an obsolete instance look current")
+	}
+}

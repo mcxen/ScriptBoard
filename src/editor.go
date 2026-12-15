@@ -46,10 +46,7 @@ func (a *app) openEditor(id string) {
 	a.visual.advOpen = false
 	a.barDetailTab = 0
 	a.editorMoreOpen = false
-	a.barCookieOpen = false
-	a.barCookieURL = ""
-	a.barCookieInput = ""
-	a.barCookieNote = ""
+	a.resetCookieEditor(id)
 	a.loadBound(&a.draft)
 	a.afterOpenTable()
 }
@@ -111,18 +108,17 @@ func (a *app) saveDraft() {
 		a.status = tr("插件的脚本请在插件文件夹里修改，或用 MCP 工具修改")
 		return
 	}
-	if a.draft.IsBar() {
-		if _, err := bar.Parse(a.draft.Source); err != nil {
-			a.status = tr("保存失败：") + err.Error()
-			return
-		}
-		if inst, ok := a.barInsts[a.draft.ID]; ok {
-			inst.Close()
-			delete(a.barInsts, a.draft.ID)
-		}
-	}
 	_, existed := a.store.Script(a.draft.ID)
-	if err := a.store.SaveScript(a.draft); err != nil {
+	var err error
+	if a.draft.IsBar() {
+		var spec bar.Spec
+		if spec, err = a.barSpecOf(a.draft); err == nil {
+			err = a.saveBarScript(a.draft, spec)
+		}
+	} else {
+		err = a.store.SaveScript(a.draft)
+	}
+	if err != nil {
 		a.status = tr("保存失败：") + err.Error()
 		return
 	}
@@ -352,7 +348,7 @@ func (a *app) componentListPage(compact bool) {
 						}
 						openSig := bindBoolSig(openPtr, func() { a.bump() })
 						disc := ui.CollapsibleBase(openSig)
-						disc.Trigger.Key("ecat:" + g.key).Style(
+						disc.Trigger.Key("ecat:"+g.key).Style(
 							s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
 							s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
 							s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
@@ -669,7 +665,7 @@ func (a *app) componentDetailShell(compact bool) {
 		switch a.barDetailTab {
 		case 1:
 			field(tr("源码"), tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本"), func() {
-				textArea(&a.draft.Source, "", codeRows).Key("edit-bar-src:" + a.draft.ID).Style(s.Font("monospace"), s.FontSize(fsSmall))
+				textArea(&a.draft.Source, "", codeRows).Key("edit-bar-src:"+a.draft.ID).Style(s.Font("monospace"), s.FontSize(fsSmall))
 			})
 		case 2:
 			if compact {
@@ -698,7 +694,7 @@ func (a *app) componentDetailShell(compact bool) {
 					})
 				})
 			})
-			a.barInspectorSectionsSplit(p, a.draft.ID)
+			a.barInspectorSections(a.draft.ID)
 		}
 	}
 

@@ -24,7 +24,7 @@ func barTrayInk(template bool) color.NRGBA {
 	return color.NRGBA{A: 255}
 }
 
-func (a *app) barTrayIconPNG(scID, iconSpec, fallbackName string, template bool) []byte {
+func (a *app) barTrayIconPNG(scID, iconSpec, fallbackName, iconSig string, template bool) []byte {
 	ink := barTrayInk(template)
 	lookup := func(name string) *ui.SVG { return icon(barIconName(name)) }
 
@@ -41,7 +41,7 @@ func (a *app) barTrayIconPNG(scID, iconSpec, fallbackName string, template bool)
 				return
 			}
 			a.post(func() {
-				if t, ok := a.barTrays[scID]; ok && t != nil {
+				if t := a.barTrays[scID]; t != nil && a.barTrayIconSig[scID] == iconSig {
 					_ = t.SetIcon(pngBytes, template)
 				}
 			})
@@ -76,17 +76,23 @@ func (a *app) barMenuBarActive() bool {
 	return false
 }
 
+func (a *app) removeBarTray(id string) {
+	if flyout := a.barFlyouts[id]; flyout != nil {
+		flyout.Close()
+	}
+	if tray := a.barTrays[id]; tray != nil {
+		tray.Destroy()
+	}
+	delete(a.barFlyouts, id)
+	delete(a.barFlyoutActive, id)
+	delete(a.barTrays, id)
+	delete(a.barTraySig, id)
+	delete(a.barTrayIconSig, id)
+}
+
 func (a *app) syncBarMenuBar() {
 	if a.win == nil {
 		return
-	}
-	if a.barTrays == nil {
-		a.barTrays = map[string]*mygo.Tray{}
-		a.barTraySig = map[string]string{}
-		a.barTrayIconSig = map[string]string{}
-	}
-	if a.barFlyouts == nil {
-		a.barFlyouts = map[string]*mygo.Window{}
 	}
 
 	live := map[string]bool{}
@@ -99,15 +105,9 @@ func (a *app) syncBarMenuBar() {
 		a.showBarInMenuBar(sc, pl)
 	}
 
-	for id, t := range a.barTrays {
+	for id := range a.barTrays {
 		if !live[id] {
-			t.Destroy()
-			delete(a.barTrays, id)
-			delete(a.barTraySig, id)
-			if f, ok := a.barFlyouts[id]; ok {
-				f.Close()
-				delete(a.barFlyouts, id)
-			}
+			a.removeBarTray(id)
 		}
 	}
 	a.syncFloatingBar()
@@ -121,29 +121,10 @@ func (a *app) syncBarMenuBarFor(id string) {
 	if a.win == nil || id == "" {
 		return
 	}
-	if a.barTrays == nil {
-		a.barTrays = map[string]*mygo.Tray{}
-		a.barTraySig = map[string]string{}
-		a.barTrayIconSig = map[string]string{}
-	}
-	if a.barFlyouts == nil {
-		a.barFlyouts = map[string]*mygo.Window{}
-	}
 	sc, ok := a.store.Script(id)
-	if !ok || !sc.IsBar() {
-		return
-	}
 	pl := a.barPlacement(id)
-	if !pl.Enabled || !pl.MenuBar {
-		if t, ok := a.barTrays[id]; ok {
-			t.Destroy()
-			delete(a.barTrays, id)
-			delete(a.barTraySig, id)
-			if f, ok := a.barFlyouts[id]; ok {
-				f.Close()
-				delete(a.barFlyouts, id)
-			}
-		}
+	if !ok || !sc.IsBar() || !pl.Enabled || !pl.MenuBar {
+		a.removeBarTray(id)
 		return
 	}
 	a.showBarInMenuBar(sc, pl)
@@ -192,14 +173,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 
 	if t, ok := a.barTrays[sc.ID]; ok {
 		if !strings.HasPrefix(a.barTraySig[sc.ID], kind) {
-			t.Destroy()
-			delete(a.barTrays, sc.ID)
-			delete(a.barTraySig, sc.ID)
-			delete(a.barTrayIconSig, sc.ID)
-			if f, ok := a.barFlyouts[sc.ID]; ok {
-				f.Close()
-				delete(a.barFlyouts, sc.ID)
-			}
+			a.removeBarTray(sc.ID)
 		} else {
 			if f, ok := a.barFlyouts[sc.ID]; ok && f.IsVisible() {
 				f.Update(func() {})
@@ -208,7 +182,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 				return
 			}
 			if a.barTrayIconSig[sc.ID] != iconSig {
-				_ = t.SetIcon(a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate), isTemplate)
+				_ = t.SetIcon(a.barTrayIconPNG(sc.ID, iconName, sp.Icon, iconSig, isTemplate), isTemplate)
 				a.barTrayIconSig[sc.ID] = iconSig
 			}
 			t.SetTitle(title)
@@ -223,7 +197,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 
 	opts := mygo.TrayOptions{
 		ID:             "bar-" + sc.ID,
-		Icon:           a.barTrayIconPNG(sc.ID, iconName, sp.Icon, isTemplate),
+		Icon:           a.barTrayIconPNG(sc.ID, iconName, sp.Icon, iconSig, isTemplate),
 		IconIsTemplate: isTemplate,
 		Title:          title,
 		ToolTip:        tip,
@@ -233,7 +207,6 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 		log.Printf("bar menu bar: %v", err)
 		return
 	}
-	log.Printf("DEBUG tray created id=%s bounds=%+v", sc.ID, t.Bounds())
 	if mode == "menu" || runtime.GOOS == "linux" {
 		// Linux AppIndicator only supports menus (no click callbacks).
 		t.SetMenu(a.barTrayMenu(sc.ID, t, mode != "menu"))
@@ -265,47 +238,38 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 	if heading == "" {
 		heading = sc.Name
 	}
-	if inst, ok := a.barInsts[id]; ok {
+	var menu []bar.MenuItemSpec
+	var dispatch func(string, any)
+	if inst := a.barInsts[id]; inst != nil {
 		snap := inst.Snapshot()
-		if snap.Tray != nil && snap.Tray.Tooltip != "" {
-			heading = snap.Tray.Tooltip
-		}
-		items = append(items, &mygo.MenuItem{Label: heading, Disabled: true})
-		if includeOpenPanel && t != nil {
-			items = append(items, &mygo.MenuItem{
-				Label: tr("打开浮动面板"),
-				Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.toggleBarFlyout(id, t)
-				},
-			})
-		}
-		if snap.Tray != nil && len(snap.Tray.Menu) > 0 {
-			items = append(items, mygo.Separator())
-			for _, m := range snap.Tray.Menu {
-				if m.Separator {
-					items = append(items, mygo.Separator())
-					continue
-				}
-				aid := m.ActionID
-				items = append(items, &mygo.MenuItem{
-					Label:    m.Label,
-					Disabled: m.Disabled || aid == "",
-					Click: func(*mygo.MenuItem, *mygo.Window) {
-						a.invokeBarAction(id, aid)
-					},
-				})
+		if tray := snap.Tray; tray != nil {
+			menu = tray.Menu
+			dispatch = inst.ActionsFor(snap)
+			if tray.Tooltip != "" {
+				heading = tray.Tooltip
 			}
 		}
-	} else {
-		items = append(items, &mygo.MenuItem{Label: heading, Disabled: true})
-		if includeOpenPanel && t != nil {
-			items = append(items, &mygo.MenuItem{
-				Label: tr("打开浮动面板"),
-				Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.toggleBarFlyout(id, t)
-				},
-			})
+	}
+	items = append(items, &mygo.MenuItem{Label: heading, Disabled: true})
+	if includeOpenPanel && t != nil {
+		items = append(items, &mygo.MenuItem{
+			Label: tr("打开浮动面板"),
+			Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleBarFlyout(id, t) },
+		})
+	}
+	if len(menu) > 0 {
+		items = append(items, mygo.Separator())
+	}
+	for _, item := range menu {
+		if item.Separator {
+			items = append(items, mygo.Separator())
+			continue
 		}
+		items = append(items, &mygo.MenuItem{
+			Label:    item.Label,
+			Disabled: item.Disabled || item.ActionID == "",
+			Click:    func(*mygo.MenuItem, *mygo.Window) { dispatch(item.ActionID, nil) },
+		})
 	}
 
 	items = append(items,
@@ -344,9 +308,6 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	if a.barFlyouts == nil {
 		a.barFlyouts = map[string]*mygo.Window{}
 	}
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	log.Printf("DEBUG toggle %s existing=%v heap=%dMB goroutines=%d", id, a.barFlyouts[id] != nil, ms.HeapAlloc>>20, runtime.NumGoroutine())
 	if f, ok := a.barFlyouts[id]; ok {
 		f.Close()
 		return
@@ -475,8 +436,6 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 		}
 	}, func(k flyoutShellKey) {
 		applySkin()
-		onAct := func(aid string) { a.invokeBarAction(id, aid) }
-		onActArg := func(aid string, arg any) { a.invokeBarActionWithArg(id, aid, arg) }
 		renderContent := func(vibrant bool) {
 			sc, ok := a.store.Script(id)
 			if !ok {
@@ -491,13 +450,13 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 				th = barThemeFor(barThemeDark)
 			}
 			themeStr := "dark"
-			if !th.dark {
+			if !th.Dark {
 				themeStr = "light"
 			}
 			inst.SetAppearance(themeStr, vibrant)
 			snap := inst.Snapshot()
 			if vibrant && snap.Panel != nil {
-				a.barRenderNode(snap.Panel, th, true, "barui:"+id+":flyout", onAct, onActArg)
+				a.barRenderNode(snap.Panel, barui.ThemeFor(th.Dark, true), "barui:"+id+":flyout", inst.ActionsFor(snap))
 				return
 			}
 			_, _, snapStable := barui.PanelSizeHints(snap)
@@ -506,7 +465,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			if isStable {
 				cardH = float32(panelH)
 			}
-			a.barRenderPanelSized(snap, th, float32(panelW), cardH, isStable, sp.Material, "barui:"+id+":flyout", onAct, onActArg)
+			a.barRenderPanelSized(snap, th, float32(panelW), cardH, isStable, sp.Material, "barui:"+id+":flyout", inst)
 		}
 
 		if k.hasVib && k.hasPanel && k.material != "solid" {

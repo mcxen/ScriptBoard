@@ -21,6 +21,7 @@ import (
 
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
+	"scriptboard/src/internal/notify"
 )
 
 const (
@@ -69,7 +70,8 @@ type Meta struct {
 	Commands []string `json:"commands,omitempty"`
 	// Credentials declares managed host credentials (cookie/bearer/token/basic/header)
 	// with automatic WebView/Browser/Ego/Manual refresh on 401/403.
-	Credentials []cred.Spec `json:"credentials,omitempty"`
+	Credentials   []cred.Spec `json:"credentials,omitempty"`
+	CookieSession bool        `json:"cookieSession,omitempty"`
 	// Sources maps a name to where its data comes from: an address, or a
 	// request of its own (request.go). {start} and {end} expand to the dates of
 	// the last 30 days, as yyyy-mm-dd.
@@ -715,12 +717,13 @@ type Pager struct {
 }
 
 type Result struct {
-	Title string   `json:"title"`
-	Icon  string   `json:"icon"`
-	Big   string   `json:"big"`
-	Sub   string   `json:"sub"`
-	Lines []string `json:"lines"`
-	Chart *Chart   `json:"chart"`
+	Notification *notify.Message `json:"notification,omitempty"`
+	Title        string          `json:"title"`
+	Icon         string          `json:"icon"`
+	Big          string          `json:"big"`
+	Sub          string          `json:"sub"`
+	Lines        []string        `json:"lines"`
+	Chart        *Chart          `json:"chart"`
 	// ProgressBar is a standalone progress bar component (including neon bars),
 	// rendered without a chart container or chart detail controls.
 	ProgressBar *ProgressBar `json:"progressBar,omitempty"`

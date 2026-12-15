@@ -118,15 +118,15 @@ func extraTools() []Tool {
 			Name:        "bar_save",
 			Description: "Validate, compile-check, and save a .bar XML component bundle, and optionally configure its menu bar display and dock locations.",
 			InputSchema: obj(map[string]any{
-				"id":           str("optional widget id (defaults to <bar id=\"...\">)"),
-				"source":       str("the .bar XML document"),
-				"home":         boolProp("show as a card on the home page"),
-				"enabled":      boolProp("pin in menu bar (default true)"),
-				"mode":         str("panel (default) or menu"),
-				"display":      str("cursor (default), internal, or external"),
-				"leftSidebar":  boolProp("dock in window left sidebar"),
-				"rightSidebar": boolProp("dock in window right sidebar"),
-				"bottomBar":    boolProp("dock in window bottom bar"),
+				"id":            str("optional widget id (defaults to <bar id=\"...\">)"),
+				"source":        str("the .bar XML document"),
+				"home":          boolProp("show as a card on the home page"),
+				"enabled":       boolProp("pin in menu bar (default true)"),
+				"mode":          str("panel (default) or menu"),
+				"display":       str("cursor (default), internal, or external"),
+				"leftSidebar":   boolProp("dock in window left sidebar"),
+				"rightSidebar":  boolProp("dock in window right sidebar"),
+				"bottomBar":     boolProp("dock in window bottom bar"),
 				"shortcut":      boolProp("enable Alt+W quick overlay shortcut"),
 				"inputs":        map[string]any{"type": "object", "description": "optional input values map"},
 				"desktopWidget": map[string]any{"description": "optional boolean (true to pin as floating desktop widget) or config object {enabled, width, height, x, y, alwaysOnTop, panel, allWorkspaces, clickThrough, material, opacity, locked, display, resetPosition}"},
@@ -163,6 +163,12 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		return v
 	}
 	switch name {
+	case "component_notify":
+		return s.notifyComponent(ctx, a)
+	case "menubar_action":
+		return s.menubarAction(a)
+	case "bar_inputs_set":
+		return s.setBarInputs(a)
 	case "widget_catalog":
 		cat := strings.TrimSpace(str("category"))
 		typ := strings.TrimSpace(str("type"))
@@ -245,6 +251,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			warnings = append(warnings, "未知组件类型: "+res.Chart.Type)
 		}
 		warnings = append(warnings, engine.MenuBarProblems(sc.Meta, res)...)
+		warnings = append(warnings, notificationProblems(sc.Meta, res)...)
 		payload := map[string]any{
 			"meta":       sc.Meta,
 			"widgetType": engine.ResultWidgetType(res),
@@ -814,8 +821,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			"allowExec":                allowExec,
 			"platform":                 map[string]string{"os": caps.OS(), "kind": caps.Platform()},
 			"widgetTypes":              engine.ChartTypes,
-			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "Spacer", "Divider"},
-			"barRuntimeAPIs":           []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
+			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "TextArea", "NumberInput", "Checkbox", "Select", "Slider", "Table", "Spacer", "Divider"},
+			"barRuntimeAPIs":           []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$ui.input", "$ui.textArea", "$ui.numberInput", "$ui.select", "$ui.checkbox", "$ui.slider", "$ui.table", "$metrix.notify", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
+			"liveBarActions":           s.LiveBar != nil && !s.readOnly(),
+			"componentNotifications":   s.NotifyComponent != nil && !s.readOnly(),
 			"cookieSupport":            true,
 			"storageSupport":           true,
 			"commandSupport":           true,
@@ -957,22 +966,26 @@ func (s Server) renderBarMCPShow(sc store.Script, pl store.BarPlacement, set sto
 		storageKeys = kv.Keys()
 	}
 	return map[string]any{
-		"id":          sc.ID,
-		"name":        orStr(sp.Title, sc.Name),
-		"kind":        "bar",
-		"enabled":     pl.Enabled,
-		"pinned":      pl.Enabled && pl.MenuBar,
-		"mode":        pl.MenuBarMode,
-		"display":     orStr(pl.Display, "cursor"),
-		"inputs":      bar.MaskInputs(sp, inputs),
-		"permissions": sp.Permissions,
-		"tray":        snap.Tray,
-		"panel":       snap.Panel,
-		"panelTexts":  extractBarTexts(snap.Panel),
-		"logs":        snap.Logs,
-		"cookieCount": cookieCount,
-		"storageKeys": storageKeys,
-		"error":       snap.Error,
+		"id":            sc.ID,
+		"name":          orStr(sp.Title, sc.Name),
+		"kind":          "bar",
+		"enabled":       pl.Enabled,
+		"pinned":        pl.Enabled && pl.MenuBar,
+		"mode":          pl.MenuBarMode,
+		"display":       orStr(pl.Display, "cursor"),
+		"inputs":        bar.MaskInputs(sp, inputs),
+		"permissions":   sp.Permissions,
+		"notifications": sp.NotificationPerm,
+		"actions":       bar.CollectActions(snap),
+		"detail":        snap.Detail,
+		"live":          false,
+		"tray":          snap.Tray,
+		"panel":         snap.Panel,
+		"panelTexts":    extractBarTexts(snap.Panel),
+		"logs":          snap.Logs,
+		"cookieCount":   cookieCount,
+		"storageKeys":   storageKeys,
+		"error":         snap.Error,
 	}
 }
 

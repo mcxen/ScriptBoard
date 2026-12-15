@@ -78,18 +78,19 @@ const (
 	// Exec: it runs a program on the computer.
 	Exec = "exec"
 	// Key: it needs a key or token of a service that the user enters.
-	Key = "key"
+	Key           = "key"
+	Notifications = "notifications"
 )
 
 // Needs lists every valid need, in the order the interface shows them.
-var Needs = []string{Network, Files, Exec, Key}
+var Needs = []string{Network, Files, Exec, Key, Notifications}
 
 // DesktopOnly are the needs a phone cannot meet.
-var DesktopOnly = map[string]bool{Files: true, Exec: true}
+var DesktopOnly = map[string]bool{Files: true, Exec: true, Notifications: true}
 
 // Sensitive are the needs that reach beyond the app: a script that is not built
 // in may use them only after the user allows it.
-var Sensitive = map[string]bool{Files: true, Exec: true, Key: true}
+var Sensitive = map[string]bool{Files: true, Exec: true, Key: true, Notifications: true}
 
 var current atomic.Value
 

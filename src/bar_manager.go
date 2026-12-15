@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +11,9 @@ import (
 	"github.com/egoist/mygo"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
 )
 
@@ -114,7 +117,6 @@ func (a *app) scriptDockPlacement(id string) store.BarPlacement {
 	}
 }
 
-
 func barIconName(raw string) string {
 	s := strings.TrimSpace(raw)
 	ls := strings.ToLower(s)
@@ -143,21 +145,15 @@ func barIconName(raw string) string {
 }
 
 func (a *app) barSpecOf(sc store.Script) (bar.Spec, error) {
-	if a.barSourceSig != nil && a.barSourceSig[sc.ID] == sc.Source {
-		if sp, ok := a.barSpecs[sc.ID]; ok && sp.Script != "" {
-			return sp, nil
-		}
+	if sp := a.barSpecs[sc.ID]; sp.MatchesSource(sc.Source) {
+		return sp, nil
 	}
 	sp, err := bar.Parse(sc.Source)
 	if err == nil {
 		if a.barSpecs == nil {
 			a.barSpecs = map[string]bar.Spec{}
 		}
-		if a.barSourceSig == nil {
-			a.barSourceSig = map[string]string{}
-		}
 		a.barSpecs[sc.ID] = sp
-		a.barSourceSig[sc.ID] = sc.Source
 	}
 	return sp, err
 }
@@ -175,12 +171,16 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 	if name == "" {
 		name = sc.Name
 	}
-	return engine.Meta{
+	meta := engine.Meta{
 		Name:        trMeta(name),
 		Icon:        barIconName(sp.Icon),
 		Version:     sp.Version,
 		Description: sp.Description,
 	}
+	if sp.NotificationPerm {
+		meta.Needs = []string{caps.Notifications}
+	}
+	return meta
 }
 
 func (a *app) barPlacement(id string) store.BarPlacement {
@@ -253,14 +253,11 @@ func (a *app) setBarInput(id, key, val string) {
 
 func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error) {
 	if inst, ok := a.barInsts[sc.ID]; ok {
-		if a.barSourceSig != nil && a.barSourceSig[sc.ID] == sc.Source {
-			if sp, ok2 := a.barSpecs[sc.ID]; ok2 {
-				inst.SetLang(curLang())
-				return inst, sp, nil
-			}
+		if sp := inst.Spec(); sp.MatchesSource(sc.Source) {
+			inst.SetLang(curLang())
+			return inst, sp, nil
 		}
-		inst.Close()
-		delete(a.barInsts, sc.ID)
+		a.retireBar(sc.ID)
 	}
 	sp, err := a.barSpecOf(sc)
 	if err != nil {
@@ -278,8 +275,14 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		Commands:    appCommandBridge{a},
 		Credentials: a.credMgr,
 		OnCopyText:  func(s string) { a.post(func() { copyText(s) }) },
+		OnNotify: func(ctx context.Context, msg notify.Message) <-chan error {
+			return a.sendNotification(ctx, sc, msg)
+		},
 		OnUpdate: func(snap bar.Snapshot) {
 			a.postBarFor(id, func() {
+				if snap.Retired() {
+					return
+				}
 				a.onBarUpdate(id, snap)
 				a.syncBarMenuBarFor(id)
 			})
@@ -305,19 +308,13 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 }
 
 func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
-	if !snap.Refreshing && a.refreshing[id] {
-		waitSeq := uint64(0)
-		if a.barRefreshWaitSeq != nil {
-			waitSeq = a.barRefreshWaitSeq[id]
+	if seq := a.barRefreshWaitSeq[id]; seq != 0 && !snap.Refreshing && snap.RefreshSeq >= seq {
+		delete(a.barRefreshWaitSeq, id)
+		errMsg := strings.TrimSpace(snap.Error)
+		if errMsg == "" {
+			errMsg = latestLogError(snap.Logs)
 		}
-		if snap.RefreshSeq >= waitSeq {
-			delete(a.barRefreshWaitSeq, id)
-			errMsg := strings.TrimSpace(snap.Error)
-			if errMsg == "" {
-				errMsg = latestLogError(snap.Logs)
-			}
-			a.finishRefresh(id, errMsg == "", errMsg)
-		}
+		a.finishRefresh(id, errMsg == "", errMsg)
 	}
 	if w := a.desktopWins[id]; w != nil {
 		w.Update(func() {})
@@ -355,27 +352,15 @@ func (a *app) refreshBar(id string) {
 	}
 }
 
-func (a *app) invokeBarAction(id, actionID string) {
-	a.invokeBarActionWithArg(id, actionID, nil)
-}
-
-func (a *app) invokeBarActionWithArg(id, actionID string, arg any) {
-	if actionID == "" {
-		return
+func (a *app) componentCookieJar(id string) (*bar.CookieJar, error) {
+	if inst := a.barInsts[id]; inst != nil {
+		return inst.Cookies(), nil
 	}
-	if inst, ok := a.barInsts[id]; ok {
-		inst.InvokeActionWithArg(actionID, arg)
-	}
+	return bar.NewCookieJar(bar.CookiesPath(a.dataDir, id))
 }
 
 func (a *app) barCookieCount(id string) int {
-	if inst, ok := a.barInsts[id]; ok && inst.Cookies() != nil {
-		return inst.Cookies().Count()
-	}
-	jar, err := bar.NewCookieJar(bar.CookiesPath(a.dataDir, id))
-	if err != nil {
-		return 0
-	}
+	jar, _ := a.componentCookieJar(id)
 	return jar.Count()
 }
 
@@ -384,15 +369,9 @@ func (a *app) importBarCookies(id, rawURL, rawInput string) (int, error) {
 	if text == "" {
 		return 0, fmt.Errorf("%s", tr("请输入 curl 命令或 Cookie 字符串"))
 	}
-	var jar *bar.CookieJar
-	var err error
-	if inst, ok := a.barInsts[id]; ok && inst.Cookies() != nil {
-		jar = inst.Cookies()
-	} else {
-		jar, err = bar.NewCookieJar(bar.CookiesPath(a.dataDir, id))
-		if err != nil {
-			return 0, err
-		}
+	jar, err := a.componentCookieJar(id)
+	if err != nil {
+		return 0, err
 	}
 	var count int
 	if len(text) >= 5 && strings.EqualFold(text[:5], "curl ") {
@@ -403,9 +382,26 @@ func (a *app) importBarCookies(id, rawURL, rawInput string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if inst, ok := a.barInsts[id]; ok {
+	a.refreshAfterCookieChange(id)
+	return count, nil
+}
+
+func (a *app) clearBarCookies(id string) error {
+	jar, err := a.componentCookieJar(id)
+	if err != nil {
+		return err
+	}
+	if err := jar.Clear(""); err != nil {
+		return err
+	}
+	a.refreshAfterCookieChange(id)
+	return nil
+}
+
+func (a *app) refreshAfterCookieChange(id string) {
+	if inst := a.barInsts[id]; inst != nil {
 		inst.SetOffline(a.set.Offline)
-		inst.Refresh()
+		inst.RefreshManual()
 	} else if sc, ok := a.store.Script(id); ok && !sc.IsBar() {
 		a.invalidate(id)
 		if a.editorID == id {
@@ -413,34 +409,6 @@ func (a *app) importBarCookies(id, rawURL, rawInput string) (int, error) {
 		}
 		a.refreshScript(sc)
 	}
-	return count, nil
-}
-
-func (a *app) clearBarCookies(id string) error {
-	var err error
-	if inst, ok := a.barInsts[id]; ok && inst.Cookies() != nil {
-		err = inst.Cookies().Clear("")
-		if err == nil {
-			inst.SetOffline(a.set.Offline)
-			inst.Refresh()
-		}
-		return err
-	}
-	jar, err := bar.NewCookieJar(bar.CookiesPath(a.dataDir, id))
-	if err != nil {
-		return err
-	}
-	if err := jar.Clear(""); err != nil {
-		return err
-	}
-	if sc, ok := a.store.Script(id); ok && !sc.IsBar() {
-		a.invalidate(id)
-		if a.editorID == id {
-			a.invalidate(draftKey)
-		}
-		a.refreshScript(sc)
-	}
-	return nil
 }
 
 func (a *app) importBarSource(raw string) (store.Script, error) {
@@ -465,59 +433,55 @@ func (a *app) importBarSource(raw string) (store.Script, error) {
 		Origin: store.OriginUser,
 		Kind:   store.KindBar,
 	}
-	if err := a.store.SaveScript(sc); err != nil {
+	if err := a.saveBarScript(sc, sp); err != nil {
 		return store.Script{}, err
 	}
-	// Close previous instance if updating an existing imported ID.
-	if old, ok := a.barInsts[sc.ID]; ok {
-		old.Close()
-		delete(a.barInsts, sc.ID)
-	}
-	if a.barSpecs == nil {
-		a.barSpecs = map[string]bar.Spec{}
-	}
-	if a.barSourceSig == nil {
-		a.barSourceSig = map[string]string{}
-	}
-	a.barSpecs[sc.ID] = sp
-	a.barSourceSig[sc.ID] = raw
-	a.barSelectedID = sc.ID
+	a.selectBarComponent(sc.ID)
 	a.bumpBarFor(sc.ID)
 	return sc, nil
 }
 
-func (a *app) deleteBarComponent(id string) error {
+func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
+	if err := a.store.SaveScript(sc); err != nil {
+		return err
+	}
+	if inst := a.barInsts[sc.ID]; inst != nil && !inst.Spec().MatchesSource(sc.Source) {
+		a.retireBar(sc.ID)
+	}
+	if a.barSpecs == nil {
+		a.barSpecs = map[string]bar.Spec{}
+	}
+	a.barSpecs[sc.ID] = sp
+	return nil
+}
+
+func (a *app) retireBar(id string) {
 	if inst, ok := a.barInsts[id]; ok {
 		inst.Close()
 		delete(a.barInsts, id)
 	}
-	if f, ok := a.barFlyouts[id]; ok {
-		f.Close()
-		delete(a.barFlyouts, id)
-	}
-	if t, ok := a.barTrays[id]; ok {
-		t.Destroy()
-		delete(a.barTrays, id)
-		delete(a.barTraySig, id)
-		delete(a.barTrayIconSig, id)
-	}
+	a.removeBarTray(id)
 	delete(a.barSpecs, id)
-	delete(a.barSourceSig, id)
-	delete(a.barFlyoutActive, id)
-	if a.barOverlayID == id {
-		a.barOverlayID = ""
+	if _, waiting := a.barRefreshWaitSeq[id]; waiting {
+		delete(a.barRefreshWaitSeq, id)
+		delete(a.refreshing, id)
+		delete(a.refreshStates, id)
 	}
-	if a.set.BarPlacements != nil {
-		delete(a.set.BarPlacements, id)
-		if err := a.store.SetSettings(a.set); err != nil {
-			a.set = a.store.Settings()
+	for key := range a.barFieldFocus {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barFieldFocus, key)
 		}
 	}
-	if dir := bar.ComponentDataDir(a.dataDir, id); dir != "" {
-		_ = os.RemoveAll(dir)
-	}
+}
+
+func (a *app) deleteBarComponent(id string) error {
 	if err := a.store.DeleteScript(id); err != nil {
 		return err
+	}
+	a.retireBar(id)
+	a.removeBarTray(id)
+	if dir := bar.ComponentDataDir(a.dataDir, id); dir != "" {
+		_ = os.RemoveAll(dir)
 	}
 	a.cleanupDeletedScript(id)
 	if a.barSelectedID == id {
@@ -640,14 +604,10 @@ func (a *app) closeBarInstances() {
 		f.Close()
 		delete(a.barFlyouts, id)
 	}
-	for id, t := range a.barTrays {
-		t.Destroy()
-		delete(a.barTrays, id)
-		delete(a.barTraySig, id)
-		delete(a.barTrayIconSig, id)
+	for id := range a.barTrays {
+		a.removeBarTray(id)
 	}
-	for id, inst := range a.barInsts {
-		inst.Close()
-		delete(a.barInsts, id)
+	for id := range a.barInsts {
+		a.retireBar(id)
 	}
 }

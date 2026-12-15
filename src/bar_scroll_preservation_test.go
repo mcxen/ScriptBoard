@@ -317,7 +317,7 @@ func TestBarStageAndDesktopWidgetPreserveScrollAcrossRefreshes(t *testing.T) {
 		ui.Dynamic(func() {
 			a.trackBarComponentUI("test-stable-scroll")
 			_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
-			a.barRenderPanel(snap, th, 344, "", "barui:test-stable-scroll:stage", nil, nil)
+			a.barRenderPanel(snap, th, 344, "", "barui:test-stable-scroll:stage", nil)
 		})
 	}, 344, 420)
 	settle(ttStage)

@@ -409,21 +409,9 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 				existing.Name = detail.Manifest.Name
 			}
 			existing.Source = src
-			if err := a.store.SaveScript(existing); err != nil {
+			if err := a.saveBarScript(existing, sp); err != nil {
 				return store.Script{}, false, err
 			}
-			if old, ok := a.barInsts[existing.ID]; ok {
-				old.Close()
-				delete(a.barInsts, existing.ID)
-			}
-			if a.barSpecs == nil {
-				a.barSpecs = map[string]bar.Spec{}
-			}
-			if a.barSourceSig == nil {
-				a.barSourceSig = map[string]string{}
-			}
-			a.barSpecs[existing.ID] = sp
-			a.barSourceSig[existing.ID] = src
 			return existing, true, nil
 		}
 		sc, err := a.importBarSource(src)
@@ -877,7 +865,7 @@ func (a *app) communityFilterBar(compact bool) {
 				if isMac() {
 					bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
 				}
-				ui.ButtonBase().Key("comm-cat-"+cat.key).
+				ui.ButtonBase().Key("comm-cat-" + cat.key).
 					Style(bAttrs...).
 					Label(tr(cat.label)).
 					Children(func() {
@@ -1331,7 +1319,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 			return
 		}
 		themeStr := "dark"
-		if !th.dark {
+		if !th.Dark {
 			themeStr = "light"
 		}
 		inst.SetAppearance(themeStr, false)
@@ -1355,13 +1343,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 				ImageCacheDir: a.barImageCacheDir(),
 				Offline:       a.set.Offline,
 			})
-			a.barRenderPanel(snap, th, 300, a.comm.sandboxBarSpec.Material, "barui:community:"+m.ID, func(aid string) {
-				inst.InvokeAction(aid)
-				a.bump()
-			}, func(aid string, arg any) {
-				inst.InvokeActionWithArg(aid, arg)
-				a.bump()
-			})
+			a.barRenderPanel(snap, th, 300, a.comm.sandboxBarSpec.Material, "barui:community:"+m.ID, inst)
 		})
 		return
 	}
@@ -1523,7 +1505,7 @@ func (a *app) communityPublishPage(compact bool) {
 								if isMac() {
 									bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
 								}
-								ui.ButtonBase().Key("comm-pick-"+sc.ID).
+								ui.ButtonBase().Key("comm-pick-" + sc.ID).
 									Style(bAttrs...).
 									Label(lbl).
 									Children(func() {

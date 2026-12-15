@@ -23,6 +23,7 @@ import (
 
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
+	"scriptboard/src/internal/notify"
 )
 
 // barFetchTimeout bounds one network read a component's script awaits. Long
@@ -55,6 +56,7 @@ type Options struct {
 	OnOpenURL   func(string)
 	OnCopyText  func(string)
 	OnDetail    func()
+	OnNotify    func(context.Context, notify.Message) <-chan error
 }
 
 // Instance runs a single parsed .bar component in its own moejs runtime and
@@ -76,6 +78,7 @@ type Instance struct {
 	onOpenURL  func(string)
 	onCopyText func(string)
 	onDetail   func()
+	onNotify   func(context.Context, notify.Message) <-chan error
 
 	mu             sync.RWMutex
 	inputs         map[string]string
@@ -88,13 +91,13 @@ type Instance struct {
 	logs           []string
 	closed         bool
 	rendering      bool
-	schedRunning   bool
+	notifying      bool
+	schedIdle      chan struct{}
 	schedSeq       uint64
 	doneSchedSeq   uint64
 	schedManual    bool
 	pendingManual  bool
 	runHadFetchErr bool
-	schedWaiters   []chan struct{}
 	// renderQueued is set while a coalesced re-render waits for the loop:
 	// script code invalidates several times per update (a fetch settling, a
 	// nav push, a detail merge), and each render costs the host a panel
@@ -178,6 +181,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		onOpenURL:  opts.OnOpenURL,
 		onCopyText: opts.OnCopyText,
 		onDetail:   opts.OnDetail,
+		onNotify:   opts.OnNotify,
 		inputs:     MergeInputs(spec, opts.Inputs),
 		lang:       opts.Lang,
 		theme:      normalizeBarTheme(opts.Theme),
@@ -276,12 +280,8 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		inst.mu.Unlock()
 
 		inst.renderNow(r)
+		inst.Refresh()
 		ready <- nil
-		inst.mu.Lock()
-		inst.schedSeq++
-		seq := inst.schedSeq
-		inst.mu.Unlock()
-		inst.runScheduled(r, seq, false)
 	})
 	if !ok {
 		inst.Close()
@@ -304,6 +304,7 @@ func (inst *Instance) installGlobals() error {
 		inst.ctx,
 		inst.commands,
 		inst.creds,
+		inst.sendNotification,
 		func(raw string) {
 			if inst.onCopyText != nil {
 				inst.onCopyText(raw)
@@ -319,7 +320,11 @@ func (inst *Instance) installGlobals() error {
 				inst.onDetail()
 			}
 		},
-		inst.requestRender,
+		func() {
+			if !inst.rendering {
+				inst.requestRender()
+			}
+		},
 		inst.appendLog,
 	)
 }
@@ -417,6 +422,42 @@ func (inst *Instance) ClearLogs() {
 	inst.notifyUpdate()
 }
 
+func (inst *Instance) sendNotification(msg notify.Message) (moejs.Value, error) {
+	if inst.rendering {
+		return moejs.Undefined(), errors.New("send notifications from scheduled or actions, not render")
+	}
+	if inst.onNotify == nil {
+		return moejs.Undefined(), errors.New("notifications unavailable in this host")
+	}
+	if inst.notifying {
+		return moejs.Undefined(), errors.New("notification delivery already pending")
+	}
+	done := inst.onNotify(inst.ctx, msg)
+	inst.notifying = done != nil
+	promise, settle := inst.loop.NewPromise()
+	complete := func(err error) {
+		settle(func(rt *moejs.Runtime) (moejs.Value, error) {
+			inst.notifying = false
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			return rt.FromGo(true)
+		})
+	}
+	if done == nil {
+		complete(nil)
+	} else {
+		go func() {
+			select {
+			case err := <-done:
+				complete(err)
+			case <-inst.ctx.Done():
+			}
+		}()
+	}
+	return promise, nil
+}
+
 func installBarGlobals(
 	rt *moejs.Runtime,
 	spec Spec,
@@ -426,6 +467,7 @@ func installBarGlobals(
 	ctx context.Context,
 	commands CommandBridge,
 	creds *cred.Manager,
+	onNotify func(notify.Message) (moejs.Value, error),
 	onCopy func(string),
 	onOpen func(string),
 	onDetail func(),
@@ -1053,6 +1095,22 @@ func installBarGlobals(
 	}
 
 	metrix := map[string]any{
+		"notify": rt.Function("notify", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if !spec.NotificationPerm {
+				return moejs.Undefined(), errors.New("missing <notifications/> permission")
+			}
+			if onNotify == nil {
+				return moejs.Undefined(), errors.New("notifications unavailable during initial render")
+			}
+			var msg notify.Message
+			if err := rt.Unmarshal(moejs.Arg(args, 0), &msg); err != nil {
+				return moejs.Undefined(), err
+			}
+			if err := msg.Validate(); err != nil {
+				return moejs.Undefined(), err
+			}
+			return onNotify(msg)
+		}),
 		"invalidate": rt.Function("invalidate", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
 			if onInvalidate != nil {
 				onInvalidate()
@@ -1270,7 +1328,7 @@ func (inst *Instance) Refreshing() bool {
 	}
 	inst.mu.RLock()
 	defer inst.mu.RUnlock()
-	return inst.schedRunning
+	return inst.schedIdle != nil
 }
 
 // Snapshot returns the latest UI + tray snapshot.
@@ -1301,9 +1359,10 @@ func (inst *Instance) requestRender() {
 		return
 	}
 	if !inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.renderQueued.Store(false)
-		inst.renderNow(r)
-		inst.notifyUpdate()
+		if inst.renderQueued.Load() {
+			inst.renderNow(r)
+			inst.notifyUpdate()
+		}
 	}) {
 		inst.renderQueued.Store(false)
 	}
@@ -1311,19 +1370,7 @@ func (inst *Instance) requestRender() {
 
 // RefreshRender re-renders the current snapshot on the event loop without invoking scheduled(env).
 func (inst *Instance) RefreshRender() {
-	if inst == nil || inst.loop == nil {
-		return
-	}
-	inst.mu.RLock()
-	closed := inst.closed
-	inst.mu.RUnlock()
-	if closed {
-		return
-	}
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.renderNow(r)
-		inst.notifyUpdate()
-	})
+	inst.requestRender()
 }
 
 // Refresh asks scheduled(env) to fetch fresh data on the event loop for a
@@ -1333,16 +1380,10 @@ func (inst *Instance) Refresh() {
 		return
 	}
 	inst.mu.Lock()
-	if inst.closed || inst.schedRunning {
-		inst.mu.Unlock()
-		return
+	if inst.schedIdle == nil {
+		inst.queueRefreshLocked(false)
 	}
-	inst.schedSeq++
-	seq := inst.schedSeq
 	inst.mu.Unlock()
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.runScheduled(r, seq, false)
-	})
 }
 
 // RefreshManual triggers a user-initiated refresh (env.manual == true) and
@@ -1355,24 +1396,24 @@ func (inst *Instance) RefreshManual() uint64 {
 		return 0
 	}
 	inst.mu.Lock()
+	defer inst.mu.Unlock()
+	return inst.queueRefreshLocked(true)
+}
+
+func (inst *Instance) queueRefreshLocked(manual bool) uint64 {
 	if inst.closed {
-		inst.mu.Unlock()
 		return 0
 	}
 	inst.schedSeq++
-	seq := inst.schedSeq
-	if inst.schedRunning {
-		inst.pendingManual = true
-		inst.mu.Unlock()
-		return seq
+	inst.pendingManual = inst.pendingManual || manual
+	if inst.schedIdle == nil {
+		inst.schedIdle = make(chan struct{})
+		if !inst.loop.RunOnLoop(inst.runScheduled) {
+			inst.schedIdle = nil
+			return 0
+		}
 	}
-	inst.mu.Unlock()
-	if !inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.runScheduled(r, seq, true)
-	}) {
-		return 0
-	}
-	return seq
+	return inst.schedSeq
 }
 
 // UpdateInputs updates input values and language, re-renders immediately, and
@@ -1388,15 +1429,12 @@ func (inst *Instance) UpdateInputs(inputs map[string]string, lang string) {
 		inst.lang = lang
 	}
 	inst.asyncErr = ""
-	inst.schedSeq++
-	seq := inst.schedSeq
+	pending := inst.schedIdle != nil
+	inst.queueRefreshLocked(false)
 	inst.mu.Unlock()
-
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.renderNow(r)
-		inst.notifyUpdate()
-		inst.runScheduled(r, seq, false)
-	})
+	if pending {
+		inst.requestRender()
+	}
 }
 
 // SetOffline updates whether network requests are blocked.
@@ -1421,11 +1459,7 @@ func (inst *Instance) SetTheme(theme string) {
 	}
 	inst.theme = theme
 	inst.mu.Unlock()
-
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.renderNow(r)
-		inst.notifyUpdate()
-	})
+	inst.requestRender()
 }
 
 // SetAppearance updates the effective host theme ("dark"|"light") and vibrancy
@@ -1443,11 +1477,7 @@ func (inst *Instance) SetAppearance(theme string, vibrancy bool) {
 	inst.theme = theme
 	inst.vibrancy = vibrancy
 	inst.mu.Unlock()
-
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.renderNow(r)
-		inst.notifyUpdate()
-	})
+	inst.requestRender()
 }
 
 // SetLang updates the component's host language ("zh"|"en"|"ja"|"ru") and synchronously
@@ -1487,35 +1517,16 @@ func (inst *Instance) InvokeAction(actionID string) {
 // InvokeActionWithArg executes an action callback (onClick, onChange, onSubmit)
 // passing arg when non-nil.
 func (inst *Instance) InvokeActionWithArg(actionID string, arg any) {
-	if actionID == "" {
-		return
+	inst.postAction(actionID, arg, time.Time{}, nil, nil)
+}
+
+func (inst *Instance) ActionsFor(snap Snapshot) func(string, any) {
+	if inst == nil || snap.done != inst.ctx.Done() {
+		return nil
 	}
-	inst.mu.RLock()
-	closed := inst.closed
-	inst.mu.RUnlock()
-	if closed || inst.loop == nil {
-		return
+	return func(actionID string, arg any) {
+		inst.postAction(actionID, arg, time.Time{}, &snap, nil)
 	}
-	inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		inst.mu.RLock()
-		fn := inst.actions[actionID]
-		inst.mu.RUnlock()
-		if fn == nil {
-			return
-		}
-		var callArgs []moejs.Value
-		if arg != nil {
-			if jsArg, err := r.FromGo(arg); err == nil {
-				callArgs = []moejs.Value{jsArg}
-			}
-		}
-		if _, err := r.CallFunction(engine.ObjectValue(fn), moejs.Undefined(), callArgs...); err != nil {
-			inst.recordError(err.Error())
-		} else {
-			inst.renderNow(r)
-			inst.notifyUpdate()
-		}
-	})
 }
 
 // InvokeActionSync runs actionID on the loop, waits for a returned Promise (if
@@ -1527,19 +1538,13 @@ func (inst *Instance) InvokeActionSync(actionID string, timeout time.Duration) (
 // InvokeActionSyncWithArg runs actionID with an optional argument on the loop,
 // waits for any returned Promise up to timeout, re-renders, and returns Snapshot.
 func (inst *Instance) InvokeActionSyncWithArg(actionID string, arg any, timeout time.Duration) (Snapshot, bool) {
-	if actionID == "" {
-		return Snapshot{}, false
-	}
+	return inst.InvokeActionAt(actionID, arg, time.Time{}, timeout)
+}
+
+func (inst *Instance) InvokeActionAt(actionID string, arg any, updatedAt time.Time, timeout time.Duration) (Snapshot, bool) {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	inst.mu.RLock()
-	closed := inst.closed
-	inst.mu.RUnlock()
-	if closed || inst.loop == nil {
-		return Snapshot{}, false
-	}
-
 	type res struct {
 		snap Snapshot
 		ok   bool
@@ -1550,19 +1555,47 @@ func (inst *Instance) InvokeActionSyncWithArg(actionID string, arg any, timeout 
 		once.Do(func() { ch <- res{snap: s, ok: ok} })
 	}
 
-	posted := inst.loop.RunOnLoop(func(r *moejs.Runtime) {
+	if !inst.postAction(actionID, arg, updatedAt, nil, finish) {
+		return Snapshot{}, false
+	}
+	select {
+	case out := <-ch:
+		return out.snap, out.ok
+	case <-inst.ctx.Done():
+		return Snapshot{}, false
+	case <-time.After(timeout):
+		return inst.Snapshot(), false
+	}
+}
+
+func (inst *Instance) postAction(actionID string, arg any, updatedAt time.Time, origin *Snapshot, finish func(Snapshot, bool)) bool {
+	if actionID == "" || inst.loop == nil || inst.ctx.Err() != nil {
+		return false
+	}
+	async := finish == nil
+	if async {
+		finish = func(Snapshot, bool) {}
+	}
+	return inst.loop.RunOnLoop(func(r *moejs.Runtime) {
+		if origin != nil {
+			actionID = origin.currentAction(inst.Snapshot(), actionID)
+		}
 		inst.mu.RLock()
 		fn := inst.actions[actionID]
+		stale := !updatedAt.IsZero() && !updatedAt.Equal(inst.snap.UpdatedAt)
 		inst.mu.RUnlock()
-		if fn == nil {
+		if fn == nil || stale {
 			finish(Snapshot{}, false)
 			return
 		}
 		var callArgs []moejs.Value
 		if arg != nil {
-			if jsArg, err := r.FromGo(arg); err == nil {
-				callArgs = []moejs.Value{jsArg}
+			jsArg, err := r.FromGo(arg)
+			if err != nil {
+				finish(inst.Snapshot(), false)
+				return
 			}
+			callArgs = []moejs.Value{jsArg}
 		}
 		ret, err := r.CallFunction(engine.ObjectValue(fn), moejs.Undefined(), callArgs...)
 		if err != nil {
@@ -1587,6 +1620,9 @@ func (inst *Instance) InvokeActionSyncWithArg(actionID string, arg any, timeout 
 				if _, callErr := r.CallFunction(thenFn, ret, onResolve, onReject); callErr != nil {
 					inst.recordError(callErr.Error())
 					finish(inst.Snapshot(), true)
+				} else if async {
+					inst.renderNow(r)
+					inst.notifyUpdate()
 				}
 				return
 			}
@@ -1595,15 +1631,6 @@ func (inst *Instance) InvokeActionSyncWithArg(actionID string, arg any, timeout 
 		inst.notifyUpdate()
 		finish(inst.Snapshot(), true)
 	})
-	if !posted {
-		return Snapshot{}, false
-	}
-	select {
-	case out := <-ch:
-		return out.snap, out.ok
-	case <-time.After(timeout):
-		return inst.Snapshot(), false
-	}
 }
 
 // WaitIdle waits until any pending scheduled(env) run completes and the latest
@@ -1615,53 +1642,34 @@ func (inst *Instance) WaitIdle(timeout time.Duration) bool {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	deadline := time.Now().Add(timeout)
-
-	barrier := func() bool {
-		rem := time.Until(deadline)
-		if rem <= 0 {
-			return false
-		}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
 		done := make(chan struct{})
 		if !inst.loop.RunOnLoop(func(_ *moejs.Runtime) { close(done) }) {
 			return false
 		}
 		select {
 		case <-done:
-			return true
-		case <-time.After(rem):
+		case <-inst.ctx.Done():
+			return false
+		case <-timer.C:
 			return false
 		}
-	}
-
-	// Ensure startup/queued RunOnLoop callbacks have entered runScheduled.
-	if !barrier() {
-		return false
-	}
-
-	inst.mu.Lock()
-	if inst.closed {
-		inst.mu.Unlock()
-		return false
-	}
-	if inst.schedRunning {
-		ch := make(chan struct{})
-		inst.schedWaiters = append(inst.schedWaiters, ch)
-		inst.mu.Unlock()
-		rem := time.Until(deadline)
-		if rem <= 0 {
-			return false
+		inst.mu.RLock()
+		idle, closed := inst.schedIdle, inst.closed
+		inst.mu.RUnlock()
+		if closed || idle == nil {
+			return !closed
 		}
 		select {
-		case <-ch:
-		case <-time.After(rem):
+		case <-idle:
+		case <-inst.ctx.Done():
+			return false
+		case <-timer.C:
 			return false
 		}
-	} else {
-		inst.mu.Unlock()
 	}
-
-	return barrier()
 }
 
 // Close cancels in-flight fetches, terminates the event loop, and frees roots.
@@ -1672,13 +1680,8 @@ func (inst *Instance) Close() {
 		return
 	}
 	inst.closed = true
-	inst.schedRunning = false
-	waiters := inst.schedWaiters
-	inst.schedWaiters = nil
+	inst.schedIdle = nil
 	inst.mu.Unlock()
-	for _, ch := range waiters {
-		close(ch)
-	}
 	if inst.cancel != nil {
 		inst.cancel()
 	}
@@ -1694,21 +1697,19 @@ func (inst *Instance) Close() {
 	}
 }
 
-func (inst *Instance) startScheduled(r *moejs.Runtime, manual bool) {
-	inst.mu.Lock()
-	inst.schedRunning = true
-	inst.schedManual = manual
-	inst.runHadFetchErr = false
-	inst.snap.Refreshing = true
-	inst.mu.Unlock()
-	if r != nil {
-		inst.renderNow(r)
-	}
-	inst.notifyUpdate()
-}
-
 func (inst *Instance) finishScheduled(r *moejs.Runtime, seq uint64, asyncErr string) {
 	inst.mu.Lock()
+	if inst.closed || seq <= inst.doneSchedSeq {
+		inst.mu.Unlock()
+		return
+	}
+	inst.doneSchedSeq = seq
+	inst.schedManual = false
+	if inst.schedSeq > seq {
+		inst.mu.Unlock()
+		inst.loop.RunOnLoop(inst.runScheduled)
+		return
+	}
 	if asyncErr != "" {
 		inst.asyncErr = asyncErr
 		inst.logs = append(inst.logs, fmt.Sprintf("[%s] [error] %s", time.Now().Format("15:04:05"), asyncErr))
@@ -1725,35 +1726,19 @@ func (inst *Instance) finishScheduled(r *moejs.Runtime, seq uint64, asyncErr str
 			inst.logs = append([]string(nil), inst.logs[len(inst.logs)-64:]...)
 		}
 	}
-	if seq > inst.doneSchedSeq {
-		inst.doneSchedSeq = seq
-	}
-	runPendingManual := inst.pendingManual && !inst.closed
-	nextSeq := inst.schedSeq
-	inst.pendingManual = false
-	inst.schedManual = false
-	if !runPendingManual {
-		inst.schedRunning = false
-		inst.snap.Refreshing = false
-	}
-	inst.snap.RefreshSeq = inst.doneSchedSeq
-	var waiters []chan struct{}
-	if !runPendingManual {
-		waiters = inst.schedWaiters
-		inst.schedWaiters = nil
+	inst.mu.Unlock()
+	inst.renderNow(r)
+	inst.notifyUpdate()
+	inst.mu.Lock()
+	if !inst.closed {
+		if inst.schedSeq > seq {
+			inst.loop.RunOnLoop(inst.runScheduled)
+		} else {
+			close(inst.schedIdle)
+			inst.schedIdle = nil
+		}
 	}
 	inst.mu.Unlock()
-	if r != nil {
-		inst.renderNow(r)
-	}
-	inst.notifyUpdate()
-	if runPendingManual && r != nil {
-		inst.runScheduled(r, nextSeq, true)
-		return
-	}
-	for _, ch := range waiters {
-		close(ch)
-	}
 }
 
 func hasTrailingErrorLog(logs []string) bool {
@@ -1825,7 +1810,7 @@ func (inst *Instance) envValue(r *moejs.Runtime) (moejs.Value, error) {
 	lang := inst.lang
 	theme := inst.theme
 	vibrancy := inst.vibrancy
-	refreshing := inst.schedRunning
+	refreshing := inst.schedSeq > inst.doneSchedSeq
 	offline := inst.offline
 	manual := inst.schedManual
 	inst.mu.RUnlock()
@@ -1837,6 +1822,7 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		return
 	}
 	inst.rendering = true
+	inst.renderQueued.Store(false)
 	defer func() { inst.rendering = false }()
 
 	inst.mu.RLock()
@@ -1867,8 +1853,9 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		return
 	}
 	inst.mu.Lock()
+	snap.done = inst.ctx.Done()
 	snap.UpdatedAt = time.Now()
-	snap.Refreshing = inst.schedRunning
+	snap.Refreshing = inst.schedSeq > inst.doneSchedSeq
 	snap.RefreshSeq = inst.doneSchedSeq
 	if snap.Error == "" && snap.Tray != nil && snap.Tray.Error != "" {
 		snap.Error = snap.Tray.Error
@@ -1884,24 +1871,26 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 	inst.mu.Unlock()
 }
 
-func (inst *Instance) runScheduled(r *moejs.Runtime, seq uint64, manual bool) {
-	inst.mu.RLock()
-	defVal := inst.defObj
-	inst.mu.RUnlock()
-	if defVal.IsUndefined() || defVal.IsNull() {
+func (inst *Instance) runScheduled(r *moejs.Runtime) {
+	inst.mu.Lock()
+	if inst.closed {
+		inst.mu.Unlock()
 		return
 	}
+	seq := inst.schedSeq
+	inst.schedManual = inst.pendingManual
+	inst.pendingManual = false
+	inst.runHadFetchErr = false
+	inst.asyncErr = ""
+	defVal := inst.defObj
+	inst.mu.Unlock()
 	schedFn, err := r.Get(defVal, "scheduled")
 	if err != nil || !engine.IsCallable(schedFn) {
-		inst.startScheduled(nil, manual)
 		inst.finishScheduled(r, seq, "")
 		return
 	}
-	inst.mu.Lock()
-	inst.asyncErr = ""
-	inst.mu.Unlock()
-
-	inst.startScheduled(r, manual)
+	inst.renderNow(r)
+	inst.notifyUpdate()
 	envVal, err := inst.envValue(r)
 	if err != nil {
 		inst.finishScheduled(r, seq, err.Error())
@@ -1961,6 +1950,9 @@ func extractJSError(r *moejs.Runtime, realm *moejs.Realm, args []moejs.Value) st
 
 func (inst *Instance) setErrorSnapshot(msg string) {
 	inst.mu.Lock()
+	inst.snap.done = inst.ctx.Done()
+	inst.snap.Refreshing = inst.schedSeq > inst.doneSchedSeq
+	inst.snap.RefreshSeq = inst.doneSchedSeq
 	inst.snap.Error = msg
 	inst.snap.UpdatedAt = time.Now()
 	if msg != "" {
@@ -1991,7 +1983,10 @@ func (inst *Instance) notifyUpdate() {
 	if inst.onUpdate == nil {
 		return
 	}
-	inst.onUpdate(inst.Snapshot())
+	snap := inst.Snapshot()
+	if !snap.Retired() {
+		inst.onUpdate(snap)
+	}
 }
 
 func toFloat64(v any) (float64, bool) {
@@ -2070,7 +2065,10 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	cookies, _ := NewCookieJar("")
 	storage, _ := NewKVStore("")
 	var logs []string
-	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
+	if !sp.NotificationPerm && strings.Contains(sp.Script, "$metrix.notify") {
+		warnings = append(warnings, "$metrix.notify requires <permissions><notifications/></permissions>")
+	}
+	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
 	}); err != nil {
 		return sp, Snapshot{}, warnings, err

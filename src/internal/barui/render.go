@@ -337,6 +337,7 @@ type RenderOptions struct {
 	IconLookup    func(name string) *ui.SVG
 	OnAction      func(actionID string)
 	OnActionArg   func(actionID string, arg any)
+	FieldFocus    *FieldFocus
 	ScrollState   func(key string) *ui.ScrollState
 	ImageClient   *http.Client
 	ImageCacheDir string
@@ -578,8 +579,11 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "Image":
 		renderImage(n, th, opts, st)
 		return
-	case "Input":
-		renderInput(n, th, opts, st)
+	case "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider":
+		renderField(n, opts, st)
+		return
+	case "Table":
+		renderTable(n, th, opts, st)
 		return
 	case "Chart":
 		renderChart(n, th, st)
@@ -1373,7 +1377,7 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 			btn := ui.Row().Key(fmt.Sprintf("seg-%d-%s", idx, it.val)).Style(btnAttrs...).Children(func() {
 				ui.Text(it.lbl).Style(mygostyle.FontSize(11), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
 			})
-			if !active {
+			if !active && !propBool(props, "disabled", false) {
 				btn.OnClick(func() {
 					if n.OnChangeID != "" {
 						opts.fireActionArg(n.OnChangeID, it.val)
@@ -1573,43 +1577,6 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			opts.fireAction(n.OnClickID)
 		})
 	}
-}
-
-func renderInput(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
-	props := n.Props
-	baseTh := st.themeFor(th)
-	val, _ := PropString(props, "value")
-	ph, _ := PropString(props, "placeholder")
-	keyHint := n.OnChangeID + ":" + n.OnSubmitID + ":" + ph
-
-	wrapAttrs := []mygostyle.Attr{
-		mygostyle.Padding(6, 10), mygostyle.Radius(8),
-		mygostyle.Background(baseTh.SurfaceSubtle), mygostyle.BorderWidth(1), mygostyle.BorderColor(st.pal.Border),
-		mygostyle.Align(mygostyle.Center),
-	}
-	if propBool(props, "fillWidth", true) {
-		wrapAttrs = append(wrapAttrs, mygostyle.Width(mygostyle.Fill))
-	}
-	wrap := applySizeProps(ui.Row().Key("in-wrap:"+keyHint).Style(wrapAttrs...), props)
-
-	curSig := ui.NewSignal(val)
-	wrap.Children(func() {
-		ti := ui.TextInput(curSig)
-		if ph != "" {
-			ti = ti.Placeholder(ph)
-		}
-		if n.OnChangeID != "" {
-			ti = ti.OnChange(func() {
-				opts.fireActionArg(n.OnChangeID, curSig.Peek())
-			})
-		}
-		if n.OnSubmitID != "" {
-			ti = ti.OnSubmit(func() {
-				opts.fireActionArg(n.OnSubmitID, curSig.Peek())
-			})
-		}
-		ti.Key("in:"+keyHint).Style(mygostyle.Width(mygostyle.Fill), mygostyle.FontSize(12.5), mygostyle.TextColor(st.pal.Text))
-	})
 }
 
 func renderChart(n *bar.Node, th Theme, st renderState) {

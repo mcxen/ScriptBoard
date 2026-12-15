@@ -193,20 +193,17 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 
 	a.visualBasicFields(ro)
 
-	cookieCount := a.barCookieCount(a.draft.ID)
-	hasSources := draftMetaErr == nil && len(draftMeta.Sources) > 0
 	if draftMetaErr == nil && draftMeta.Menubar {
 		_, vals := a.viewOf(draftKey, draftMeta.Dims)
 		st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
 		a.scriptMenuPlacementSection(p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
 	}
-	if cookieCount > 0 {
-		a.componentCookiesSection(p, a.draft.ID, firstSourceURL(draftMeta))
-	}
+	target, needed := scriptCookieTarget(draftMeta)
+	a.componentCookiesSection(p, a.draft.ID, target, needed)
 
 	if !ro {
 		a.visualLayoutControls()
-		a.visualCodeAdvancedSection(compact, hasSources && cookieCount == 0, firstSourceURL(draftMeta))
+		a.visualCodeAdvancedSection()
 	}
 }
 
@@ -432,12 +429,9 @@ func (a *app) visualPlatformAndMenubar() {
 	}
 }
 
-func (a *app) visualCodeAdvancedSection(compact bool, includeCookie bool, cookieURL string) {
+func (a *app) visualCodeAdvancedSection() {
 	p := pal()
 	summary := tr("平台 / 菜单栏 / 模板")
-	if includeCookie {
-		summary = tr("平台 / 菜单栏 / Cookie / 模板")
-	}
 	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 		openSig := bindBoolSig(&a.visual.advOpen, func() { a.bump() })
 		disc := ui.CollapsibleBase(openSig)
@@ -465,9 +459,6 @@ func (a *app) visualCodeAdvancedSection(compact bool, includeCookie bool, cookie
 		disc.Panel(func(panel ui.Element) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
 				a.visualPlatformAndMenubar()
-				if includeCookie {
-					a.componentCookiesSection(p, a.draft.ID, cookieURL)
-				}
 				a.specInfoChips(a.draft)
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					btn(tr("改用可视化模板…")).OnClick(func() {
@@ -478,7 +469,6 @@ func (a *app) visualCodeAdvancedSection(compact bool, includeCookie bool, cookie
 			})
 		})
 	})
-	_ = compact
 }
 
 func (a *app) iconPickerPanel() {

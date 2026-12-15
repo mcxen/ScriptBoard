@@ -323,7 +323,9 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 	if useAnchoredFlyout {
 		f := mygo.NewFlyout(trayFlyoutOptions(t, panelW, panelH, vib, build))
 		f.OnClosed(func() {
-			a.markFlyoutClosed(id)
+			if a.barFlyouts[id] == f {
+				a.markFlyoutClosed(id)
+			}
 		})
 		if runtime.GOOS == "darwin" {
 			// Join all Spaces (including full-screen apps) before showing so opening
@@ -347,7 +349,9 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 		win.Close()
 	})
 	win.OnClosed(func() {
-		a.markFlyoutClosed(id)
+		if a.barFlyouts[id] == win {
+			a.markFlyoutClosed(id)
+		}
 	})
 	win.SetPosition(pos.X, pos.Y)
 	return win

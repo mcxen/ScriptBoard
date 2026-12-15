@@ -170,7 +170,7 @@ func (a *app) homePreviewModal(compact bool) {
 						}
 					}
 					if !compact {
-						openBtn := ui.ButtonBase().Key("modal-open-page:"+sc.ID).
+						openBtn := ui.ButtonBase().Key("modal-open-page:" + sc.ID).
 							Tooltip(tr("新页面打开")).Label(tr("新页面打开"))
 						if isMac() {
 							openBtn = macBevel(openBtn.Style(
@@ -261,7 +261,7 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 						a.refreshBar(sc.ID)
 					})
 					if !compact {
-						openBtn := ui.ButtonBase().Key("modal-bar-page:"+sc.ID).
+						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
 							Tooltip(tr("打开菜单管理")).Label(tr("打开菜单管理"))
 						if isMac() {
 							openBtn = macBevel(openBtn.Style(
@@ -300,11 +300,7 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 				ui.Column().Style(s.Width(s.Fill), s.Padding(18, padX), s.Gap(14), s.Align(s.Center)).Children(func() {
 					panelW := clampF(modalW-2*padX-32, 260, 420)
 					if snap.Panel != nil {
-						a.barRenderPanel(snap, th, panelW, "", "barui:"+sc.ID+":modal", func(aid string) {
-							a.invokeBarAction(sc.ID, aid)
-						}, func(aid string, arg any) {
-							a.invokeBarActionWithArg(sc.ID, aid, arg)
-						})
+						a.barRenderPanel(snap, th, panelW, "", "barui:"+sc.ID+":modal", a.barInsts[sc.ID])
 					} else if snap.Error != "" {
 						card().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 							ui.Text(snap.Error).Style(s.FontSize(fsSmall), s.TextColor(p.up))

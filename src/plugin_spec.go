@@ -105,6 +105,8 @@ func needLabel(need string) string {
 		return tr("运行本机程序")
 	case caps.Key:
 		return tr("需要密钥")
+	case caps.Notifications:
+		return tr("系统通知")
 	}
 	return need
 }

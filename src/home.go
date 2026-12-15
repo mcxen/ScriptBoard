@@ -1119,13 +1119,9 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		a.renderBarCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
-		ui.ScrollView().TrackScroll(a.scrollState("home:bar:" + sc.ID)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("home:bar:"+sc.ID)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if snap.Panel != nil {
-				a.barRenderNode(snap.Panel, th, false, "barui:"+sc.ID+":home", func(aid string) {
-					a.invokeBarAction(sc.ID, aid)
-				}, func(aid string, arg any) {
-					a.invokeBarActionWithArg(sc.ID, aid, arg)
-				})
+				a.barRenderNode(snap.Panel, th, "barui:"+sc.ID+":home", a.barInsts[sc.ID].ActionsFor(snap))
 			} else if snap.Error != "" {
 				ui.Column().Style(style.Padding(16)).Children(func() {
 					ui.Text(snap.Error).Style(style.FontSize(fsSmall), style.TextColor(p.up))

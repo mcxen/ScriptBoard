@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.39
+
+- Component Stability (`src/internal/bar/runtime.go`, `src/internal/bar/vdom.go`, `src/bar_manager.go`, `src/bar_menubar.go`, `src/internal/bar/stability_test.go`):
+  - Coalesced queued component refreshes so a burst of 50 requests runs one latest update instead of replaying every intermediate request. Pending input changes now use the newest values, and stale action callbacks cannot trigger a control after the component was replaced or retired.
+  - Unified component source replacement, tray/flyout cleanup and action dispatch through one lifecycle path, removing the old source-signature cache and repeated wrapper calls.
+- Interactive Components & Cookie Sessions (`src/internal/barui/fields.go`, `src/internal/bar/table.go`, `src/internal/bar/template_focus_plan.go`, `src/component_caps.go`, `src/bar_view.go`):
+  - Added stable multi-line text, number, select, checkbox, slider and sortable table controls to `.bar` components and preserved focus across redraws.
+  - Cookie management now appears only for cookie credentials, `$metrix.cookies`, explicit cookie declarations or existing session data; ordinary network and API-key-only components stay clean.
+- MCP Component Control (`src/internal/mcpsvc/tools_bar.go`, `src/internal/mcpsvc/bar_interactions.go`, `src/internal/mcpsvc/bar_guide.go`):
+  - Added `bar_inputs_set`, `menubar_action`, `component_notify`, multi-step sandbox actions and live action discovery, with tests for permission boundaries and notification simulation.
+
 ## 0.1.38
 
 - Unified Component Actions (`src/component_actions.go`, `src/topbar.go`, `src/bar_view.go`, `src/home.go`, `src/kit.go`, `src/menubar.go`, `src/chrome.go`, `src/editor.go`, `src/editor_phone.go`, `src/plugin_spec.go`, `src/table_app.go`, `src/nav.go`, `src/i18n_en.go`, `src/i18n_ja.go`, `src/i18n_ru.go`, `src/component_actions_test.go`):

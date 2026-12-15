@@ -10,9 +10,65 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
+
+func TestCookieManagerVisibility(t *testing.T) {
+	setLang(langZH)
+	for _, test := range []struct {
+		name, source string
+		visible      bool
+	}{
+		{"public-bar", `<bar id="public-bar"><permissions><network origin="https://example.com"/></permissions><script><![CDATA[export default {render(){return h("Text",{}, "Public")}}]]></script></bar>`, false},
+		{"declared-bar", `<bar id="declared-bar"><permissions><network origin="https://example.com"/><cookies/></permissions><script><![CDATA[export default {render(){return h("Text",{}, "Private")}}]]></script></bar>`, true},
+		{"public-script", `export function meta(){return {name:"Public",menubar:true,sources:{api:"https://example.com"}}} export function render(){return {big:"42"}}`, false},
+		{"key-script", `export function meta(){return {name:"Key",menubar:true,sources:{api:{url:"https://example.com",headers:{Authorization:"Bearer {key}"}}}}} export function render(){return {big:"42"}}`, false},
+		{"declared-script", `export function meta(){return {name:"Private",menubar:true,cookieSession:true,sources:{api:"https://example.com"}}} export function render(){return {big:"42"}}`, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := newTestApp(t)
+			sc := store.Script{ID: test.name, Name: test.name, Source: test.source, Origin: store.OriginUser}
+			if bar.IsBarSource(test.source) {
+				sc.Kind = store.KindBar
+			}
+			if err := app.store.SaveScript(sc); err != nil {
+				t.Fatal(err)
+			}
+			tester := ui.NewTester(app.view, 1360, 1400)
+			for _, route := range []string{"/bar/", "/edit/"} {
+				app.router.Push(route + sc.ID)
+				settle(tester)
+				if !tester.HasText(sc.Name) && !tester.HasText("来源") && !tester.HasText("高级设置") {
+					t.Fatalf("missing component on %s: %v", route, tester.Texts())
+				}
+				if tester.HasText("管理 Cookie") != test.visible || tester.HasText("Cookie 会话") != test.visible {
+					t.Fatalf("unexpected cookie controls on %s: %v", route, tester.Texts())
+				}
+			}
+		})
+	}
+}
+
+func TestCookieTargetUsesDeclaredSource(t *testing.T) {
+	meta := engine.Meta{Sources: map[string]engine.Source{
+		"first":  {URL: "https://public.example"},
+		"second": {URL: "https://private.example", Headers: map[string]string{"cookie": "{session}"}},
+	}}
+	if target, needed := scriptCookieTarget(meta); !needed || target != "https://private.example" {
+		t.Fatalf("target=%s, needed=%v", target, needed)
+	}
+	sp := bar.Spec{Credentials: []cred.Spec{{Type: cred.TypeBearer, Origin: "https://token.example"}}}
+	if _, needed := barCookieTarget(sp); needed {
+		t.Fatal("bearer-only credentials enabled cookies")
+	}
+	sp.Credentials = append(sp.Credentials, cred.Spec{Type: cred.TypeCookie, Origin: "https://session.example"})
+	if target, needed := barCookieTarget(sp); !needed || target != "https://session.example" {
+		t.Fatalf("target=%s, needed=%v", target, needed)
+	}
+}
 
 func TestComponentCapabilitiesAndMenuBarFallback(t *testing.T) {
 	a := newTestApp(t)

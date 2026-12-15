@@ -188,8 +188,13 @@ Chart(c, ChartProps{
 | `plugin_guide` / `script_check` | 输出最新插件开发规范，或静态校验脚本元信息、图标与菜单栏配置 |
 | `icon_add` / `icon_list` / `icon_catalog` | 保存安全 SVG 图标、列出可用图标或按分类浏览内置 Lucide 图标 |
 | `bar_guide` / `bar_templates` | 获取 `.bar` XML 开发规范与内置模板 |
-| `bar_check` / `bar_run` / `bar_preview` | 校验、试运行并输出浅色 / 深色渲染预览 PNG 供 AI 视觉自检 |
-| `bar_save` / `bar_placement` / `bar_cookies_import` | 保存 `.bar` 组件、配置停靠与多屏位置或导入 Cookie 会话 |
+| `bar_check` / `bar_run` / `bar_preview` | 校验并预览组件。后两者支持 `steps` 连续操作和 `notifications` 模拟通知记录 |
+| `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置停靠与多屏位置或导入 Cookie 会话 |
+| `bar_inputs_set` | 按清单更新指定配置字段，保留其他值并隐藏返回结果中的密码 |
+| `menubar_show` / `menubar_action` | 获取可用事件，再按 `key` 与 `event` 操作运行中的 `.bar` 面板 |
+| `component_notify` | 通过桌面应用为已授权的组件发送系统通知 |
+
+实时操作和真实通知需要桌面应用的可写 HTTP MCP 服务。`.bar` 使用 `<permissions><notifications/></permissions>` 和 `$metrix.notify`，详见[表单、表格与系统通知](bar-design-guide.md#5-表单表格与系统通知)。普通桌面脚本在 `meta()` 声明 `needs: ["notifications"]`，在触发条件成立时返回 `notification: {title, body, id, subtitle, silent}`，其中 `title` 必填。连续相同的通知会去重，条件解除时省略该字段。编辑器预览和 `script_run` 不实际投递。
 
 独立 stdio 二进制构建与配置：
 

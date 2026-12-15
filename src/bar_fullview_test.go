@@ -43,7 +43,7 @@ func TestRhythmBarFullDetailView(t *testing.T) {
 	if openID == "" {
 		t.Fatalf("missing custom detail action: %+v", bar.CollectActions(inst.Snapshot()))
 	}
-	a.invokeBarAction("sb-rhythm", openID)
+	inst.ActionsFor(inst.Snapshot())(openID, nil)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && a.router.Path() != "/full/sb-rhythm" {
 		time.Sleep(10 * time.Millisecond)

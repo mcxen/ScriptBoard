@@ -498,7 +498,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				var snap bar.Snapshot
 				if err == nil && inst != nil {
 					themeName := "dark"
-					if !th.dark {
+					if !th.Dark {
 						themeName = "light"
 					}
 					inst.SetTheme(themeName)
@@ -510,11 +510,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				if panelStable {
 					cardH = float32(panelH)
 				}
-				a.barRenderPanelSized(snap, th, float32(panelW), cardH, panelStable, sp.Material, "barui:"+id+":float", func(aid string) {
-					a.invokeBarAction(id, aid)
-				}, func(aid string, arg any) {
-					a.invokeBarActionWithArg(id, aid, arg)
-				})
+				a.barRenderPanelSized(snap, th, float32(panelW), cardH, panelStable, sp.Material, "barui:"+id+":float", inst)
 				return
 			}
 			sc, ok := a.store.Script(id)

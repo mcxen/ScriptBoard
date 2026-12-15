@@ -1036,6 +1036,13 @@ const barUIKitJS = `(function () {
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
+    input: function (props) { return h("Input", props); },
+    textArea: function (props) { return h("TextArea", props); },
+    numberInput: function (props) { return h("NumberInput", props); },
+    select: function (props) { return h("Select", props); },
+    checkbox: function (props) { return h("Checkbox", props); },
+    slider: function (props) { return h("Slider", props); },
+    table: function (props) { return h("Table", props); },
     card: card,
     section: section,
     header: header,

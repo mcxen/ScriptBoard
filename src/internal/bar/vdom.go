@@ -2,9 +2,12 @@ package bar
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/engine"
@@ -12,6 +15,7 @@ import (
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
 type Snapshot struct {
+	done       <-chan struct{}
 	Tray       *TraySpec `json:"tray,omitempty"`
 	Panel      *Node     `json:"panel,omitempty"`
 	Detail     *Node     `json:"detail,omitempty"`
@@ -20,6 +24,15 @@ type Snapshot struct {
 	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	Logs       []string  `json:"logs,omitempty"`
+}
+
+func (snap Snapshot) Retired() bool {
+	select {
+	case <-snap.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // TraySpec describes the menu bar / tray icon, title, tooltip and menu.
@@ -42,14 +55,23 @@ type MenuItemSpec struct {
 
 // Node is one virtual DOM node produced by h(type, props, ...children).
 type Node struct {
-	Type       string            `json:"type"`
-	Props      map[string]any    `json:"props,omitempty"`
-	Text       string            `json:"text,omitempty"`
-	Children   []*Node           `json:"children,omitempty"`
-	OnClickID  string            `json:"onClickID,omitempty"`
-	OnChangeID string            `json:"onChangeID,omitempty"`
-	OnSubmitID string            `json:"onSubmitID,omitempty"`
-	Shortcuts  map[string]string `json:"shortcuts,omitempty"`
+	Type          string            `json:"type"`
+	Props         map[string]any    `json:"props,omitempty"`
+	Text          string            `json:"text,omitempty"`
+	Children      []*Node           `json:"children,omitempty"`
+	OnClickID     string            `json:"onClickID,omitempty"`
+	OnChangeID    string            `json:"onChangeID,omitempty"`
+	OnSubmitID    string            `json:"onSubmitID,omitempty"`
+	OnSortID      string            `json:"onSortID,omitempty"`
+	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
+	passwordValue string
+}
+
+func (node *Node) InputValue() string {
+	if node.passwordValue != "" {
+		return node.passwordValue
+	}
+	return asString(node.Props["value"])
 }
 
 type actionCollector struct {
@@ -130,8 +152,8 @@ func parseTray(m map[string]any, ac *actionCollector) *TraySpec {
 					Label:    asString(v["label"]),
 					Disabled: asBool(v["disabled"], false),
 				}
-				if aid, ok := ac.register(v["onClick"]); ok {
-					mi.ActionID = aid
+				if !mi.Disabled {
+					mi.ActionID, _ = ac.register(v["onClick"])
 				}
 				if mi.Label != "" || mi.ActionID != "" {
 					t.Menu = append(t.Menu, mi)
@@ -162,34 +184,35 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick":
-					if aid, ok := ac.register(pv); ok {
-						n.OnClickID = aid
-					}
-				case "onChange", "onSelect":
-					if aid, ok := ac.register(pv); ok {
-						n.OnChangeID = aid
-					}
-				case "onSubmit":
-					if aid, ok := ac.register(pv); ok {
-						n.OnSubmitID = aid
-					}
-				case "shortcuts":
-					if sm, ok := pv.(map[string]any); ok {
-						for sk, sv := range sm {
-							if aid, ok := ac.register(sv); ok {
-								if n.Shortcuts == nil {
-									n.Shortcuts = map[string]string{}
-								}
-								n.Shortcuts[sk] = aid
-							}
-						}
-					}
-				default:
-					if clean := sanitizeProp(pv); clean != nil {
-						props[k] = clean
+				case "onClick", "onChange", "onSelect", "onRowClick", "onSubmit", "onSort", "shortcuts":
+					continue
+				}
+				if clean := sanitizeProp(pv); clean != nil {
+					props[k] = clean
+				}
+			}
+			if !asBool(pm["disabled"], false) {
+				n.OnClickID, _ = ac.register(pm["onClick"])
+				for _, event := range []string{"onChange", "onSelect", "onRowClick"} {
+					if id, ok := ac.register(pm[event]); ok {
+						n.OnChangeID = id
+						break
 					}
 				}
+				n.OnSubmitID, _ = ac.register(pm["onSubmit"])
+				n.OnSortID, _ = ac.register(pm["onSort"])
+				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
+					n.Shortcuts = make(map[string]string)
+					for _, key := range slices.Sorted(maps.Keys(shortcuts)) {
+						if id, ok := ac.register(shortcuts[key]); ok {
+							n.Shortcuts[key] = id
+						}
+					}
+				}
+			}
+			if typ == "Input" && (props["type"] == "password" || props["password"] == true) {
+				n.passwordValue = asString(props["value"])
+				delete(props, "value")
 			}
 			if len(props) > 0 {
 				n.Props = props
@@ -256,7 +279,7 @@ func sanitizeProp(v any) any {
 	case []any:
 		out := make([]any, 0, len(x))
 		for _, item := range x {
-			if c := sanitizeProp(item); c != nil {
+			if c := sanitizeProp(item); c != nil || item == nil {
 				out = append(out, c)
 			}
 		}
@@ -308,6 +331,86 @@ type ActionInfo struct {
 	Type    string `json:"type"`
 	Text    string `json:"text,omitempty"`
 	Tooltip string `json:"tooltip,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Event   string `json:"event"`
+	node    *Node
+	scope   string
+}
+
+func (snap Snapshot) currentAction(current Snapshot, id string) string {
+	if snap.UpdatedAt.Equal(current.UpdatedAt) {
+		return id
+	}
+	var previous ActionInfo
+	for _, action := range CollectActions(snap) {
+		if action.ID == id {
+			previous = action
+			break
+		}
+	}
+	if previous.ID == "" {
+		return ""
+	}
+	var match string
+	for _, action := range CollectActions(current) {
+		if action.scope != previous.scope || action.Type != previous.Type || action.Key != previous.Key {
+			continue
+		}
+		if action.Key == "" && (action.ID != id || action.Text != previous.Text || action.Tooltip != previous.Tooltip) {
+			continue
+		}
+		if match != "" {
+			return ""
+		}
+		match = action.ID
+	}
+	return match
+}
+
+func (action ActionInfo) ValidateArg(arg any) error {
+	node := action.node
+	if node == nil || action.Event == "click" || strings.HasPrefix(action.Event, "shortcut:") {
+		if arg != nil {
+			return fmt.Errorf("%s takes no argument", action.Type)
+		}
+		return nil
+	}
+	text, isText := arg.(string)
+	valid := true
+	switch node.Type {
+	case "Switch", "Checkbox":
+		_, valid = arg.(bool)
+	case "NumberInput", "Slider":
+		number, ok := toFloat64(arg)
+		lo, _ := toFloat64(node.Props["min"])
+		hi, hasMax := toFloat64(node.Props["max"])
+		if !hasMax || hi <= lo {
+			hi = lo + 100
+		}
+		valid = ok && number >= lo && number <= hi
+	case "Input", "TextArea":
+		limit, _ := toFloat64(node.Props["maxLength"])
+		valid = isText && (limit <= 0 || len(utf16.Encode([]rune(text))) <= int(limit))
+	case "Select", "Segmented":
+		options, _ := node.Props["options"].([]any)
+		valid = isText && slices.ContainsFunc(options, func(option any) bool {
+			if item, ok := option.(map[string]any); ok {
+				return asString(item["value"]) == text
+			}
+			return option == text
+		})
+	case "Table":
+		table := ParseTable(node.Props)
+		if action.Event == "sort" {
+			valid = isText && slices.ContainsFunc(table.Columns, func(column TableColumn) bool { return column.Key == text })
+		} else {
+			valid = isText && slices.ContainsFunc(table.Rows, func(row TableRow) bool { return row.ID == text })
+		}
+	}
+	if !valid {
+		return fmt.Errorf("invalid actionArg for %s", action.Type)
+	}
+	return nil
 }
 
 // CollectActions returns all clickable actions present in snap's tray menu and
@@ -318,13 +421,15 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		for _, m := range snap.Tray.Menu {
 			if m.ActionID != "" {
 				out = append(out, ActionInfo{
-					ID:   m.ActionID,
-					Type: "MenuItem",
-					Text: m.Label,
+					ID:    m.ActionID,
+					Type:  "MenuItem",
+					Event: "click",
+					Text:  m.Label,
 				})
 			}
 		}
 	}
+	var scope string
 	var walk func(n *Node)
 	walk = func(n *Node) {
 		if n == nil {
@@ -340,36 +445,30 @@ func CollectActions(snap Snapshot) []ActionInfo {
 				}
 			}
 		}
-		if n.OnClickID != "" {
-			out = append(out, ActionInfo{
-				ID:      n.OnClickID,
-				Type:    n.Type,
-				Text:    label,
-				Tooltip: tip,
-			})
+		add := func(id, event, suffix string) {
+			if id != "" {
+				out = append(out, ActionInfo{ID: id, Type: n.Type + suffix, Text: label, Tooltip: tip, Key: asString(n.Props["key"]), Event: event, node: n, scope: scope})
+			}
 		}
-		if n.OnChangeID != "" {
-			out = append(out, ActionInfo{
-				ID:      n.OnChangeID,
-				Type:    n.Type + ".onChange",
-				Text:    label,
-				Tooltip: tip,
-			})
-		}
-		if n.OnSubmitID != "" {
-			out = append(out, ActionInfo{
-				ID:      n.OnSubmitID,
-				Type:    n.Type + ".onSubmit",
-				Text:    label,
-				Tooltip: tip,
-			})
+		add(n.OnClickID, "click", "")
+		add(n.OnChangeID, "change", ".onChange")
+		add(n.OnSubmitID, "submit", ".onSubmit")
+		add(n.OnSortID, "sort", ".onSort")
+		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
+			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
 		}
 		for _, ch := range n.Children {
 			walk(ch)
 		}
 	}
-	walk(snap.Panel)
-	walk(snap.Detail)
+	if snap.Panel != nil {
+		scope = "panel:" + asString(snap.Panel.Props["pageKey"])
+		walk(snap.Panel)
+	}
+	if snap.Detail != nil {
+		scope = "detail:" + asString(snap.Detail.Props["pageKey"])
+		walk(snap.Detail)
+	}
 	return out
 }
 
@@ -397,7 +496,22 @@ func CollectTexts(n *Node) []string {
 				out = append(out, s)
 			}
 		}
-	case "Segmented":
+	case "Table":
+		table := ParseTable(n.Props)
+		for _, column := range table.Columns {
+			out = append(out, column.Label)
+		}
+		for _, row := range table.Rows {
+			out = append(out, row.Cells...)
+		}
+		if len(table.Rows) == 0 && table.Empty != "" {
+			out = append(out, table.Empty)
+		}
+	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider":
+		if label := asString(n.Props["label"]); label != "" {
+			out = append(out, label)
+		}
+	case "Segmented", "Select":
 		if opts, ok := n.Props["options"].([]any); ok {
 			for _, item := range opts {
 				switch o := item.(type) {

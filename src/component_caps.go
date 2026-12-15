@@ -2,15 +2,72 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
+
+func cookieCredential(specs []cred.Spec) (string, bool) {
+	for _, spec := range specs {
+		if spec.Normalized().Type == cred.TypeCookie || strings.EqualFold(spec.HeaderName, "Cookie") {
+			return spec.Origin, true
+		}
+	}
+	return "", false
+}
+
+func barCookieTarget(sp bar.Spec) (string, bool) {
+	target, credential := cookieCredential(sp.Credentials)
+	if target == "" && len(sp.CookieDomains) > 0 {
+		target = strings.TrimPrefix(sp.CookieDomains[0], ".")
+		if !strings.Contains(target, "://") {
+			target = "https://" + target
+		}
+	}
+	if target == "" && len(sp.Permissions) > 0 {
+		target = sp.Permissions[0]
+	}
+	usesCookies := sp.CookiePerm || len(sp.CookieDomains) > 0 || credential ||
+		slices.Contains(sp.ScriptAPIs, "cookies") || strings.Contains(sp.Script, "$metrix.cookies")
+	return strings.Replace(target, "*.", "", 1), usesCookies
+}
+
+func hasCookieHeader(headers map[string]string) bool {
+	for name := range headers {
+		if strings.EqualFold(strings.TrimSpace(name), "Cookie") {
+			return true
+		}
+	}
+	return false
+}
+
+func scriptCookieTarget(meta engine.Meta) (string, bool) {
+	target, credential := cookieCredential(meta.Credentials)
+	for _, name := range slices.Sorted(maps.Keys(meta.Sources)) {
+		source := meta.Sources[name]
+		if target == "" {
+			target = strings.TrimSpace(source.URL)
+		}
+		if hasCookieHeader(source.Headers) || hasCookieHeader(meta.SourceHeaders[name]) {
+			return source.URL, true
+		}
+		for _, fallback := range source.Fallbacks {
+			if hasCookieHeader(fallback.Headers) {
+				return fallback.URL, true
+			}
+		}
+	}
+	return target, meta.CookieSession || credential
+}
 
 // componentSurfaceCaps describes the unified surfaces and reliability features
 // a component supports, bridging regular JS widgets and .bar components.

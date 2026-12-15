@@ -15,12 +15,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"scriptboard/src/internal/iconcat"
 	"strings"
 	"time"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/iconcat"
+	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/plugins"
 	"scriptboard/src/internal/spec"
 )
@@ -76,6 +78,8 @@ type Server struct {
 	// MenuBarSnapshot optionally provides the live rendered state of a menubar
 	// item when running inside the desktop app.
 	MenuBarSnapshot func(id string) (map[string]any, bool)
+	LiveBar         func(id string) (*bar.Instance, error)
+	NotifyComponent func(context.Context, string, notify.Message) error
 	// DesktopWidgetStatus optionally provides the live window bounds and open
 	// state of pinned desktop floating widgets when running inside the desktop app.
 	DesktopWidgetStatus func() map[string]map[string]any
@@ -327,7 +331,7 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 	switch name {
 	case "plugin_save", "plugin_delete", "icon_add", "table_save", "table_append", "tray_set",
 		"desktop_widget_set",
-		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear",
+		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear", "bar_inputs_set", "menubar_action", "component_notify",
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",
 		"cmd_save", "cmd_delete", "cmd_run", "cmd_history_clear", "cmd_style_set",
 		"cred_save", "cred_import", "cred_delete", "cred_sync_cdp", "cred_login", "cred_cancel":
@@ -533,7 +537,7 @@ func menubarReport(meta engine.Meta, source string) string {
 		return ""
 	}
 	var b strings.Builder
-	for _, p := range engine.MenuBarProblems(meta, res) {
+	for _, p := range append(engine.MenuBarProblems(meta, res), notificationProblems(meta, res)...) {
 		b.WriteString("警告：" + p + "\n")
 	}
 	return b.String()

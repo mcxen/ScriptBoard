@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cmdrun"
+	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
 )
 
@@ -29,7 +31,32 @@ func barTools() []Tool {
 	obj := func(props map[string]any, required ...string) map[string]any {
 		return map[string]any{"type": "object", "properties": props, "required": required}
 	}
+	action := map[string]any{
+		"key":       str("unique VDOM key in the current snapshot"),
+		"event":     str("click, change, submit, sort or shortcut:<name>; required when key has multiple events"),
+		"actionID":  str("action id instead of key"),
+		"actionArg": map[string]any{"description": "control value, row id or column key"},
+	}
+	steps := map[string]any{"type": "array", "items": obj(action), "minItems": 1, "maxItems": 32, "description": "Sequential actions in one sandbox. Each resolves against the preceding render. Use instead of actionID."}
+	live := maps.Clone(action)
+	live["id"] = str("running .bar component id")
+	live["updatedAt"] = str("exact menubar_show timestamp, required with actionID")
 	return []Tool{
+		{
+			Name:        "menubar_action",
+			Description: "Invoke a live .bar action in the desktop app. May cause real side effects. Use menubar_show first and prefer key + event.",
+			InputSchema: obj(live, "id"),
+		},
+		{
+			Name:        "bar_inputs_set",
+			Description: "Update declared .bar configuration fields without rewriting the source. Omitted fields are unchanged. Passwords are masked in the result.",
+			InputSchema: obj(map[string]any{"id": str("saved .bar id"), "inputs": map[string]any{"type": "object"}}, "id", "inputs"),
+		},
+		{
+			Name:        "component_notify",
+			Description: "Send a real system notification for a saved, authorized desktop component. Requires <notifications/> or needs:[\"notifications\"]. For simulation use bar_run or script_run.",
+			InputSchema: obj(map[string]any{"id": str("saved component id"), "title": str("required title"), "subtitle": str("optional subtitle"), "body": str("notification text"), "notificationID": str("optional replacement id within this component"), "silent": boolProp("suppress notification sound")}, "id", "title"),
+		},
 		{
 			Name: "bar_guide",
 			Description: "Read this before developing a .bar menubar component. Documents the XML schema, " +
@@ -90,12 +117,13 @@ func barTools() []Tool {
 				"waitScheduled":     boolProp("wait for async scheduled(env) to settle (default true)"),
 				"timeoutMs":         intProp("execution timeout in ms (500..15000, default 5000)"),
 				"actionID":          str("optional panel/menu action ID (onClick/onChange/onSubmit) to invoke after initial render"),
+				"steps":             steps,
 				"actionArg":         map[string]any{"description": "optional JSON value passed as argument to onChange/onSubmit actionID (string, boolean, or number)"},
 			}),
 		},
 		{
 			Name:        "bar_templates",
-			Description: "List curated reference style templates for .bar menubar components (native-glass, bento-glass, quota-ring, utility-switchboard, ops-feed, matrix-minimal) with design notes.",
+			Description: "List .bar templates with design notes, including focus-plan for interactive forms, sortable tables and system notifications.",
 			InputSchema: obj(map[string]any{}),
 		},
 		{
@@ -133,6 +161,7 @@ func barTools() []Tool {
 				"waitScheduled":     boolProp("wait for async scheduled(env) (default true)"),
 				"timeoutMs":         intProp("execution timeout in ms (500..15000, default 5000)"),
 				"actionID":          str("optional action ID to invoke before taking preview screenshot"),
+				"steps":             steps,
 				"actionArg":         map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
 				"offline":           boolProp("skip remote image/icon downloads during preview (default false)"),
 				"renderTrayIcon":    boolProp("also render the menubar tray icon PNG to trayIconPath and validate it (default true)"),
@@ -239,6 +268,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			Refresh         string             `json:"refresh,omitempty"`
 			Permissions     []string           `json:"permissions,omitempty"`
 			CommandPerms    []string           `json:"commandPerms,omitempty"`
+			Notifications   bool               `json:"notifications,omitempty"`
 			Inputs          []bar.InputSpec    `json:"inputs,omitempty"`
 			Placement       store.BarPlacement `json:"placement"`
 			CookieCount     int                `json:"cookieCount"`
@@ -272,6 +302,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 				Refresh:         sp.Refresh,
 				Permissions:     sp.Permissions,
 				CommandPerms:    sp.CommandPerms,
+				Notifications:   sp.NotificationPerm,
 				Inputs:          sp.Inputs,
 				Placement:       pl,
 				CookieCount:     cc,
@@ -405,6 +436,8 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			"trayIcon":  trayIconInfo,
 			"panelSize": panelSize,
 			"preview": map[string]any{
+				"actions":    bar.CollectActions(snap),
+				"detail":     snap.Detail,
 				"tray":       snap.Tray,
 				"panel":      snap.Panel,
 				"panelTexts": extractBarTexts(snap.Panel),
@@ -1126,6 +1159,8 @@ type barSandboxResult struct {
 	ActionInvoked bool
 	OpenedURLs    func() []string
 	CopiedTexts   func() []string
+	Notifications func() []notify.Message
+	Steps         []bar.ActionInfo
 }
 
 func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSandboxResult, error) {
@@ -1226,6 +1261,9 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	mockCmds := parseMockCommands(a["mockCommands"])
 	mockStyles := parseMockCommandStyles(a["mockCommandStyles"])
 	allowCommands, _ := a["allowCommands"].(bool)
+	if allowCommands && s.readOnly() {
+		return nil, errors.New("allowCommands requires a writable MCP server")
+	}
 	offline := !allowNetwork && len(mocks) == 0 && !allowCommands && len(mockCmds) == 0
 
 	waitScheduled := true
@@ -1261,6 +1299,7 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	var mu sync.Mutex
 	var openedURLs []string
 	var copiedTexts []string
+	var notifications []notify.Message
 
 	inst, err := bar.NewInstance(sp, bar.Options{
 		Client:   &http.Client{Timeout: timeout, Transport: tr},
@@ -1271,6 +1310,12 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 		Cookies:  jar,
 		Storage:  kv,
 		Commands: cmdBridge,
+		OnNotify: func(_ context.Context, msg notify.Message) <-chan error {
+			mu.Lock()
+			notifications = append(notifications, msg)
+			mu.Unlock()
+			return nil
+		},
 		OnOpenURL: func(u string) {
 			mu.Lock()
 			openedURLs = append(openedURLs, u)
@@ -1293,12 +1338,39 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 
 	actionID := strings.TrimSpace(str("actionID"))
 	actionInvoked := false
-	if actionID != "" {
+	var invoked []bar.ActionInfo
+	if raw, exists := a["steps"]; exists {
+		steps, ok := raw.([]any)
+		if !ok || len(steps) < 1 || len(steps) > 32 || actionID != "" || !settled {
+			inst.Close()
+			return nil, errors.New("steps requires 1..32 actions, no actionID and a settled initial render")
+		}
+		deadline := time.Now().Add(timeout)
+		for index, item := range steps {
+			step, _ := item.(map[string]any)
+			act, snap, err := runBarAction(inst, step, false, deadline)
+			if err == nil && waitScheduled {
+				remaining := time.Until(deadline)
+				if remaining <= 0 || !inst.WaitIdle(remaining) {
+					err = context.DeadlineExceeded
+				}
+			}
+			if err == nil && snap.Error != "" {
+				err = errors.New(snap.Error)
+			}
+			if err != nil {
+				inst.Close()
+				return nil, fmt.Errorf("step %d: %w", index+1, err)
+			}
+			invoked = append(invoked, act)
+		}
+		actionInvoked = true
+	} else if actionID != "" {
 		actionArg := a["actionArg"]
 		if _, ok := inst.InvokeActionSyncWithArg(actionID, actionArg, timeout); ok {
 			actionInvoked = true
 			if waitScheduled {
-				inst.WaitIdle(timeout)
+				settled = inst.WaitIdle(timeout)
 			}
 		}
 	}
@@ -1314,6 +1386,12 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 		Timeout:       timeout,
 		Settled:       settled,
 		ActionInvoked: actionInvoked,
+		Steps:         invoked,
+		Notifications: func() []notify.Message {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]notify.Message{}, notifications...)
+		},
 		OpenedURLs: func() []string {
 			mu.Lock()
 			defer mu.Unlock()
@@ -1366,18 +1444,21 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 			"height": runPanelH,
 			"stable": runPanelStable,
 		},
-		"panel":        snap.Panel,
-		"panelTexts":   extractBarTexts(snap.Panel),
-		"actions":      actions,
-		"logs":         snap.Logs,
-		"error":        snap.Error,
-		"cookies":      cookieSummary,
-		"storage":      sb.KV.All(),
-		"requests":     sb.Transport.snapshot(),
-		"commandCalls": sb.Commands.callsSnapshot(),
-		"openedURLs":   sb.OpenedURLs(),
-		"copiedTexts":  sb.CopiedTexts(),
-		"warnings":     sb.Warnings,
+		"panel":         snap.Panel,
+		"detail":        snap.Detail,
+		"notifications": sb.Notifications(),
+		"steps":         sb.Steps,
+		"panelTexts":    extractBarTexts(snap.Panel),
+		"actions":       actions,
+		"logs":          snap.Logs,
+		"error":         snap.Error,
+		"cookies":       cookieSummary,
+		"storage":       sb.KV.All(),
+		"requests":      sb.Transport.snapshot(),
+		"commandCalls":  sb.Commands.callsSnapshot(),
+		"openedURLs":    sb.OpenedURLs(),
+		"copiedTexts":   sb.CopiedTexts(),
+		"warnings":      sb.Warnings,
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")
 	return string(b), true, nil
@@ -1577,6 +1658,8 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 		"tray":           primarySnap.Tray,
 		"panelTexts":     extractBarTexts(primarySnap.Panel),
 		"actions":        bar.CollectActions(primarySnap),
+		"notifications":  sb.Notifications(),
+		"steps":          sb.Steps,
 		"logs":           primarySnap.Logs,
 		"error":          primarySnap.Error,
 		"warnings":       sb.Warnings,

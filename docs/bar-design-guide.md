@@ -206,7 +206,36 @@ tray: {
 
 ---
 
-## 5. 发布前自检清单（推荐走 MCP 闭环）
+## 5. 表单、表格与系统通知
+
+普通联网组件无需显示 Cookie 管理。需要手工管理会话的 `.bar` 可在 `<permissions>` 中声明 `<cookies domain="example.com"/>`，普通脚本可在 `meta()` 中声明 `cookieSession: true`。使用 `$metrix.cookies`、配置 Cookie 凭据或已有有效 Cookie 时也会显示管理入口。
+
+从 `bar_template_get({"id":"focus-plan"})` 取得完整示例。把用户输入保存在模块状态里，在 `onChange` 中更新它。需要跨次启动保留的值可以在提交时写入 `$metrix.storage`。每个交互控件都应有唯一的 `key`。
+
+| 控件 | 参数和事件 |
+| --- | --- |
+| `$ui.input`、`$ui.textArea` | `value`、`label`、`placeholder`、`maxLength`、`onChange(text)`、`onSubmit(text)`。多行用 `rows` 和 Cmd+Enter 提交。单行可用 `type:"password"`，MCP 节点会隐藏该字段值。 |
+| `$ui.numberInput`、`$ui.slider` | `value`、`min`、`max`、`step` 和 `onChange(number)`。默认范围为 0 至 100。 |
+| `$ui.select`、`$ui.checkbox` | 下拉框用字符串或 `{value,label}` 选项，返回字符串值。复选框用 `checked` 和 `onChange(boolean)`。 |
+| `$ui.table` | `columns` 可用列名或 `{key,label,weight,align}`，`rows` 可用对象或数组。最多显示 12 列、200 行。`onSelect(id)` 返回行 ID 字符串，缺省时返回从 0 开始的行号字符串。`selected` 高亮选中行。`onSort(key)` 由脚本重排数据并设置 `sortKey`、`sortDesc`。 |
+
+在 `<permissions>` 中声明 `<notifications/>` 后，用户可在组件的「来源」区授权或撤销系统通知。只在 `scheduled` 或事件回调中调用 `await $metrix.notify({title:"任务完成", body:"已保存", id:"task", silent:true})`，用 `try/catch` 处理拒绝和限流。相同 ID 替换该组件的旧通知。桌面端每个组件 3 秒内最多发送一次，首次还可能需要系统授权。
+
+将模板源码和这组 `steps` 传给 `bar_run` 或 `bar_preview`，可以在同一沙箱中连续测试最多 32 个动作。两者只在 `notifications` 中记录通知。
+
+```json
+[
+  {"key":"task","event":"change","actionArg":"写文章"},
+  {"key":"presets","event":"sort","actionArg":"minutes"},
+  {"key":"presets","event":"change","actionArg":"deep"},
+  {"key":"notify","actionArg":true},
+  {"key":"save"}
+]
+```
+
+`bar_inputs_set` 只更新 `<inputs>` 声明的配置。操作正在运行的面板时，先用 `menubar_show` 获取 `actions`，再用 `menubar_action` 传入组件 `id` 和一个动作。按编号操作还需传入最新的 `updatedAt`。`component_notify` 可为已授权组件发送真实通知。这两个实时工具需要桌面端可写 MCP 服务。
+
+## 6. 发布前自检清单（推荐走 MCP 闭环）
 
 1. **参考标杆模板**：运行 `bar_templates` / `bar_template_get("world-clock-map")` 或 `bar_template_get("native-glass")`；
 2. **静态与沙箱校验**：调用 `bar_check`（零警告）→ `bar_run` 测试点击钻取与返回；

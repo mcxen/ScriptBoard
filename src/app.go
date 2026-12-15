@@ -26,6 +26,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/cmdrun"
@@ -44,10 +45,11 @@ type app struct {
 	// settings/offline changes, imports/deletes). barItemRevs tracks updates
 	// per component ID so a component's background refresh only wakes its own
 	// flyout/preview, and barAnyRev wakes multi-component surfaces (rail, floating bar).
-	barRev      *ui.Signal[uint64]
-	barAnyRev   *ui.Signal[uint64]
-	barItemRevs map[string]*ui.Signal[uint64]
-	win    *mygo.Window // nil in tests, where runs happen inline
+	barRev        *ui.Signal[uint64]
+	barAnyRev     *ui.Signal[uint64]
+	barItemRevs   map[string]*ui.Signal[uint64]
+	notifications notificationState
+	win           *mygo.Window // nil in tests, where runs happen inline
 	// bars are the icons of the cards in the menu bar, by script ID, and barSig
 	// what each shows, so that an unchanged icon is not drawn again.
 	bars   map[string]*mygo.Tray
@@ -226,7 +228,6 @@ type app struct {
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance
 	barSpecs              map[string]bar.Spec
-	barSourceSig          map[string]string
 	barTrays              map[string]*mygo.Tray
 	barTraySig            map[string]string
 	barTrayIconSig        map[string]string
@@ -253,7 +254,9 @@ type app struct {
 	deleteOpen            bool
 	barInputDrafts        map[string]map[string]string
 	inputDrafts           map[string]*inputDraft
+	barFieldFocus         map[string]*barui.FieldFocus
 	barCookieOpen         bool
+	barCookieOwner        string
 	barCookieURL          string
 	barCookieInput        string
 	barCookieNote         string
@@ -354,7 +357,6 @@ func newApp(dir string, offline bool) (*app, error) {
 		viewTabMenus:      map[string]*bool{},
 		barInsts:          map[string]*bar.Instance{},
 		barSpecs:          map[string]bar.Spec{},
-		barSourceSig:      map[string]string{},
 		barTrays:          map[string]*mygo.Tray{},
 		barTraySig:        map[string]string{},
 		barTrayIconSig:    map[string]string{},
@@ -894,6 +896,9 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 			st.old = false
 			st.res = res
 			st.err = err
+			if err == nil && !res.Stale && !strings.HasPrefix(key, draftKey) {
+				a.notifyCard(sc, meta, res.Notification)
+			}
 			if refreshingNow {
 				switch {
 				case err != nil:

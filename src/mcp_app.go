@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -17,8 +18,10 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/mcpsvc"
+	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
 )
 
@@ -83,6 +86,8 @@ func (a *app) applyMCP() {
 		ReadOnly:            func() bool { return a.store.Settings().MCP.ReadOnly },
 		Displays:            a.mcpDisplays,
 		MenuBarSnapshot:     a.mcpMenuBarSnapshot,
+		LiveBar:             a.mcpLiveBar,
+		NotifyComponent:     a.mcpNotifyComponent,
 		DesktopWidgetStatus: a.desktopWidgetStatusMap,
 		CredManager:         func() *cred.Manager { return a.credMgr },
 		OnChange:            func() { a.post(a.reloadFromMCP) },
@@ -341,6 +346,41 @@ func (a *app) mcpDisplays() []mcpsvc.DisplayInfo {
 	return out
 }
 
+func (a *app) mcpLiveBar(id string) (*bar.Instance, error) {
+	result := make(chan *bar.Instance, 1)
+	a.postQuiet(func() {
+		sc, ok := a.store.Script(id)
+		inst := a.barInsts[id]
+		if !ok || !sc.IsBar() || !a.barPlacement(id).Enabled || inst == nil || !inst.Spec().MatchesSource(sc.Source) {
+			result <- nil
+			return
+		}
+		result <- inst
+	})
+	select {
+	case inst := <-result:
+		if inst == nil {
+			return nil, errors.New("no active component; check menubar_show and placement")
+		}
+		return inst, nil
+	case <-time.After(3 * time.Second):
+		return nil, errors.New("desktop app did not respond")
+	}
+}
+
+func (a *app) mcpNotifyComponent(ctx context.Context, id string, msg notify.Message) error {
+	sc, ok := a.store.Script(id)
+	if !ok || sc.IsTable() {
+		return fmt.Errorf("unknown component %q", id)
+	}
+	select {
+	case err := <-a.sendNotification(ctx, sc, msg):
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 	type res struct {
 		data map[string]any
@@ -381,23 +421,28 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 			ch <- res{
 				ok: true,
 				data: map[string]any{
-					"id":          sc.ID,
-					"name":        title,
-					"kind":        "bar",
-					"enabled":     pl.Enabled,
-					"pinned":      pl.Enabled && pl.MenuBar,
-					"mode":        pl.MenuBarMode,
-					"display":     disp,
-					"inputs":      bar.MaskInputs(sp, a.barInputs(sc.ID, sp)),
-					"permissions": sp.Permissions,
-					"tray":        snap.Tray,
-					"panel":       snap.Panel,
-					"panelTexts":  collectBarNodeTexts(snap.Panel),
-					"logs":        snap.Logs,
-					"cookieCount": cookieCount,
-					"storageKeys": storageKeys,
-					"updatedAt":   snap.UpdatedAt,
-					"error":       snap.Error,
+					"id":                   sc.ID,
+					"name":                 title,
+					"kind":                 "bar",
+					"enabled":              pl.Enabled,
+					"pinned":               pl.Enabled && pl.MenuBar,
+					"mode":                 pl.MenuBarMode,
+					"display":              disp,
+					"inputs":               bar.MaskInputs(sp, a.barInputs(sc.ID, sp)),
+					"permissions":          sp.Permissions,
+					"notifications":        sp.NotificationPerm,
+					"notificationsGranted": sp.NotificationPerm && a.granted(sc, caps.Notifications),
+					"live":                 inst != nil && pl.Enabled,
+					"actions":              bar.CollectActions(snap),
+					"detail":               snap.Detail,
+					"tray":                 snap.Tray,
+					"panel":                snap.Panel,
+					"panelTexts":           collectBarNodeTexts(snap.Panel),
+					"logs":                 snap.Logs,
+					"cookieCount":          cookieCount,
+					"storageKeys":          storageKeys,
+					"updatedAt":            snap.UpdatedAt,
+					"error":                snap.Error,
 				},
 			}
 			return
@@ -453,20 +498,8 @@ func (a *app) reloadFromMCP() {
 	for id, inst := range a.barInsts {
 		sc, exists := present[id]
 		if !exists {
-			inst.Close()
-			delete(a.barInsts, id)
-			delete(a.barSpecs, id)
-			delete(a.barSourceSig, id)
-			if f, ok := a.barFlyouts[id]; ok {
-				f.Close()
-				delete(a.barFlyouts, id)
-			}
-			if t, ok := a.barTrays[id]; ok {
-				t.Destroy()
-				delete(a.barTrays, id)
-				delete(a.barTraySig, id)
-				delete(a.barTrayIconSig, id)
-			}
+			a.retireBar(id)
+			a.removeBarTray(id)
 			if a.barOverlayID == id {
 				a.barOverlayID = ""
 			}
@@ -475,11 +508,8 @@ func (a *app) reloadFromMCP() {
 			}
 			continue
 		}
-		if a.barSourceSig == nil || a.barSourceSig[id] != sc.Source {
-			inst.Close()
-			delete(a.barInsts, id)
-			delete(a.barSpecs, id)
-			delete(a.barSourceSig, id)
+		if !inst.Spec().MatchesSource(sc.Source) {
+			a.retireBar(id)
 			continue
 		}
 		if sp, err := a.barSpecOf(sc); err == nil {
