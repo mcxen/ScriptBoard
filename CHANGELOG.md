@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.38
+
+- Unified Component Actions (`src/component_actions.go`, `src/topbar.go`, `src/bar_view.go`, `src/home.go`, `src/kit.go`, `src/menubar.go`, `src/chrome.go`, `src/editor.go`, `src/editor_phone.go`, `src/plugin_spec.go`, `src/table_app.go`, `src/nav.go`, `src/i18n_en.go`, `src/i18n_ja.go`, `src/i18n_ru.go`, `src/component_actions_test.go`):
+  - **One Delete Flow**: Deleting a component from the editor, its Home card, the menu manager rail or the top bar now opens the same confirmation dialog, which names the component and what goes with it (menu bar icon, places, Home card, local data). The old "click the same button a second time" confirm, which differed page by page, is gone; built-in components offer Restore instead of Delete.
+  - **One Menu Bar Switch**: `componentInMenuBar` / `setComponentInMenuBar` give `.bar` components and scripts the same wording and state in the card menu, the top bar pill (`菜单栏` / `不在菜单栏`) and the rail, and turning it on for a stopped `.bar` component also starts it, so the switch the user flips actually shows something.
+  - **Shared ⋯ Menu, Right-Click & Places**: `componentMoreItems` backs the top bar's more menu, the rail's new right-click menu and the `.bar` card menu, so exporting (a `.bar` source or a script) and deleting sit in the same place with the same labels. Rail dots now name the places a component takes on hover, the placement fields moved under `更多位置` (`More places`), stopped components say why their places are paused, and the rail explains why a script without `menubar: true` is not listed.
+- Menubar Page Scroll (`src/internal/bar/uikit.go`, `src/internal/barui/render.go`, `src/bar_menubar.go`, `src/bar_render.go`, `src/desktop_widget.go`, `src/bar_nav_scroll_test.go`):
+  - **One Scroll Position Per `$ui.navStack` Page**: `$ui.navStack` now stamps a `pageKey` on its root, and `barui.RenderOptions.PageKey` / `barFlyoutScrollKey` scope every tracked scroll state (the flyout's outer scroll, a `stableSize` panel's scroll, inner `Scroll` nodes, the desktop widget) to that page, so a Menubar sub page opens at its own top instead of inheriting the list's offset, scrolling one page no longer moves the other, and going back restores the page's own position. Panels without `$ui.navStack` keep their previous keys and behaviour.
+- Rhythm HUD & Declarative Motion (`src/internal/bar/template_rhythm.go`, `src/internal/barui/render.go`, `src/internal/barui/icons.go`, `src/internal/barui/rhythm_test.go`):
+  - **Surface & Motion Props**: `.bar` boxes and rows can now declare `gradient` (from/to/angle with stops and oklab interpolation), `borderGradient`, per-side `borderWidth`, `hover` / `pressed` poses (background, border color, scale, y, opacity) and `animate` presets (`snappy` / `smooth` / `bouncy`, or an explicit duration), so a component expresses depth and tactile press feedback without host code.
+  - **Obsidian Rhythm Panel**: The water & standing tracker's menu bar panel is rebuilt on those props — translucent obsidian gradient with a specular hairline rim, dual concentric ring tiles with segmented cup/stand tracks, spring press feedback, a tabular 7-day cadence strip and a compact last-action line, with the 7/14/30-day curves, month calendar and daily log unchanged on the detail page.
+
 ## 0.1.37
 
 - Menubar Scroll Preservation & Per-Component Reactivity (`src/bar_menubar.go`, `src/internal/barui/render.go`, `src/desktop_widget.go`, `src/reactivity.go`, `src/app.go`, `src/bar_scroll_preservation_test.go`):
