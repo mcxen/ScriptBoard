@@ -265,7 +265,8 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	id := sc.ID
 	themeName := a.effectiveThemeName()
-	inst, err := bar.NewInstance(sp, bar.Options{
+	var inst *bar.Instance
+	inst, err = bar.NewInstance(sp, bar.Options{
 		Client:      a.client,
 		Inputs:      a.barInputs(id, sp),
 		Lang:        curLang(),
@@ -280,7 +281,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		},
 		OnUpdate: func(snap bar.Snapshot) {
 			a.postBarFor(id, func() {
-				if snap.Retired() {
+				if a.barInsts[id] != inst || snap.Retired() {
 					return
 				}
 				a.onBarUpdate(id, snap)
@@ -596,6 +597,7 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 }
 
 func (a *app) closeBarInstances() {
+	a.closeBarDraftInst()
 	a.closeHeadless()
 	a.closeCommunitySandbox()
 	a.closeFloatingBar()

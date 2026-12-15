@@ -497,11 +497,13 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				inst, sp, err := a.ensureBarInstance(sc)
 				var snap bar.Snapshot
 				if err == nil && inst != nil {
-					themeName := "dark"
-					if !th.Dark {
-						themeName = "light"
+					if !a.barThemeLockedByLiveSurface(id, sp, barThemeAuto) {
+						themeName := "dark"
+						if !th.Dark {
+							themeName = "light"
+						}
+						inst.SetTheme(themeName)
 					}
-					inst.SetTheme(themeName)
 					snap = inst.Snapshot()
 				} else if err != nil {
 					snap.Error = err.Error()

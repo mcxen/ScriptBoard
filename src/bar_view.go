@@ -591,7 +591,7 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 				ImageCacheDir: a.barImageCacheDir(),
 				Offline:       a.set.Offline,
 			})
-			a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barInsts[sc.ID])
+			a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc))
 		})
 		if !pl.Enabled {
 			ui.Text(tr("组件已停用：打开后才会出现在设定的位置")).
@@ -1361,15 +1361,16 @@ func (a *app) barDebugSection(p palette, scID string) {
 	var snap bar.Snapshot
 	var instErr string
 	curSC, ok := a.store.Script(scID)
-	if !ok && a.draft.ID == scID {
-		curSC, ok = a.draft, true
-	}
 	if ok {
 		if inst, _, err := a.ensureBarInstance(curSC); err != nil {
 			instErr = err.Error()
 		} else if inst != nil {
 			snap = inst.Snapshot()
 		}
+	} else if a.draft.ID == scID {
+		curSC = a.draft
+		_, _, snap, _ = a.barEditorSnapshot(a.draft, a.barPreviewTheme)
+		instErr = snap.Error
 	}
 	errs := []string{}
 	for _, candidate := range []string{instErr, snap.Error} {
@@ -1654,6 +1655,31 @@ func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
 	return leftW, rightW, bottomH
 }
 
+// barThemeLockedByLiveSurface reports whether another active live surface (such
+// as a menu bar flyout, desktop widget, or floating bar popover) owns the
+// shared runtime's env.theme so an in-app preview override or light-mode HUD
+// mismatch must not ping-pong SetTheme against SetAppearance.
+func (a *app) barThemeLockedByLiveSurface(id string, sp bar.Spec, themeChoice int) bool {
+	flyoutVisible := false
+	if f := a.barFlyouts[id]; f != nil && f.IsVisible() {
+		flyoutVisible = true
+	}
+	if strings.EqualFold(strings.TrimSpace(sp.Material), "hud") && (flyoutVisible || a.barFlyoutActive[id]) {
+		return true
+	}
+	if themeChoice == barThemeAuto {
+		return false
+	}
+	return flyoutVisible || a.desktopWins[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID == id)
+}
+
+func (a *app) barStageInst(sc store.Script) *bar.Instance {
+	if a.barDraftInst != nil && a.draft.ID == sc.ID && !a.barDraftInst.Snapshot().Retired() && a.barDraftInst.Spec().MatchesSource(sc.Source) {
+		return a.barDraftInst
+	}
+	return a.barInsts[sc.ID]
+}
+
 // barSnapshotForTheme ensures the .bar runtime matches themeChoice and returns its latest snapshot.
 func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, barui.Theme, bar.Snapshot, error) {
 	th := barThemeFor(themeChoice)
@@ -1664,12 +1690,62 @@ func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, b
 	inst, sp, err := a.ensureBarInstance(sc)
 	var snap bar.Snapshot
 	if err == nil && inst != nil {
-		inst.SetTheme(themeStr)
+		if !a.barThemeLockedByLiveSurface(sc.ID, sp, themeChoice) {
+			inst.SetTheme(themeStr)
+		}
 		snap = inst.Snapshot()
 	} else if err != nil {
 		snap.Error = err.Error()
 	}
 	return sp, th, snap, err
+}
+
+// barEditorSnapshot returns a preview snapshot for a.draft without replacing the
+// live menu bar runtime in a.barInsts when the draft is unsaved or stale.
+func (a *app) barEditorSnapshot(sc store.Script, themeChoice int) (bar.Spec, barui.Theme, bar.Snapshot, error) {
+	if saved, ok := a.store.Script(sc.ID); ok && saved.Source == sc.Source {
+		a.closeBarDraftInst()
+		return a.barSnapshotForTheme(saved, themeChoice)
+	}
+	th := barThemeFor(themeChoice)
+	themeStr := "dark"
+	if !th.Dark {
+		themeStr = "light"
+	}
+	sp, err := bar.Parse(sc.Source)
+	if err != nil {
+		a.closeBarDraftInst()
+		return bar.Spec{}, th, bar.Snapshot{Error: err.Error()}, err
+	}
+	if a.barDraftInst != nil && !a.barDraftInst.Snapshot().Retired() && a.barDraftInst.Spec().ID == sp.ID && a.barDraftInst.Spec().MatchesSource(sc.Source) {
+		a.barDraftInst.SetLang(curLang())
+		a.barDraftInst.SetTheme(themeStr)
+		return sp, th, a.barDraftInst.Snapshot(), nil
+	}
+	a.closeBarDraftInst()
+	var inst *bar.Instance
+	inst, err = bar.NewInstance(sp, bar.Options{
+		Client:      a.client,
+		Inputs:      a.barInputs(sc.ID, sp),
+		Lang:        curLang(),
+		Theme:       themeStr,
+		Offline:     a.set.Offline,
+		DataDir:     bar.ComponentDataDir(a.dataDir, sc.ID),
+		Commands:    appCommandBridge{a},
+		Credentials: a.credMgr,
+		OnUpdate: func(snap bar.Snapshot) {
+			a.postBarFor(draftKey, func() {
+				if a.barDraftInst != inst || snap.Retired() {
+					return
+				}
+			})
+		},
+	})
+	if err != nil {
+		return sp, th, bar.Snapshot{Error: err.Error()}, err
+	}
+	a.barDraftInst = inst
+	return sp, th, inst.Snapshot(), nil
 }
 
 func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {

@@ -387,7 +387,7 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 		ok   bool
 	}
 	ch := make(chan res, 1)
-	a.post(func() {
+	a.postQuiet(func() {
 		sc, ok := a.store.Script(id)
 		if !ok || sc.IsTable() {
 			ch <- res{}
@@ -395,7 +395,11 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 		}
 		if sc.IsBar() {
 			pl := a.barPlacement(id)
+			_, existed := a.barInsts[id]
 			inst, sp, err := a.ensureBarInstance(sc)
+			if !existed && inst != nil {
+				a.bumpBarFor(id)
+			}
 			var snap bar.Snapshot
 			cookieCount := 0
 			var storageKeys []string
@@ -522,10 +526,18 @@ func (a *app) reloadFromMCP() {
 		_ = a.credMgr.Reload()
 		a.syncDeclaredCredentials()
 	}
+	if a.editorID != "" && !a.draftHasLocalEdits() {
+		if sc, ok := a.store.Script(a.editorID); ok {
+			a.draft = sc
+			a.editorBase = sc
+			a.closeBarDraftInst()
+		}
+	}
 	a.invalidateAll()
 	a.syncBarMenuBar()
 	a.syncMenuBar()
 	a.syncDesktopWidgets()
+	a.bumpBar()
 	a.redrawFlyouts()
 }
 

@@ -220,6 +220,8 @@ func (a *app) confirmDeleteComponent() {
 func (a *app) afterComponentDeleted(sc store.Script) {
 	if a.draft.ID == sc.ID {
 		a.draft = store.Script{}
+		a.editorBase = store.Script{}
+		a.closeBarDraftInst()
 		a.editorID = ""
 		a.editorRouteID = ""
 		a.editorLastRoute = ""

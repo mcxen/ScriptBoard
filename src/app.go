@@ -112,6 +112,7 @@ type app struct {
 	editorFormPercent float32
 	editorMoreOpen    bool
 	draft             store.Script
+	editorBase        store.Script
 	tablePage         int    // the page of rows the table editor shows
 	tableAppend       int    // an import: 0 replaces the rows, 1 joins them
 	tableCols         bool   // the phone editor shows the columns to edit
@@ -227,6 +228,7 @@ type app struct {
 
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance
+	barDraftInst          *bar.Instance
 	barSpecs              map[string]bar.Spec
 	barTrays              map[string]*mygo.Tray
 	barTraySig            map[string]string

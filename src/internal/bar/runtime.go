@@ -1359,10 +1359,11 @@ func (inst *Instance) requestRender() {
 		return
 	}
 	if !inst.loop.RunOnLoop(func(r *moejs.Runtime) {
-		if inst.renderQueued.Load() {
-			inst.renderNow(r)
-			inst.notifyUpdate()
+		if !inst.renderQueued.CompareAndSwap(true, false) {
+			return
 		}
+		inst.renderNow(r)
+		inst.notifyUpdate()
 	}) {
 		inst.renderQueued.Store(false)
 	}

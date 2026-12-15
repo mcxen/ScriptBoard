@@ -24,10 +24,39 @@ func (a *app) draftDirty() bool {
 	return saved.Name != a.draft.Name || saved.Source != a.draft.Source || saved.Home != a.draft.Home
 }
 
+// closeBarDraftInst stops any isolated preview instance created for an unsaved
+// .bar draft in the editor.
+func (a *app) closeBarDraftInst() {
+	if a.barDraftInst != nil {
+		a.barDraftInst.Close()
+		a.barDraftInst = nil
+	}
+}
+
+// draftHasLocalEdits reports whether a.draft has diverged from the baseline
+// loaded or saved by the editor, as distinct from external updates via MCP.
+func (a *app) draftHasLocalEdits() bool {
+	if a.draft.ID == "" || isPluginScript(a.draft.ID) {
+		return false
+	}
+	return a.draft.Name != a.editorBase.Name || a.draft.Source != a.editorBase.Source || a.draft.Home != a.editorBase.Home
+}
+
 // openEditor selects script id in the detail editor. It does nothing when id is
-// already selected, so the view may call it every frame.
+// already selected and edited locally, while refreshing unedited drafts if the
+// backing store changed (e.g. via MCP bar_save).
 func (a *app) openEditor(id string) {
-	if id == "" || id == a.editorID {
+	if id == "" {
+		return
+	}
+	if id == a.editorID {
+		if !a.draftHasLocalEdits() {
+			if sc, ok := a.store.Script(id); ok && (sc.Name != a.draft.Name || sc.Source != a.draft.Source || sc.Home != a.draft.Home) {
+				a.draft = sc
+				a.editorBase = sc
+				a.closeBarDraftInst()
+			}
+		}
 		return
 	}
 	sc, ok := a.store.Script(id)
@@ -36,6 +65,8 @@ func (a *app) openEditor(id string) {
 	}
 	a.editorID = id
 	a.draft = sc
+	a.editorBase = sc
+	a.closeBarDraftInst()
 	a.status = ""
 	a.visual.sourceSig = ""
 	a.visual.iconOpen = false
@@ -57,6 +88,8 @@ func (a *app) newScript() {
 	a.editorID = id
 	a.editorRouteID = id
 	a.draft = store.Script{ID: id, Name: tr("新脚本"), Home: true, Source: engine.DefaultSourceFor(curLang()), Origin: store.OriginUser}
+	a.editorBase = store.Script{}
+	a.closeBarDraftInst()
 	a.status = tr("未保存")
 	a.visual.sourceSig = ""
 	a.visual.iconOpen = false
@@ -93,6 +126,8 @@ func (a *app) duplicateDraft() {
 	a.editorID = sc.ID
 	a.editorRouteID = sc.ID
 	a.draft = sc
+	a.editorBase = sc
+	a.closeBarDraftInst()
 	a.afterOpenTable()
 	a.invalidate(sc.ID)
 	a.status = tr("已复制，可以修改后保存")
@@ -130,6 +165,8 @@ func (a *app) saveDraft() {
 	if a.draft.IsBar() {
 		a.syncBarMenuBar()
 	}
+	a.editorBase = a.draft
+	a.closeBarDraftInst()
 	a.status = tr("已保存")
 }
 
@@ -629,7 +666,7 @@ func (a *app) componentDetailShell(compact bool) {
 		ui.Dynamic(func() {
 			a.trackUI()
 			cp := pal()
-			barSpec, _, _, barInstErr := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			barSpec, _, _, barInstErr := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
 			if useTopBar {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					sectionTitle(tr("编辑组件"))
@@ -671,7 +708,7 @@ func (a *app) componentDetailShell(compact bool) {
 			if compact {
 				ui.Dynamic(func() {
 					a.trackBarUI()
-					barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+					barSpec, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
 					barPl := a.barPlacement(a.draft.ID)
 					a.barPreviewStage(pal(), a.draft, barSpec, barSnap, barPl, true)
 				})
@@ -868,7 +905,7 @@ func (a *app) componentDetailShell(compact bool) {
 
 	preview := func() {
 		if a.draft.IsBar() {
-			barSpec, _, barSnap, _ := a.barSnapshotForTheme(a.draft, a.barPreviewTheme)
+			barSpec, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
 			barPl := a.barPlacement(a.draft.ID)
 			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
 			return

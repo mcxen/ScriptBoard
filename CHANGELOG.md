@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40
+
+- Component Hot-Reload & Theme Stability (`src/editor.go`, `src/bar_view.go`, `src/bar_manager.go`, `src/floating_bar.go`, `src/mcp_app.go`, `src/internal/bar/runtime.go`, `src/mcp_app_bar_test.go`):
+  - **Isolated Editor Draft Previews**: Added `barEditorSnapshot` and `editorBase` tracking so opening or editing a `.bar` component in `/edit/<id>` no longer replaces the live menu bar runtime in `a.barInsts` when `a.draft` differs from the saved store (including after MCP `bar_save` updates), eliminating the `retireBar` <-> `ensureBarInstance` infinite rebuild loop.
+  - **Live Surface Theme Lock & Clean Reactivity**: Prevented `SetTheme` (in-app preview override or light-mode views) from ping-ponging against `SetAppearance` on active `material="hud"` flyouts, desktop widgets, or floating bars. Removed view-time `bumpBarFor` mutation from `ensureBarInstance`, guarded stale `OnUpdate` callbacks, used atomic `CompareAndSwap` consumption for `renderQueued`, and made `menubar_show` snapshots quiet (`postQuiet`).
+
 ## 0.1.39
 
 - Component Stability (`src/internal/bar/runtime.go`, `src/internal/bar/vdom.go`, `src/bar_manager.go`, `src/bar_menubar.go`, `src/internal/bar/stability_test.go`):

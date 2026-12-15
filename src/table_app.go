@@ -235,6 +235,8 @@ func (a *app) newTable() {
 		ID: id, Name: tr("新数据表"), Kind: store.KindTable, Origin: store.OriginUser, Home: true,
 		Table: &store.Table{Columns: []string{tr("日期"), tr("数值")}, Rows: [][]string{{"", ""}}},
 	}
+	a.editorBase = store.Script{}
+	a.closeBarDraftInst()
 	a.afterOpenTable()
 	a.status = tr("未保存")
 }
