@@ -91,7 +91,9 @@ func (a *app) removeBarTray(id string) {
 }
 
 func (a *app) syncBarMenuBar() {
-	if a.win == nil {
+	// Placement edits and imports also call this on mobile, even though
+	// attach only initializes trays on desktop.
+	if a.win == nil || isMobile() {
 		return
 	}
 
@@ -118,7 +120,7 @@ func (a *app) syncBarMenuBar() {
 // components changes; a component that refreshes on a timer or a slow network
 // must not walk every component's tray, nor redraw the icons of the others.
 func (a *app) syncBarMenuBarFor(id string) {
-	if a.win == nil || id == "" {
+	if a.win == nil || isMobile() || id == "" {
 		return
 	}
 	sc, ok := a.store.Script(id)

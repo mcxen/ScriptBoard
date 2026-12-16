@@ -127,16 +127,18 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		a.bump()
 	})
 
-	inBar := a.componentInMenuBar(sc)
-	barLbl := tr("在菜单栏显示")
-	if inBar {
-		barLbl = tr("从菜单栏移除")
+	if !isMobile() {
+		inBar := a.componentInMenuBar(sc)
+		barLbl := tr("在菜单栏显示")
+		if inBar {
+			barLbl = tr("从菜单栏移除")
+		}
+		paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
+			close()
+			a.setComponentInMenuBar(sc, !inBar)
+			a.bump()
+		})
 	}
-	paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
-		close()
-		a.setComponentInMenuBar(sc, !inBar)
-		a.bump()
-	})
 
 	exportLbl := tr("导出脚本")
 	if sc.IsBar() {

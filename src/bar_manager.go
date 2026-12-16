@@ -570,6 +570,14 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 		return
 	}
 	mobilePlatform := isMobile()
+	var mobileSelected string
+	if mobilePlatform {
+		// Selection persists when the user leaves Menu Management. Do not
+		// keep refreshing a non-Home component merely because it was last open.
+		if path := a.router.Path(); path == "/bar" || strings.HasPrefix(path, "/bar/") {
+			mobileSelected = a.barSelectedID
+		}
+	}
 	for _, sc := range a.barScripts() {
 		pl := a.barPlacement(sc.ID)
 		if !pl.Enabled {
@@ -577,7 +585,7 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 		}
 		var active bool
 		if mobilePlatform {
-			active = sc.Home || sc.ID == a.barSelectedID
+			active = sc.Home || sc.ID == mobileSelected
 		} else {
 			active = pl.MenuBar || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut || sc.Home
 		}

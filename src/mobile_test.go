@@ -361,3 +361,157 @@ export function render() { return { title: "新体重", big: "60", sub: "", line
 		t.Fatalf("metaOf after source change = %q (err=%v), want 新体重", m2.Name, err)
 	}
 }
+
+func TestMobileTraySyncDoesNotStartBarRuntime(t *testing.T) {
+	caps.SetPlatform(caps.Mobile)
+	t.Cleanup(func() { caps.SetPlatform("") })
+
+	for _, tc := range []struct {
+		name string
+		sync func(*app, string)
+	}{
+		{"placement or import", func(a *app, _ string) { a.syncBarMenuBar() }},
+		{"component snapshot", func(a *app, id string) { a.syncBarMenuBarFor(id) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp(t)
+			sc, err := a.importBarSource(`<bar id="mobile-tray-fixture" title="Fixture"><script><![CDATA[
+				export default { render() { return { panel: h("Text", null, "Mobile fixture") }; } };
+			]]></script></bar>`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pl := a.barPlacement(sc.ID); !pl.Enabled || !pl.MenuBar {
+				t.Fatal("test must retain an enabled desktop placement")
+			}
+			a.win = new(mygo.Window) // Startup's desktop-only guard cannot protect a running app.
+			tc.sync(a, sc.ID)
+			a.win = nil
+			if a.barInsts[sc.ID] != nil {
+				t.Fatal("a mobile tray sync created a .bar instance")
+			}
+			a.refreshBar(sc.ID)
+			if a.barInsts[sc.ID] == nil {
+				t.Fatal("in-app refresh did not start the .bar runtime")
+			}
+		})
+	}
+}
+
+func TestMobileScriptMenuSyncDoesNotInitializeDesktopTrays(t *testing.T) {
+	caps.SetPlatform(caps.Mobile)
+	t.Cleanup(func() { caps.SetPlatform("") })
+	a := newTestApp(t)
+	a.win = new(mygo.Window)
+	a.syncMenuBar()
+	a.win = nil
+	if a.bars != nil || a.barSig != nil {
+		t.Fatal("mobile script menu sync initialized desktop tray state")
+	}
+}
+
+func TestMobileBarSchedulerIgnoresLastSelectionOutsideMenu(t *testing.T) {
+	caps.SetPlatform(caps.Mobile)
+	t.Cleanup(func() { caps.SetPlatform("") })
+	a := newTestApp(t)
+	sc, err := a.importBarSource(`<bar id="mobile-periodic-fixture" title="Fixture"><script><![CDATA[
+		export default { render() { return { panel: h("Text", null, "Periodic fixture") }; } };
+	]]></script></bar>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the worker offline without disabling the scheduler's own guard.
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.WaitIdle(time.Second)
+	a.set.Offline = false
+	last := map[string]time.Time{}
+	now := time.Now()
+
+	a.refreshBarsDue(now, last)
+	if !last[sc.ID].IsZero() {
+		t.Fatal("last-selected non-Home component was refreshed outside Menu Management")
+	}
+	a.router.Push("/bar/" + sc.ID)
+	a.setPaused(true)
+	a.refreshBarsDue(now, last)
+	if !last[sc.ID].IsZero() {
+		t.Fatal("component was refreshed while app was paused")
+	}
+	a.setPaused(false)
+	a.refreshBarsDue(now, last)
+	if last[sc.ID] != now {
+		t.Fatal("visible Menu Management component was not refreshed")
+	}
+	a.refreshBarsDue(now.Add(time.Second), last)
+	if last[sc.ID] != now {
+		t.Fatal("mobile component was refreshed before its next interval")
+	}
+
+	sc.Home = true
+	if err := a.store.SaveScript(sc); err != nil {
+		t.Fatal(err)
+	}
+	a.router.Back()
+	next := now.Add(24 * time.Hour)
+	a.refreshBarsDue(next, last)
+	if last[sc.ID] != next {
+		t.Fatal("Home component stopped refreshing after leaving Menu Management")
+	}
+	pl := a.barPlacement(sc.ID)
+	pl.Enabled = false
+	a.setBarPlacement(sc.ID, pl)
+	a.refreshBarsDue(next.Add(24*time.Hour), last)
+	if last[sc.ID] != next {
+		t.Fatal("disabled Home component was refreshed")
+	}
+}
+
+func TestMobileMenuPreviewInteractionSurvivesUnrelatedBarUpdate(t *testing.T) {
+	caps.SetPlatform(caps.Mobile)
+	t.Cleanup(func() { caps.SetPlatform("") })
+	a := newTestApp(t)
+	sc, err := a.importBarSource(`<bar id="mobile-interaction" title="Mobile interaction"><script><![CDATA[
+		let count = 0;
+		export default {
+			render() {
+				return { panel: h("Column", null,
+					h("Text", null, "Mobile count " + count),
+					h("Button", { onClick: () => { count++; $metrix.invalidate(); } }, "Increase count")) };
+			}
+		};
+	]]></script></bar>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.router.Push("/bar/" + sc.ID)
+	tt := ui.NewTester(a.view, 390, 844)
+	settle(tt)
+	inst := a.barInsts[sc.ID]
+	if inst == nil || !inst.WaitIdle(3*time.Second) {
+		t.Fatal("mobile preview did not finish initial rendering")
+	}
+	settle(tt)
+	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 440)
+	settle(tt)
+	ss := a.scrollState("bar:compact:" + sc.ID)
+	wantY := ss.Y()
+	if wantY <= 0 {
+		t.Fatal("expected mobile preview to scroll")
+	}
+	a.bumpBarFor("unrelated-component")
+	settle(tt)
+	if got := ss.Y(); got != wantY {
+		t.Fatalf("unrelated component update changed mobile scroll offset from %v to %v", wantY, got)
+	}
+	requireText(t, tt, "Mobile count 0")
+	click(t, tt, "Increase count")
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("mobile preview action did not finish")
+	}
+	settle(tt)
+	requireText(t, tt, "Mobile count 1")
+}

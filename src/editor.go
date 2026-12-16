@@ -552,10 +552,12 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				// Checked means "in the menu bar" — the same state the menu
 				// manager and the card show. It used to count the sidebars too,
 				// so unchecking it also switched off places it never showed.
-				inBar := a.componentInMenuBar(sc)
-				item(tr("在菜单栏显示"), inBar, func() {
-					a.setComponentInMenuBar(sc, !inBar)
-				})
+				if !isMobile() {
+					inBar := a.componentInMenuBar(sc)
+					item(tr("在菜单栏显示"), inBar, func() {
+						a.setComponentInMenuBar(sc, !inBar)
+					})
+				}
 				item(tr("在菜单管理中配置"), false, func() {
 					a.router.Push("/bar/" + sc.ID)
 				})
