@@ -221,6 +221,9 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				pick(&a.langIdx, func() {
 					a.set.Lang = []string{"", langZH, langEN, langJA, langRU}[a.langIdx]
 					setLang(a.set.Lang)
+					if a.set.UpdateSource == updateSourceAuto {
+						applyUpdateSource(updateSourceAuto)
+					}
 					for _, inst := range a.barInsts {
 						inst.SetLang(curLang())
 					}

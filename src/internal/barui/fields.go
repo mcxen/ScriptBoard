@@ -189,8 +189,9 @@ func renderField(node *bar.Node, opts RenderOptions, st renderState) {
 
 func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	table := bar.ParseTable(node.Props)
-	selected, hasSelection := PropString(node.Props, "selected")
-	sortKey, _ := PropString(node.Props, "sortKey")
+	selected := table.Selected
+	hasSelection := selected != ""
+	sortKey := table.Sort.Key
 	base := st.themeFor(th)
 	cell := func(column bar.TableColumn, text string, header bool) {
 		align, _ := parseAlign(column.Align)
@@ -202,7 +203,7 @@ func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		if header {
 			attrs = append(attrs, s.FontSize(11), s.FontWeight(600), s.TextColor(st.pal.TextMuted))
 			if sortKey != "" && column.Key == sortKey {
-				if propBool(node.Props, "sortDesc", false) {
+				if table.Sort.Descending {
 					text += " ↓"
 				} else {
 					text += " ↑"
@@ -210,21 +211,15 @@ func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			}
 		}
 		item := ui.Text(text).Style(attrs...)
-		if header && node.OnSortID != "" {
+		if header && column.Sortable && node.OnSortID != "" {
 			item.Style(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(base.Accent))).OnClick(func() {
 				opts.fireActionArg(node.OnSortID, column.Key)
 			})
 		}
 	}
 	rowStyle := []s.Attr{s.Width(s.Fill), s.Padding(6, 5), s.Gap(8), s.Align(s.Center), s.Radius(5)}
-	wrap := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(propBool(node.Props, "disabled", false))
-	applySizeProps(wrap, node.Props).Children(func() {
-		ui.Row().Style(rowStyle...).Children(func() {
-			for _, column := range table.Columns {
-				cell(column, column.Label, true)
-			}
-		})
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(st.pal.Border))
+	wrap := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(table.Disabled)
+	rows := func() {
 		for index, row := range table.Rows {
 			line := ui.Row().Key(fmt.Sprintf("row-%d-%s", index, row.ID)).Style(rowStyle...)
 			if hasSelection && selected == row.ID {
@@ -244,5 +239,26 @@ func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		if len(table.Rows) == 0 && table.Empty != "" {
 			ui.Text(table.Empty).Style(s.Padding(8, 5), s.FontSize(12), s.TextColor(st.pal.TextMuted))
 		}
+	}
+	applySizeProps(wrap, node.Props).Children(func() {
+		ui.Row().Style(rowStyle...).Children(func() {
+			for _, column := range table.Columns {
+				cell(column, column.Label, true)
+			}
+		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(st.pal.Border))
+		height, _ := PropFloat(node.Props, "height")
+		limit, _ := PropFloat(node.Props, "maxHeight")
+		if height <= 0 && limit <= 0 && !NodeFillsHeight(node) {
+			rows()
+			return
+		}
+		scroll := ui.ScrollView().Style(s.MinHeight(0), s.Grow(1), s.Shrink(1), s.Width(s.Fill))
+		if table.ScrollKey != "" && opts.ScrollState != nil {
+			if state := opts.ScrollState(opts.pageScrollKey("table:" + table.ScrollKey)); state != nil {
+				scroll.TrackScroll(state)
+			}
+		}
+		scroll.Children(rows)
 	})
 }

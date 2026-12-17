@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync/atomic"
+
+	"github.com/egoist/mygo"
 )
 
 // Supported languages: 中文 (zh), English (en), 日本語 (ja), and Русский (ru).
@@ -38,6 +40,18 @@ func setLang(choice string) {
 	}
 	lang.Store(resolved)
 	langSig.Set(resolved)
+	locale := ""
+	switch choice {
+	case langZH:
+		locale = "zh-Hans"
+	case langEN:
+		locale = "en"
+	case langJA:
+		locale = "ja"
+	case langRU:
+		locale = "ru"
+	}
+	mygo.App.SetLocale(locale)
 }
 
 func parseLocaleLang(v string) (string, bool) {
@@ -153,8 +167,8 @@ var zhMetaText = map[string]string{
 	"Current conditions, 12-hour and 6-day forecasts for any city, via Open-Meteo.": "通过 Open-Meteo 获取任意城市的实时天气、12 小时曲线与 6 日预报。",
 	"Location": "城市 / 坐标",
 	"City name, or coordinates such as 52.52,13.41.": "城市名或经纬度坐标（如 52.52,13.41）。",
-	"Units":            "单位",
-	"Metric (°C, km/h)": "公制 (°C, km/h)",
+	"Units":              "单位",
+	"Metric (°C, km/h)":  "公制 (°C, km/h)",
 	"Imperial (°F, mph)": "英制 (°F, mph)",
 }
 

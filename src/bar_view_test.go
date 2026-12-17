@@ -190,6 +190,55 @@ func TestBarImportAndInputsAndHomeCard(t *testing.T) {
 	requireText(t, tt, "Host: 127.0.0.1")
 }
 
+func TestMenuAndComponentManagementSplitAuthoringFromRuntime(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	src := `<bar id="split-manage" title="Split Manage" version="1.0.0">
+  <permissions>
+    <network origin="https://api.example.com" />
+    <cookies />
+  </permissions>
+  <inputs>
+    <input name="host" type="string" label="Host" default="localhost" />
+  </inputs>
+  <script><![CDATA[
+    export default {
+      render(env) {
+        return {
+          tray: { title: env.inputs.host },
+          panel: { type: "Text", children: ["Runtime output"] }
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	sc, err := a.importBarSource(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(a.view, 1280, 1000)
+	a.router.Push("/bar/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "显示位置")
+	requireText(t, tt, "输入参数")
+	requireText(t, tt, "来源")
+	absent(t, tt, "Cookie 会话", "联网权限", "在组件管理中编辑")
+	a.barSourceOpen = true
+	a.bump()
+	settle(tt)
+	requireText(t, tt, "在组件管理中编辑")
+	absent(t, tt, "Cookie 会话", "联网权限")
+
+	a.router.Push("/edit/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "显示位置")
+	requireText(t, tt, "输入参数")
+	requireText(t, tt, "来源")
+	requireText(t, tt, "Cookie 会话")
+	requireText(t, tt, "联网权限")
+}
+
 func TestMenuManageRegularScripts(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
@@ -502,7 +551,7 @@ func TestBarCookiesUIImportClearAndBadgeProgressEnglish(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.view, 1280, 1400)
-	a.router.Push("/bar/" + sc.ID)
+	a.router.Push("/edit/" + sc.ID)
 	settle(tt)
 	requireText(t, tt, "Session Panel")
 	requireText(t, tt, "Empty")

@@ -708,9 +708,8 @@ func (a *app) componentDetailShell(compact bool) {
 			if compact {
 				ui.Dynamic(func() {
 					a.trackBarUI()
-					barSpec, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
-					barPl := a.barPlacement(a.draft.ID)
-					a.barPreviewStage(pal(), a.draft, barSpec, barSnap, barPl, true)
+					_, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
+					a.barCardPreviewStage(pal(), a.draft, barSnap, true)
 				})
 			}
 		default:
@@ -731,7 +730,7 @@ func (a *app) componentDetailShell(compact bool) {
 					})
 				})
 			})
-			a.barInspectorSections(a.draft.ID)
+			a.barInspectorSections(a.draft.ID, true)
 		}
 	}
 
@@ -905,9 +904,8 @@ func (a *app) componentDetailShell(compact bool) {
 
 	preview := func() {
 		if a.draft.IsBar() {
-			barSpec, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
-			barPl := a.barPlacement(a.draft.ID)
-			a.barPreviewStage(p, a.draft, barSpec, barSnap, barPl, compact)
+			_, _, barSnap, _ := a.barEditorSnapshot(a.draft, a.barPreviewTheme)
+			a.barCardPreviewStage(pal(), a.draft, barSnap, compact)
 			return
 		}
 		meta, err := a.metaOf(a.draft)

@@ -165,19 +165,19 @@ func TestComponentPagesPreserveScrollOnBump(t *testing.T) {
 	}
 
 	// 2. /edit/{id} detail settings preserves form scroll across bumps & progressive disclosure.
-	a.router.Push("/edit/fx")
+	a.router.Push("/edit/sb-ping")
 	settle(tt)
 	tt.Scroll(ui.Point{X: 420, Y: 260}, 0, 180)
 	settle(tt)
-	formScroll := a.scrollState("edit:form:fx:0:0")
+	formScroll := a.scrollState("edit:form:sb-ping:0:0")
 	formY := formScroll.Y()
 	if formY <= 0 {
-		t.Fatalf("expected /edit/fx form pane to scroll down, got Y=%v (maxY=%v)", formY, formScroll.MaxY())
+		t.Fatalf("expected /edit/sb-ping form pane to scroll down, got Y=%v (maxY=%v)", formY, formScroll.MaxY())
 	}
 	a.bump()
 	settle(tt)
 	if got := formScroll.Y(); got != formY {
-		t.Fatalf("/edit/fx form scroll jumped after bump: got Y=%v, want %v", got, formY)
+		t.Fatalf("/edit/sb-ping form scroll jumped after bump: got Y=%v, want %v", got, formY)
 	}
 
 	// 3. /bar/{id} bar management preserves rail and inspector scroll across bumps.

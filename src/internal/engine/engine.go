@@ -20,6 +20,7 @@ import (
 	"github.com/MoeForge/moejs"
 
 	"scriptboard/src/internal/cmdrun"
+	"scriptboard/src/internal/controlmodel"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/notify"
 )
@@ -293,6 +294,34 @@ type Chart struct {
 	Bento *BentoSpec `json:"bento,omitempty"`
 }
 
+func (c *Chart) Model() (controlmodel.Chart, bool) {
+	if c == nil {
+		return controlmodel.Chart{}, false
+	}
+	series := c.Series
+	if len(series) == 0 && len(c.Panels) > 0 {
+		series = c.Panels[0].Series
+	}
+	if len(series) == 0 {
+		return controlmodel.Chart{}, false
+	}
+	modelSeries := make([]controlmodel.ChartSeries, 0, len(series))
+	for _, source := range series {
+		modelSeries = append(modelSeries, controlmodel.ChartSeries{
+			Name:   source.Name,
+			Color:  source.Color,
+			Values: source.Points,
+			Offset: source.Offset,
+			Dashed: source.Dashed,
+		})
+	}
+	kind := c.Type
+	if kind == "" {
+		kind = "line"
+	}
+	return controlmodel.Chart{Type: kind, Series: modelSeries}, true
+}
+
 // BentoSpec configures a nested "bento" dashboard component.
 type BentoSpec struct {
 	Theme       string           `json:"theme,omitempty"` // "" (inherit) | "dark" | "light"
@@ -546,18 +575,22 @@ type Progress struct {
 // Raw is how far the bar is full in percent, past 100 when the value is over
 // its maximum (a ring goes round a second time).
 func (p Progress) Raw() float64 {
-	pct := p.Value
-	if p.Max > 0 {
-		pct = p.Value / p.Max * 100
-	}
-	if pct != pct || pct < 0 {
-		return 0
-	}
-	return pct
+	return controlmodel.NewProgress(p.Value, p.Max).RawPercent
 }
 
 // Percent is how far the bar is full, 0 to 100.
 func (p Progress) Percent() float64 { return min(p.Raw(), 100) }
+
+func (p Progress) Model() controlmodel.Progress {
+	return controlmodel.NormalizeProgress(controlmodel.Progress{
+		Name:  p.Name,
+		Value: p.Value,
+		Max:   p.Max,
+		Unit:  p.Unit,
+		Color: p.Color,
+		To:    p.To,
+	})
+}
 
 // RingStyle styles a progressRing chart. Every field is optional, and the zero
 // value is the default ring.

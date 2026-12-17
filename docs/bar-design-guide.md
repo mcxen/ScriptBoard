@@ -160,10 +160,33 @@ panel: $ui.navStack(nav, routes, {
 - 只写 `preferredHeight` 已经能固定宿主窗口；加上 `stableSize: true` 后，渲染卡片也会填满该高度并把溢出内容放进滚动区，点击刷新不会改变菜单占用面积。
 - 所有子页面保持同一个 `preferredHeight`，切换列表/详情时也不会改变体积。
 
-图片在 `src` 变化时默认做 220ms 交叉淡入淡出：
+图片在 `src` 变化时默认做 220ms 交叉淡入淡出。
 
-- `fadeMs: 320` 调整时长；`contentTransition: false` 或 `noTransition: true` 关闭。
+- `fadeMs: 320` 调整时长。`contentTransition: false` 或 `noTransition: true` 关闭过渡。
 - 给会切换的 `Image` 加稳定 `key`（如 `key: "poster:" + movie.id`），这样新图未解码完成时会先保留旧图，解码后再淡入，不会闪成占位图。
+
+### 2.4 首页卡片、菜单面板与详情页
+
+同一次 `render(env)` 可以为不同位置返回独立布局，共用同一份任务状态。
+
+```js
+return {
+  tray: { title: "3/5" },
+  panel: h("Column", {padding: 16}, h("Text", {}, "正在导出"), h("Progress", {value: 3, max: 5})),
+  card: h("Column", {padding: 12}, h("Text", {}, "导出 3/5"), h("Progress", {percent: 60})),
+  detail: h("Text", {}, "已导出 3 个文件，还剩 2 个")
+};
+```
+
+- 首页和编辑器优先显示 `card`，未提供时使用 `panel`。首页保留用户设置的网格尺寸，内容超出时可以滚动。
+- 菜单栏浮窗、停靠面板和桌面悬浮窗使用 `panel`。弹窗尺寸由 `panel` 根节点控制。详情页优先使用 `detail`，其次使用 `panel`，仅提供卡片时显示 `card`。
+- `bar_preview({surface:"card"})` 预览首页卡片，默认预览 `panel`。为不同位置的可交互控件设置唯一的 `key`，便于 MCP 操作。
+
+`.bar` 控件支持以下属性。
+
+- `Progress` 接受 `value` / `max` 或 `percent`。可设置 `segments`、`color`、`toColor` 和 `ariaLabel`。总量未知时用 `indeterminate: true` 显示动态指示。
+- `Table` 通过 `sortKey`、`sortDesc` 和 `selected` 显示排序和选中状态。处理 `onSort` 时由脚本更新行顺序。设置 `height` 或 `maxHeight` 后，表头固定，`scrollKey` 或 `key` 用于记住每页的滚动位置。
+- `Chart` 接受数值数组或 `{x, y}` 点数组。用 `xDomain`、`yDomain` 指定坐标范围，用 `referenceLine` 设置参考线。
 
 ---
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"scriptboard/src/internal/controlmodel"
 )
 
 // WidgetCategory groups component types by their visual and data role.
@@ -34,6 +36,21 @@ type TableSpec struct {
 	Searchable bool          `json:"searchable,omitempty"` // show filter input in full view
 	Compact    int           `json:"compact,omitempty"`    // max rows on medium card (0 defaults to 4)
 	Striped    bool          `json:"striped,omitempty"`    // subtle alternating row shading
+}
+
+func (spec TableSpec) ModelColumns() []controlmodel.TableColumn {
+	columns := make([]controlmodel.TableColumn, len(spec.Columns))
+	for index, source := range spec.Columns {
+		columns[index] = controlmodel.TableColumn{
+			Key:      fmt.Sprintf("col-%d", index+1),
+			Label:    source.Title,
+			Align:    source.Align,
+			Format:   source.Format,
+			Weight:   float64(max(1, source.Width)),
+			Sortable: true,
+		}
+	}
+	return columns
 }
 
 // WidgetCapabilities declares the host behaviors supported by a component type.

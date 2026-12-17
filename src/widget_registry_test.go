@@ -86,6 +86,14 @@ func TestAdaptResultForSwappableTypes(t *testing.T) {
 
 func TestTableWidgetSortFilterAndCopy(t *testing.T) {
 	a := newTestApp(t)
+	for _, title := range []string{"Value", ""} {
+		state := a.tableWidgetStateOf("duplicate:"+title, &engine.TableSpec{
+			Columns: []engine.TableColumn{{Title: title}, {Title: title}}, SortBy: 2, Desc: true,
+		})
+		if state.sortCol != 1 || !state.desc {
+			t.Fatalf("default sort for duplicate headers: %+v", state)
+		}
+	}
 	var copied string
 	oldCopy := copyText
 	copyText = func(s string) { copied = s }

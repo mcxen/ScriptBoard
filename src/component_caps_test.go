@@ -44,7 +44,8 @@ func TestCookieManagerVisibility(t *testing.T) {
 				if !tester.HasText(sc.Name) && !tester.HasText("来源") && !tester.HasText("高级设置") {
 					t.Fatalf("missing component on %s: %v", route, tester.Texts())
 				}
-				if tester.HasText("管理 Cookie") != test.visible || tester.HasText("Cookie 会话") != test.visible {
+				wantCookies := test.visible && route == "/edit/"
+				if tester.HasText("管理 Cookie") != wantCookies || tester.HasText("Cookie 会话") != wantCookies {
 					t.Fatalf("unexpected cookie controls on %s: %v", route, tester.Texts())
 				}
 			}

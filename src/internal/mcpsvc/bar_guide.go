@@ -95,7 +95,8 @@ ScriptBoard's flagship visual aesthetic combines **Paper & Ink restraint** with 
 
 Export default object:
 - §async scheduled(env)§ (optional): runs on startup, §refresh§ timer, user refresh, and input/cookie updates. Call §$metrix.invalidate()§ when state updates.
-- §render(env)§ (required): synchronous function returning §{ tray, panel, detail }§. §detail§ is optional: when present it becomes the component's full-window detail page (open it with §$metrix.openDetail()§ or the Menu Bar Manager's full-view action). Its root is any VDOM node, so a component can ship custom statistics, charts, calendars and focused sub-views instead of a generic panel.
+- §render(env)§ returns §{ tray, panel, card, detail }§ synchronously. Home and the editor use the optional §card§, falling back to §panel§. Menu and desktop windows use §panel§. Preview Home with §bar_preview({surface:"card"})§. Give controls unique keys across outputs for MCP actions.
+- The optional §detail§ becomes the full-window page opened by §$metrix.openDetail()§. Without it the page shows §panel§, or §card§ for a card-only widget.
 - §env§ fields:
   - §env.inputs§: typed map of resolved §<inputs>§ (§number§ parsed to number, §boolean§ to bool, others string).
   - §env.lang§: §"zh"§ or §"en"§.

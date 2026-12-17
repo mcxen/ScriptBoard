@@ -124,10 +124,14 @@ func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, actio
 
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
 	key := surface + ":bar:" + id
-	if page := barui.PanelPageKey(snap); page != "" {
+	node := snap.Panel
+	if surface == "home" {
+		node = snap.CardNode()
+	}
+	node = barui.NodeSizing(node).Content(node)
+	if page := barui.NodePageKey(node); page != "" {
 		key += ":" + page
 	}
-	node := barui.PanelSizing(snap).Content(snap.Panel)
 	render := func() {
 		if node != nil {
 			a.barRenderNode(node, th, "barui:"+id+":"+surface, a.barInsts[id].ActionsFor(snap))

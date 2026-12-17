@@ -179,11 +179,9 @@ func scale(ch *engine.Chart, fallback mygostyle.Color, dark bool) scaled {
 			widen(cd.L)
 			widen(cd.H)
 		}
-	} else {
-		for _, sr := range ch.Series {
-			for _, v := range sr.Points {
-				widen(v)
-			}
+	} else if model, ok := ch.Model(); ok {
+		if modelLo, modelHi, hasRange := model.ValueRange(); hasRange {
+			lo, hi = modelLo, modelHi
 		}
 	}
 	if math.IsInf(lo, 1) {

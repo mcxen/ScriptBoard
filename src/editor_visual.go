@@ -168,9 +168,7 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 	if a.visual.cfg != nil && !ro {
 		a.visualComponentEditor(compact)
 		if draftMetaErr == nil && draftMeta.Menubar {
-			_, vals := a.viewOf(draftKey, draftMeta.Dims)
-			st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
-			a.scriptMenuPlacementSection(p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
+			a.componentPlacementSummary(p, a.draft.ID)
 		}
 		return
 	}
@@ -194,9 +192,7 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 	a.visualBasicFields(ro)
 
 	if draftMetaErr == nil && draftMeta.Menubar {
-		_, vals := a.viewOf(draftKey, draftMeta.Dims)
-		st := a.ensure(a.runKeyOf(draftKey, a.draft, draftMeta, vals), a.draft, vals)
-		a.scriptMenuPlacementSection(p, a.draft, st.res, a.scriptDockPlacement(a.draft.ID), a.menuBarOn(a.draft.ID))
+		a.componentPlacementSummary(p, a.draft.ID)
 	}
 	target, needed := scriptCookieTarget(draftMeta)
 	a.componentCookiesSection(p, a.draft.ID, target, needed)

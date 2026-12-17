@@ -512,7 +512,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 				_ = a.ensureRev().Get()
 				previewStage()
 			})
-			a.barInspectorSections(sc.ID)
+			a.barInspectorSections(sc.ID, false)
 		})
 		return
 	}
@@ -532,16 +532,37 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		}, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:"+sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
-					a.barInspectorSections(sc.ID)
+					a.barInspectorSections(sc.ID, false)
 				})
 			})
 		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
-// barPreviewStage renders the themed interactive preview stage for a .bar component.
-func (a *app) barPreviewStage(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, compact bool) {
-	a.barPreviewStageWithMeta(p, sc, sp, snap, pl, "", compact)
+func (a *app) barCardPreviewStage(p palette, sc store.Script, snap bar.Snapshot, compact bool) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Text(tr("首页卡片样式")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
+		ui.Spacer()
+		a.barThemeSwitcher(p)
+	})
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+		if !a.barPlacement(sc.ID).Enabled {
+			hint(tr("组件已停用：打开后才会出现在设定的位置"))
+			return
+		}
+		width := float32(300)
+		if compact {
+			width = min(width, max(160, a.width-64))
+		}
+		opts := a.barRenderOptions("barui:"+sc.ID+":edit-card", snap.CardNode(), a.barStageInst(sc).ActionsFor(snap))
+		opts.Width = width
+		snap.Panel = snap.CardNode()
+		if snap.Panel == nil && snap.Error == "" && snap.Tray != nil {
+			hint(tr("暂无数据"))
+			return
+		}
+		barui.RenderPanel(snap, barThemeFor(a.barPreviewTheme), opts)
+	})
 }
 
 func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool) {
@@ -601,10 +622,10 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 	})
 }
 
-func (a *app) barInspectorSections(scID string) {
+func (a *app) barInspectorSections(scID string, editing bool) {
 	resolveSpec := func() (store.Script, bar.Spec, bool) {
 		curSC, ok := a.store.Script(scID)
-		if !ok && a.draft.ID == scID {
+		if !ok && editing && a.draft.ID == scID {
 			curSC, ok = a.draft, true
 		}
 		if !ok {
@@ -635,12 +656,16 @@ func (a *app) barInspectorSections(scID string) {
 			enabled: pl.Enabled,
 		}
 	}, func(k barPlacementKey) {
-		// The section stays visible when the component is stopped: the user
-		// still needs to see where it is set to appear, and to change that.
-		if _, _, ok := resolveSpec(); ok {
+		if !editing {
 			a.barPlacementSection(pal(), scID, a.barPlacement(scID))
 		}
 	})
+	if editing {
+		ui.Dynamic(func() {
+			a.trackUI()
+			a.componentPlacementSummary(pal(), scID)
+		})
+	}
 
 	type barInputsKey struct {
 		skin   string
@@ -679,6 +704,16 @@ func (a *app) barInspectorSections(scID string) {
 			return
 		}
 		cp := pal()
+		if !editing {
+			version := curSp.Version
+			if version == "" {
+				version = "1.0.0"
+			}
+			a.componentSourceSummary(cp, curSC, version, ".bar", trMeta(curSp.Description), func() {
+				a.refreshBar(curSC.ID)
+			})
+			return
+		}
 		if len(curSp.Credentials) > 0 {
 			a.barCredentialsSection(cp, curSC.ID, curSp)
 		}
@@ -690,6 +725,29 @@ func (a *app) barInspectorSections(scID string) {
 		a.trackBarComponentUI(scID)
 		_ = a.ensureRev().Get()
 		a.barDebugSection(pal(), scID)
+	})
+}
+
+func (a *app) componentPlacementSummary(p palette, id string) {
+	sc, ok := a.store.Script(id)
+	if !ok {
+		return
+	}
+	if !sc.IsBar() {
+		if meta, err := a.metaOf(sc); err != nil || !meta.Menubar {
+			return
+		}
+	}
+	status, _ := a.componentStatus(sc)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("显示位置")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Text(status).Style(s.FontSize(fsSmall), s.TextColor(p.text), s.Grow(1), s.MinWidth(80), s.SingleLine(true), s.Ellipsis("…")).Tooltip(status)
+			btn(tr("在菜单管理中配置")).OnClick(func() {
+				a.router.Push("/bar/" + id)
+				a.bump()
+			})
+		})
 	})
 }
 
@@ -1215,6 +1273,43 @@ func (a *app) resetCookieEditor(id string) {
 	a.barCookieURL = ""
 	a.barCookieInput = ""
 	a.barCookieNote = ""
+}
+
+func (a *app) componentSourceSummary(p palette, sc store.Script, version, kind, description string, refresh func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
+		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Textf("%s · v%s", originLabel(a.originOf(sc)), version).
+					Style(s.FontSize(fsSmall), s.FontWeight(500), s.Grow(1), s.MinWidth(0))
+				chip(kind, p.muted, p.chip)
+				toggleLbl := tr("展开")
+				if a.barSourceOpen {
+					toggleLbl = tr("收起")
+				}
+				btn(toggleLbl).OnClick(func() {
+					a.barSourceOpen = !a.barSourceOpen
+					a.bump()
+				})
+			})
+			if !a.barSourceOpen {
+				return
+			}
+			if description != "" {
+				ui.Text(description).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(2, 0, 0, 0)).Children(func() {
+				btn(tr("在组件管理中编辑")).OnClick(func() {
+					a.router.Push("/edit/" + sc.ID)
+					a.bump()
+				})
+				ui.Spacer()
+				if refresh != nil {
+					a.refreshGhostButton("component-src-ref:"+sc.ID, sc.ID, refresh)
+				}
+			})
+		})
+	})
 }
 
 // componentCookiesSection renders the unified Cookie session manager for both
@@ -1988,44 +2083,13 @@ func (a *app) scriptMenuInspectorSplit(p palette, scID string) {
 			return
 		}
 		cp := pal()
-		target, needed := scriptCookieTarget(meta)
-		a.componentCookiesSection(cp, curSC.ID, target, needed)
 		ver := meta.Version
 		if ver == "" {
 			ver = "1.0"
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			ui.Text(tr("来源")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(cp.muted))
-			ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(cp.card), s.BorderWidth(1), s.BorderColor(cp.border), s.Padding(12), s.Gap(8)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Textf("%s · v%s", originLabel(a.originOf(curSC)), ver).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Grow(1), s.MinWidth(0))
-					chip(tr("脚本"), cp.muted, cp.chip)
-					toggleLbl := tr("展开")
-					if a.barSourceOpen {
-						toggleLbl = tr("收起")
-					}
-					btn(toggleLbl).OnClick(func() {
-						a.barSourceOpen = !a.barSourceOpen
-						a.bump()
-					})
-				})
-				if !a.barSourceOpen {
-					return
-				}
-				if meta.Description != "" {
-					ui.Text(meta.Description).Style(s.FontSize(fsTiny), s.TextColor(cp.muted))
-				}
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-					btn(tr("在组件管理中编辑")).OnClick(func() {
-						a.router.Push("/edit/" + curSC.ID)
-					})
-					ui.Spacer()
-					a.refreshGhostButton("sc-src-ref:"+curSC.ID, curSC.ID, func() {
-						a.refreshScript(curSC)
-						a.syncMenuBar()
-					})
-				})
-			})
+		a.componentSourceSummary(cp, curSC, ver, tr("脚本"), trMeta(meta.Description), func() {
+			a.refreshScript(curSC)
+			a.syncMenuBar()
 		})
 		a.scriptDebugSection(cp, curSC, st)
 	})

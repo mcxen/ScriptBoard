@@ -60,7 +60,7 @@ func updateSourceName(s string) string {
 func newUpdateHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: netproxy.Transport(),
+		Transport: localizedUpdateTransport{netproxy.Transport()},
 	}
 }
 
@@ -109,7 +109,9 @@ func updateHTTPGet(ctx context.Context, url string, timeout time.Duration) (io.R
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "scriptboard/"+versionString())
-	resp, err := (&http.Client{Transport: netproxy.Transport()}).Do(req)
+	client := newUpdateHTTPClient()
+	client.Timeout = 0
+	resp, err := client.Do(req)
 	if err != nil {
 		cancel()
 		return nil, err

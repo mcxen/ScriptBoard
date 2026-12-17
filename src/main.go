@@ -52,7 +52,7 @@ func main() {
 	// daily, and shows the release notes with Install / Later / Skip. Builds
 	// that cannot update themselves (development builds, a package manager's
 	// install) never check.
-	mygo.Use(updater.New(updater.Options{Language: curLang()}))
+	mygo.Use(updater.New(updater.Options{}))
 	mygo.App.OnSaveState(a.encodeAppState)
 	var pendingLink string
 	mygo.App.OnOpenURL(func(raw string) {

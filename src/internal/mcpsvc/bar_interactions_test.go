@@ -13,6 +13,47 @@ import (
 	"scriptboard/src/internal/notify"
 )
 
+func TestBarCardPreviewAndAction(t *testing.T) {
+	server := Server{DataDir: t.TempDir(), ReadOnly: func() bool { return true }}
+	args := map[string]any{
+		"source": `<bar id="card-test"><script><![CDATA[
+			let count = 0;
+			export default { render() { return {
+				panel: h("Text", {preferredWidth: 330}, "Panel"),
+				card: h("Column", {preferredWidth: 256}, h("Text", {}, "Card " + count),
+					h("Button", {key:"increment", onClick:()=>{count++}}, "Add"))
+			} } }
+		]]></script></bar>`,
+		"outputDir": t.TempDir(), "offline": true, "surface": "card",
+		"steps": []map[string]any{{"key": "increment"}},
+	}
+	for _, tool := range []string{"bar_check", "bar_run", "bar_preview"} {
+		out, failed := callMCPTool(t, server, tool, args)
+		var result struct {
+			Width                 int
+			PanelTexts, CardTexts []string
+			Preview               struct{ CardTexts []string }
+		}
+		if failed || json.Unmarshal([]byte(out), &result) != nil {
+			t.Fatalf("%s: %s", tool, out)
+		}
+		switch tool {
+		case "bar_check":
+			if !strings.Contains(strings.Join(result.Preview.CardTexts, " "), "Card 0") {
+				t.Fatal(out)
+			}
+		case "bar_run":
+			if !strings.Contains(strings.Join(result.CardTexts, " "), "Card 1") {
+				t.Fatal(out)
+			}
+		case "bar_preview":
+			if result.Width != 256 || !strings.Contains(strings.Join(result.PanelTexts, " "), "Card 1") {
+				t.Fatal(out)
+			}
+		}
+	}
+}
+
 func TestTaskBoardSandbox(t *testing.T) {
 	tpl, _ := bar.TemplateByID("task-board")
 	srv := Server{DataDir: t.TempDir(), ReadOnly: func() bool { return true }}

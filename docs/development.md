@@ -274,7 +274,7 @@ export function meta() {
 
 ## 发布流程（给维护者）
 
-1. 更新 `mygo.json` 的 `version`、`CHANGELOG.md` 的 `## <版本>` 章节及官网版本号。
+1. 更新 `mygo.json` 的 `version`、`CHANGELOG.md` 的 `## <版本>` 章节及官网版本号。更新说明使用 Markdown 语言段落：`### 简体中文`、`### English`、`### 日本語`、`### Русский`。`mygo build` 会把整段写入更新清单，应用启动器按当前界面语言截取对应段落，找不到时回退 English。
 2. 首次初始化密钥对：`go tool mygo keygen -o <dir>`，将公钥写入 `mygo.json`，私钥存入 GitHub Secrets（`MYGO_UPDATER_PRIVATE_KEY`）。
 3. 打标签并推送：`git tag v0.x.y && git push origin v0.x.y`。
 4. `.github/workflows/release.yml` 自动执行：单测 → 创建草稿 Release → 构建并签名上传 macOS（universal）、Windows（amd64/arm64）、Linux（amd64/arm64）与 `update-*.json` → 校验资产完整性 → 公开发布并追加 `tvv.tw` 镜像链接（Android APK 为独立作业）。

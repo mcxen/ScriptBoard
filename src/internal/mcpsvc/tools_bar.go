@@ -143,6 +143,7 @@ func barTools() []Tool {
 				"id":                str("saved .bar component id (optional if source is provided)"),
 				"lang":              str("zh or en (default zh)"),
 				"theme":             str("both (default), light, or dark"),
+				"surface":           str("panel (default) or card (Home, falls back to panel)"),
 				"scale":             intProp("render scale factor 1..3 (default 2)"),
 				"width":             intProp("optional width override in DIP (220..640)"),
 				"height":            intProp("optional height override in DIP (120..960)"),
@@ -423,6 +424,8 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 				"detail":     snap.Detail,
 				"tray":       snap.Tray,
 				"panel":      snap.Panel,
+				"card":       snap.Card,
+				"cardTexts":  extractBarTexts(snap.Card),
 				"panelTexts": extractBarTexts(snap.Panel),
 				"logs":       snap.Logs,
 			},
@@ -1434,6 +1437,8 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 		"trayIcon":      runTrayIcon,
 		"panelSize":     barui.PanelSizing(snap),
 		"panel":         snap.Panel,
+		"card":          snap.Card,
+		"cardTexts":     extractBarTexts(snap.Card),
 		"detail":        snap.Detail,
 		"notifications": sb.Notifications(),
 		"steps":         sb.Steps,
@@ -1454,6 +1459,13 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 }
 
 func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
+	surface, _ := a["surface"].(string)
+	if surface == "" {
+		surface = "panel"
+	}
+	if surface != "panel" && surface != "card" {
+		return "", true, fmt.Errorf("unknown preview surface %q (panel or card)", surface)
+	}
 	themeMode := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "both"))))
 	wantLight := themeMode == "both" || themeMode == "light" || themeMode == ""
 	wantDark := themeMode == "both" || themeMode == "dark" || themeMode == ""
@@ -1502,6 +1514,19 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	if safeID == "" {
 		safeID = "bar-preview"
 	}
+	material := sb.Spec.Material
+	if surface == "card" {
+		safeID += "-card"
+		material = ""
+	}
+	previewSnapshot := func() bar.Snapshot {
+		snap := sb.Instance.Snapshot()
+		if surface == "card" {
+			snap.Panel = snap.CardNode()
+			snap.Card = nil
+		}
+		return snap
+	}
 
 	var darkPath, lightPath string
 	var primaryRes barui.PreviewResult
@@ -1515,13 +1540,13 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	if wantDark {
 		sb.Instance.SetAppearance("dark", false)
 		sb.Instance.WaitIdle(sb.Timeout)
-		snap := sb.Instance.Snapshot()
+		snap := previewSnapshot()
 		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
 			Dark:             true,
 			Width:            width,
 			Height:           height,
 			Scale:            scale,
-			Material:         sb.Spec.Material,
+			Material:         material,
 			ImageCacheDir:    cacheDir,
 			LoadRemoteImages: !offline,
 		})
@@ -1540,13 +1565,13 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	if wantLight {
 		sb.Instance.SetAppearance("light", false)
 		sb.Instance.WaitIdle(sb.Timeout)
-		snap := sb.Instance.Snapshot()
+		snap := previewSnapshot()
 		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
 			Dark:             false,
 			Width:            width,
 			Height:           height,
 			Scale:            scale,
-			Material:         sb.Spec.Material,
+			Material:         material,
 			ImageCacheDir:    cacheDir,
 			LoadRemoteImages: !offline,
 		})
@@ -1621,6 +1646,7 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 		"settled":        sb.Settled,
 		"actionInvoked":  sb.ActionInvoked,
 		"darkPath":       darkPath,
+		"surface":        surface,
 		"lightPath":      lightPath,
 		"trayIconPath":   trayIconPath,
 		"trayIcon":       trayIconInfo,

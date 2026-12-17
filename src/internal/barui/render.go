@@ -15,6 +15,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
+	"scriptboard/src/internal/controlmodel"
 )
 
 // Theme carries resolved semantic palette tokens for rendering a .bar virtual
@@ -988,18 +989,10 @@ func renderBadge(n *bar.Node, th Theme, st renderState) {
 
 func renderProgress(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
-	val, _ := PropFloat(props, "value")
-	maxVal, hasMax := PropFloat(props, "max")
-	if !hasMax || maxVal <= 0 {
-		maxVal = 100
-	}
-	frac := val / maxVal
-	if frac < 0 {
-		frac = 0
-	} else if frac > 1 {
-		frac = 1
-	}
-	pct := frac * 100
+	progress := controlmodel.ParseProgress(props)
+	frac := float32(progress.Fraction)
+	pct := float32(progress.Percent)
+	accessibilityLabel := progress.AccessibilityLabel()
 
 	style, _ := PropString(props, "style")
 	style = strings.ToLower(strings.TrimSpace(style))
@@ -1038,14 +1031,16 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 		trackCol = th.Resolve(tc, colortheme.RoleSurface, st.pal, st.rawColor, trackCol)
 	}
 
-	if style == "segmented" {
-		segs := 10
-		if sv, ok := PropFloat(props, "segments"); ok && sv >= 2 {
-			segs = int(sv)
-			if segs > 24 {
-				segs = 24
-			}
+	if progress.Indeterminate {
+		track := ui.ProgressBar(-1.0).Label(accessibilityLabel).Style(mygostyle.Height(h), mygostyle.Radius(rad), mygostyle.Background(trackCol), mygostyle.TextColor(fillCol))
+		if propBool(props, "fillWidth", true) {
+			track.Style(mygostyle.Width(mygostyle.Fill))
 		}
+		applySizeProps(track, props)
+		return
+	}
+	if style == "segmented" {
+		segs := progress.Segments
 		lit := int(math.Round(float64(frac) * float64(segs)))
 		_, hasToCol := PropString(props, "toColor")
 		animateSeg := propBool(props, "animate", false)
@@ -1053,7 +1048,7 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 		if propBool(props, "fillWidth", true) {
 			rowAttrs = append(rowAttrs, mygostyle.Width(mygostyle.Fill))
 		}
-		row := applySizeProps(ui.Row().Style(rowAttrs...), props)
+		row := applySizeProps(ui.Row().Style(rowAttrs...), props).Role(ui.RoleProgress).Range(0, 100, pct).Label(accessibilityLabel)
 		row.Children(func() {
 			for i := 0; i < segs; i++ {
 				col := trackCol
@@ -1087,7 +1082,7 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 		if propBool(props, "fillWidth", true) {
 			boxAttrs = append(boxAttrs, mygostyle.Width(mygostyle.Fill))
 		}
-		box := applySizeProps(ui.Box().Style(boxAttrs...), props)
+		box := applySizeProps(ui.Box().Style(boxAttrs...), props).Role(ui.RoleProgress).Range(0, 100, pct).Label(accessibilityLabel)
 		box.Draw(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 12 || r.H <= 6 {
 				return
@@ -1144,7 +1139,7 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 	if propBool(props, "fillWidth", true) {
 		trackAttrs = append(trackAttrs, mygostyle.Width(mygostyle.Fill))
 	}
-	track := applySizeProps(ui.Box().Style(trackAttrs...), props)
+	track := applySizeProps(ui.Box().Style(trackAttrs...), props).Role(ui.RoleProgress).Range(0, 100, pct).Label(accessibilityLabel)
 	track.Children(func() {
 		if pct > 0 {
 			barAttrs := []mygostyle.Attr{
@@ -1168,17 +1163,7 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 
 func renderRing(n *bar.Node, th Theme, st renderState) {
 	props := n.Props
-	val, _ := PropFloat(props, "value")
-	maxVal, hasMax := PropFloat(props, "max")
-	if !hasMax || maxVal <= 0 {
-		maxVal = 100
-	}
-	frac := float64(val / maxVal)
-	if frac < 0 {
-		frac = 0
-	} else if frac > 1 {
-		frac = 1
-	}
+	frac := controlmodel.ParseProgress(props).Fraction
 
 	size := float32(74)
 	if sv, ok := PropFloat(props, "size"); ok && sv >= 28 {
@@ -1604,63 +1589,32 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 	if v, ok := PropFloat(props, "height"); ok && v > 0 {
 		h = v
 	}
-	kind := strings.ToLower(strings.TrimSpace(asPropStr(props["type"])))
-	if kind == "" {
-		kind = "line"
-	}
+	chartModel := controlmodel.ParseChart(props)
+	kind := chartModel.Type
 
-	type chartPt struct{ x, y float64 }
 	type chartSeries struct {
 		col      mygostyle.Color
 		fillFrom float32
 		fillTo   float32
 		hasFill  bool
-		pts      []chartPt
+		pts      []controlmodel.ChartPoint
+		dashed   bool
 	}
 	var allSeries []chartSeries
-	if rawList, ok := props["series"].([]any); ok {
-		for _, item := range rawList {
-			sm, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			col := baseTh.Accent
-			if cs, ok := PropString(sm, "color"); ok {
-				col = th.Resolve(cs, colortheme.RoleAccent, st.pal, st.rawColor, col)
-			}
-			cs := chartSeries{col: col}
-			if fm, ok := sm["fill"].(map[string]any); ok {
-				cs.hasFill = true
-				if f0, ok := PropFloat(fm, "from"); ok {
-					cs.fillFrom = f0
-				} else {
-					cs.fillFrom = 0.18
-				}
-				if f1, ok := PropFloat(fm, "to"); ok {
-					cs.fillTo = f1
-				}
-			} else if kind == "area" || kind == "sparkline" {
-				cs.hasFill = true
-				cs.fillFrom = 0.18
-				cs.fillTo = 0
-			}
-			if rawPts, ok := sm["points"].([]any); ok {
-				for _, rp := range rawPts {
-					pm, ok := rp.(map[string]any)
-					if !ok {
-						continue
-					}
-					x, okX := toFloat64(pm["x"])
-					y, okY := toFloat64(pm["y"])
-					if okX && okY && !math.IsNaN(x) && !math.IsNaN(y) {
-						cs.pts = append(cs.pts, chartPt{x, y})
-					}
-				}
-			}
-			if len(cs.pts) > 0 {
-				allSeries = append(allSeries, cs)
-			}
+	for _, source := range chartModel.Series {
+		col := baseTh.Accent
+		if source.Color != "" {
+			col = th.Resolve(source.Color, colortheme.RoleAccent, st.pal, st.rawColor, col)
 		}
+		cs := chartSeries{
+			col:      col,
+			pts:      source.Points,
+			dashed:   source.Dashed,
+			fillFrom: float32(source.FillFrom),
+			fillTo:   float32(source.FillTo),
+			hasFill:  source.FillFrom > 0 || source.FillTo > 0 || kind == "area" || kind == "sparkline",
+		}
+		allSeries = append(allSeries, cs)
 	}
 
 	strokeW := float32(2)
@@ -1683,42 +1637,30 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 	}
 
 	xMin, xMax := math.Inf(1), math.Inf(-1)
-	yMin, yMax := math.Inf(1), math.Inf(-1)
 	for _, s := range allSeries {
 		for _, pt := range s.pts {
-			xMin = math.Min(xMin, pt.x)
-			xMax = math.Max(xMax, pt.x)
-			yMin = math.Min(yMin, pt.y)
-			yMax = math.Max(yMax, pt.y)
+			xMin = math.Min(xMin, pt.X)
+			xMax = math.Max(xMax, pt.X)
 		}
 	}
-	var hasRef bool
-	var refVal float64
+	yMin, yMax, hasYRange := chartModel.ValueRange()
+	if !hasYRange {
+		yMin, yMax = 0, 1
+	}
+	hasRef := chartModel.ReferenceLine != nil
+	refVal := 0.0
 	refCol := baseTh.Warning.Alpha(0.65)
-	if rf, ok := toFloat64(props["referenceLine"]); ok {
-		hasRef, refVal = true, rf
-	} else if rm, ok := props["referenceLine"].(map[string]any); ok {
-		if v, ok := toFloat64(rm["value"]); ok {
-			hasRef, refVal = true, v
-			if cs, ok := PropString(rm, "color"); ok {
-				refCol = th.Resolve(cs, colortheme.RoleAccent, st.pal, st.rawColor, refCol).Alpha(0.75)
-			}
-		}
-	}
 	if hasRef {
-		yMin = math.Min(yMin, refVal)
-		yMax = math.Max(yMax, refVal)
+		refVal = chartModel.ReferenceLine.Value
+		if chartModel.ReferenceLine.Color != "" {
+			refCol = th.Resolve(chartModel.ReferenceLine.Color, colortheme.RoleAccent, st.pal, st.rawColor, refCol).Alpha(0.75)
+		}
 	}
 
-	if xd, ok := props["xDomain"].([]any); ok && len(xd) >= 2 {
-		if a, ok1 := toFloat64(xd[0]); ok1 {
-			xMin = a
-		}
-		if b, ok2 := toFloat64(xd[1]); ok2 {
-			xMax = b
-		}
+	if chartModel.XDomain.Set {
+		xMin, xMax = chartModel.XDomain.Min, chartModel.XDomain.Max
 	}
-	if kind == "bar" && yMin > 0 {
+	if !chartModel.YDomain.Set && kind == "bar" && yMin > 0 {
 		yMin = 0
 	}
 	xSpan := xMax - xMin
@@ -1730,7 +1672,7 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 		yMin -= 1
 		yMax += 1
 		ySpan = 2
-	} else {
+	} else if !chartModel.YDomain.Set {
 		pad := ySpan * 0.14
 		if kind != "bar" {
 			yMin -= pad
@@ -1739,11 +1681,14 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 		ySpan = yMax - yMin
 	}
 
+	if chartModel.XDomain.Set || chartModel.YDomain.Set {
+		box.Style(mygostyle.Overflow(mygostyle.Clip))
+	}
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 1 || r.H <= 1 {
 			return
 		}
-		if hasRef {
+		if hasRef && refVal >= yMin && refVal <= yMax {
 			ry := chart.Y(r, float32((refVal-yMin)/ySpan))
 			refPath := (&ui.Path{}).MoveTo(r.X, ry).LineTo(r.X+r.W, ry).Dash(0, 4, 4)
 			p.StrokePath(refPath, 1, refCol)
@@ -1757,7 +1702,7 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 			slotW := r.W / float32(nPts)
 			barW := clampF(slotW*0.64, 3, 28)
 			for i, pt := range s.pts {
-				norm := clampF(float32((pt.y-yMin)/ySpan), 0.04, 1)
+				norm := clampF(float32((pt.Y-yMin)/ySpan), 0.04, 1)
 				bh := r.H * norm
 				bx := r.X + float32(i)*slotW + (slotW-barW)/2
 				by := r.Y + r.H - bh
@@ -1777,15 +1722,19 @@ func renderChart(n *bar.Node, th Theme, st renderState) {
 			xs := make([]float32, len(s.pts))
 			ys := make([]float32, len(s.pts))
 			for i, pt := range s.pts {
-				xs[i] = float32((pt.x - xMin) / xSpan)
-				ys[i] = float32((pt.y - yMin) / ySpan)
+				xs[i] = float32((pt.X - xMin) / xSpan)
+				ys[i] = float32((pt.Y - yMin) / ySpan)
 			}
 			if s.hasFill {
 				p.FillPathGradient(chart.Area(r, xs, nil, ys, curveKind), ui.LinearGradient{
 					From: s.col.Alpha(s.fillFrom), To: s.col.Alpha(s.fillTo), Angle: 180,
 				})
 			}
-			p.StrokePath(chart.Line(r, xs, ys, curveKind), strokeW, s.col)
+			path := chart.Line(r, xs, ys, curveKind)
+			if s.dashed {
+				path.Dash(0, 4, 4)
+			}
+			p.StrokePath(path, strokeW, s.col)
 			if kind == "sparkline" {
 				lx := chart.X(r, xs[len(xs)-1])
 				ly := chart.Y(r, ys[len(ys)-1])
@@ -2086,32 +2035,33 @@ func applySizeProps(el ui.Element, props map[string]any) ui.Element {
 		return el
 	}
 	var attrs []mygostyle.Attr
-	if propBool(props, "fill", false) {
+	size := controlmodel.DimensionsFromProps(props)
+	if size.Fill {
 		attrs = append(attrs, mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
 	}
-	if propBool(props, "fillWidth", false) {
+	if size.FillWidth {
 		attrs = append(attrs, mygostyle.Width(mygostyle.Fill))
 	}
-	if propBool(props, "fillHeight", false) {
+	if size.FillHeight {
 		attrs = append(attrs, mygostyle.Height(mygostyle.Fill))
 	}
-	if w, ok := PropFloat(props, "width"); ok {
-		attrs = append(attrs, mygostyle.Width(w))
+	if size.Width > 0 {
+		attrs = append(attrs, mygostyle.Width(float32(size.Width)))
 	}
-	if h, ok := PropFloat(props, "height"); ok {
-		attrs = append(attrs, mygostyle.Height(h))
+	if size.Height > 0 {
+		attrs = append(attrs, mygostyle.Height(float32(size.Height)))
 	}
-	if v, ok := PropFloat(props, "minWidth"); ok {
-		attrs = append(attrs, mygostyle.MinWidth(v))
+	if size.MinWidth > 0 {
+		attrs = append(attrs, mygostyle.MinWidth(float32(size.MinWidth)))
 	}
-	if v, ok := PropFloat(props, "minHeight"); ok {
-		attrs = append(attrs, mygostyle.MinHeight(v))
+	if size.MinHeight > 0 {
+		attrs = append(attrs, mygostyle.MinHeight(float32(size.MinHeight)))
 	}
-	if v, ok := PropFloat(props, "maxWidth"); ok {
-		attrs = append(attrs, mygostyle.MaxWidth(v))
+	if size.MaxWidth > 0 {
+		attrs = append(attrs, mygostyle.MaxWidth(float32(size.MaxWidth)))
 	}
-	if v, ok := PropFloat(props, "maxHeight"); ok {
-		attrs = append(attrs, mygostyle.MaxHeight(v))
+	if size.MaxHeight > 0 {
+		attrs = append(attrs, mygostyle.MaxHeight(float32(size.MaxHeight)))
 	}
 	if v, ok := PropFloat(props, "grow"); ok {
 		attrs = append(attrs, mygostyle.Grow(v))
@@ -2342,10 +2292,15 @@ func (size PanelSize) ClampHeight(height float32) float32 {
 }
 
 func PanelSizing(snap bar.Snapshot) PanelSize {
-	if snap.Panel == nil {
+	return NodeSizing(snap.Panel)
+}
+
+func NodeSizing(node *bar.Node) PanelSize {
+	if node == nil {
 		return PanelSize{}
 	}
-	props := snap.Panel.Props
+	props := node.Props
+	dimensions := controlmodel.DimensionsFromProps(props)
 	positive := func(key string) float32 {
 		value, ok := PropFloat(props, key)
 		if !ok || !(value > 0) || math.IsInf(float64(value), 0) {
@@ -2357,11 +2312,8 @@ func PanelSizing(snap bar.Snapshot) PanelSize {
 		Width:     positive("preferredWidth"),
 		Height:    positive("preferredHeight"),
 		Stable:    PropBool(props, "stableSize", false),
-		MinHeight: positive("minHeight"),
-		MaxHeight: positive("maxHeight"),
-	}
-	if size.MaxHeight > 0 {
-		size.MaxHeight = max(size.MinHeight, size.MaxHeight)
+		MinHeight: float32(dimensions.MinHeight),
+		MaxHeight: float32(dimensions.MaxHeight),
 	}
 	auto := props["preferredHeight"] == "auto" || size.Height == 0 && size.Bounded()
 	size.DynamicHeight = !size.Stable && PropBool(props, "dynamicHeight", auto)

@@ -72,6 +72,7 @@ func (s Server) menubarAction(args map[string]any) (string, bool, error) {
 	}
 	data, err := json.Marshal(map[string]any{
 		"id": id, "invoked": action, "actions": bar.CollectActions(snap), "panelTexts": bar.CollectTexts(snap.Panel),
+		"card": snap.Card, "cardTexts": bar.CollectTexts(snap.Card),
 		"tray": snap.Tray, "panel": snap.Panel, "detail": snap.Detail, "updatedAt": snap.UpdatedAt, "error": snap.Error,
 	})
 	return string(data), true, err

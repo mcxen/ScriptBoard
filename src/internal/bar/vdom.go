@@ -18,12 +18,20 @@ type Snapshot struct {
 	done       <-chan struct{}
 	Tray       *TraySpec `json:"tray,omitempty"`
 	Panel      *Node     `json:"panel,omitempty"`
+	Card       *Node     `json:"card,omitempty"`
 	Detail     *Node     `json:"detail,omitempty"`
 	Refreshing bool      `json:"refreshing,omitempty"`
 	RefreshSeq uint64    `json:"refreshSeq,omitempty"`
 	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	Logs       []string  `json:"logs,omitempty"`
+}
+
+func (snap Snapshot) CardNode() *Node {
+	if snap.Card != nil {
+		return snap.Card
+	}
+	return snap.Panel
 }
 
 func (snap Snapshot) Retired() bool {
@@ -124,6 +132,7 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 	if detailRaw, ok := rootMap["detail"]; ok && detailRaw != nil {
 		snap.Detail = parseNode(detailRaw, ac)
 	}
+	snap.Card = parseNode(rootMap["card"], ac)
 	return snap, ac.actions, nil
 }
 
@@ -417,7 +426,9 @@ func (action ActionInfo) ValidateArg(arg any) error {
 	case "Table":
 		table := ParseTable(node.Props)
 		if action.Event == "sort" {
-			valid = isText && slices.ContainsFunc(table.Columns, func(column TableColumn) bool { return column.Key == text })
+			valid = isText && slices.ContainsFunc(table.Columns, func(column TableColumn) bool {
+				return column.Key == text && column.Sortable
+			})
 		} else {
 			valid = isText && slices.ContainsFunc(table.Rows, func(row TableRow) bool { return row.ID == text })
 		}
@@ -429,7 +440,7 @@ func (action ActionInfo) ValidateArg(arg any) error {
 }
 
 // CollectActions returns all clickable actions present in snap's tray menu and
-// panel VDOM tree.
+// independently rendered surface trees.
 func CollectActions(snap Snapshot) []ActionInfo {
 	var out []ActionInfo
 	if snap.Tray != nil {
@@ -479,6 +490,10 @@ func CollectActions(snap Snapshot) []ActionInfo {
 	if snap.Panel != nil {
 		scope = "panel:" + asString(snap.Panel.Props["pageKey"])
 		walk(snap.Panel)
+	}
+	if snap.Card != nil {
+		scope = "card:" + asString(snap.Card.Props["pageKey"])
+		walk(snap.Card)
 	}
 	if snap.Detail != nil {
 		scope = "detail:" + asString(snap.Detail.Props["pageKey"])

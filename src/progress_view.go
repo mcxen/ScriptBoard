@@ -103,8 +103,9 @@ func progressBarView(pb *engine.ProgressBar, limit int) ui.Element {
 		}
 		for i, it := range shown {
 			i, it := i, it
-			pct := it.Percent()
-			frac := float32(pct / 100)
+			progress := it.Model()
+			pct := progress.Percent
+			frac := float32(progress.Fraction)
 			base := p.accent
 			if isNeon {
 				base = neonPalette[i%len(neonPalette)]
@@ -144,7 +145,7 @@ func progressBarView(pb *engine.ProgressBar, limit int) ui.Element {
 				if macMode && drawH < 10 {
 					drawH = 10
 				}
-				ui.Box().Style(s.Height(drawH + padY*2)).Draw(func(pt *ui.Painter, r ui.Rect) {
+				ui.Box().Role(ui.RoleProgress).Range(0, 100, pct).Label(progress.AccessibilityLabel()).Style(s.Height(drawH + padY*2)).Draw(func(pt *ui.Painter, r ui.Rect) {
 					track := ui.Rect{X: r.X, Y: r.Y + padY, W: r.W, H: drawH}
 					if macMode {
 						paintMacProgressBar(pt, track, frac, from)

@@ -1,12 +1,49 @@
 package barui
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
 )
+
+func TestTableBoundedScrollAndProgressRanges(t *testing.T) {
+	rows := make([]any, 20)
+	for index := range rows {
+		rows[index] = []any{index}
+	}
+	scroll := ui.NewScrollState()
+	tester := ui.NewTester(func() {
+		opts := RenderOptions{PageKey: "jobs", ScrollState: func(key string) *ui.ScrollState {
+			if key != "jobs:table:builds" {
+				t.Fatalf("unexpected scroll key %q", key)
+			}
+			return scroll
+		}}
+		RenderNode(&bar.Node{Type: "Table", Props: map[string]any{
+			"columns": []any{"Build"}, "rows": rows, "height": 120, "scrollKey": "builds",
+		}}, ThemeFor(false, false), opts)
+		for index, style := range []string{"solid", "segmented", "matrix", "unknown"} {
+			RenderNode(&bar.Node{Type: "Progress", Props: map[string]any{
+				"ariaLabel": fmt.Sprintf("Job %d", index), "style": style,
+				"value": 2, "max": 5, "indeterminate": style == "unknown",
+			}}, ThemeFor(false, false), opts)
+		}
+	}, 320, 360)
+	tester.Frame()
+	tester.Frame()
+	if scroll.MaxY() <= 0 {
+		t.Fatal("bounded rows should scroll")
+	}
+	for index, want := range []float64{40, 40, 40, -1} {
+		info, ok := tester.AccessNamed(fmt.Sprintf("Job %d", index))
+		if !ok || info.Role != ui.RoleProgress || info.Now != want {
+			t.Fatalf("progress %d: got %+v", index, info)
+		}
+	}
+}
 
 func TestBarFieldTypingAcrossRenders(t *testing.T) {
 	for _, kind := range []string{"Input", "TextArea"} {

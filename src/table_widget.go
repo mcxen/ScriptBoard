@@ -158,10 +158,11 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 		return ui.Text(tr("暂无数据")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 	}
 	st := a.tableWidgetStateOf(key, spec)
-	rows := filterAndSortTableRows(spec.Rows, st.query, st.sortCol, st.desc)
-	if !full {
-		rows = filterAndSortTableRows(spec.Rows, "", st.sortCol, st.desc)
+	query := ""
+	if full {
+		query = st.query
 	}
+	rows := filterAndSortTableRows(spec.Rows, query, st.sortCol, st.desc)
 
 	maxRows := len(rows)
 	if !full {
@@ -226,7 +227,7 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 
 		// Column header row (clickable to sort in full view).
 		narrow := !full && width > 0 && width < 220
-		cols := spec.Columns
+		cols := spec.ModelColumns()
 		if narrow && len(cols) > 2 {
 			cols = cols[:2]
 		}
@@ -239,9 +240,9 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 		ui.Row().Style(style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadV, rowPadH), style.Radius(radControl), style.Background(p.chip)).Children(func() {
 			for j, col := range cols {
 				j, col := j, col
-				weight := float32(max(col.Width, 1))
+				weight := float32(col.Weight)
 				align := tableCellAlign(col.Align)
-				title := col.Title
+				title := col.Label
 				if full && st.sortCol == j {
 					if st.desc {
 						title += " ↓"
@@ -296,10 +297,10 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 			ui.Row().Style(rowAttrs...).Children(func() {
 				for j, col := range cols {
 					val := cell(r, j)
-					weight := float32(max(col.Width, 1))
+					weight := float32(col.Weight)
 					align := tableCellAlign(col.Align)
 					ui.Row().Style(style.Grow(weight), style.MinWidth(0), style.Justify(align), style.Align(style.Center), style.Overflow(style.ClipX)).Children(func() {
-						renderTableCell(p, col, val, full, func(copied string) {
+						renderTableCell(p, spec.Columns[j], val, full, func(copied string) {
 							copyText(copied)
 							st.note = tr("已复制：") + copied
 							a.bump()

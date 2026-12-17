@@ -2134,8 +2134,8 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if snap.Tray != nil && utf8.RuneCountInString(snap.Tray.Title) > 12 {
 		warnings = append(warnings, fmt.Sprintf("tray.title %q exceeds 12 characters and will be truncated in the menu bar", snap.Tray.Title))
 	}
-	if snap.Tray == nil && snap.Panel == nil {
-		warnings = append(warnings, "render(env) returned neither tray nor panel")
+	if snap.Tray == nil && snap.Panel == nil && snap.Card == nil && snap.Detail == nil {
+		warnings = append(warnings, "render(env) returned no tray, panel, card, or detail output")
 	}
 	return sp, snap, warnings, nil
 }

@@ -1,6 +1,44 @@
 # Changelog
 
+## 0.1.42
+
+### 简体中文
+
+- `.bar` 组件可以为首页单独设计卡片，菜单栏仍显示完整面板。已有组件无需修改。编辑器和 MCP 均可预览首页卡片。
+- 在「组件管理」中编辑源码、权限、凭据和 Cookie，在「菜单管理」中设置显示位置、点击方式和快捷键。两处都能调整运行参数。
+- 进度条支持进度未知时的动态指示，限定高度的表格可以滚动查看，图表可指定纵轴范围。
+- 桌面更新说明会按界面语言显示简体中文、英语、日语或俄语，缺少翻译时回退到英语。
+
+### English
+
+- `.bar` widgets can now show a compact Home card and a separate menu bar panel. Existing widgets keep their current layout. Preview Home cards in the editor or via MCP.
+- Edit source, permissions, credentials and cookies in Widgets. Set display locations, click behavior and shortcuts in Menu bar. Both views let you adjust live inputs.
+- Progress bars can indicate work with no known end time. Tables with a height limit can scroll, and charts support a fixed Y-axis range.
+- Desktop release notes follow the interface language in Simplified Chinese, English, Japanese and Russian, with English as the fallback.
+
+### 日本語
+
+- `.bar` ウィジェットでホーム用のカードとメニューバー用のパネルを個別に作成できます。既存のウィジェットはそのまま使えます。エディターと MCP でカードをプレビューできます。
+- ソース、権限、認証情報、Cookie は「ウィジェット」で、表示場所、クリック時の動作、ショートカットは「メニューバー」で設定できます。実行時の入力値はどちらからでも変更できます。
+- 完了時刻が未定の処理にも進捗表示を追加しました。高さを制限した表をスクロールでき、グラフの縦軸の範囲も指定できます。
+- デスクトップの更新内容は画面の言語に合わせて簡体字中国語、英語、日本語、ロシア語で表示されます。翻訳がない場合は英語で表示されます。
+
+### Русский
+
+- Для виджетов `.bar` можно задать отдельную карточку на главной странице и панель в строке меню. Существующие виджеты сохранят свой вид. Карточку можно просмотреть в редакторе и через MCP.
+- Исходный код, разрешения, учётные данные и файлы cookie настраиваются в разделе «Виджеты». Места отображения, действия по щелчку и сочетания клавиш доступны в разделе «Строка меню». Входные параметры можно менять в обоих разделах.
+- Для задач с неизвестной длительностью появился индикатор работы. Таблицы с ограниченной высотой можно прокручивать, а для графиков можно задать диапазон по оси Y.
+- Описание обновлений на компьютере отображается на языке интерфейса. Поддерживаются упрощённый китайский, английский, японский и русский. Если перевода нет, используется английский.
+
 ## 0.1.41
+
+### 简体中文
+
+- 组件面板支持动态高度、任务进度和本地检查点。
+- 统一组件保存、停用、位置和删除逻辑，首页、菜单栏和桌面组件共享状态。
+- 优化悬浮条边缘，新增社区组件分享和 Open SLUM 示例。
+
+### English
 
 - Adaptive Components & Local Task Progress (`src/internal/bar/task.go`, `src/internal/bar/template_task_board.go`, `src/internal/barui/render.go`, `src/internal/barui/preview.go`, `src/bar_render.go`, `src/bar_menubar.go`, `src/home.go`, `src/desktop_widget.go`):
   - `.bar` panels support declarative `minHeight`, `maxHeight` and dynamic content height, with menu-bar flyouts, home cards, desktop widgets and previews sharing the same sizing rules.
@@ -13,6 +51,19 @@
 - Platform & Community Polish (`src/floating_bar.go`, `src/community_share.go`, `src/main.go`, `docs/examples/open-slum.bar`, `website/functions/api/market/[[path]].js`):
   - Refined the non-macOS floating capsule geometry and antialiasing, and unified full-page detail entry points.
   - Added `scriptboard://widget/` sharing links, community share dialogs and the Open SLUM monitoring example.
+
+### 日本語
+
+- コンポーネントパネルが動的高さ、タスク進捗、ローカルチェックポイントに対応しました。
+- 保存、停止、配置、削除を統一し、ホーム、メニューバー、デスクトップで状態を共有します。
+- フローティングバーの縁を改善し、コミュニティ共有と Open SLUM サンプルを追加しました。
+
+### Русский
+
+- Панели компонентов поддерживают динамическую высоту, прогресс задач и локальные контрольные точки.
+- Сохранение, приостановка, размещение и удаление унифицированы; состояние синхронизируется между Home, меню и рабочим столом.
+- Улучшены края плавающей панели, добавлены обмен компонентами и пример Open SLUM.
+
 ## 0.1.40
 
 - Component Hot-Reload & Theme Stability (`src/editor.go`, `src/bar_view.go`, `src/bar_manager.go`, `src/floating_bar.go`, `src/mcp_app.go`, `src/internal/bar/runtime.go`, `src/mcp_app_bar_test.go`):

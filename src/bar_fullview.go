@@ -39,14 +39,18 @@ func (a *app) barFullDetailView(id string, compact bool) {
 			snap := inst.Snapshot()
 			th := barThemeFor(barThemeAuto)
 
-			if snap.Detail != nil {
+			detail := snap.Detail
+			if detail == nil && snap.Panel == nil {
+				detail = snap.Card
+			}
+			if detail != nil {
 				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 					ui.Column().Style(
 						style.Width(style.Fill),
 						style.MaxWidth(barDetailMaxWidth),
 						style.Gap(gapSection),
 					).Children(func() {
-						a.barRenderNode(snap.Detail, th, "barui:"+id+":detail", inst.ActionsFor(snap))
+						a.barRenderNode(detail, th, "barui:"+id+":detail", inst.ActionsFor(snap))
 					})
 				})
 				return

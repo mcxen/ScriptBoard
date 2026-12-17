@@ -3,7 +3,8 @@ name: Release
 # A tag v<version> builds the app for macOS, Windows, Linux and Android and
 # publishes the installers as a GitHub release. The tag must match mygo.json's
 # version, and CHANGELOG.md must have a "## <version>" section (it becomes the
-# update's release notes).
+# update's release notes). Keep each release section in Markdown language
+# blocks: `### 简体中文`, `### English`, `### 日本語`, `### Русский`.
 #
 # Each desktop build signs its update with the MYGO_UPDATER_PRIVATE_KEY secret
 # (the key of mygo.json's updates.publicKey) and uploads it, with the
@@ -37,7 +38,7 @@ jobs:
       - name: Check the release version
         run: |
           test "$GITHUB_REF_NAME" = "v$(jq -r .version mygo.json)"
-          grep -q "^## $(jq -r .version mygo.json)\b" CHANGELOG.md
+          grep -Fxq "## $(jq -r .version mygo.json)" CHANGELOG.md
       - run: CGO_ENABLED=0 go test -count=1 ./...
       - name: Create the draft release
         env:
@@ -45,7 +46,17 @@ jobs:
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             notes="$RUNNER_TEMP/notes.md"
-            cat > "$notes" <<'EOF2'
+            version="$(jq -r .version mygo.json)"
+            awk -v version="$version" '
+              $0 == "## " version { inside = 1; next }
+              inside && /^## / { exit }
+              inside { print }
+            ' CHANGELOG.md > "$notes"
+            for language in 简体中文 English 日本語 Русский; do
+              grep -Fxq "### $language" "$notes" || { echo "::error::missing $language release notes"; exit 1; }
+            done
+            cat >> "$notes" <<'EOF2'
+
           ## Before you install
 
           - The macOS app is signed ad hoc and not notarized. After dragging it to Applications, open it with right-click › Open the first time, or run `xattr -dr com.apple.quarantine /Applications/ScriptBoard.app`.
@@ -54,7 +65,7 @@ jobs:
           - The Android `.apk` is signed with a debug key: install it by hand; it does not update itself.
           EOF2
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "ScriptBoard $GITHUB_REF_NAME" --notes-file "$notes" --generate-notes
+              --draft --verify-tag --title "ScriptBoard $GITHUB_REF_NAME" --notes-file "$notes"
           fi
 
   build:
