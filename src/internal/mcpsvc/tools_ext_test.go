@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
 )
 
 func callMCPTool(t *testing.T, srv Server, name string, args map[string]any) (string, bool) {
@@ -106,6 +107,13 @@ export function render(ctx) {
 	}
 
 	// 4. tray_set & tray_list.
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveScript(store.Script{ID: "world-clock", Name: "Clock", Source: barScript}); err != nil {
+		t.Fatal(err)
+	}
 	out, isErr = callMCPTool(t, srv, "tray_set", map[string]any{"id": "world-clock", "enabled": true})
 	if isErr || !strings.Contains(out, "加入菜单栏") {
 		t.Fatalf("tray_set enable failed: %v %s", isErr, out)

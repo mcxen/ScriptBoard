@@ -465,8 +465,8 @@ func TestMobileBarSchedulerIgnoresLastSelectionOutsideMenu(t *testing.T) {
 	pl.Enabled = false
 	a.setBarPlacement(sc.ID, pl)
 	a.refreshBarsDue(next.Add(24*time.Hour), last)
-	if last[sc.ID] != next {
-		t.Fatal("disabled Home component was refreshed")
+	if _, exists := last[sc.ID]; exists {
+		t.Fatal("disabled Home component still has an active refresh timestamp")
 	}
 }
 

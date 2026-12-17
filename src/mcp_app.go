@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -489,27 +491,28 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 }
 
 func (a *app) reloadFromMCP() {
+	before := a.store.Scripts()
+	previousSettings := a.set
 	if err := a.store.Reload(); err != nil {
 		return
 	}
 	a.set = a.store.Settings()
 	a.syncPlugins()
 
-	present := map[string]store.Script{}
-	for _, sc := range a.barScripts() {
-		present[sc.ID] = sc
+	for _, previous := range before {
+		if _, exists := a.store.Script(previous.ID); !exists {
+			a.cleanupDeletedScript(previous.ID)
+			a.afterComponentDeleted(previous)
+		}
 	}
 	for id, inst := range a.barInsts {
-		sc, exists := present[id]
-		if !exists {
+		sc, exists := a.store.Script(id)
+		if !exists || !sc.IsBar() {
 			a.retireBar(id)
-			a.removeBarTray(id)
-			if a.barOverlayID == id {
-				a.barOverlayID = ""
-			}
-			if a.barSelectedID == id {
-				a.barSelectedID = ""
-			}
+			continue
+		}
+		if !a.barPlacement(id).Enabled {
+			a.pauseBar(id)
 			continue
 		}
 		if !inst.Spec().MatchesSource(sc.Source) {
@@ -517,9 +520,13 @@ func (a *app) reloadFromMCP() {
 			continue
 		}
 		if sp, err := a.barSpecOf(sc); err == nil {
+			cookies, storage := inst.Cookies().List(), inst.Storage().All()
 			inst.SetOffline(a.set.Offline)
 			_ = inst.ReloadState()
-			inst.UpdateInputs(a.barInputs(id, sp), curLang())
+			if previousSettings.Offline != a.set.Offline || !maps.Equal(previousSettings.ScriptVars[id], a.set.ScriptVars[id]) ||
+				!slices.Equal(cookies, inst.Cookies().List()) || !maps.Equal(storage, inst.Storage().All()) {
+				inst.UpdateInputs(a.barInputs(id, sp), curLang())
+			}
 		}
 	}
 	if a.credMgr != nil {
@@ -534,7 +541,6 @@ func (a *app) reloadFromMCP() {
 		}
 	}
 	a.invalidateAll()
-	a.syncBarMenuBar()
 	a.syncMenuBar()
 	a.syncDesktopWidgets()
 	a.bumpBar()

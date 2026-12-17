@@ -296,6 +296,7 @@ func (a *app) view() {
 						a.barShortcutOverlay(pal())
 						a.homeOverlays(compact)
 						a.componentDeleteDialog(compact)
+						a.widgetShareDialog(compact)
 					})
 					return
 				}
@@ -341,6 +342,7 @@ func (a *app) view() {
 					a.barShortcutOverlay(pal())
 					a.homeOverlays(compact)
 					a.componentDeleteDialog(compact)
+					a.widgetShareDialog(compact)
 				})
 			})
 		})
@@ -365,7 +367,7 @@ func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
 				for _, sc := range list {
 					sc := sc
 					a.renderDockedBarPanel(sc, p, func() {
-						pl := a.barPlacement(sc.ID)
+						pl := a.placementFor(sc)
 						if right {
 							pl.RightSidebar = false
 						} else {
@@ -391,7 +393,7 @@ func (a *app) renderBarDockBottom(p palette, list []store.Script) {
 				for _, sc := range list {
 					sc := sc
 					a.renderDockedBarPanel(sc, p, func() {
-						pl := a.barPlacement(sc.ID)
+						pl := a.placementFor(sc)
 						pl.BottomBar = false
 						a.setBarPlacement(sc.ID, pl)
 						a.bump()

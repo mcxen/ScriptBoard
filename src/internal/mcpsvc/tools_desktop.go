@@ -55,6 +55,22 @@ func desktopTools() []Tool {
 }
 
 func applyDesktopWidgetMap(cfg *store.DesktopWidget, m map[string]any) error {
+	for key, raw := range m {
+		switch key {
+		case "width", "height", "x", "y", "opacity":
+			if _, ok := raw.(float64); !ok {
+				return fmt.Errorf("%s 必须是数值", key)
+			}
+		case "enabled", "alwaysOnTop", "panel", "allWorkspaces", "clickThrough", "locked", "resetPosition":
+			if _, ok := raw.(bool); !ok {
+				return fmt.Errorf("%s 必须是布尔值", key)
+			}
+		case "display", "material":
+			if _, ok := raw.(string); !ok {
+				return fmt.Errorf("%s 必须是字符串", key)
+			}
+		}
+	}
 	if v, ok := m["enabled"].(bool); ok {
 		cfg.Enabled = v
 	}
@@ -217,6 +233,9 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 				"kind":   e.kind,
 				"pinned": cfg.Enabled,
 				"config": cfg,
+			}
+			if e.kind == "bar" {
+				row["paused"] = !set.Placement(e.id, true).Enabled
 			}
 			if liveStatus != nil {
 				if stMap, ok := liveStatus[e.id]; ok {

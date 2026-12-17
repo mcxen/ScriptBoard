@@ -237,13 +237,12 @@ func (a *app) homePreviewModal(compact bool) {
 }
 
 func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store.Script, modalW, maxH, padX float32, compact bool) {
-	sp, th, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
+	sp, _ := a.barSpecOf(sc)
 	title := sp.Title
 	if title == "" {
 		title = a.scriptDisplayName(sc)
 	}
 	icName := barIconName(sp.Icon)
-	pl := a.barPlacement(sc.ID)
 
 	paperModal(open, closeModal, min(modalW, 680), maxH, title, compact, func(_ ui.Element) {
 		ui.Column().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
@@ -261,6 +260,11 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 						a.refreshBar(sc.ID)
 					})
 					if !compact {
+						toolbarIconBtn("modal-bar-full:"+sc.ID, "maximize-2", tr("新页面打开"), false, false).OnClick(func() {
+							a.homePreviewID = ""
+							a.router.Push("/full/" + sc.ID)
+							a.bump()
+						})
 						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
 							Tooltip(tr("打开菜单管理")).Label(tr("打开菜单管理"))
 						if isMac() {
@@ -299,23 +303,20 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 			ui.ScrollView().Key("modal-bar-scroll:"+sc.ID).TrackScroll(a.scrollState("modal:bar:"+sc.ID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(18, padX), s.Gap(14), s.Align(s.Center)).Children(func() {
 					panelW := clampF(modalW-2*padX-32, 260, 420)
-					if snap.Panel != nil {
-						a.barRenderPanel(snap, th, panelW, "", "barui:"+sc.ID+":modal", a.barInsts[sc.ID])
-					} else if snap.Error != "" {
-						card().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-							ui.Text(snap.Error).Style(s.FontSize(fsSmall), s.TextColor(p.up))
-						})
-					}
+					ui.Dynamic(func() {
+						a.trackBarComponentUI(sc.ID)
+						if !a.barPlacement(sc.ID).Enabled {
+							a.pausedBarView(sc)
+							return
+						}
+						_, th, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
+						a.barRenderPanel(snap, th, panelW, sp.Material, "barui:"+sc.ID+":modal", a.barInsts[sc.ID])
+					})
 					ui.Row().Style(s.Width(s.Fill), s.MaxWidth(420), s.Align(s.Center), s.Gap(10), s.Padding(10, 14), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
 						ui.Text(tr("菜单栏显示")).Style(s.FontSize(fsSmall), s.TextColor(p.text), s.Grow(1))
-						enabled := pl.Enabled
+						enabled := a.componentInMenuBar(sc)
 						sw(&enabled, func() {
-							pl.Enabled = enabled
-							if enabled && !pl.MenuBar && !pl.LeftSidebar && !pl.RightSidebar && !pl.BottomBar {
-								pl.MenuBar = true
-							}
-							a.setBarPlacement(sc.ID, pl)
-							a.bump()
+							a.setComponentInMenuBar(sc, enabled)
 						})
 					})
 				})

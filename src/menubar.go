@@ -46,12 +46,7 @@ func menuBarOffered(m engine.Meta) bool { return m.Menubar }
 
 // menuBarOn says whether the user has put the card in the menu bar.
 func (a *app) menuBarOn(id string) bool {
-	for _, x := range a.set.MenuBar {
-		if x == id {
-			return true
-		}
-	}
-	return false
+	return a.scriptDockPlacement(id).MenuBar
 }
 
 // menuBarActive says whether a card or .bar component is in the bar. Then the app keeps running
@@ -71,21 +66,9 @@ func (a *app) setMenuBarOn(id string, on bool) {
 	if a.menuBarOn(id) == on {
 		return
 	}
-	if on {
-		a.set.MenuBar = append(a.set.MenuBar, id)
-	} else {
-		kept := a.set.MenuBar[:0:0]
-		for _, x := range a.set.MenuBar {
-			if x != id {
-				kept = append(kept, x)
-			}
-		}
-		a.set.MenuBar = kept
-	}
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
-	a.syncMenuBar()
+	pl := a.scriptDockPlacement(id)
+	pl.MenuBar = on
+	a.setBarPlacement(id, pl)
 	if !a.menuBarActive() {
 		a.showWindow()
 	}
@@ -94,15 +77,7 @@ func (a *app) setMenuBarOn(id string, on bool) {
 // addToMenuBar puts a card in the menu bar, if it is not there. The choice is
 // kept, and the bar is brought up to date.
 func (a *app) addToMenuBar(id string) {
-	if a.menuBarOn(id) {
-		return
-	}
-	a.set.MenuBar = append(a.set.MenuBar, id)
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-		return
-	}
-	a.syncMenuBar()
+	a.setMenuBarOn(id, true)
 }
 
 // menuBarCard finds the card in the bar: its script, and the run that gives its
@@ -117,6 +92,7 @@ func (a *app) menuBarCard(id string) (store.Script, *runState, bool) {
 	if err != nil || !meta.Menubar {
 		return sc, nil, false
 	}
+	a.watchLive(sc.ID, meta)
 	_, vals := a.viewOf(sc.ID, meta.Dims)
 	return sc, a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals), true
 }
@@ -161,7 +137,6 @@ func (a *app) syncMenuBar() {
 		a.showInBar(c.sc, c.st)
 	}
 	a.syncBarMenuBar()
-	a.syncFloatingBar()
 }
 
 // showInBar shows a card's icon with its title, tooltip and menu. An icon whose
@@ -251,16 +226,11 @@ func (a *app) showInBar(sc store.Script, st *runState) {
 }
 
 func (a *app) scriptMenuBarKind(sc store.Script, res engine.Result) (click string, mono bool) {
-	click, mono = menuBarKind(res)
-	if a.set.BarPlacements != nil {
-		if pl, ok := a.set.BarPlacements[sc.ID]; ok && pl.MenuBarMode != "" {
-			switch pl.MenuBarMode {
-			case "panel", "menu", "open":
-				click = pl.MenuBarMode
-			}
-		}
+	placement := a.scriptDockPlacement(sc.ID)
+	if placement.MenuBarMode == "" {
+		return menuBarKind(res)
 	}
-	return click, mono
+	return placement.ClickMode(res.MenuBar), res.MenuBar != nil && res.MenuBar.Mono
 }
 
 func (a *app) scriptTrayMenu(sc store.Script, st *runState, t *mygo.Tray, includeOpenPanel bool) *mygo.Menu {
@@ -310,7 +280,10 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 				return
 			}
 			meta, _ := a.metaOf(sc)
-			a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), vib.Get())
+			vibrant := vib.Get()
+			ui.ScrollView().TrackScroll(a.scrollState("script:tray:"+id)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), vibrant)
+			})
 		})
 	})
 }
@@ -318,14 +291,7 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 // menuBarKind is how an item behaves, by what the script asked: what a click
 // does ("menu" or "open") and whether its title is monospaced.
 func menuBarKind(res engine.Result) (click string, mono bool) {
-	click = "menu"
-	if mb := res.MenuBar; mb != nil {
-		if mb.Click == "open" {
-			click = "open"
-		}
-		mono = mb.Mono
-	}
-	return click, mono
+	return store.BarPlacement{}.ClickMode(res.MenuBar), res.MenuBar != nil && res.MenuBar.Mono
 }
 
 // openCard shows a card's full view in the window.
@@ -643,40 +609,51 @@ var quitApp = func() { mygo.App.Quit() }
 // menuBarRan shows a card's new result in the bar, when the card is there.
 func (a *app) menuBarRan(id string) {
 	if a.win != nil && a.menuBarOn(id) {
-		a.syncMenuBar()
-	}
-}
-
-// menuBarLoop ticks every 15s and refreshes pinned cards whose custom or
-// default refresh cadence has elapsed.
-func (a *app) menuBarLoop() {
-	last := map[string]time.Time{}
-	for now := range time.Tick(15 * time.Second) {
-		now := now
-		a.postQuiet(func() {
-			if a.refreshMenuBarDue(now, last) {
-				a.bump()
-			}
-		})
+		if sc, st, ok := a.menuBarCard(id); ok {
+			a.showInBar(sc, st)
+			a.syncFloatingBar()
+		}
 	}
 }
 
 func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) bool {
 	any := false
-	for _, id := range a.set.MenuBar {
+	for _, sc := range a.store.Scripts() {
+		if sc.IsBar() || sc.IsTable() {
+			continue
+		}
+		id := sc.ID
+		pl := a.scriptDockPlacement(id)
+		if !pl.MenuBar && !pl.LeftSidebar && !pl.RightSidebar && !pl.BottomBar && !pl.Shortcut && !a.isDesktopWidgetEnabled(id) {
+			continue
+		}
+		if !a.componentActive(sc) {
+			continue
+		}
+		meta, err := a.metaOf(sc)
+		if err != nil || !meta.Menubar && !a.isDesktopWidgetEnabled(id) {
+			continue
+		}
+		if meta.Live != nil && !a.set.Offline {
+			a.watchLive(id, meta)
+			continue
+		}
+		_, values := a.viewOf(id, meta.Dims)
+		key := a.runKeyOf(id, sc, meta, values)
+		st := a.runs[key]
+		if st != nil && (st.loading || st.updating) {
+			continue
+		}
 		every := menuBarEvery
-		if sc, st, ok := a.menuBarCard(id); ok && st.res.MenuBar != nil && st.res.MenuBar.RefreshSec >= engine.MenuBarMinRefreshSec {
+		if st != nil && st.res.MenuBar != nil && st.res.MenuBar.RefreshSec >= engine.MenuBarMinRefreshSec {
 			every = time.Duration(st.res.MenuBar.RefreshSec) * time.Second
-			_ = sc
 		}
 		if prev, ok := last[id]; !ok || now.Sub(prev) >= every {
 			last[id] = now
 			a.invalidate(id)
+			a.ensure(key, sc, values)
 			any = true
 		}
-	}
-	if any {
-		a.syncMenuBar()
 	}
 	return any
 }

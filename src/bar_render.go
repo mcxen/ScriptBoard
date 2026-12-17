@@ -1,8 +1,10 @@
 package main
 
 import (
+	"math"
 	"path/filepath"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
@@ -58,20 +60,85 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 }
 
 func (a *app) barRenderPanel(snap bar.Snapshot, th barui.Theme, width float32, material, prefix string, inst *bar.Instance) ui.Element {
-	return a.barRenderPanelSized(snap, th, width, 0, false, material, prefix, inst)
-}
-
-func (a *app) barRenderPanelSized(snap bar.Snapshot, th barui.Theme, width, height float32, stable bool, material, prefix string, inst *bar.Instance) ui.Element {
 	opts := a.barRenderOptions(prefix, snap.Panel, inst.ActionsFor(snap))
 	if width > 0 && width != 300 {
 		opts.Width = width
 	}
-	opts.PanelHeight = height
-	opts.StableSize = stable
 	opts.Material = material
 	return barui.RenderPanel(snap, th, opts)
 }
 
+type barViewport struct {
+	width, height int
+	stable        bool
+	resize        func(int)
+}
+
+func newBarViewport(inst *bar.Instance, defaultHeight int) barViewport {
+	var size barui.PanelSize
+	if inst != nil {
+		size = barui.PanelSizing(inst.Snapshot())
+	}
+	width := 300
+	if size.Width > 0 {
+		width = int(size.Width)
+	}
+	height := size.Height
+	if height <= 0 {
+		height = size.ClampHeight(float32(defaultHeight))
+	}
+	return barViewport{width: width, height: int(math.Ceil(float64(height))), stable: size.Stable}
+}
+
+func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance) {
+	size := barui.PanelSizing(snap)
+	opts := a.barRenderOptions(prefix, snap.Panel, inst.ActionsFor(snap))
+	opts.Width = float32(view.width)
+	opts.Material = material
+	if size.DynamicHeight {
+		opts.Frameless = th.Vibrancy
+		opts.OnPanelHeight = view.resize
+	} else {
+		opts.StableSize = view.stable || size.Stable
+		height := size.Height
+		if height <= 0 || view.stable {
+			height = size.ClampHeight(float32(view.height))
+		}
+		if view.resize != nil {
+			view.resize(int(math.Ceil(float64(height))))
+		}
+		if th.Vibrancy && snap.Panel != nil {
+			barui.RenderNode(size.Content(snap.Panel), th, opts)
+			return
+		}
+		if opts.StableSize || size.Bounded() {
+			opts.PanelHeight = height
+		}
+	}
+	barui.RenderPanel(snap, th, opts)
+}
+
 func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {
 	barui.RenderNode(node, th, a.barRenderOptions(prefix, node, action))
+}
+
+func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
+	key := surface + ":bar:" + id
+	if page := barui.PanelPageKey(snap); page != "" {
+		key += ":" + page
+	}
+	node := barui.PanelSizing(snap).Content(snap.Panel)
+	render := func() {
+		if node != nil {
+			a.barRenderNode(node, th, "barui:"+id+":"+surface, a.barInsts[id].ActionsFor(snap))
+		} else if snap.Error != "" {
+			ui.Text(snap.Error).Style(s.Padding(16), s.FontSize(fsSmall), s.TextColor(th.Danger))
+		}
+	}
+	if barui.NodeFillsHeight(node) && barui.HasScrollNode(node) {
+		render()
+		return
+	}
+	ui.ScrollView().TrackScroll(a.scrollState(key)).Style(s.Width(s.Fill), s.Height(s.Fill)).
+		Scrollbars(surface != "desktop").Children(render)
 }

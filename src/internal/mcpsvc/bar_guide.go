@@ -22,7 +22,8 @@ A §.bar§ component is an XML bundle containing permissions, user-configurable 
 2. **Validate structure & compilation**: call §bar_check§ before saving; it also reports §trayIcon§ kind/validity (including custom SVG and §iconTemplate§).
 3. **Test data, Cookies & interactions in sandbox**: call §bar_run§ (with §mockFetch§, §curl§/§cookieHeader§, §useSavedState§, §actionID§ + §actionArg§ for switches/tabs).
 4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§, plus the rasterized menubar glyph at §trayIconPath§) and receive automatic contrast/overflow/layout audit warnings.
-5. **Save & hot-reload live**: call §bar_save§; the running app automatically restarts updated components and reflects §material§ and placements immediately.
+5. **Save & hot-reload live**: call §bar_save§. Edits preserve existing placement, custom name and overview membership when omitted. Choose a different id for a new component if an existing script, table or built-in occupies it.
+6. **Control placement**: §enabled§ on §bar_save§ and §tray_set§ controls the menu bar icon only. Set §paused:true§ to stop a .bar instance, its task watcher and its desktop and dock displays while retaining settings. Use §paused:false§ to resume. Explicitly enabling a menu or dock position also resumes the component unless §paused:true§ is supplied. §home§ selects Overview independently of custom views.
 
 ---
 
@@ -132,9 +133,21 @@ tray: {
 
 ---
 
-## 3.6. Stable Panel Size & Image Transitions
+### Task progress and local checkpoints
 
-Menubar panels should keep one physical size while their data changes. Declare it on the panel root:
+- Set §tray.progress§ to a number from 0 to 100 for a compact progress icon and percentage. Explicit §icon§ and §title§ override each default. Use §h("Progress", { value: 2, max: 5 })§ in the panel.
+- Start with §bar_template_get({id:"task-board"})§. Declare §<permissions><task/></permissions>§. After saving, §bar_get§ returns §taskPath§ and §replyPath§. Run the local producer separately. Have it atomically replace the component's §task.json§ with a UTF-8 snapshot up to 64 KiB. Use one active run per component. The live host checks every 500 ms, including offline.
+- §$metrix.task.read()§ returns null before the first snapshot, or its state with computed §progress§, §estimated§ and §submitted§. Require a fresh §runId§ per run, §completed§ count, §total§ or §steps§ array and §status§ of §running§, §waiting§, §completed§, §failed§ or §cancelled§. Optional §title§, §message§ and §data§ describe the job. With §stepStartedAt§ (epoch ms) and §stepDurationMs§, the estimate stops at 95% of the current step. Only a completed run reaches 100%.
+- Example §mockTask§ for §bar_run§ or §bar_preview§ with that template: §{"runId":"demo","status":"waiting","completed":2,"total":5,"requestId":"review","params":{"limit":3,"descending":true}}§. Try §steps:[{key:"param:limit",actionArg:"2"},{key:"param:descending",actionArg:false},{key:"continue"}]§. Sandbox replies stay in memory.
+- In a synchronous button callback, §$metrix.task.respond({runId,requestId,params})§ writes §reply.json§ once for a waiting checkpoint. Use a new §requestId§ for each checkpoint. Keep the same parameter names and types (string, number or boolean, up to 32). The producer waits for both IDs to match and validates values before continuing. A request with no parameters supports simple manual confirmation.
+
+## 3.6. Panel Height & Image Transitions
+
+For a menu that grows and shrinks with its content, use §panel: h("Column", { dynamicHeight: true, minHeight: 120, maxHeight: 480, padding: 12 }, ...rows)§. The menu scrolls above the limit. Each bound is optional and measured in DIPs. The minimum wins if the bounds conflict. Nested bounds affect only their own element.
+
+§$ui.navStack§ accepts these settings on a page descriptor or in the stack options, with stack options taking precedence. A positive bound without a numeric §preferredHeight§, or §preferredHeight: "auto"§, enables dynamic height. With §dynamicHeight: true§ a numeric §preferredHeight§ only sets the initial size. §stableSize: true§ takes priority and keeps the height fixed.
+
+To keep the same height while data changes, declare a fixed size on the panel root.
 
 §§§js
 panel: $ui.navStack(nav, routes, {
@@ -148,7 +161,7 @@ panel: $ui.navStack(nav, routes, {
 §§§
 
 - §preferredHeight§ alone already fixes the host window; §stableSize: true§ also makes the rendered card fill that height and scroll its content, so clicking refresh cannot change the menu footprint.
-- Use §bar_check§ / §bar_preview§ §panelSize { width, height, stable }§ to verify what the host will use.
+- Check §panelSize§ in §bar_check§, §bar_run§ and §bar_preview§ for §width§, §height§, §stable§, §dynamicHeight§ and any declared §minHeight§ or §maxHeight§. The preview's §measuredHeight§ excludes stage padding.
 - For long pages, keep the same §preferredHeight§ on every route so switching pages does not resize the panel.
 
 Images crossfade by default (220 ms) whenever their §src§ changes. Tune or disable it:

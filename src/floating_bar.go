@@ -1,9 +1,9 @@
 package main
 
 import (
+	"math"
 	"runtime"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -18,6 +18,16 @@ const (
 	floatingBarHeight   = 38
 	floatingBarMinWidth = 176
 	floatingBarMaxWidth = 860
+	floatingBarPadding  = 8
+	floatingBarGrip     = 14
+	floatingBarHome     = 26
+	floatingBarGap      = 4
+	floatingItemHeight  = 28
+	floatingItemPadding = 8
+	floatingItemIcon    = 14
+	floatingItemGap     = 6
+	floatingTitleLimit  = 120
+	floatingWarningSize = 5
 )
 
 // floatingBarItem is one live ticker pill inside the desktop floating bar.
@@ -151,36 +161,34 @@ func (a *app) floatingBarItems() []floatingBarItem {
 	return out
 }
 
+func floatingTitleStyle() s.Attr {
+	return s.Of(s.FontSize(12.5), s.FontWeight(550), s.FontFeatures("tnum"), s.SingleLine(true))
+}
+
 func floatingBarDesiredWidth(items []floatingBarItem, maxW int) int {
 	if maxW <= 0 || maxW > floatingBarMaxWidth {
 		maxW = floatingBarMaxWidth
 	}
+	width := 2*floatingBarPadding + floatingBarGrip + floatingBarHome + 2*floatingBarGap
+	titleWidth := func(title string) int {
+		return int(math.Ceil(float64(ui.ShapeText(title, floatingTitleStyle(), 0).Width)))
+	}
 	if len(items) == 0 {
-		return floatingBarMinWidth
+		width += 2*floatingItemPadding + floatingItemIcon + floatingItemGap + titleWidth(tr("点击配置菜单组件"))
 	}
-	// Drag grip (24) + right action (28) + outer padding (16)
-	w := 68
-	for i, it := range items {
-		runes := utf8.RuneCountInString(it.Title)
-		itemW := runes*8 + 42
-		if itemW < 68 {
-			itemW = 68
+	for index, item := range items {
+		width += min(titleWidth(item.Title), floatingTitleLimit) + 2*floatingItemPadding
+		if strings.TrimSpace(item.Icon) != "" {
+			width += floatingItemIcon + floatingItemGap
 		}
-		if itemW > 152 {
-			itemW = 152
+		if item.Degraded {
+			width += floatingWarningSize + floatingItemGap
 		}
-		w += itemW
-		if i > 0 {
-			w += 7 // separator + gap
+		if index > 0 {
+			width += 1 + 2*floatingBarGap
 		}
 	}
-	if w < floatingBarMinWidth {
-		w = floatingBarMinWidth
-	}
-	if w > maxW {
-		w = maxW
-	}
-	return w
+	return min(maxW, max(floatingBarMinWidth, width))
 }
 
 func (a *app) resolveFloatingBarPos(displays []displayInfo, w, h int) (int, int) {
@@ -253,24 +261,12 @@ func (a *app) syncFloatingBar() {
 
 	x, y := a.resolveFloatingBarPos(displays, w, floatingBarHeight)
 	a.floatingBarW = w
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:             appName(),
-		Width:             w,
-		Height:            floatingBarHeight,
-		X:                 x,
-		Y:                 y,
-		Frameless:         true,
-		DisableResize:     true,
-		DisableMinimize:   true,
-		DisableMaximize:   true,
-		DisableFullScreen: true,
-		AlwaysOnTop:       true,
-		SkipTaskbar:       true,
-		Transparent:       true,
-		Vibrancy:          mygo.VibrancyPopover,
-		CornerRadius:      19,
-		Content:           ui.View(a.floatingBarView),
-	})
+	opts := floatingBarWindowOptions(runtime.GOOS)
+	opts.Title = appName()
+	opts.Width = w
+	opts.X, opts.Y = x, y
+	opts.Content = ui.View(a.floatingBarView)
+	win := mygo.NewWindow(opts)
 	win.OnMove(func() {
 		b := win.Bounds()
 		if b.X != a.set.FloatingBarX || b.Y != a.set.FloatingBarY || !a.set.FloatingBarHasXY {
@@ -296,11 +292,32 @@ func (a *app) syncFloatingBar() {
 	a.floatingBarWin = win
 }
 
+func floatingBarWindowOptions(platform string) mygo.WindowOptions {
+	opts := mygo.WindowOptions{
+		Height:            floatingBarHeight,
+		UseContentSize:    true,
+		Frameless:         true,
+		DisableResize:     true,
+		DisableMinimize:   true,
+		DisableMaximize:   true,
+		DisableFullScreen: true,
+		AlwaysOnTop:       true,
+		SkipTaskbar:       true,
+		Transparent:       true,
+		DisableShadow:     platform != "darwin",
+	}
+	if platform == "darwin" {
+		opts.Vibrancy = mygo.VibrancyPopover
+		opts.CornerRadius = floatingBarHeight / 2
+	}
+	return opts
+}
+
 func (a *app) closeFloatingBar() {
 	if a.floatingBarFlyout != nil {
 		a.floatingBarFlyout.Close()
 		a.floatingBarFlyout = nil
-		a.floatingBarFlyoutID = ""
+		a.floatingBarFlyoutID.Set("")
 	}
 	if a.floatingBarWin != nil {
 		w := a.floatingBarWin
@@ -320,22 +337,27 @@ func (a *app) showMain() {
 // floatingBarView builds the translucent desktop status capsule UI.
 func (a *app) floatingBarView() {
 	a.ensureRev()
+	ui.Current().Root().Style(s.Background(s.Transparent))
 	ui.Dynamic(func() {
 		a.trackBarUI()
 		applySkin()
 		p := pal()
 		items := a.floatingBarItems()
+		activeID := a.floatingBarFlyoutID.Get()
 
-		bg := s.RGBA(250, 249, 246, 0.92)
-		border := s.RGBA(28, 25, 23, 0.14)
-		if p.dark {
-			bg = s.RGBA(24, 24, 27, 0.90)
-			border = s.RGBA(255, 255, 255, 0.14)
+		surface := activeTokens().BgElevated
+		if !p.dark {
+			surface = p.canvas.Mix(p.card, 0.55)
 		}
-
 		root := ui.Row().
-			Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8), s.Gap(4), s.Radius(19), s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center)).
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(floatingBarGap), s.Align(s.Center)).
 			DragWindow()
+		if runtime.GOOS == "darwin" && ui.Current().Vibrancy().Get() {
+			root.Style(s.Padding(0, floatingBarPadding), s.Background(surface.Alpha(0.76)))
+		} else {
+			root.Style(s.Padding(0, floatingBarPadding-1), s.Radius(floatingBarHeight/2),
+				s.Background(surface.Alpha(0.97)), s.BorderWidth(1), s.BorderColor(activeTokens().Border))
+		}
 
 		root.ContextMenu(func(m *ui.Menu) {
 			m.Item(tr("打开主窗口")).OnClick(func() {
@@ -355,67 +377,47 @@ func (a *app) floatingBarView() {
 		})
 
 		root.Children(func() {
-			// Subtle drag grip on the left.
-			ui.Column().Style(s.Width(12), s.Align(s.Center), s.Justify(s.Center), s.Gap(2)).Tooltip(tr("拖动悬浮条")).Children(func() {
-				for i := 0; i < 3; i++ {
-					ui.Box().Style(s.Width(3), s.Height(3), s.Radius(1.5), s.Background(p.faint.Alpha(0.65)))
+			ui.Column().Style(s.Width(floatingBarGrip), s.Height(floatingItemHeight), s.NoShrink(true),
+				s.Align(s.Center), s.Justify(s.Center), s.Gap(2)).Tooltip(tr("拖动悬浮条")).Children(func() {
+				for range 3 {
+					ui.Row().Style(s.Gap(2)).Children(func() {
+						for range 2 {
+							ui.Box().Style(s.Width(2), s.Height(2), s.Radius(1), s.Background(p.faint.Alpha(0.75)))
+						}
+					})
 				}
 			})
 
 			if len(items) == 0 {
 				ui.Row().Key("fb-empty").
-					Style(s.Grow(1), s.Height(26), s.Padding(0, 8), s.Radius(13), s.Align(s.Center), s.Gap(6), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover))).
+					Style(floatingItemStyle(p), s.Grow(1), s.MinWidth(0)).
 					Children(func() {
-						ui.Icon(icon("gauge")).Style(s.FontSize(13), s.TextColor(p.accent))
-						ui.Text(tr("点击配置菜单组件")).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Icon(icon("gauge")).Style(s.FontSize(floatingItemIcon), s.TextColor(p.accent))
+						ui.Text(tr("点击配置菜单组件")).Style(floatingTitleStyle(), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 					}).OnClick(func() {
 					a.showMain()
 					a.router.Push("/bar")
 				})
 			} else {
-				for i, it := range items {
-					it := it
-					if i > 0 {
-						ui.Box().Style(s.Width(1), s.Height(14), s.Background(p.hairline))
+				ui.ScrollView().Key("fb-items").TrackScroll(a.scrollState("floating-bar:items")).Scrollbars(false).
+					Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+						s.Height(floatingItemHeight), s.Align(s.Center), s.Gap(floatingBarGap)).Children(func() {
+					for index, item := range items {
+						if index > 0 {
+							ui.Box().Style(s.Width(1), s.Height(14), s.NoShrink(true), s.Background(activeTokens().Border))
+						}
+						a.floatingBarPill(item, p, item.Script.ID == activeID)
 					}
-					dotCol := p.accent
-					if it.Degraded {
-						dotCol = p.warn
-					}
-					pillAttrs := []s.Attr{s.Height(26), s.Padding(0, 8), s.Radius(13), s.Align(s.Center), s.Gap(5), s.Cursor(s.CursorPointer)}
-					if a.floatingBarFlyoutID == it.Script.ID && a.floatingBarFlyout != nil {
-						pillAttrs = append(pillAttrs, s.Background(p.rowSel))
-					} else {
-						pillAttrs = append(pillAttrs, s.Hover(s.Background(p.hover)))
-					}
-					ui.Row().Key("fb-item:" + it.Script.ID).
-						Style(pillAttrs...).
-						Tooltip(it.Tooltip).
-						Children(func() {
-							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dotCol))
-							if strings.TrimSpace(it.Icon) != "" {
-								barui.RenderTrayIconInline(it.Icon, it.IconTemplate, 12, p.muted, func(name string) *ui.SVG {
-									return icon(barIconName(name))
-								}, barui.RenderOptions{
-									ImageClient:   a.client,
-									ImageCacheDir: a.barImageCacheDir(),
-									Offline:       a.set.Offline,
-								})
-							}
-							ui.Text(it.Title).Style(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
-						}).OnClick(func() {
-						a.toggleFloatingBarFlyout(it)
-					})
-				}
-				ui.Spacer()
+				})
 			}
 
-			// Compact button to open main window.
 			ui.Row().Key("fb-home").
-				Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover))).
+				Style(s.Width(floatingBarHome), s.Height(floatingBarHome), s.NoShrink(true), s.Radius(floatingBarHome/2),
+					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)), s.Pressed(s.Background(p.chip))).
+				Label(tr("打开主窗口")).
 				Tooltip(tr("打开主窗口")).
 				Children(func() {
-					ui.Icon(icon("layout-grid")).Style(s.FontSize(12), s.TextColor(p.muted))
+					ui.Icon(icon("layout-grid")).Style(s.FontSize(14), s.TextColor(p.muted))
 				}).OnClick(func() {
 				a.showMain()
 			})
@@ -423,14 +425,64 @@ func (a *app) floatingBarView() {
 	})
 }
 
+func floatingItemStyle(colors palette) s.Attr {
+	return s.Of(s.Height(floatingItemHeight), s.Padding(0, floatingItemPadding), s.Radius(floatingItemHeight/2),
+		s.Align(s.Center), s.Justify(s.Center), s.Gap(floatingItemGap), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(colors.hover)), s.Pressed(s.Background(colors.chip)))
+}
+
+func (a *app) floatingBarPill(item floatingBarItem, colors palette, active bool) {
+	pill := ui.Row().Key("fb-item:"+item.Script.ID).Tooltip(item.Tooltip).
+		Style(floatingItemStyle(colors), s.Grow(1), s.NoShrink(true))
+	ink := colors.muted
+	if active {
+		pill.Style(s.Background(colors.accentSoft), s.Hover(s.Background(colors.accentSoft)))
+		ink = colors.accent
+	}
+	pill.Children(func() {
+		if item.Degraded {
+			ui.Box().Style(s.Width(floatingWarningSize), s.Height(floatingWarningSize), s.Radius(floatingWarningSize/2.0), s.Background(colors.warn))
+		}
+		if strings.TrimSpace(item.Icon) != "" {
+			barui.RenderTrayIconInline(item.Icon, item.IconTemplate, floatingItemIcon, ink, func(name string) *ui.SVG {
+				return icon(barIconName(name))
+			}, barui.RenderOptions{
+				ImageClient:   a.client,
+				ImageCacheDir: a.barImageCacheDir(),
+				Offline:       a.set.Offline,
+			})
+		}
+		ui.Text(item.Title).Style(floatingTitleStyle(), s.MaxWidth(floatingTitleLimit), s.TextColor(colors.text), s.Ellipsis("…"))
+	}).OnClick(func() {
+		a.toggleFloatingBarFlyout(item)
+	})
+}
+
+func floatingPanelBounds(anchor, work mygo.Rectangle, width, height int) mygo.Rectangle {
+	bounds := mygo.Rectangle{X: anchor.X + (anchor.Width-width)/2, Y: anchor.Y + anchor.Height + 6, Width: width, Height: height}
+	if work.Width <= 0 || work.Height <= 0 {
+		return bounds
+	}
+	bounds.X = max(work.X+8, min(bounds.X, work.X+work.Width-width-8))
+	below := work.Y + work.Height - bounds.Y
+	above := anchor.Y - 6 - work.Y
+	if height > below && above > below {
+		bounds.Height = min(height, above)
+		bounds.Y = anchor.Y - 6 - bounds.Height
+	} else {
+		bounds.Height = min(height, below)
+	}
+	return bounds
+}
+
 // toggleFloatingBarFlyout opens or closes the interactive panel for a clicked
 // floating bar item, anchored cleanly below (or above) the floating bar.
 func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 	if a.floatingBarFlyout != nil {
-		prevID := a.floatingBarFlyoutID
+		prevID := a.floatingBarFlyoutID.Peek()
 		a.floatingBarFlyout.Close()
 		a.floatingBarFlyout = nil
-		a.floatingBarFlyoutID = ""
+		a.floatingBarFlyoutID.Set("")
 		if prevID == it.Script.ID {
 			return
 		}
@@ -439,43 +491,21 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		return
 	}
 
-	panelW, panelH := 300, 340
-	panelStable := false
-	if inst, ok := a.barInsts[it.Script.ID]; ok {
-		if w, h, stable := barui.PanelSizeHints(inst.Snapshot()); w > 0 || h > 0 || stable {
-			panelStable = stable
-			if w > 0 {
-				panelW = int(w)
-			}
-			if h > 0 {
-				panelH = int(h)
-			}
-		}
-	}
+	view := newBarViewport(a.barInsts[it.Script.ID], 340)
 	barBounds := a.floatingBarWin.Bounds()
-	pos := mygo.Point{X: barBounds.X + (barBounds.Width-panelW)/2, Y: barBounds.Y + barBounds.Height + 6}
-	displays := connectedDisplays()
-	for _, d := range displays {
-		wa := d.WorkArea
-		if barBounds.X >= wa.X-barBounds.Width && barBounds.X <= wa.X+wa.Width &&
-			barBounds.Y >= wa.Y-barBounds.Height && barBounds.Y <= wa.Y+wa.Height {
-			if pos.Y+panelH > wa.Y+wa.Height {
-				pos.Y = barBounds.Y - panelH - 6
-			}
-			if pos.X < wa.X+8 {
-				pos.X = wa.X + 8
-			}
-			if pos.X+panelW > wa.X+wa.Width-8 {
-				pos.X = wa.X + wa.Width - panelW - 8
-			}
-			break
-		}
-	}
+	display, _ := matchingDisplay(connectedDisplays(), barBounds)
+	bounds := floatingPanelBounds(barBounds, display.WorkArea, view.width, view.height)
+	pos := mygo.Point{X: bounds.X, Y: bounds.Y}
 
 	id := it.Script.ID
 	vib := barMaterialVibrancy(it.Material)
 	var win *mygo.Window
-	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func() {
+	view.resize = panelHeightUpdater(bounds.Height, func(height int) {
+		if win != nil && a.floatingBarFlyout == win {
+			win.SetBounds(floatingPanelBounds(barBounds, display.WorkArea, view.width, height))
+		}
+	})
+	win = mygo.NewWindow(trayPanelWindowOptions(pos, view.width, bounds.Height, vib, ui.View(func() {
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			if win != nil {
 				win.Close()
@@ -508,11 +538,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				} else if err != nil {
 					snap.Error = err.Error()
 				}
-				cardH := float32(0)
-				if panelStable {
-					cardH = float32(panelH)
-				}
-				a.barRenderPanelSized(snap, th, float32(panelW), cardH, panelStable, sp.Material, "barui:"+id+":float", inst)
+				a.barRenderFlyout(snap, th, view, sp.Material, "barui:"+id+":float", inst)
 				return
 			}
 			sc, ok := a.store.Script(id)
@@ -525,7 +551,9 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 			}
 			_, vals := a.viewOf(id, meta.Dims)
 			st := a.ensure(a.runKeyOf(id, sc, meta, vals), sc, vals)
-			a.renderScriptMenuCard(sc, st, meta, th, true)
+			ui.ScrollView().TrackScroll(a.scrollState("script:float:"+id)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				a.renderScriptMenuCard(sc, st, meta, th, true)
+			})
 		})
 	})))
 	win.OnBlur(func() {
@@ -534,7 +562,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 	win.OnClosed(func() {
 		if a.floatingBarFlyout == win {
 			a.floatingBarFlyout = nil
-			a.floatingBarFlyoutID = ""
+			a.floatingBarFlyoutID.Set("")
 		}
 	})
 	if runtime.GOOS == "darwin" {
@@ -542,5 +570,5 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 	}
 	win.SetPosition(pos.X, pos.Y)
 	a.floatingBarFlyout = win
-	a.floatingBarFlyoutID = id
+	a.floatingBarFlyoutID.Set(id)
 }

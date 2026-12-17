@@ -124,9 +124,27 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 ---
 
-### 2.3 面板尺寸稳定与图片过渡
+### 2.3 面板高度与图片过渡
 
-刷新数据时，面板的物理体积不应跟着内容跳变。在 `panel` 根节点声明：
+列表展开、收起或换页时，可以让菜单栏和悬浮栏弹窗跟随内容调整高度。把范围写在 `panel` 根节点上，单位为 DIP。
+
+```js
+panel: h("Column", {
+  preferredWidth: 336,
+  dynamicHeight: true,
+  minHeight: 120,
+  maxHeight: 480,
+  padding: 12,
+  gap: 8
+}, ...rows)
+```
+
+- 内容不足 120 时保留最小高度，超过 480 时在面板内滚动。上下限可单独设置，窗口还受屏幕可用空间限制。下限大于上限时按下限处理。
+- 未指定数值 `preferredHeight` 时，任一正数上下限或 `preferredHeight: "auto"` 都会启用动态高度。明确设置 `dynamicHeight: true` 时，数值 `preferredHeight` 只用于初始尺寸。`stableSize: true` 优先保持固定高度。
+- `$ui.navStack` 的选项和页面描述对象都接受这三个属性。同名选项以 `navStack` 的设置为准。子节点上的 `minHeight` 和 `maxHeight` 只影响该节点。
+- `bar_check`、`bar_run` 和 `bar_preview` 返回 `panelSize`。用 `bar_preview` 的 `measuredHeight` 查看实际预览高度，不含外侧留白。
+
+需要在刷新和换页时保持固定高度的面板可以沿用以下写法。
 
 ```js
 panel: $ui.navStack(nav, routes, {
@@ -141,7 +159,6 @@ panel: $ui.navStack(nav, routes, {
 
 - 只写 `preferredHeight` 已经能固定宿主窗口；加上 `stableSize: true` 后，渲染卡片也会填满该高度并把溢出内容放进滚动区，点击刷新不会改变菜单占用面积。
 - 所有子页面保持同一个 `preferredHeight`，切换列表/详情时也不会改变体积。
-- `bar_check` / `bar_preview` 会返回 `panelSize { width, height, stable }`，可在发布前确认。
 
 图片在 `src` 变化时默认做 220ms 交叉淡入淡出：
 
@@ -234,6 +251,47 @@ tray: {
 ```
 
 `bar_inputs_set` 只更新 `<inputs>` 声明的配置。操作正在运行的面板时，先用 `menubar_show` 获取 `actions`，再用 `menubar_action` 传入组件 `id` 和一个动作。按编号操作还需传入最新的 `updatedAt`。`component_notify` 可为已授权组件发送真实通知。这两个实时工具需要桌面端可写 MCP 服务。
+
+### 5.1 跟踪本地脚本并在中途确认
+
+在「菜单管理 → 导入 .bar 组件 → 参考样式模板」中使用 **Task Board**。在仓库根目录运行五步示例。
+
+```sh
+python3 docs/examples/task_board.py
+```
+
+脚本在去重后停在 40%。点开菜单栏面板，把「结果数量」改成 2，取消「从大到小排序」，点「继续执行」。脚本读取回执，接着排序、选取和生成报告，最终显示 `[2, 3]`。默认等待 600 秒，超时显示失败。`Ctrl+C` 会记录取消。
+
+**文件位置**　点击面板的「复制任务文件路径」，或通过 `bar_get` 读取 `taskPath` 与 `replyPath`。默认使用 ScriptBoard 数据目录下的 `bars/task-board/task.json` 和同目录的 `reply.json`。使用自定义数据目录或多个组件时，可运行 `python3 docs/examples/task_board.py --task-file "复制的完整路径"`。每个组件同时跟踪一个任务。脚本应自己保存需要长期保留的记录，删除组件会删除其数据目录。
+
+**脚本写入**　脚本或数据库适配程序将最新状态写成 UTF-8 JSON，先写同目录临时文件，再用 `os.replace` 替换 `task.json`。文件最大 64 KiB。组件每 500 毫秒检查一次文件变动，不需要联网，也不用设置高频 `scheduled()`。中间需要人工决定的步骤应停在 `waiting`，不能只写一次便继续运行。
+
+```json
+{
+  "runId": "report-20261217-001",
+  "title": "样本分析",
+  "status": "waiting",
+  "completed": 2,
+  "total": 5,
+  "steps": ["读取样本", "去除重复值", "排序", "选取结果", "生成报告"],
+  "message": "请确认结果数量和排序方式",
+  "requestId": "review-1",
+  "params": {"limit": 3, "descending": true},
+  "paramLabels": {"limit": "结果数量", "descending": "从大到小排序"}
+}
+```
+
+- 每次运行使用新的 `runId`。`completed` 是已完成的步骤数，`total` 是总数，也可由 `steps` 数组长度推导。`steps` 可省略，模板最多显示 32 行。自定义看板还可读 `data` 对象。
+- `running` 默认按实际完成数显示。若写入当前步骤开始时间 `stepStartedAt`（Unix 毫秒）和预计时长 `stepDurationMs`，面板会显示带 `≈` 的估计值，最多推进当前步骤的 95%。单段计时可用 `total: 1`。只有 `completed` 状态显示 100%。脚本失败或取消时写 `failed` 或 `cancelled`，在 `message` 里说明原因。
+- `waiting` 时给每个确认点指定新的 `requestId`。`params` 可省略，或包含最多 32 个字符串、数字、布尔值字段。确认期间保持字段定义不变。组件只在点击继续时写 `reply.json`。脚本核对两个 ID，并校验参数取值范围后再继续。下一步由脚本写入新的 `running` 状态。
+
+```json
+{"runId":"report-20261217-001","requestId":"review-1","params":{"limit":2,"descending":false}}
+```
+
+**自定义组件**　在 `<permissions>` 中声明 `<task/>`，通过 `$metrix.task.read()` 取得本组件的最新状态。无文件返回 `null`，文件有误时返回 `status: "invalid"`。`progress` 是 0 至 100 的整数，`estimated` 表示估算中，`submitted` 表示已提交本次回执。在同步点击回调中调用 `$metrix.task.respond({runId, requestId, params})`。接口不接受任意文件路径，也不启动外部程序。
+
+即使不接入本地任务文件，也可以用 `tray: {progress: 40}` 显示菜单栏进度图标和百分比，或用 `h("Progress", {value: 2, max: 5})` 绘制面板进度条。显式 `tray.title` 和 `tray.icon` 优先。`bar_run` 与 `bar_preview` 支持把上面的状态对象传给 `mockTask`，配合 `steps` 测试 `param:limit`、`param:descending` 和 `continue`，模拟回执不会写入磁盘。
 
 ## 6. 发布前自检清单（推荐走 MCP 闭环）
 

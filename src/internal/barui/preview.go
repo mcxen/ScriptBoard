@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"net/http"
 	"sync"
 	"unicode/utf8"
@@ -66,11 +67,10 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	previewMu.Lock()
 	defer previewMu.Unlock()
 
+	size := PanelSizing(snap)
 	panelW := opts.Width
-	if panelW <= 0 && snap.Panel != nil {
-		if pw, ok := PropFloat(snap.Panel.Props, "preferredWidth"); ok && pw > 0 {
-			panelW = int(pw)
-		}
+	if panelW <= 0 {
+		panelW = int(size.Width)
 	}
 	if panelW <= 0 {
 		panelW = 300
@@ -83,19 +83,17 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 
 	const pad = 16
 	explicitH := opts.Height
-	if explicitH <= 0 && snap.Panel != nil {
-		if ph, ok := PropFloat(snap.Panel.Props, "preferredHeight"); ok && ph > 0 {
-			explicitH = int(ph)
-		}
+	if explicitH > 0 {
+		explicitH = min(960, max(120, explicitH))
+	} else if !size.DynamicHeight {
+		explicitH = min(960, int(math.Ceil(float64(size.CardHeight()))))
 	}
 	canvasW := panelW + pad*2
 	canvasH := 920
+	if size.DynamicHeight {
+		canvasH = 960 + pad*2
+	}
 	if explicitH > 0 {
-		if explicitH < 120 {
-			explicitH = 120
-		} else if explicitH > 960 {
-			explicitH = 960
-		}
 		canvasH = explicitH + pad*2
 	}
 
@@ -117,10 +115,11 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 		stageBG = s.Hex("#0B0E14")
 	}
 
+	var panelSize ui.Reader[ui.Size]
 	view := func() {
 		ui.Current().DisableAnimations()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
-			RenderPanel(snap, th, RenderOptions{
+			card := RenderPanel(snap, th, RenderOptions{
 				Width:         float32(panelW),
 				Material:      opts.Material,
 				LoadingText:   opts.LoadingText,
@@ -129,6 +128,9 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 				ImageCacheDir: opts.ImageCacheDir,
 				Offline:       !opts.LoadRemoteImages && opts.ImageClient == nil,
 			})
+			if size.DynamicHeight {
+				panelSize = card.Size()
+			}
 		})
 	}
 
@@ -137,6 +139,12 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	tt.SetScale(scale)
 	tt.Frame()
 	tt.Frame()
+	if panelSize != nil && explicitH <= 0 {
+		explicitH = min(960, max(1, int(math.Ceil(float64(panelSize.Peek().Height)))))
+		canvasH = explicitH + pad*2
+		tt.Resize(float32(canvasW), float32(canvasH))
+		tt.Frame()
+	}
 
 	img := tt.Image()
 	if img == nil {

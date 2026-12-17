@@ -482,7 +482,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 						pl.Enabled = enabled
 						a.setBarPlacement(sc.ID, pl)
 						a.bump()
-					}).Tooltip(tr("启用菜单栏与停靠能力"))
+					}).Tooltip(tr("启用组件"))
 					ui.Dynamic(func() {
 						a.trackBarComponentUI(sc.ID)
 						a.refreshGhostButton("bar-ws-ref:"+sc.ID, sc.ID, func() {
@@ -586,6 +586,11 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 		stageAttrs = append(stageAttrs, s.Grow(1), s.MinHeight(460))
 	}
 	ui.Column().Style(stageAttrs...).Children(func() {
+		if !pl.Enabled {
+			ui.Text(tr("组件已停用：打开后才会出现在设定的位置")).
+				Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Padding(10, 0, 0, 0))
+			return
+		}
 		trayTitle := sp.Title
 		trayTip := sp.Title
 		trayIcon := sp.Icon
@@ -610,10 +615,6 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 			})
 			a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc))
 		})
-		if !pl.Enabled {
-			ui.Text(tr("组件已停用：打开后才会出现在设定的位置")).
-				Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Padding(10, 0, 0, 0))
-		}
 	})
 }
 
@@ -782,7 +783,8 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 			// Menu bar row; the mode selector sits under it while it is on.
 			a.barPlacementToggleRow(p, barMenuBarSVG, tr("菜单栏"), true, func() bool {
 				a.trackUI()
-				return a.barPlacement(id).MenuBar
+				saved := a.barPlacement(id)
+				return saved.Enabled && saved.MenuBar
 			}, func(on bool) {
 				if sc, ok := a.store.Script(id); ok {
 					a.setComponentInMenuBar(sc, on)
@@ -796,20 +798,19 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 				a.setBarPlacement(id, next)
 				a.bump()
 			}, func() {
-				labels := []string{tr("浮动面板"), tr("下拉菜单")}
+				labels := []string{tr("浮动面板"), tr("下拉菜单"), tr("打开详情")}
 				a.boundSelect("bar-mode:"+id, labels, func() int {
 					a.trackUI()
-					if a.barPlacement(id).MenuBarMode == "menu" {
+					switch a.barPlacement(id).MenuBarMode {
+					case "menu":
 						return 1
+					case "open":
+						return 2
 					}
 					return 0
 				}, func(modeIdx int) {
 					next := a.barPlacement(id)
-					if modeIdx == 1 {
-						next.MenuBarMode = "menu"
-					} else {
-						next.MenuBarMode = "panel"
-					}
+					next.MenuBarMode = []string{"panel", "menu", "open"}[clampIndex(modeIdx, len(labels))]
 					a.setBarPlacement(id, next)
 					a.bump()
 				})
@@ -817,7 +818,7 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 
 			a.desktopWidgetPlacementRow(p, id)
 
-			a.barSecondaryPlacements(p, id, pl, false, nil)
+			a.barSecondaryPlacements(p, id, pl, false)
 		})
 	})
 }
@@ -859,7 +860,7 @@ func (a *app) desktopWidgetPlacementRow(p palette, id string) {
 	})
 }
 
-func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement, enableOnToggle bool, displayExtra func()) {
+func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement, script bool) {
 	// Count what is saved, not what is live: a stopped component still shows
 	// how many places it is set to take.
 	activeCount := 0
@@ -907,13 +908,13 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 		}).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.NoShrink(true), s.NoWrap(true))
 	})
 	disc.Panel(func(panel ui.Element) {
-		a.barDisplayRow(p, id, pl, displayExtra)
 		readPl := func() store.BarPlacement {
-			if enableOnToggle {
+			if script {
 				return a.scriptDockPlacement(id)
 			}
 			return a.barPlacement(id)
 		}
+		a.barDisplayRow(p, id, readPl)
 		a.barPlacementRow(p, barDockLeftSVG, tr("左侧栏"), true, func() {
 			a.boundSwitch("bar-left:"+id, func() bool {
 				a.trackUI()
@@ -997,13 +998,7 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 	})
 }
 
-func (a *app) barDisplayRow(p palette, id string, pl store.BarPlacement, extra func()) {
-	readPl := func() store.BarPlacement {
-		if extra != nil {
-			return a.scriptDockPlacement(id)
-		}
-		return a.barPlacement(id)
-	}
+func (a *app) barDisplayRow(p palette, id string, readPl func() store.BarPlacement) {
 	labels := []string{tr("跟随点击"), tr("内接显示器"), tr("外接显示器")}
 	a.barPlacementRow(p, barDisplaySVG, tr("显示器"), true, func() {
 		a.boundSelect("bar-disp:"+id, labels, func() int {
@@ -1027,9 +1022,6 @@ func (a *app) barDisplayRow(p palette, id string, pl store.BarPlacement, extra f
 				next.Display = ""
 			}
 			a.setBarPlacement(id, next)
-			if extra != nil {
-				extra()
-			}
 			a.bump()
 		})
 	})
@@ -1378,6 +1370,9 @@ func (a *app) barDebugSection(p palette, scID string) {
 	var snap bar.Snapshot
 	var instErr string
 	curSC, ok := a.store.Script(scID)
+	if ok && !a.barPlacement(scID).Enabled {
+		return
+	}
 	if ok {
 		if inst, _, err := a.ensureBarInstance(curSC); err != nil {
 			instErr = err.Error()
@@ -1641,10 +1636,7 @@ func (a *app) collectDockGroups() dockGroups {
 }
 
 func (a *app) placementFor(sc store.Script) store.BarPlacement {
-	if sc.IsBar() {
-		return a.barPlacement(sc.ID)
-	}
-	return a.scriptDockPlacement(sc.ID)
+	return a.set.Placement(sc.ID, sc.IsBar())
 }
 
 // dockInsets returns the desktop widths/heights currently occupied by enabled docked panels.
@@ -1652,11 +1644,13 @@ func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
 	if a.compact || len(a.set.BarPlacements) == 0 || a.store == nil {
 		return 0, 0, 0
 	}
-	for id, pl := range a.set.BarPlacements {
-		if !pl.Enabled {
+	for id := range a.set.BarPlacements {
+		sc, ok := a.store.Script(id)
+		if !ok {
 			continue
 		}
-		if _, ok := a.store.Script(id); !ok {
+		pl := a.placementFor(sc)
+		if !pl.Enabled {
 			continue
 		}
 		if pl.LeftSidebar {
@@ -1685,9 +1679,11 @@ func (a *app) barThemeLockedByLiveSurface(id string, sp bar.Spec, themeChoice in
 		return true
 	}
 	if themeChoice == barThemeAuto {
-		return false
+		return flyoutVisible
 	}
-	return flyoutVisible || a.desktopWins[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID == id)
+	pl := a.barPlacement(id)
+	return flyoutVisible || a.desktopWins[id] != nil || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar ||
+		a.homePreviewID == id || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id)
 }
 
 func (a *app) barStageInst(sc store.Script) *bar.Instance {
@@ -1700,6 +1696,10 @@ func (a *app) barStageInst(sc store.Script) *bar.Instance {
 // barSnapshotForTheme ensures the .bar runtime matches themeChoice and returns its latest snapshot.
 func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, barui.Theme, bar.Snapshot, error) {
 	th := barThemeFor(themeChoice)
+	if !a.barPlacement(sc.ID).Enabled {
+		sp, err := a.barSpecOf(sc)
+		return sp, th, bar.Snapshot{Error: tr("已停用")}, err
+	}
 	themeStr := "dark"
 	if !th.Dark {
 		themeStr = "light"
@@ -1720,6 +1720,10 @@ func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, b
 // barEditorSnapshot returns a preview snapshot for a.draft without replacing the
 // live menu bar runtime in a.barInsts when the draft is unsaved or stale.
 func (a *app) barEditorSnapshot(sc store.Script, themeChoice int) (bar.Spec, barui.Theme, bar.Snapshot, error) {
+	if !a.barPlacement(sc.ID).Enabled {
+		a.closeBarDraftInst()
+		return a.barSnapshotForTheme(sc, themeChoice)
+	}
 	if saved, ok := a.store.Script(sc.ID); ok && saved.Source == sc.Source {
 		a.closeBarDraftInst()
 		return a.barSnapshotForTheme(saved, themeChoice)
@@ -2084,7 +2088,6 @@ func (a *app) scriptMenuPlacementSection(p palette, sc store.Script, res engine.
 							next.MenuBarMode = "open"
 						}
 						a.setBarPlacement(sc.ID, next)
-						a.syncMenuBar()
 						a.bump()
 					})
 				})
@@ -2099,9 +2102,52 @@ func (a *app) scriptMenuPlacementSection(p palette, sc store.Script, res engine.
 				})
 			})
 			a.desktopWidgetPlacementRow(p, sc.ID)
-			a.barSecondaryPlacements(p, sc.ID, pl, true, a.syncMenuBar)
+			a.barSecondaryPlacements(p, sc.ID, pl, true)
 		})
 	})
+}
+
+func renderScriptMenuItems(items []*mygo.MenuItem, th barui.Theme) {
+	for index, item := range items {
+		if item.Type == mygo.MenuItemSeparator {
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.Border))
+			continue
+		}
+		active := !item.Disabled && (item.Click != nil || len(item.Submenu) > 0)
+		row := ui.ButtonBase().Key(fmt.Sprintf("scm-%d", index)).Label(item.Label).Disabled(!active).
+			Style(s.Width(s.Fill), s.Padding(6, 8), s.Radius(7), s.Align(s.Center), s.Gap(6))
+		ink := th.TextMuted
+		if active {
+			ink = th.Text
+			row.Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(th.SurfaceHover)), s.Pressed(s.Background(th.SurfacePressed)))
+		}
+		row.Children(func() {
+			if item.Checked {
+				ui.Text("✓").Style(s.FontSize(12), s.TextColor(th.Accent))
+			}
+			ui.Text(item.Label).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…"))
+			if item.Badge != "" {
+				ui.Text(item.Badge).Style(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(th.TextMuted))
+			}
+			if len(item.Submenu) > 0 {
+				ui.Icon(icon("chevron-right")).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+			}
+		})
+		if !active {
+			continue
+		}
+		if len(item.Submenu) > 0 {
+			open := ui.NewSignal(false)
+			row.OnClick(func() { open.Set(!open.Peek()) })
+			ui.Show(open.Get, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 12)).Children(func() {
+					renderScriptMenuItems(item.Submenu, th)
+				})
+			})
+		} else {
+			row.OnClick(func() { item.Click(item, nil) })
+		}
+	}
 }
 
 func (a *app) renderScriptMenuCard(sc store.Script, st *runState, meta engine.Meta, th barui.Theme, vibrant bool) {
@@ -2168,20 +2214,7 @@ func (a *app) renderScriptMenuCard(sc store.Script, st *runState, meta engine.Me
 				if len(st.res.Menu) > 0 {
 					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.Border))
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-						for i, m := range st.res.Menu {
-							if i >= 6 {
-								break
-							}
-							if m.Separator {
-								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.Border))
-								continue
-							}
-							ui.Row().Key(fmt.Sprintf("scm-%d-%s", i, m.Label)).
-								Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(7), s.Align(s.Center), s.Hover(s.Background(th.SurfaceHover))).
-								Children(func() {
-									ui.Text(m.Label).Style(s.FontSize(12), s.TextColor(th.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
-								})
-						}
+						renderScriptMenuItems(a.menuEntryItemsWithState(sc, st, st.res.Menu, 0), th)
 					})
 				} else if len(st.res.Lines) > 0 {
 					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(th.Border))
@@ -2202,10 +2235,8 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 	title := a.scriptDisplayName(sc)
 	iconName := "gauge"
 	th := barThemeFor(barThemeAuto)
-	var snap bar.Snapshot
 	if sc.IsBar() {
-		var sp bar.Spec
-		sp, th, snap, _ = a.barSnapshotForTheme(sc, barThemeAuto)
+		sp, _ := a.barSpecOf(sc)
 		if sc.Name == "" && sp.Title != "" {
 			title = trMeta(sp.Title)
 		}
@@ -2223,14 +2254,14 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(p.muted), s.NoShrink(true))
 			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 			ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
-				a.router.Push("/bar/" + sc.ID)
+				a.router.Push("/full/" + sc.ID)
 			})
 			ghostIconBtn(icon("x"), tr("关闭"), false).OnClick(func() {
 				onClose()
 			})
 		})
 		if sc.IsBar() {
-			a.barRenderPanel(snap, th, 300, "", "barui:"+sc.ID+":dock", a.barInsts[sc.ID])
+			a.liveBarPanel(sc, "dock")
 		} else {
 			meta, metaErr := a.metaOf(sc)
 			_, vals := a.viewOf(sc.ID, meta.Dims)
@@ -2243,6 +2274,14 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 	})
 }
 
+func (a *app) liveBarPanel(sc store.Script, surface string) {
+	ui.Dynamic(func() {
+		a.trackBarComponentUI(sc.ID)
+		sp, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
+		a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":"+surface, a.barInsts[sc.ID])
+	})
+}
+
 func (a *app) barShortcutOverlay(p palette) {
 	if a.barOverlayID == "" {
 		return
@@ -2252,7 +2291,7 @@ func (a *app) barShortcutOverlay(p palette) {
 		a.barOverlayID = ""
 		return
 	}
-	if pl := a.placementFor(sc); !pl.Enabled {
+	if pl := a.placementFor(sc); !pl.Enabled || !pl.Shortcut {
 		a.barOverlayID = ""
 		return
 	}
@@ -2268,7 +2307,7 @@ func (a *app) barShortcutOverlay(p palette) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(4, 6), s.Radius(10), s.Background(p.card.Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 				btn(tr("打开组件详情")).OnClick(func() {
 					a.barOverlayID = ""
-					a.router.Push("/bar/" + sc.ID)
+					a.router.Push("/full/" + sc.ID)
 					a.bump()
 				})
 				btn(tr("关闭")).OnClick(func() {
@@ -2277,8 +2316,7 @@ func (a *app) barShortcutOverlay(p palette) {
 				})
 			})
 			if sc.IsBar() {
-				_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
-				a.barRenderPanel(snap, th, 300, "", "barui:"+sc.ID+":overlay", a.barInsts[sc.ID])
+				a.liveBarPanel(sc, "overlay")
 			} else {
 				meta, metaErr := a.metaOf(sc)
 				_, vals := a.viewOf(sc.ID, meta.Dims)

@@ -48,6 +48,8 @@ type Options struct {
 	Vibrancy    bool
 	Offline     bool
 	DataDir     string
+	TaskDir     string
+	MockTask    json.RawMessage
 	Cookies     *CookieJar
 	Storage     *KVStore
 	Commands    CommandBridge
@@ -69,6 +71,7 @@ type Instance struct {
 	web        *webapi.API
 	cookies    *CookieJar
 	storage    *KVStore
+	task       *taskBridge
 	commands   CommandBridge
 	creds      *cred.Manager
 	ctx        context.Context
@@ -190,6 +193,16 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		actions:    map[string]*moejs.Object{},
 	}
 
+	if spec.TaskPerm {
+		inst.task = &taskBridge{dir: opts.TaskDir, copyText: opts.OnCopyText}
+		if len(opts.MockTask) > 0 {
+			inst.task.dir = ""
+			if err := inst.task.decode(opts.MockTask); err != nil {
+				cancel()
+				return nil, fmt.Errorf("mockTask: %w", err)
+			}
+		}
+	}
 	httpClient := &clientCopy
 	if opts.Credentials != nil && len(spec.Credentials) > 0 {
 		opts.Credentials.RegisterSpecs(spec.ID, spec.Credentials)
@@ -279,6 +292,9 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		inst.defObj = defVal
 		inst.mu.Unlock()
 
+		if inst.task != nil {
+			inst.task.refresh(time.Now())
+		}
 		inst.renderNow(r)
 		inst.Refresh()
 		ready <- nil
@@ -291,6 +307,9 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		inst.Close()
 		return nil, err
 	}
+	if inst.task != nil && inst.task.dir != "" {
+		go inst.watchTask()
+	}
 	return inst, nil
 }
 
@@ -300,6 +319,7 @@ func (inst *Instance) installGlobals() error {
 		inst.spec,
 		inst.cookies,
 		inst.storage,
+		inst.task,
 		inst.loop,
 		inst.ctx,
 		inst.commands,
@@ -463,6 +483,7 @@ func installBarGlobals(
 	spec Spec,
 	cookies *CookieJar,
 	storage *KVStore,
+	task *taskBridge,
 	loop *eventloop.Loop,
 	ctx context.Context,
 	commands CommandBridge,
@@ -1153,6 +1174,12 @@ func installBarGlobals(
 		"command":     commandAPI,
 		"credentials": credentialsAPI,
 	}
+	if spec.TaskPerm {
+		if task == nil {
+			task = &taskBridge{}
+		}
+		metrix["task"] = task.api(rt)
+	}
 	if err := rt.SetGlobal("$metrix", metrix); err != nil {
 		return err
 	}
@@ -1598,7 +1625,13 @@ func (inst *Instance) postAction(actionID string, arg any, updatedAt time.Time, 
 			}
 			callArgs = []moejs.Value{jsArg}
 		}
+		if inst.task != nil {
+			inst.task.inAction = true
+		}
 		ret, err := r.CallFunction(engine.ObjectValue(fn), moejs.Undefined(), callArgs...)
+		if inst.task != nil {
+			inst.task.inAction = false
+		}
 		if err != nil {
 			inst.recordError(err.Error())
 			finish(inst.Snapshot(), true)
@@ -2069,7 +2102,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if !sp.NotificationPerm && strings.Contains(sp.Script, "$metrix.notify") {
 		warnings = append(warnings, "$metrix.notify requires <permissions><notifications/></permissions>")
 	}
-	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
+	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
 	}); err != nil {
 		return sp, Snapshot{}, warnings, err

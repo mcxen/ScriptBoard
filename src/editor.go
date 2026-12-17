@@ -147,7 +147,7 @@ func (a *app) saveDraft() {
 	var err error
 	if a.draft.IsBar() {
 		var spec bar.Spec
-		if spec, err = a.barSpecOf(a.draft); err == nil {
+		if spec, _, err = bar.CompileCheck(a.draft.Source); err == nil {
 			err = a.saveBarScript(a.draft, spec)
 		}
 	} else {
@@ -545,7 +545,7 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				})
 			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
-			item(tr("显示在首页"), sc.Home, func() {
+			item(tr("显示在总览"), sc.Home, func() {
 				a.toggleScriptHome(sc)
 			})
 			if sc.IsBar() || meta.Menubar {
@@ -724,7 +724,7 @@ func (a *app) componentDetailShell(compact bool) {
 				homeSwitch(&a.draft.Home, func() { a.bump() })
 				pl := a.barPlacement(a.draft.ID)
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Text(tr("启用菜单栏与停靠能力")).Style(s.FontSize(fsBody), s.Grow(1))
+					ui.Text(tr("启用组件")).Style(s.FontSize(fsBody), s.Grow(1))
 					enabled := pl.Enabled
 					sw(&enabled, func() {
 						pl.Enabled = enabled

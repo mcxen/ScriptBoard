@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -96,6 +97,7 @@ func extraTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"id":           str("widget, script, or plugin id (use plugin-<id> for local plugins)"),
 				"enabled":      boolProp("true to show in menu bar, false to remove"),
+				"paused":       boolProp("pause or resume a .bar component across all positions, keeping its configuration"),
 				"mode":         str("menu bar click mode: panel (floating popover), menu (dropdown menu), or open (open detail)"),
 				"display":      str("target monitor for dropdown panel: cursor (follow click), internal (built-in), or external (external monitor)"),
 				"leftSidebar":  boolProp("dock in window left sidebar"),
@@ -122,7 +124,8 @@ func extraTools() []Tool {
 				"source":        str("the .bar XML document"),
 				"home":          boolProp("show as a card on the home page"),
 				"enabled":       boolProp("pin in menu bar (default true)"),
-				"mode":          str("panel (default) or menu"),
+				"paused":        boolProp("pause or resume the component without losing saved positions"),
+				"mode":          str("panel (default), menu or open"),
 				"display":       str("cursor (default), internal, or external"),
 				"leftSidebar":   boolProp("dock in window left sidebar"),
 				"rightSidebar":  boolProp("dock in window right sidebar"),
@@ -359,17 +362,19 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if err != nil {
 			return "", true, err
 		}
-		if existing, ok := st.Script(id); ok && existing.IsTable() && existing.Table != nil && existing.Table.Metric != "" {
-			return "", true, fmt.Errorf("内置绑定数据表 %q 不能直接覆盖结构", id)
+		if err := validateBarID(id); err != nil || strings.HasPrefix(id, plugins.ScriptPrefix) {
+			return "", true, fmt.Errorf("非法的数据表 id %q", id)
 		}
-		home, _ := a["home"].(bool)
-		sc := store.Script{
-			ID:     id,
-			Name:   title,
-			Kind:   store.KindTable,
-			Origin: store.OriginUser,
-			Home:   home,
-			Table:  &store.Table{Columns: cols, Rows: rows},
+		sc, exists := st.Script(id)
+		if exists && (!sc.IsTable() || sc.Origin == store.OriginBuiltin || sc.Origin == store.OriginPlugin || sc.Table != nil && sc.Table.Metric != "") {
+			return "", true, fmt.Errorf("不能覆盖已有组件 %q", id)
+		}
+		if !exists {
+			sc = store.Script{ID: id, Kind: store.KindTable, Origin: store.OriginUser}
+		}
+		sc.Name, sc.Table = title, &store.Table{Columns: cols, Rows: rows}
+		if home, ok := a["home"].(bool); ok {
+			sc.Home = home
 		}
 		if err := st.SaveScript(sc); err != nil {
 			return "", true, err
@@ -415,7 +420,6 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			return "", true, err
 		}
 		set := st.Settings()
-		pinned := set.MenuBar
 		type candidate struct {
 			ID      string            `json:"id"`
 			Name    string            `json:"name"`
@@ -429,7 +433,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		}
 		var eligible []candidate
 		var allPinned []string
-		allPinned = append(allPinned, pinned...)
+		pinnedScripts := map[string]bool{}
 		seen := map[string]bool{}
 		for _, sc := range st.Scripts() {
 			if sc.IsTable() {
@@ -465,7 +469,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					Kind:    "bar",
 					Enabled: pl.Enabled,
 					Pinned:  pinBar,
-					Mode:    pl.MenuBarMode,
+					Mode:    orStr(pl.MenuBarMode, "auto"),
 					Display: disp,
 					Docks: map[string]bool{
 						"leftSidebar":  pl.LeftSidebar,
@@ -479,6 +483,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 			if meta, err := plugins.CheckSource(sc.ID+".js", sc.Source); err == nil && meta.Menubar {
 				pl := mcpPlacementFor(sc.ID, false, set)
+				pinnedScripts[sc.ID] = pl.MenuBar
 				disp := pl.Display
 				if disp == "" {
 					disp = "cursor"
@@ -492,8 +497,8 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					Name:    sc.Name,
 					Kind:    kind,
 					Enabled: pl.Enabled,
-					Pinned:  slices.Contains(pinned, sc.ID),
-					Mode:    pl.MenuBarMode,
+					Pinned:  pl.MenuBar,
+					Mode:    orStr(pl.MenuBarMode, "auto"),
 					Display: disp,
 					Docks: map[string]bool{
 						"leftSidebar":  pl.LeftSidebar,
@@ -512,6 +517,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				}
 				if meta, err := plugins.CheckSource(p.Manifest.ID+".js", p.Source); err == nil && meta.Menubar {
 					pl := mcpPlacementFor(pid, false, set)
+					pinnedScripts[pid] = pl.MenuBar
 					disp := pl.Display
 					if disp == "" {
 						disp = "cursor"
@@ -521,8 +527,8 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 						Name:    p.Manifest.Name,
 						Kind:    "plugin",
 						Enabled: pl.Enabled,
-						Pinned:  slices.Contains(pinned, pid),
-						Mode:    pl.MenuBarMode,
+						Pinned:  pl.MenuBar,
+						Mode:    orStr(pl.MenuBarMode, "auto"),
 						Display: disp,
 						Docks: map[string]bool{
 							"leftSidebar":  pl.LeftSidebar,
@@ -534,6 +540,14 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				}
 			}
 		}
+		var ordered []string
+		for _, id := range set.MenuBar {
+			if pinnedScripts[id] {
+				ordered = append(ordered, id)
+				delete(pinnedScripts, id)
+			}
+		}
+		allPinned = append(ordered, allPinned...)
 		var displays []DisplayInfo
 		if s.Displays != nil {
 			displays = s.Displays()
@@ -560,52 +574,46 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if err != nil {
 			return "", true, err
 		}
-		sc, foundScript := st.Script(id)
-		isBar := foundScript && sc.IsBar()
-		set := st.Settings()
-		if set.BarPlacements == nil {
-			set.BarPlacements = map[string]store.BarPlacement{}
+		sc, found := st.Script(id)
+		if !found && strings.HasPrefix(id, plugins.ScriptPrefix) {
+			list, _ := plugins.List(s.DataDir)
+			for _, plugin := range list {
+				if plugins.ScriptPrefix+plugin.Manifest.ID == id {
+					sc = store.Script{ID: id, Source: plugin.Source, Origin: store.OriginPlugin}
+					found = true
+					break
+				}
+			}
 		}
-		pl := mcpPlacementFor(id, isBar, set)
-
+		if !found || sc.IsTable() {
+			return "", true, fmt.Errorf("未找到可设置菜单栏的组件 %q", id)
+		}
+		if !sc.IsBar() {
+			meta, err := plugins.CheckSource(id+".js", sc.Source)
+			if err != nil || !meta.Menubar {
+				return "", true, fmt.Errorf("组件 %q 未声明 menubar: true", id)
+			}
+			if _, ok := a["paused"]; ok {
+				return "", true, fmt.Errorf("paused 仅适用于 .bar 组件")
+			}
+		}
+		set := st.Settings()
+		pl := set.Placement(id, sc.IsBar())
 		enabled, hasEnabled := a["enabled"].(bool)
 		if err := applyPlacementArgs(&pl, a); err != nil {
 			return "", true, err
 		}
-		if hasEnabled {
-			if isBar {
-				pl.MenuBar = enabled
-				if enabled {
-					pl.Enabled = true
-				}
-			} else {
-				pl.MenuBar = enabled
-				if enabled {
-					if !slices.Contains(set.MenuBar, id) {
-						set.MenuBar = append(set.MenuBar, id)
-					}
-				} else {
-					kept := set.MenuBar[:0:0]
-					for _, x := range set.MenuBar {
-						if x != id {
-							kept = append(kept, x)
-						}
-					}
-					set.MenuBar = kept
-				}
+		set.SetPlacement(id, sc.IsBar(), pl)
+		if fields, ok := a["inputs"].(map[string]any); ok && len(fields) > 0 {
+			if !sc.IsBar() {
+				return "", true, fmt.Errorf("inputs 仅适用于 .bar 组件")
 			}
-		}
-		set.BarPlacements[id] = pl
-
-		if rawIn, ok := a["inputs"].(map[string]any); ok && len(rawIn) > 0 {
-			if set.ScriptVars == nil {
-				set.ScriptVars = map[string]map[string]string{}
+			sp, err := bar.Parse(sc.Source)
+			if err != nil {
+				return "", true, err
 			}
-			if set.ScriptVars[id] == nil {
-				set.ScriptVars[id] = map[string]string{}
-			}
-			for k, v := range rawIn {
-				set.ScriptVars[id][k] = fmt.Sprint(v)
+			if err := applyBarInputs(&set, id, sp, fields); err != nil {
+				return "", true, err
 			}
 		}
 		if err := st.SetSettings(set); err != nil {
@@ -616,13 +624,13 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if disp == "" {
 			disp = "cursor"
 		}
-		if hasEnabled {
+		if hasEnabled && pl.Enabled {
 			if enabled {
-				return fmt.Sprintf("已将 %s 加入菜单栏（mode=%s, display=%s，当前共 %d 项）", id, pl.MenuBarMode, disp, len(set.MenuBar)), true, nil
+				return fmt.Sprintf("已将 %s 加入菜单栏（mode=%s, display=%s）", id, orStr(pl.MenuBarMode, "auto"), disp), true, nil
 			}
-			return fmt.Sprintf("已将 %s 移出菜单栏（当前共 %d 项）", id, len(set.MenuBar)), true, nil
+			return fmt.Sprintf("已将 %s 移出菜单栏", id), true, nil
 		}
-		return fmt.Sprintf("已更新 %s 的菜单栏配置（pinned=%v, mode=%s, display=%s）", id, pl.MenuBar, pl.MenuBarMode, disp), true, nil
+		return fmt.Sprintf("已更新 %s 的菜单栏配置（pinned=%v, paused=%v, mode=%s, display=%s）", id, pl.MenuBar && pl.Enabled, !pl.Enabled, orStr(pl.MenuBarMode, "auto"), disp), true, nil
 
 	case "menubar_show":
 		idFilter := normalizePluginID(strings.TrimSpace(str("id")))
@@ -653,7 +661,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				items = append(items, s.renderBarMCPShow(sc, pl, set, lang))
 				continue
 			}
-			pinned := slices.Contains(set.MenuBar, sc.ID)
+			pinned := set.Placement(sc.ID, false).MenuBar
 			if idFilter == "" && !pinned {
 				continue
 			}
@@ -670,7 +678,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				if idFilter != "" && pid != idFilter && p.Manifest.ID != idFilter {
 					continue
 				}
-				pinned := slices.Contains(set.MenuBar, pid)
+				pinned := set.Placement(pid, false).MenuBar
 				if idFilter == "" && !pinned {
 					continue
 				}
@@ -701,50 +709,39 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if id == "" {
 			id = sp.ID
 		}
-		if strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
+		if err := validateBarID(id); err != nil || strings.HasPrefix(id, plugins.ScriptPrefix) {
 			return "", true, fmt.Errorf("非法的 .bar id %q", id)
 		}
 		st, err := store.Open(s.DataDir)
 		if err != nil {
 			return "", true, err
 		}
-		home, _ := a["home"].(bool)
-		sc := store.Script{
-			ID:     id,
-			Name:   sp.Title,
-			Source: source,
-			Home:   home,
-			Origin: store.OriginUser,
-			Kind:   store.KindBar,
+		sc, exists := st.Script(id)
+		if exists && (!sc.IsBar() || sc.Origin == store.OriginBuiltin || sc.Origin == store.OriginPlugin) {
+			return "", true, fmt.Errorf("不能覆盖已有组件 %q，请指定其他 id", id)
 		}
-		if err := st.SaveScript(sc); err != nil {
-			return "", true, err
+		if !exists {
+			sc = store.Script{ID: id, Name: sp.Title, Origin: store.OriginUser, Kind: store.KindBar}
+		} else if previous, err := bar.Parse(sc.Source); sc.Name == "" || err == nil && sc.Name == previous.Title {
+			sc.Name = sp.Title
+		}
+		sc.Source = source
+		if home, ok := a["home"].(bool); ok {
+			sc.Home = home
 		}
 		set := st.Settings()
-		if set.BarPlacements == nil {
-			set.BarPlacements = map[string]store.BarPlacement{}
-		}
-		pl := mcpPlacementFor(id, true, set)
-		if en, ok := a["enabled"].(bool); ok {
-			pl.Enabled = en
-			pl.MenuBar = en
-		}
+		pl := set.Placement(id, true)
 		if err := applyPlacementArgs(&pl, a); err != nil {
 			return "", true, err
 		}
-		set.BarPlacements[id] = pl
+		set.SetPlacement(id, true, pl)
 		if rawIn, ok := a["inputs"].(map[string]any); ok && len(rawIn) > 0 {
-			if set.ScriptVars == nil {
-				set.ScriptVars = map[string]map[string]string{}
-			}
-			if set.ScriptVars[id] == nil {
-				set.ScriptVars[id] = map[string]string{}
-			}
-			for k, v := range rawIn {
-				set.ScriptVars[id][k] = fmt.Sprint(v)
+			if err := applyBarInputs(&set, id, sp, rawIn); err != nil {
+				return "", true, err
 			}
 		}
-		if rawDW, ok := a["desktopWidget"]; ok && rawDW != nil {
+		if rawDW, ok := a["desktopWidget"]; ok {
+			set.DesktopWidgets = maps.Clone(set.DesktopWidgets)
 			if set.DesktopWidgets == nil {
 				set.DesktopWidgets = map[string]store.DesktopWidget{}
 			}
@@ -770,7 +767,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 			set.DesktopWidgets[id] = dwCfg
 		}
-		if err := st.SetSettings(set); err != nil {
+		if err := st.SaveComponent(sc, &set); err != nil {
 			return "", true, err
 		}
 		s.notifyChange()
@@ -874,25 +871,38 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 }
 
 func mcpPlacementFor(id string, isBar bool, set store.Settings) store.BarPlacement {
-	if set.BarPlacements != nil {
-		if pl, ok := set.BarPlacements[id]; ok {
-			if pl.MenuBarMode == "" {
-				if isBar {
-					pl.MenuBarMode = "panel"
-				} else {
-					pl.MenuBarMode = "menu"
-				}
-			}
-			return pl
-		}
-	}
-	if isBar {
-		return store.BarPlacement{Enabled: true, MenuBar: true, MenuBarMode: "panel", ShortcutKey: "Alt+W"}
-	}
-	return store.BarPlacement{Enabled: true, MenuBar: slices.Contains(set.MenuBar, id), MenuBarMode: "menu", ShortcutKey: "Alt+W"}
+	return set.Placement(id, isBar)
 }
 
 func applyPlacementArgs(pl *store.BarPlacement, a map[string]any) error {
+	for _, key := range []string{"home", "enabled", "paused", "leftSidebar", "rightSidebar", "bottomBar", "shortcut"} {
+		if raw, exists := a[key]; exists {
+			if _, ok := raw.(bool); !ok {
+				return fmt.Errorf("%s 必须是布尔值", key)
+			}
+		}
+	}
+	for _, key := range []string{"id", "mode", "display"} {
+		if raw, exists := a[key]; exists {
+			if _, ok := raw.(string); !ok {
+				return fmt.Errorf("%s 必须是字符串", key)
+			}
+		}
+	}
+	if raw, exists := a["inputs"]; exists {
+		if _, ok := raw.(map[string]any); !ok {
+			return fmt.Errorf("inputs 必须是对象")
+		}
+	}
+	if enabled, ok := a["enabled"].(bool); ok {
+		pl.MenuBar = enabled
+	}
+	if a["enabled"] == true || a["leftSidebar"] == true || a["rightSidebar"] == true || a["bottomBar"] == true || a["shortcut"] == true {
+		pl.Enabled = true
+	}
+	if paused, ok := a["paused"].(bool); ok {
+		pl.Enabled = !paused
+	}
 	if mode, ok := a["mode"].(string); ok && strings.TrimSpace(mode) != "" {
 		m := strings.ToLower(strings.TrimSpace(mode))
 		if m != "panel" && m != "menu" && m != "open" {
@@ -927,6 +937,9 @@ func applyPlacementArgs(pl *store.BarPlacement, a map[string]any) error {
 }
 
 func (s Server) renderBarMCPShow(sc store.Script, pl store.BarPlacement, set store.Settings, lang string) map[string]any {
+	if !pl.Enabled {
+		return map[string]any{"id": sc.ID, "name": sc.Name, "kind": "bar", "live": false, "enabled": false, "pinned": false, "mode": pl.MenuBarMode, "display": orStr(pl.Display, "cursor")}
+	}
 	if s.MenuBarSnapshot != nil {
 		if live, ok := s.MenuBarSnapshot(sc.ID); ok {
 			return live
@@ -1001,7 +1014,7 @@ func (s Server) renderScriptMCPShow(id, name, source string, set store.Settings,
 		"name":    name,
 		"kind":    "script",
 		"enabled": pl.Enabled,
-		"pinned":  slices.Contains(set.MenuBar, id),
+		"pinned":  pl.MenuBar,
 		"mode":    pl.MenuBarMode,
 		"display": orStr(pl.Display, "cursor"),
 	}
@@ -1026,6 +1039,7 @@ func (s Server) renderScriptMCPShow(id, name, source string, set store.Settings,
 	out["sub"] = res.Sub
 	out["icon"] = res.Icon
 	out["tray"] = res.MenuBar
+	out["mode"] = pl.ClickMode(res.MenuBar)
 	out["menu"] = res.Menu
 	out["lines"] = res.Lines
 	return out

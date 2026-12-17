@@ -54,6 +54,50 @@ func TestBarCheckReportsTrayIconValidity(t *testing.T) {
 	}
 }
 
+func TestBarToolsReportDynamicPanelSize(t *testing.T) {
+	srv := Server{DataDir: t.TempDir()}
+	const source = `<bar id="dynamic-demo" title="Dynamic Demo" icon="panel-top">
+  <script><![CDATA[
+    const nav = $ui.createNav("list");
+    export default {
+      render() {
+        return {
+          tray: { title: "D" },
+          panel: $ui.navStack(nav, {
+            list: () => ({ minHeight: 96, maxHeight: 280, body: h("Box", { height: 500 }) })
+          }, { dynamicHeight: true, preferredHeight: 180, maxHeight: 220 })
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	for _, tool := range []string{"bar_check", "bar_run", "bar_preview"} {
+		out, isErr := callMCPTool(t, srv, tool, map[string]any{
+			"source": source, "offline": true, "outputDir": t.TempDir(), "theme": "light",
+		})
+		if isErr {
+			t.Fatalf("%s failed: %s", tool, out)
+		}
+		var result struct {
+			PanelSize struct {
+				MinHeight, MaxHeight int
+				DynamicHeight        bool
+			}
+			MeasuredHeight int
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		size := result.PanelSize
+		if size.MinHeight != 96 || size.MaxHeight != 220 || !size.DynamicHeight {
+			t.Errorf("%s panelSize: %+v", tool, size)
+		}
+		if tool == "bar_preview" && result.MeasuredHeight != 220 {
+			t.Errorf("measured height %d, want 220", result.MeasuredHeight)
+		}
+	}
+}
+
 func TestBarCheckReportsStablePanelSize(t *testing.T) {
 	srv := Server{DataDir: t.TempDir()}
 	const source = `<bar id="stable-demo" title="Stable Demo" version="1.0.0" category="developer" icon="panel-top">

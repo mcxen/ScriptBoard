@@ -979,39 +979,22 @@ func (a *app) syncScriptToActiveCustomView(id string) {
 	a.persistSettings()
 }
 
-// toggleScriptHome toggles Overview home visibility from component workspaces and
-// keeps custom active views consistent when turning visibility on.
 func (a *app) toggleScriptHome(sc store.Script) {
+	if current, exists := a.store.Script(sc.ID); exists {
+		sc = current
+	} else {
+		return
+	}
 	sc.Home = !sc.Home
 	if err := a.store.SaveScript(sc); err != nil {
 		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
 		return
 	}
 	if sc.Home {
-		a.syncScriptToActiveCustomView(sc.ID)
-		a.pushToast(tr("已添加到首页"), "", "success", "", nil)
+		a.pushToast(tr("已添加到总览"), "", "success", "", nil)
 		return
 	}
-	a.pushToast(tr("已从首页移除"), "", "success", "", nil)
-}
-
-func removeIDFromSlice(list []string, id string) ([]string, bool) {
-	if len(list) == 0 {
-		return list, false
-	}
-	out := list[:0:0]
-	changed := false
-	for _, x := range list {
-		if x == id {
-			changed = true
-			continue
-		}
-		out = append(out, x)
-	}
-	if !changed {
-		return list, false
-	}
-	return out, true
+	a.pushToast(tr("已从总览移除"), "", "success", "", nil)
 }
 
 // cleanupDeletedScript purges all Home view references, layout overrides, and
@@ -1020,57 +1003,28 @@ func (a *app) cleanupDeletedScript(id string) {
 	if id == "" {
 		return
 	}
-	settingsChanged := false
-	for i := range a.set.HomeViews {
-		v := &a.set.HomeViews[i]
-		if next, ok := removeIDFromSlice(v.Scripts, id); ok {
-			v.Scripts = next
-			settingsChanged = true
-		}
-		if next, ok := removeIDFromSlice(v.Order, id); ok {
-			v.Order = next
-			settingsChanged = true
-		}
-		for _, boxes := range v.SizeBoxes {
-			if _, ok := boxes[id]; ok {
-				delete(boxes, id)
-				settingsChanged = true
-			}
-		}
-	}
-	if next, ok := removeIDFromSlice(a.set.CardOrder, id); ok {
-		a.set.CardOrder = next
-		settingsChanged = true
-	}
-	if _, ok := a.set.CardBoxes[id]; ok {
-		delete(a.set.CardBoxes, id)
-		settingsChanged = true
-	}
-	if _, ok := a.set.CardSizes[id]; ok {
-		delete(a.set.CardSizes, id)
-		settingsChanged = true
-	}
-	if _, ok := a.set.LegendHidden[id]; ok {
-		delete(a.set.LegendHidden, id)
-		settingsChanged = true
-	}
-	if _, ok := a.set.DesktopWidgets[id]; ok {
-		delete(a.set.DesktopWidgets, id)
-		settingsChanged = true
-	}
+	a.set.RemoveComponent(id)
 	a.closeDesktopWidget(id)
-	if next, ok := removeIDFromSlice(a.set.MenuBar, id); ok {
-		a.set.MenuBar = next
-		settingsChanged = true
+	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
+		a.floatingBarFlyout.Close()
 	}
-	if _, ok := a.set.BarPlacements[id]; ok {
-		delete(a.set.BarPlacements, id)
-		settingsChanged = true
+	delete(a.barInputDrafts, id)
+	delete(a.pausedBarTitles, id)
+	for key := range a.inputDrafts {
+		if strings.HasPrefix(key, "bar:"+id+":") || strings.HasPrefix(key, "var:"+id+":") {
+			delete(a.inputDrafts, key)
+		}
 	}
-	if settingsChanged && a.store != nil {
-		a.persistSettings()
+	delete(a.metas, id)
+	delete(a.live.seen, id)
+	delete(a.live.at, id)
+	delete(a.refreshing, id)
+	delete(a.refreshStates, id)
+	for key := range a.runs {
+		if key == id || strings.HasPrefix(key, id+"|") {
+			delete(a.runs, key)
+		}
 	}
-
 	if a.homePreviewID == id {
 		a.homePreviewID = ""
 	}

@@ -25,6 +25,10 @@ func (a *app) barFullDetailView(id string, compact bool) {
 			if compact {
 				subheader(a, a.scriptDisplayName(sc), tr("组件详情"), nil)
 			}
+			if !a.barPlacement(id).Enabled {
+				a.pausedBarView(sc)
+				return
+			}
 			inst, sp, err := a.ensureBarInstance(sc)
 			if err != nil {
 				card().Children(func() {

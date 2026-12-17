@@ -40,6 +40,7 @@ type TraySpec struct {
 	Title        string         `json:"title,omitempty"`
 	Icon         string         `json:"icon,omitempty"`
 	IconTemplate bool           `json:"iconTemplate,omitempty"`
+	Progress     *int           `json:"progress,omitempty"`
 	Tooltip      string         `json:"tooltip,omitempty"`
 	Error        string         `json:"error,omitempty"`
 	Menu         []MenuItemSpec `json:"menu,omitempty"`
@@ -133,6 +134,20 @@ func parseTray(m map[string]any, ac *actionCollector) *TraySpec {
 		IconTemplate: asBool(m["iconTemplate"], true),
 		Tooltip:      asString(m["tooltip"]),
 		Error:        asString(m["error"]),
+	}
+	if value, ok := toFloat64(m["progress"]); ok && value >= 0 && value <= 100 {
+		percent := int(value)
+		t.Progress = &percent
+		if t.Title == "" {
+			t.Title = strconv.Itoa(percent) + "%"
+		}
+		if t.Icon == "" {
+			fill := ""
+			if percent > 0 {
+				fill = fmt.Sprintf(`<rect x="4" y="9" width="%d" height="6" rx="1"/>`, max(1, percent*16/100))
+			}
+			t.Icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="6" width="22" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>` + fill + `</svg>`
+		}
 	}
 	if menuRaw, ok := m["menu"].([]any); ok {
 		for _, item := range menuRaw {

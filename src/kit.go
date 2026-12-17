@@ -462,7 +462,7 @@ func sectionTitle(text string) ui.Element {
 // homeSwitch is the switch that puts a script or table on the home page.
 func homeSwitch(on *bool, onChange ...func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Text(tr("显示在首页")).Style(s.FontSize(fsBody), s.Grow(1))
+		ui.Text(tr("显示在总览")).Style(s.FontSize(fsBody), s.Grow(1))
 		sw(on, onChange...)
 	})
 }

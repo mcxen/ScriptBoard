@@ -103,6 +103,69 @@ func navStep(a *app, tt *ui.Tester) {
 	}
 }
 
+func TestMenubarDynamicPageHeight(t *testing.T) {
+	const source = `<bar id="nav-height" title="Height" icon="gauge" material="popover">
+  <script><![CDATA[
+    const nav = $ui.createNav("list");
+    export default {
+      render() {
+        return {
+          tray: { title: "Height" },
+          panel: $ui.navStack(nav, {
+            list: () => ({ minHeight: 100, body: h("Button", { onClick: () => nav.push("detail") }, "Expand") }),
+            detail: () => ({ maxHeight: 240, body: h("Box", { height: 650 }) })
+          }, { dynamicHeight: true, preferredWidth: 320 })
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	for _, vibrant := range []bool{false, true} {
+		host := newTestApp(t)
+		host.ensureRev()
+		if _, err := host.importBarSource(source); err != nil {
+			t.Fatal(err)
+		}
+		script, _ := host.store.Script("nav-height")
+		inst, _, err := host.ensureBarInstance(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inst.WaitIdle(3 * time.Second)
+		view := newBarViewport(inst, 512)
+		height := view.height
+		view.resize = panelHeightUpdater(height, func(next int) { height = next })
+		tt := ui.NewTester(func() {
+			host.barFlyoutView(script.ID, view, ui.NewSignal(vibrant))
+		}, float32(view.width), float32(height))
+		check := func(want int) {
+			t.Helper()
+			settle(tt)
+			tt.Resize(float32(view.width), float32(height))
+			settle(tt)
+			if height != want {
+				t.Fatalf("vibrant=%v, page=%s, height=%d, want %d", vibrant, barui.PanelPageKey(inst.Snapshot()), height, want)
+			}
+		}
+		check(100)
+		click(t, tt, "Expand")
+		navStep(host, tt)
+		check(240)
+		scroll := host.scrollState(barFlyoutScrollKey(script.ID, "page:detail"))
+		tt.Scroll(ui.Point{X: 160, Y: 140}, 0, 140)
+		settle(tt)
+		offset := scroll.Y()
+		host.bumpBarFor(script.ID)
+		check(240)
+		if offset <= 0 || scroll.Y() != offset {
+			t.Fatalf("scroll offset on refresh: %v -> %v", offset, scroll.Y())
+		}
+		tt.Key(0, ui.KeyEscape)
+		navStep(host, tt)
+		check(100)
+	}
+}
+
 func TestMenubarNavPagesKeepTheirOwnScroll(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
@@ -118,7 +181,7 @@ func TestMenubarNavPagesKeepTheirOwnScroll(t *testing.T) {
 	inst.WaitIdle(3 * time.Second)
 
 	tt := ui.NewTester(func() {
-		a.barFlyoutView("nav-scroll-outer", 320, 400, false)
+		a.barFlyoutView("nav-scroll-outer", barViewport{width: 320, height: 400}, nil)
 	}, 320, 400)
 	settle(tt)
 
@@ -207,7 +270,7 @@ func TestMenubarStablePanelScopesInnerScrollPerPage(t *testing.T) {
 	inst.WaitIdle(3 * time.Second)
 
 	tt := ui.NewTester(func() {
-		a.barFlyoutView("nav-scroll-inner", 320, 340, true)
+		a.barFlyoutView("nav-scroll-inner", barViewport{width: 320, height: 340, stable: true}, nil)
 	}, 320, 340)
 	settle(tt)
 

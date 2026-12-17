@@ -25,6 +25,7 @@ import (
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/plugins"
 	"scriptboard/src/internal/spec"
+	"scriptboard/src/internal/store"
 )
 
 const protocolVersion = "2024-11-05"
@@ -416,8 +417,18 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		}
 		return out, nil
 	case "plugin_delete":
+		st, err := store.Open(dataDir)
+		if err != nil {
+			return "", err
+		}
 		if err := plugins.Delete(dataDir, str("id")); err != nil {
 			return "", err
+		}
+		id := plugins.ScriptPrefix + str("id")
+		if sc, exists := st.Script(id); !exists || sc.Origin == store.OriginPlugin {
+			if err := st.DeleteScript(id); err != nil {
+				return "", err
+			}
 		}
 		s.notifyChange()
 		return "已删除插件 " + str("id"), nil

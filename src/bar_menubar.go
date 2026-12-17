@@ -190,7 +190,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 			t.SetTitle(title)
 			t.SetToolTip(tip)
 			if mode == "menu" || runtime.GOOS == "linux" {
-				t.SetMenu(a.barTrayMenu(sc.ID, t, mode != "menu"))
+				t.SetMenu(a.barTrayMenu(sc.ID, t, mode == "panel"))
 			}
 			a.barTraySig[sc.ID] = sig
 			return
@@ -211,10 +211,14 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 	}
 	if mode == "menu" || runtime.GOOS == "linux" {
 		// Linux AppIndicator only supports menus (no click callbacks).
-		t.SetMenu(a.barTrayMenu(sc.ID, t, mode != "menu"))
+		t.SetMenu(a.barTrayMenu(sc.ID, t, mode == "panel"))
 	} else {
 		id := sc.ID
-		t.OnClick(func() { a.toggleBarFlyout(id, t) })
+		if mode == "open" {
+			t.OnClick(func() { a.openCard(id) })
+		} else {
+			t.OnClick(func() { a.toggleBarFlyout(id, t) })
+		}
 		t.OnRightClick(func() {
 			if f, ok := a.barFlyouts[id]; ok {
 				f.Close()
@@ -285,7 +289,13 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 		&mygo.MenuItem{
 			Label: tr("打开组件详情"),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.router.Push("/bar/" + id)
+				a.openCard(id)
+			},
+		},
+		&mygo.MenuItem{
+			Label: tr("打开菜单管理"),
+			Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.goTo("/bar/" + id)
 				a.showWindow()
 			},
 		},
@@ -318,20 +328,10 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 		return
 	}
 
-	panelW, panelH := 300, 512
+	view := newBarViewport(a.barInsts[id], 512)
 	material := ""
-	stable := false
-	if inst, ok := a.barInsts[id]; ok {
+	if inst := a.barInsts[id]; inst != nil {
 		material = inst.Spec().Material
-		if w, h, isStable := barui.PanelSizeHints(inst.Snapshot()); w > 0 || h > 0 || isStable {
-			stable = isStable
-			if w > 0 {
-				panelW = int(w)
-			}
-			if h > 0 {
-				panelH = int(h)
-			}
-		}
 	}
 
 	pl := a.barPlacement(id)
@@ -339,8 +339,8 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 		a.barFlyoutActive = map[string]bool{}
 	}
 	a.barFlyoutActive[id] = barMaterialVibrancy(material) != mygo.VibrancyNone
-	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, panelW, panelH, material, func() {
-		a.barFlyoutView(id, panelW, panelH, stable)
+	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, view, material, func(view barViewport) {
+		a.barFlyoutView(id, view, nil)
 	})
 }
 
@@ -359,11 +359,7 @@ func barFlyoutScrollKey(id, pageKey string) string {
 // The outer scroll container lives outside the inner content ui.Dynamic via
 // ui.DynamicOn AND attaches a persistent ScrollState via TrackScroll so
 // background refreshes never destroy or reset the user's scroll position.
-func (a *app) barFlyoutView(id string, panelW, panelH int, initialStable bool) {
-	a.barFlyoutViewWithVibrancy(id, panelW, panelH, initialStable, nil)
-}
-
-func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialStable bool, vibOverride ui.Reader[bool]) {
+func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[bool]) {
 	c := ui.Current()
 	vib := vibOverride
 	if c != nil {
@@ -421,9 +417,9 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			dark = true
 		}
 		snap := inst.Snapshot()
-		_, _, snapStable := barui.PanelSizeHints(snap)
-		isStable := initialStable || snapStable
-		outerScroll := isStable || (snap.Panel != nil && !barui.HasScrollNode(snap.Panel) && !barui.NodeFillsHeight(snap.Panel))
+		size := barui.PanelSizing(snap)
+		isStable := view.stable || size.Stable
+		outerScroll := !size.DynamicHeight && (isStable || (snap.Panel != nil && !barui.HasScrollNode(snap.Panel) && !barui.NodeFillsHeight(snap.Panel)))
 		return flyoutShellKey{
 			skin:        sk,
 			mode:        mode,
@@ -432,7 +428,7 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			dark:        dark,
 			material:    mat,
 			hasPanel:    snap.Panel != nil,
-			stable:      isStable,
+			stable:      isStable || size.Bounded(),
 			outerScroll: outerScroll,
 			pageKey:     barui.PanelPageKey(snap),
 		}
@@ -458,16 +454,9 @@ func (a *app) barFlyoutViewWithVibrancy(id string, panelW, panelH int, initialSt
 			inst.SetAppearance(themeStr, vibrant)
 			snap := inst.Snapshot()
 			if vibrant && snap.Panel != nil {
-				a.barRenderNode(snap.Panel, barui.ThemeFor(th.Dark, true), "barui:"+id+":flyout", inst.ActionsFor(snap))
-				return
+				th = barui.ThemeFor(th.Dark, true)
 			}
-			_, _, snapStable := barui.PanelSizeHints(snap)
-			isStable := initialStable || snapStable
-			cardH := float32(0)
-			if isStable {
-				cardH = float32(panelH)
-			}
-			a.barRenderPanelSized(snap, th, float32(panelW), cardH, isStable, sp.Material, "barui:"+id+":flyout", inst)
+			a.barRenderFlyout(snap, th, view, sp.Material, "barui:"+id+":flyout", inst)
 		}
 
 		if k.hasVib && k.hasPanel && k.material != "solid" {

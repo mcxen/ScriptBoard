@@ -175,6 +175,14 @@ Chart(c, ChartProps{
 - **声明式 `.bar` XML 组件**：支持权限声明、输入参数（`select` / `boolean` / `text` / `password`）、凭据提供器、持久化存储、Cookie 会话、`$ui.navStack` 多级导航栈与 `$ui.worldMap` 离线矢量地图，详见 [`.bar` 菜单栏组件设计指南](bar-design-guide.md)。
 - **桌面悬浮条**：跨平台置顶精简胶囊条（Windows 默认开启，macOS / Linux 可在「设置 → 外观」启用），点击胶囊项弹出交互浮层。
 
+### 展示位置与启停
+
+- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。首页、桌面窗与停靠面板的详情入口都打开全屏页，`.bar` 优先显示 `detail`，没有声明时显示 `panel`。配置入口仍在菜单管理中。
+- `bar_save` 和 `tray_set` 的 `enabled` 仅控制菜单栏固定状态。移除图标保留其他位置和点击模式。新建 `.bar` 默认固定，更新时省略的位置、总览状态和用户自定义名称都会保留。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
+- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。首页保留可重新启用的占位卡。恢复使用 `paused: false`，或直接开启菜单栏、侧栏、底栏或快捷键。两者同时指定时 `paused` 优先。外部 Python 进程独立运行，恢复后从文件读取当前状态。
+- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。定时刷新考虑当前视图、详情、停靠位置、菜单栏和桌面窗。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
+- `bar_save` 在校验源码、组件类型、输入和位置配置后一次写入。删除组件会同步清理总览、自定义视图、桌面窗、停靠、菜单栏、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
+
 ---
 
 ## MCP 服务器与完整工具列表
@@ -216,11 +224,15 @@ go build -o bin/sbmcp ./src/cmd/sbmcp
 
 采用 **开放 GitHub 仓库（[`mcxen/ScriptBoard-Market`](https://github.com/mcxen/ScriptBoard-Market)）+ Cloudflare Pages Functions 无状态网关** 架构，免注册登录即可浏览、安装和发布 `.js` / `.bar` 组件：
 
-- 默认网关：`https://scriptboard.pages.dev`（代码见 `website/functions/api/market/[[path]].js` 与 `src/community/`）。
+- 默认从 GitHub 公开仓库读取目录、组件和预览。免登录发布仍使用 `https://scriptboard.pages.dev/api/market/publish`。旧版客户端可将社区地址切换成 `https://github.com/mcxen/ScriptBoard-Market` 以只读方式安装。
+- 网页市场目录：[b.xpai.uk/ScriptBoard-Market](https://b.xpai.uk/ScriptBoard-Market/)，支持搜索全部社区组件并按类型、分类筛选；目录、海报和图片由 GitHub Pages 静态发布。
+- 官方社区组件的分享链接指向 `https://github.com/mcxen/ScriptBoard-Market/blob/main/share/<id>.md`。仓库中的 `scripts/share` 生成安装说明、二维码海报和封面，`share.yml` 将图片和可选的唤起页面发布到 GitHub Pages。分享内容取自社区公开元数据。
+- `scriptboard://widget/<id>` 只打开官方组件的说明和权限页，需要用户点击安装或更新。离线时可查看已缓存的组件。使用自建源时不自动切换社区。
 - 支持 `PUBLISH_MODE=direct|pr` 开关，应用内可在「设置 → 社区」切换自建网关或任意公开 GitHub 仓库。
 
 ```bash
-SB_COMMUNITY_URL=https://scriptboard.pages.dev go test -v ./src/internal/community/ -run TestLiveMarket
+SB_COMMUNITY_URL=https://github.com/mcxen/ScriptBoard-Market go test -v ./src/internal/community/ -run TestLiveMarket
+SB_LIVE_SLUM=1 CGO_ENABLED=0 go test -count=1 ./src -run TestOpenSlumSharedDashboard
 ```
 
 ---
