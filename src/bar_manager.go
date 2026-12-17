@@ -14,6 +14,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/monitor"
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
 )
@@ -262,9 +263,14 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	id := sc.ID
 	themeName := a.effectiveThemeName()
 	componentDir := bar.ComponentDataDir(a.dataDir, id)
+	client := a.client
+	remote := monitor.Root(a.dataDir).WidgetClient(sc)
+	if remote != nil {
+		client = remote
+	}
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
-		Client:      a.client,
+		Client:      client,
 		Inputs:      a.barInputs(id, sp),
 		Lang:        curLang(),
 		Theme:       themeName,
@@ -303,6 +309,9 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		return nil, sp, err
 	}
 	a.barInsts[id] = inst
+	if remote != nil && a.win != nil {
+		a.scheduleMonitor(id, inst)
+	}
 	return inst, sp, nil
 }
 
@@ -656,6 +665,8 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 }
 
 func (a *app) closeBarInstances() {
+	a.monitor.service.Close()
+	a.monitor.service = nil
 	a.closeBarDraftInst()
 	a.closeHeadless()
 	a.closeCommunitySandbox()

@@ -142,6 +142,7 @@ func extraTools() []Tool {
 		},
 	}
 	base = append(base, barTools()...)
+	base = append(base, monitorTools()...)
 	base = append(base, desktopTools()...)
 	base = append(base, feedTools()...)
 	base = append(base, commandTools()...)
@@ -161,6 +162,10 @@ func (s Server) callExtra(name string, a map[string]any) (string, bool, error) {
 }
 
 func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any) (string, bool, error) {
+	if strings.HasPrefix(name, "monitor_") {
+		out, err := s.callMonitor(ctx, name, a)
+		return out, true, err
+	}
 	str := func(key string) string {
 		v, _ := a[key].(string)
 		return v
@@ -821,6 +826,8 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "TextArea", "NumberInput", "Checkbox", "Select", "Slider", "Table", "Spacer", "Divider"},
 			"barRuntimeAPIs":           []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$ui.input", "$ui.textArea", "$ui.numberInput", "$ui.select", "$ui.checkbox", "$ui.slider", "$ui.table", "$metrix.notify", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
 			"liveBarActions":           s.LiveBar != nil && !s.readOnly(),
+			"monitorProtocol":          1,
+			"monitorGuide":             "monitor_guide",
 			"componentNotifications":   s.NotifyComponent != nil && !s.readOnly(),
 			"cookieSupport":            true,
 			"storageSupport":           true,

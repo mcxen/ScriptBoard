@@ -89,6 +89,8 @@ export function render(ctx) {
 
 ## 通过 MCP 让 AI 帮你写组件
 
+打开「设备」可以搜索局域网里的 ScriptBoard，或连接指定的 HTTPS 服务。将远程任务进度、指标、日志和窗口选区固定到首页或菜单栏。AI 可以先调用 `monitor_guide`，也可以参考[远程看板接入指南](docs/monitor.md)。
+
 在 **设置 → MCP 服务器** 开启后，可一键复制 Claude Code、Cursor 或 Claude Desktop 配置；也可直接构建独立 stdio 服务：
 
 ```bash

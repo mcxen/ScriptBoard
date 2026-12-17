@@ -87,6 +87,8 @@ export function render(ctx) {
 
 ## AI-Assisted Development via MCP
 
+**Devices** lets you discover ScriptBoard servers on the LAN or pair a specific HTTPS endpoint. Pin remote progress, metrics, logs and selected window images to Home or the menu bar. Use `monitor_guide` in MCP or see the [Monitor protocol and examples](docs/monitor.md).
+
 Turn on **Settings → MCP Server** to copy ready-made configs for Claude Code, Cursor, or Claude Desktop — or build the standalone stdio server:
 
 ```bash

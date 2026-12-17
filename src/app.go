@@ -40,7 +40,8 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
-	rev *ui.Signal[uint64] // reactive revision bumped on state changes
+	monitor monitorUI
+	rev     *ui.Signal[uint64] // reactive revision bumped on state changes
 	// barRev is the global revision of .bar surfaces (explicit refreshes,
 	// settings/offline changes, imports/deletes). barItemRevs tracks updates
 	// per component ID so a component's background refresh only wakes its own
@@ -373,6 +374,7 @@ func newApp(dir string, offline bool) (*app, error) {
 	}
 	a.floatingBarFlyoutID = ui.NewSignal("")
 	a.dataDir = filepath.Dir(st.Path())
+	a.initMonitor()
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
 	a.forced = map[string]bool{}
 	a.samples = feed.NewStore(filepath.Join(a.dataDir, "feeds"))
@@ -499,6 +501,7 @@ func (a *app) attach(w *mygo.Window) {
 	if !isMobile() {
 		go a.watchPlugins()
 		go a.commandLoop()
+		a.startMonitor()
 		a.applyMCP()
 		a.syncMenuBar()
 		a.syncDesktopWidgets()
@@ -1269,6 +1272,7 @@ func (a *app) persistSettings() {
 // settings can change what scripts show.
 func (a *app) saveSettings() {
 	a.persistSettings()
+	a.syncMonitorOffline()
 	a.invalidateAll()
 	a.bumpBar()
 }

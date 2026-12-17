@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.43
+
+### 简体中文
+
+- 新增「设备」页。macOS、Windows 和 Linux 可以开启本机共享，其他设备可搜索局域网或填写 HTTPS 地址连接。
+- 将远程任务、传感器和自定义来源固定到首页、菜单栏或桌面悬浮窗。桌面端可在浏览器中预览并共享摄像头、窗口或选区的定时快照。
+- 只读和操作密钥分开管理。获得操作权限后，可在任务检查点修改参数、提交确认或执行任务声明的操作。
+- 新增 12 个 `monitor_*` MCP 工具和 Python 示例，支持发布任务状态、连接设备和接收操作回执。
+
+### English
+
+- The new Devices page lets macOS, Windows and Linux computers share monitors. Discover servers on the LAN or connect to an HTTPS address.
+- Pin remote tasks, sensors and custom sources to Home, the menu bar or the desktop. Preview and share periodic snapshots of a camera, window or selected region in your desktop browser.
+- Separate read and control keys let you grant view-only access or allow parameter changes and declared actions at task checkpoints.
+- Added 12 `monitor_*` MCP tools and a Python example for publishing status, pairing devices and receiving control requests.
+
+### 日本語
+
+- 「デバイス」画面を追加しました。macOS、Windows、Linux で共有を有効にし、他の端末から LAN 内を検索するか、HTTPS アドレスを指定して接続できます。
+- リモートタスク、センサー、独自のデータソースをホーム、メニューバー、デスクトップに固定できます。パソコンのブラウザーでカメラ、ウィンドウ、選択範囲をプレビューし、定期的に画像を共有できます。
+- 閲覧キーと操作キーを分けました。操作権限がある場合は、タスクの確認時にパラメーターの変更や定義済みの操作を行えます。
+- 状態の公開、端末の接続、操作要求の受信に使える 12 個の `monitor_*` MCP ツールと Python のサンプルを追加しました。
+
+### Русский
+
+- На новой странице «Устройства» можно включить общий доступ в macOS, Windows и Linux. Другие устройства могут найти сервер в локальной сети или подключиться по адресу HTTPS.
+- Закрепляйте задачи, датчики и собственные источники на главной странице, в строке меню или на рабочем столе. В браузере на компьютере можно проверить изображение с камеры, окна или выбранной области и включить периодическую передачу снимков.
+- Ключи чтения и управления разделены. С ключом управления можно менять параметры и подтверждать предусмотренные задачей действия в контрольных точках.
+- Добавлены 12 инструментов MCP `monitor_*` и пример на Python для публикации состояния, подключения устройств и получения запросов на управление.
+
 ## 0.1.42
 
 ### 简体中文

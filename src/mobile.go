@@ -151,6 +151,7 @@ func isValidRestorableRoute(path string) bool {
 	case path == "/edit",
 		strings.HasPrefix(path, "/edit/"),
 		path == "/bar",
+		path == "/devices",
 		strings.HasPrefix(path, "/bar/"),
 		strings.HasPrefix(path, "/full/"),
 		path == "/feeds",

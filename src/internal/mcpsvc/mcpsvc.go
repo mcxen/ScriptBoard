@@ -331,6 +331,7 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 	dataDir := s.DataDir
 	switch name {
 	case "plugin_save", "plugin_delete", "icon_add", "table_save", "table_append", "tray_set",
+		"monitor_publish", "monitor_remove", "monitor_connect", "monitor_forget", "monitor_pin", "monitor_control",
 		"desktop_widget_set",
 		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear", "bar_inputs_set", "menubar_action", "component_notify",
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",

@@ -22,6 +22,7 @@ var navItems = []navItem{
 	{path: "/", icon: "layout-grid", label: "首页", also: []string{"/full/"}},
 	{path: "/edit", icon: "pencil-line", label: "组件管理", also: []string{"/edit/"}},
 	{path: "/bar", icon: "gauge", label: "菜单管理", also: []string{"/bar/"}},
+	{path: "/devices", icon: "globe", label: "设备"},
 	{path: "/community", icon: "users", label: "社区", also: []string{"/community/"}},
 	{path: "/settings", icon: "settings", label: "设置", also: []string{"/feeds", "/commands", "/credentials"}},
 }
@@ -29,8 +30,8 @@ var navItems = []navItem{
 // mainNavItems are the pages that live inside the main window; settings opens
 // in its own window on desktop and sits apart in the sidebar footer.
 var (
-	mainNavItems    = navItems[:4]
-	settingsNavItem = navItems[4]
+	mainNavItems    = navItems[:len(navItems)-1]
+	settingsNavItem = navItems[len(navItems)-1]
 )
 
 // active reports whether the page at path belongs to the item.
@@ -202,6 +203,9 @@ func (a *app) view() {
 								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
 								a.barRouteID = ""
 								a.barView(compact)
+							case r.Match("/devices"):
+								r.Title(func() string { _ = langSig.Get(); return tr("设备") })
+								a.devicesPage(compact)
 							case r.Match("/edit/{id}"):
 								id := r.Param("id")
 								if id != a.editorRouteID {
@@ -362,7 +366,7 @@ func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
 		bw, s.Padding(14, 12),
 	)
 	col.Children(func() {
-		ui.ScrollView().TrackScroll(a.scrollState("dock:" + sideKey)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("dock:"+sideKey)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 				for _, sc := range list {
 					sc := sc
