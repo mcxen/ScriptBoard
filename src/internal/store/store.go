@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"scriptboard/src/internal/cmdrun"
@@ -201,7 +202,7 @@ type HomeView struct {
 // BarPlacement records where a .bar component is enabled and displayed.
 type BarPlacement struct {
 	Enabled      bool   `json:"enabled"`
-	MenuBar      bool   `json:"menuBar"`
+	MenuBar      bool   `json:"menuBar,omitempty"`
 	MenuBarMode  string `json:"menuBarMode,omitempty"` // "panel" (default), "menu", or "open"
 	Display      string `json:"display,omitempty"`     // ""/"cursor" (follow click), "internal", or "external"
 	LeftSidebar  bool   `json:"leftSidebar"`
@@ -371,6 +372,12 @@ func (s *Store) Reload() error {
 	if next.Settings.CardScale == 0 {
 		next.Settings.CardScale = 1
 	}
+	for _, sc := range next.Scripts {
+		if pl, ok := next.Settings.BarPlacements[sc.ID]; ok && !sc.IsBar() {
+			pl.MenuBar, pl.Enabled = false, true
+			next.Settings.BarPlacements[sc.ID] = pl
+		}
+	}
 	s.f = next
 	return nil
 }
@@ -419,31 +426,36 @@ func (s *Store) Script(id string) (Script, bool) {
 
 // SaveScript adds sc, or replaces the script with the same ID.
 func (s *Store) SaveScript(sc Script) error {
+	return s.SaveComponent(sc, nil)
+}
+
+func (s *Store) SaveComponent(sc Script, settings *Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	next := s.f
+	next.Scripts = slices.Clone(next.Scripts)
+	if settings != nil {
+		next.Settings = *settings
+	}
 	sc = sc.own()
-	for i := range s.f.Scripts {
-		if s.f.Scripts[i].ID == sc.ID {
-			s.f.Scripts[i] = sc
-			return s.saveLocked()
+	for index := range next.Scripts {
+		if next.Scripts[index].ID == sc.ID {
+			next.Scripts[index] = sc
+			return s.commitLocked(next)
 		}
 	}
-	s.f.Scripts = append(s.f.Scripts, sc)
-	return s.saveLocked()
+	next.Scripts = append(next.Scripts, sc)
+	return s.commitLocked(next)
 }
 
 // DeleteScript removes the script with id, if there is one.
 func (s *Store) DeleteScript(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	kept := s.f.Scripts[:0]
-	for _, sc := range s.f.Scripts {
-		if sc.ID != id {
-			kept = append(kept, sc)
-		}
-	}
-	s.f.Scripts = kept
-	return s.saveLocked()
+	next := s.f
+	next.Scripts = slices.DeleteFunc(slices.Clone(next.Scripts), func(sc Script) bool { return sc.ID == id })
+	next.Settings.RemoveComponent(id)
+	return s.commitLocked(next)
 }
 
 // Feeds returns every data source, in the order they were added.
@@ -590,18 +602,32 @@ func (s *Store) Settings() Settings {
 func (s *Store) SetSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.f.Settings = v
-	return s.saveLocked()
+	next := s.f
+	next.Settings = v
+	return s.commitLocked(next)
 }
 
 func (s *Store) saveLocked() error {
-	b, err := json.MarshalIndent(s.f, "", "  ")
+	return s.commitLocked(s.f)
+}
+
+func (s *Store) commitLocked(next file) error {
+	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".data-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(b)
+	if err := errors.Join(writeErr, tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), s.path); err != nil {
+		return err
+	}
+	s.f = next
+	return nil
 }

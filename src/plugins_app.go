@@ -26,6 +26,12 @@ func (a *app) syncPlugins() {
 		sc := store.Script{ID: id, Name: p.Manifest.Name, Source: p.Source, Home: p.Manifest.Home, Origin: store.OriginPlugin,
 			Position: p.Manifest.Position, Size: p.Manifest.Size}
 		cur, known := a.store.Script(id)
+		if known && (cur.IsBar() || cur.IsTable() || cur.Origin != "" && cur.Origin != store.OriginPlugin) {
+			continue
+		}
+		if known {
+			sc.Home = cur.Home
+		}
 		if !known || cur != sc {
 			if err := a.store.SaveScript(sc); err == nil {
 				a.invalidate(id)
@@ -38,9 +44,10 @@ func (a *app) syncPlugins() {
 		}
 	}
 	for _, sc := range a.store.Scripts() {
-		if isPluginScript(sc.ID) && !seen[sc.ID] {
+		if err == nil && sc.Origin == store.OriginPlugin && !seen[sc.ID] {
 			if err := a.store.DeleteScript(sc.ID); err == nil {
-				a.invalidate(sc.ID)
+				a.cleanupDeletedScript(sc.ID)
+				a.bump()
 				if a.editorID == sc.ID {
 					a.editorID = ""
 				}

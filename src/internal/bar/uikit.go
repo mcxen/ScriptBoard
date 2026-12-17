@@ -971,6 +971,9 @@ const barUIKitJS = `(function () {
       if (rendered.preferredWidth) pageProps.preferredWidth = rendered.preferredWidth;
       if (rendered.preferredHeight) pageProps.preferredHeight = rendered.preferredHeight;
       if (rendered.stableSize != null) pageProps.stableSize = !!rendered.stableSize;
+      if (rendered.minHeight != null) pageProps.minHeight = rendered.minHeight;
+      if (rendered.maxHeight != null) pageProps.maxHeight = rendered.maxHeight;
+      if (rendered.dynamicHeight != null) pageProps.dynamicHeight = !!rendered.dynamicHeight;
     } else if (rendered) {
       children.push(rendered);
     }
@@ -992,6 +995,9 @@ const barUIKitJS = `(function () {
     if (opts.preferredWidth) rootProps.preferredWidth = opts.preferredWidth;
     if (opts.preferredHeight) rootProps.preferredHeight = opts.preferredHeight;
     if (opts.stableSize != null) rootProps.stableSize = !!opts.stableSize;
+    if (opts.minHeight != null) rootProps.minHeight = opts.minHeight;
+    if (opts.maxHeight != null) rootProps.maxHeight = opts.maxHeight;
+    if (opts.dynamicHeight != null) rootProps.dynamicHeight = !!opts.dynamicHeight;
     if (opts.padding != null) rootProps.padding = opts.padding;
     if (opts.gap != null) rootProps.gap = opts.gap;
     if (Object.keys(shortcuts).length > 0) {

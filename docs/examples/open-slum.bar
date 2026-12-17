@@ -1,0 +1,291 @@
+<bar protocol-version="0" version="1.0.0" id="open-slum"
+     title="Open SLUM 监控" category="network" icon="activity"
+     description="查看 Open SLUM 公开探测结果，区分已验证、受保护与异常域名。点击分组查看近 4 小时状态，支持关注分组和故障恢复提醒。第三方组件，数据来自 open-slum.org。"
+     homepage="https://open-slum.org/" refresh="10m" material="glass">
+  <permissions>
+    <network origin="https://open-slum.org" />
+    <notifications />
+  </permissions>
+  <inputs>
+    <input name="groups" type="string" label="关注分组 / Groups" default=""
+           help="留空显示全部，多个名称用逗号分隔。All by default. Example: libgen, scihub, zlibrary" />
+    <input name="tray" type="select" label="菜单栏 / Menu bar" default="ratio">
+      <option value="ratio" label="可达数 / Reachable" />
+      <option value="issues" label="异常数 / Issues" />
+      <option value="icon" label="仅图标 / Icon only" />
+    </input>
+    <input name="alerts" type="boolean" label="故障与恢复提醒 / Incident alerts" default="false"
+           help="仅提醒关注范围内的状态变化，需授权通知。Requires notification permission." />
+  </inputs>
+  <script><![CDATA[
+    const HOME = "https://open-slum.org/";
+    const CACHE = "slum-v1";
+    const nav = $ui.createNav("overview");
+    const states = {
+      UP: ["已验证", "Verified", "success"],
+      PROTECTED: ["受保护", "Protected", "accent"],
+      DEGRADED: ["不稳定", "Degraded", "warning"],
+      DOWN: ["离线", "Down", "danger"],
+      TIMEOUT: ["超时", "Timeout", "danger"],
+      COLLECTING: ["采集中", "Collecting", "textFaint"],
+      UNKNOWN: ["未知", "Unknown", "textFaint"]
+    };
+    let snapshot = null;
+    let loading = false;
+    let failure = "";
+    let alertError = false;
+    try {
+      const saved = JSON.parse($metrix.storage.get(CACHE) || "null");
+      if (saved && saved.time && Array.isArray(saved.groups) && saved.groups.length) snapshot = saved;
+    } catch (_) {}
+
+    function state(value) {
+      const key = value.trim().toUpperCase();
+      return states[key] ? key : "UNKNOWN";
+    }
+
+    function parsePage(html) {
+      const stamp = html.match(/Generated at\s+([0-9T:.+-]+Z?)\s*\|/);
+      const time = stamp && Date.parse(stamp[1].replace(/\.\d+/, ""));
+      const sections = html.split(/<div\b[^>]*class="site-card-header"[^>]*>/i).slice(1);
+      if (!time || !sections.length || sections.length !== (html.match(/class="site-card-title"/gi) || []).length) {
+        throw new Error("SLUM HTML");
+      }
+      const groups = sections.map(section => {
+        const title = section.match(/<a\b[^>]*class="site-card-title"[^>]*>([^<]+)</i);
+        const page = title && title[0].match(/href="([\w-]+)\.html"/i);
+        const badge = section.match(/<span\b[^>]*class="status-badge [^"]+"[^>]*>([^<]+)</i);
+        const total = section.match(/<span>\s*(\d+)\s+domains?\s*<\/span>/i);
+        const items = section.split(/<li\b[^>]*class="domain-item-dense"[^>]*>/i).slice(1);
+        if (!page || !badge || !total || !items.length || items.length !== Number(total[1])) throw new Error("SLUM HTML");
+        const domains = items.map(item => {
+          const row = item.split("</li>")[0];
+          const link = row.match(/class="domain-link"[^>]*>([^<]+)</i);
+          const status = row.match(/class="status-badge compact [^"]+"[^>]*>([^<]+)</i);
+          if (!link || !status || !link[1].trim()) throw new Error("SLUM HTML");
+          const ticks = row.match(/<span\s+class="[\w-]+">\s*<\/span>/gi) || [];
+          return {
+            name: link[1].trim(), status: state(status[1]),
+            history: ticks.slice(-48).map(tick => state(tick.split('"')[1]))
+          };
+        });
+        return {
+          id: page[1], name: title[1].trim().replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&"),
+          status: state(badge[1]), domains
+        };
+      });
+      return { time, groups };
+    }
+
+    function selected(data, inputs) {
+      const normalize = name => name.toLowerCase().replace(/[\s'’-]/g, "");
+      const terms = (inputs.groups || "").split(/[,，;；\n]/).map(normalize).filter(Boolean);
+      return data.groups.filter(group => !terms.length || terms.some(term =>
+        normalize(group.id) === term || normalize(group.name) === term));
+    }
+
+    function reachable(domain) {
+      return domain.status === "UP" || domain.status === "PROTECTED";
+    }
+
+    function incident(domain) {
+      return ["DOWN", "TIMEOUT", "DEGRADED"].includes(domain.status);
+    }
+
+    function stale(data) {
+      return Date.now() - data.time > 30 * 60000;
+    }
+
+    async function notifyChanges(previous, next, env) {
+      if (!env.inputs.alerts || !previous || stale(previous) || stale(next) || next.time <= previous.time) return;
+      const changes = [];
+      const en = env.lang === "en";
+      for (const group of selected(next, env.inputs)) {
+        const old = previous.groups.find(entry => entry.id === group.id);
+        if (!old) continue;
+        for (const domain of group.domains) {
+          const before = old.domains.find(entry => entry.name === domain.name);
+          if (!before) continue;
+          const recovered = incident(before) && reachable(domain);
+          if ((reachable(before) && incident(domain)) || recovered) {
+            changes.push(domain.name + " · " + (recovered ? (en ? "Recovered" : "恢复可达") : states[domain.status][en ? 1 : 0]));
+          }
+        }
+      }
+      if (changes.length) {
+        try {
+          await $metrix.notify({
+            id: "slum-incidents", title: "Open SLUM · " + changes.length + (en ? (changes.length === 1 ? " change" : " changes") : " 项变化"),
+            body: changes.slice(0, 3).join("\n") + (changes.length > 3 ? "\n…" : "")
+          });
+          alertError = false;
+        } catch (_) { alertError = true; }
+      }
+    }
+
+    async function refresh(env) {
+      if (loading || env.offline) return;
+      loading = true;
+      $metrix.invalidate();
+      try {
+        const response = await fetch(HOME, { headers: {
+          Accept: "text/html",
+          "User-Agent": "Mozilla/5.0 (compatible; ScriptBoard/1.0; +https://github.com/mcxen/ScriptBoard)"
+        } });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const next = parsePage(await response.text());
+        const previous = snapshot;
+        if (previous && next.time < previous.time) throw new Error("SLUM timestamp");
+        snapshot = next;
+        failure = "";
+        if (!previous || next.time !== previous.time) {
+          try { $metrix.storage.set(CACHE, JSON.stringify(next)); } catch (_) {}
+          await notifyChanges(previous, next, env);
+        }
+      } catch (error) {
+        failure = String(error.message || error).slice(0, 100);
+      } finally {
+        loading = false;
+        $metrix.invalidate();
+      }
+    }
+
+    function text(value, size, color, props) {
+      return h("Text", Object.assign({
+        fontSize: size, textColor: color || "text", fontFeatures: "tnum", singleLine: true
+      }, props), String(value));
+    }
+
+    function strip(values, height) {
+      return h("Row", { fillWidth: true, gap: values.length > 36 ? 1 : 2 },
+        ...values.map(value => h("Box", { grow: 1, height, radius: 2, background: states[value][2] })));
+    }
+
+    function timestamp(time) {
+      const date = new Date(time);
+      const pad = value => String(value).padStart(2, "0");
+      return pad(date.getMonth() + 1) + "/" + pad(date.getDate()) + "  " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    }
+
+    export default {
+      scheduled: refresh,
+      render(env) {
+        const en = env.lang === "en";
+        const tr = (zh, english) => en ? english : zh;
+        const groups = snapshot ? selected(snapshot, env.inputs) : [];
+        const domains = groups.reduce((all, group) => all.concat(group.domains), []);
+        const count = domains.filter(reachable).length;
+        const issues = domains.filter(incident).length;
+        const ratio = count + "/" + domains.length;
+        const problem = env.offline ? tr("离线模式", "Offline") :
+          failure === "SLUM HTML" ? tr("站点数据不完整", "Incomplete status page") :
+          failure === "SLUM timestamp" ? tr("来源时间早于缓存", "Older source timestamp") :
+          failure || (snapshot && stale(snapshot) ? tr("来源超过 30 分钟未更新", "Source over 30 min old") : "");
+        const tray = env.inputs.tray === "issues" ? String(issues) : ratio;
+        const refreshNow = () => refresh(env);
+        const warning = problem && snapshot ? $ui.staleError(tr("旧数据 · ", "Stale · ") + problem) : null;
+        const note = tr("受保护表示可达，内容未经验证。", "Protected sites respond, but content is unverified.");
+        const time = snapshot ? timestamp(snapshot.time) : "";
+        const summary = tr("可达域名", "Reachable") + " " + ratio + "  ·  " + tr("异常 ", "Issues ") + issues;
+
+        function groupRow(group) {
+          const status = group.status;
+          const value = group.domains.filter(reachable).length + "/" + group.domains.length;
+          return h("Row", {
+            key: group.id, fillWidth: true, height: 34, gap: 9, alignItems: "center",
+            hover: { background: "surfaceHover" }, radius: 6,
+            onClick: () => nav.push("group", { id: group.id })
+          },
+            h("Box", { width: 6, height: 6, radius: 3, background: states[status][2] }),
+            text(group.name, 13, "text", { grow: 1, shrink: 1, fontWeight: 500 }),
+            text(value, 12, "textMuted"),
+            text(status === "UP" ? tr("正常", "Up") : states[status][en ? 1 : 0], 12,
+              status === "UP" ? "textMuted" : states[status][2], { width: en ? 65 : 44, textAlign: "right" }),
+            h("Icon", { name: "chevron-right", width: 12, height: 12, fontSize: 12, textColor: "textFaint" })
+          );
+        }
+
+        function overview() {
+          const header = $ui.topBar({
+            icon: "activity", title: "Open SLUM", subtitle: tr("站点监控", "Monitor"),
+            externalURL: HOME, externalTip: tr("查看来源", "View source"),
+            loading, onRefresh: refreshNow, refreshTip: tr("刷新", "Refresh")
+          });
+          if (!domains.length) {
+            return { header, body: [
+              snapshot ? $ui.empty({ title: tr("没有匹配的分组", "No matching groups"),
+                subtitle: snapshot.groups.map(group => group.id).join(", ") }) :
+              problem ? $ui.empty({ title: tr("暂无监控数据", "No monitoring data"), subtitle: problem }) : $ui.skeleton("hero")
+            ] };
+          }
+          const verified = domains.filter(domain => domain.status === "UP").length;
+          const pending = domains.length - count - issues;
+          const labels = [
+            [verified, tr("已验证", "Verified"), "success"],
+            [count - verified, tr("受保护", "Protected"), "accent"],
+            [issues, tr("异常", issues === 1 ? "Issue" : "Issues"), "danger"],
+            [pending, tr("待定", "Pending"), "textFaint"]
+          ].filter(entry => entry[0]);
+          const order = Object.keys(states);
+          const values = domains.map(domain => incident(domain) ? "DOWN" : domain.status)
+            .sort((left, right) => order.indexOf(left) - order.indexOf(right));
+          return { header, body: [
+            warning,
+            h("Row", { fillWidth: true, alignItems: "center", gap: 7 },
+              text(count, 46, "text", { fontWeight: 300, letterSpacing: -1.6 }),
+              text("/ " + domains.length, 20, "textMuted", { fontWeight: 400 }),
+              h("Spacer"), text(tr("可达域名", "Reachable domains"), 13, "textMuted")
+            ),
+            h("Column", { fillWidth: true, gap: 8 },
+              strip(values, 12),
+              h("Row", { fillWidth: true, gap: labels.length > 3 ? 7 : 13, alignItems: "center" },
+                ...labels.map(entry => h("Row", { gap: 5, alignItems: "center" },
+                  h("Box", { width: 6, height: 6, radius: 2, background: entry[2] }),
+                  text(entry[0] + " " + entry[1], 11, "textMuted"))))
+            ),
+            $ui.divider(),
+            h("Column", { fillWidth: true }, ...groups.map(groupRow)),
+            $ui.divider(),
+            h("Row", { fillWidth: true, alignItems: "center" },
+              text(tr("来源更新", "Source updated"), 11, "textMuted"), h("Spacer"), text(time, 11, "textMuted")),
+            env.inputs.alerts && alertError ? $ui.staleError(tr("通知发送失败，请检查授权", "Check notification access")) : null
+          ] };
+        }
+
+        function detail(params) {
+          const group = groups.find(entry => entry.id === params.id);
+          if (!group) return { title: "Open SLUM", body: $ui.empty({ title: tr("分组已变更", "Group unavailable") }) };
+          return {
+            title: group.name,
+            actions: [$ui.iconButton({ icon: "globe", tooltip: tr("查看探测日志", "View monitoring logs"),
+              onClick: () => $metrix.openURL(HOME + group.id + ".html") })],
+            body: [
+              warning,
+              h("Row", { fillWidth: true }, text(tr("近 4 小时", "Last 4 hours"), 11, "textMuted"),
+                h("Spacer"), text(time, 11, "textMuted")),
+              ...group.domains.map(domain => h("Column", { fillWidth: true, gap: 6 },
+                h("Row", { fillWidth: true, gap: 8, alignItems: "center" },
+                  text(domain.name, 12, "text", { grow: 1, shrink: 1, fontWeight: 500 }),
+                  text(states[domain.status][en ? 1 : 0], 11, states[domain.status][2])),
+                domain.history.length ? strip(domain.history, 8) : text(tr("暂无历史", "No history"), 11, "textFaint")
+              )),
+              $ui.divider(),
+              h("Text", { fontSize: 11, textColor: "textMuted", wrap: true }, note)
+            ]
+          };
+        }
+
+        return {
+          tray: {
+            icon: "lucide:activity", iconTemplate: true,
+            title: env.inputs.tray === "icon" ? "" : (!domains.length || problem ? "--" : tray),
+            tooltip: "Open SLUM · " + (problem || (domains.length ? summary : tr("暂无数据", "No data")))
+          },
+          panel: $ui.navStack(nav, { overview, group: detail }, {
+            preferredWidth: 336, gap: 11, backLabel: tr("返回", "Back")
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>

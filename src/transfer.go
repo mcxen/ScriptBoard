@@ -82,25 +82,11 @@ func (a *app) importText(text string) error {
 func (a *app) importScript(text, origin, communityID string) error {
 	fromHome := a.router.Path() == "/"
 	if bar.IsBarSource(text) {
-		sc, err := a.importBarSource(text)
+		sc, err := a.importBarComponent(text, origin, communityID, fromHome)
 		if err != nil {
 			return err
 		}
-		changed := false
-		if origin != "" {
-			sc.Origin = origin
-			sc.CommunityID = communityID
-			changed = true
-		}
-		if fromHome && !sc.Home {
-			sc.Home = true
-			changed = true
-		}
-		if changed {
-			if err := a.store.SaveScript(sc); err != nil {
-				return err
-			}
-		}
+		a.syncBarMenuBar()
 		if sc.Home {
 			a.syncScriptToActiveCustomView(sc.ID)
 		}

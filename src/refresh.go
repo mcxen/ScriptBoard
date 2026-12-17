@@ -266,6 +266,10 @@ func paintRefreshBar(pt *ui.Painter, r ui.Rect, st refreshState, col style.Color
 // its own sources (meta.sources, such as a custom endpoint) afresh. Offline,
 // nothing is requested and the script runs again on what is stored.
 func (a *app) refreshScript(sc store.Script) {
+	if sc.IsBar() {
+		a.refreshBar(sc.ID)
+		return
+	}
 	if a.isRefreshing(sc.ID) {
 		return
 	}
@@ -529,10 +533,6 @@ func (a *app) refreshTextButton(id string, onClick func()) ui.Element {
 // refreshAllHome starts a refresh for every script and .bar widget on the home grid.
 func (a *app) refreshAllHome(scripts []store.Script) {
 	for _, sc := range scripts {
-		if sc.IsBar() {
-			a.refreshBar(sc.ID)
-			continue
-		}
 		a.refreshScript(sc)
 	}
 }

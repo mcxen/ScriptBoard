@@ -639,10 +639,6 @@ func (a *app) topBarBarScene(p palette, _ string) {
 			sc := *selected
 			ui.Text("·").Style(style.FontSize(12.5), style.TextColor(p.faint), style.NoShrink(true))
 			ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
-			// One pill per component, and it means the same thing on both
-			// kinds: whether the component is running in the menu bar. A .bar
-			// component says 已启用/已停用 for its master switch; a script says
-			// 菜单栏/不在菜单栏.
 			if sc.IsBar() {
 				pl := a.barPlacement(sc.ID)
 				lbl := tr("已停用")
@@ -682,9 +678,9 @@ func (a *app) topBarBarScene(p palette, _ string) {
 						a.refreshBar(sc.ID)
 					})
 				}
-				homeTip := tr("显示在首页")
+				homeTip := tr("显示在总览")
 				if sc.Home {
-					homeTip = tr("从首页移除")
+					homeTip = tr("从总览移除")
 				}
 				toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
 					a.toggleScriptHome(sc)
@@ -783,8 +779,12 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 		}
 		ui.Spacer()
 	})
-	if w, ok := a.findCommunityWidget(id); ok {
+	if a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
+		w := a.comm.detail.Manifest
 		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			if a.canShareWidget(id) {
+				actionIcon(lucideShare2(), tr("分享组件"), false).OnClick(func() { a.showWidgetShare(w) })
+			}
 			if !isMobile() && a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
 				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)

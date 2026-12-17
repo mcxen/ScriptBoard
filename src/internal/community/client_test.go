@@ -114,6 +114,10 @@ func TestClientListGetPublish(t *testing.T) {
 }
 
 func TestGitHubRepoDetection(t *testing.T) {
+	gateway := New(DefaultBaseURL)
+	if repo, ok := gateway.readRepo(); !ok || repo != DefaultRepo || !gateway.CanPublish() {
+		t.Fatal("official market reads must use GitHub without disabling publishing")
+	}
 	cl := New("https://github.com/mcxen/ScriptBoard-Market")
 	if cl.CanPublish() {
 		t.Fatalf("direct github repo url should be read-only")

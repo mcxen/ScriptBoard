@@ -86,7 +86,7 @@ func barTools() []Tool {
 		},
 		{
 			Name:        "bar_check",
-			Description: "Validate .bar XML, permissions, inputs, compile its ES module, and verify initial render(env) without saving; reports trayIcon and panelSize (preferredWidth/Height, stableSize).",
+			Description: "Validate .bar XML, permissions, inputs, compile its ES module, and verify initial render(env) without saving. Reports trayIcon and panelSize including minHeight, maxHeight and dynamicHeight.",
 			InputSchema: obj(map[string]any{
 				"source": str("the .bar XML document"),
 				"lang":   str("zh or en (default zh)"),
@@ -109,6 +109,7 @@ func barTools() []Tool {
 				"curl":              str("optional curl command to extract seed cookies from"),
 				"useSavedState":     boolProp("clone saved cookies and storage of id into sandbox memory without mutating disk"),
 				"storage":           map[string]any{"type": "object", "description": "optional initial KV storage values"},
+				"mockTask":          map[string]any{"type": "object", "description": "optional task.json snapshot for <task/> components. Replies stay in memory."},
 				"mockFetch":         map[string]any{"type": "object", "description": "optional map of URL/prefix/'*' -> {status, headers, body, setCookie}"},
 				"allowNetwork":      boolProp("allow real network calls for unmocked URLs (default false)"),
 				"mockCommands":      map[string]any{"type": "object", "description": "optional map of command id/'*' -> mock cmdrun.Record for $metrix.command"},
@@ -153,6 +154,7 @@ func barTools() []Tool {
 				"curl":              str("optional curl command to extract seed cookies from"),
 				"useSavedState":     boolProp("clone saved cookies and storage of id into sandbox memory"),
 				"storage":           map[string]any{"type": "object", "description": "optional initial KV storage values"},
+				"mockTask":          map[string]any{"type": "object", "description": "optional task.json snapshot for <task/> components. Replies stay in memory."},
 				"mockFetch":         map[string]any{"type": "object", "description": "optional mockFetch map"},
 				"allowNetwork":      boolProp("allow real network calls (default false)"),
 				"mockCommands":      map[string]any{"type": "object", "description": "optional mockCommands map"},
@@ -358,6 +360,11 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			"cookieCount": cc,
 			"storageKeys": keys,
 		}
+		if sp.TaskPerm && s.DataDir != "" {
+			dir := bar.ComponentDataDir(s.DataDir, sc.ID)
+			payload["taskPath"] = filepath.Join(dir, "task.json")
+			payload["replyPath"] = filepath.Join(dir, "reply.json")
+		}
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		return string(b), true, nil
 
@@ -377,30 +384,11 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		if !ok || !sc.IsBar() {
 			return "", true, fmt.Errorf("没有 .bar 组件 %q", id)
 		}
-		if sc.Origin == store.OriginBuiltin {
+		if sc.Origin == store.OriginBuiltin || sc.Origin == store.OriginPlugin {
 			return "", true, fmt.Errorf("内置 .bar 组件 %q 不能删除", id)
 		}
 		if err := st.DeleteScript(id); err != nil {
 			return "", true, err
-		}
-		set := st.Settings()
-		changed := false
-		if set.BarPlacements != nil {
-			if _, ok := set.BarPlacements[id]; ok {
-				delete(set.BarPlacements, id)
-				changed = true
-			}
-		}
-		if set.ScriptVars != nil {
-			if _, ok := set.ScriptVars[id]; ok {
-				delete(set.ScriptVars, id)
-				changed = true
-			}
-		}
-		if changed {
-			if err := st.SetSettings(set); err != nil {
-				return "", true, err
-			}
 		}
 		if dir := bar.ComponentDataDir(s.DataDir, id); dir != "" {
 			_ = os.RemoveAll(dir)
@@ -420,14 +408,9 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		}
 		trayIconInfo, trayIconWarnings := barTrayIconValidation(sp, snap)
 		warnings = append(warnings, trayIconWarnings...)
-		panelW, panelH, panelStable := barui.PanelSizeHints(snap)
-		panelSize := map[string]any{
-			"width":  panelW,
-			"height": panelH,
-			"stable": panelStable,
-		}
-		if panelStable && panelH <= 0 {
-			warnings = append(warnings, "stableSize is set without preferredHeight; the host falls back to a 512 DIP panel")
+		panelSize := barui.PanelSizing(snap)
+		if panelSize.Stable && panelSize.Height <= 0 {
+			warnings = append(warnings, "stableSize is set without preferredHeight. The menu bar defaults to 512 DIP within the height bounds.")
 		}
 		payload := map[string]any{
 			"ok":        true,
@@ -1300,8 +1283,19 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	var openedURLs []string
 	var copiedTexts []string
 	var notifications []notify.Message
+	var mockTask json.RawMessage
+	if task := a["mockTask"]; task != nil {
+		if !sp.TaskPerm {
+			return nil, errors.New("mockTask requires <permissions><task/></permissions>")
+		}
+		mockTask, err = json.Marshal(task)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	inst, err := bar.NewInstance(sp, bar.Options{
+		MockTask: mockTask,
 		Client:   &http.Client{Timeout: timeout, Transport: tr},
 		Inputs:   inputs,
 		Lang:     lang,
@@ -1416,7 +1410,6 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 	snap := sb.Instance.Snapshot()
 	actions := bar.CollectActions(snap)
 	runTrayIcon, _ := barTrayIconValidation(sb.Spec, snap)
-	runPanelW, runPanelH, runPanelStable := barui.PanelSizeHints(snap)
 
 	cookieSummary := make([]map[string]any, 0)
 	for _, c := range sb.Jar.List() {
@@ -1439,11 +1432,7 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 		"actionInvoked": sb.ActionInvoked,
 		"tray":          snap.Tray,
 		"trayIcon":      runTrayIcon,
-		"panelSize": map[string]any{
-			"width":  runPanelW,
-			"height": runPanelH,
-			"stable": runPanelStable,
-		},
+		"panelSize":     barui.PanelSizing(snap),
 		"panel":         snap.Panel,
 		"detail":        snap.Detail,
 		"notifications": sb.Notifications(),
@@ -1521,14 +1510,6 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	cacheDir := ""
 	if s.DataDir != "" {
 		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
-	}
-	panelW, panelH, panelStable := barui.PanelSizeHints(sb.Instance.Snapshot())
-	if height == 0 && panelStable {
-		if panelH > 0 {
-			height = int(panelH)
-		} else {
-			height = 512
-		}
 	}
 
 	if wantDark {
@@ -1636,20 +1617,16 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	}
 
 	payload := map[string]any{
-		"id":            sb.Spec.ID,
-		"settled":       sb.Settled,
-		"actionInvoked": sb.ActionInvoked,
-		"darkPath":      darkPath,
-		"lightPath":     lightPath,
-		"trayIconPath":  trayIconPath,
-		"trayIcon":      trayIconInfo,
-		"width":         primaryRes.Width,
-		"height":        primaryRes.Height,
-		"panelSize": map[string]any{
-			"width":  panelW,
-			"height": panelH,
-			"stable": panelStable,
-		},
+		"id":             sb.Spec.ID,
+		"settled":        sb.Settled,
+		"actionInvoked":  sb.ActionInvoked,
+		"darkPath":       darkPath,
+		"lightPath":      lightPath,
+		"trayIconPath":   trayIconPath,
+		"trayIcon":       trayIconInfo,
+		"width":          primaryRes.Width,
+		"height":         primaryRes.Height,
+		"panelSize":      barui.PanelSizing(primarySnap),
 		"measuredHeight": primaryRes.MeasuredHeight,
 		"pixelWidth":     primaryRes.PixelWidth,
 		"pixelHeight":    primaryRes.PixelHeight,

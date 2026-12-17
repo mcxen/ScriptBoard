@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/store"
 )
 
@@ -233,7 +232,7 @@ func (a *app) syncDesktopWidgets() {
 		if !cfg.Enabled {
 			continue
 		}
-		if _, ok := a.store.Script(id); !ok {
+		if sc, ok := a.store.Script(id); !ok || sc.IsBar() && !a.barPlacement(id).Enabled {
 			continue
 		}
 		desired[id] = cfg
@@ -453,7 +452,8 @@ func (a *app) desktopWidgetView(id string) {
 	hovered := ui.NewSignal(false)
 
 	ui.Dynamic(func() {
-		a.trackBarUI()
+		a.trackUI()
+		a.trackBarComponentUI(id)
 		applySkin()
 		p := pal()
 		sc, ok := a.store.Script(id)
@@ -477,9 +477,7 @@ func (a *app) desktopWidgetView(id string) {
 			s.Radius(desktopWidgetCornerRadius),
 			s.Overflow(s.Clip),
 		}
-		if sc.IsBar() {
-			rootAttrs = append(rootAttrs, s.Background(bg), s.BorderWidth(1), s.BorderColor(border))
-		} else if cfg.Material != "paper" {
+		if sc.IsBar() || cfg.Material != "paper" {
 			rootAttrs = append(rootAttrs, s.Background(bg), s.BorderWidth(1), s.BorderColor(border))
 		}
 
@@ -493,11 +491,7 @@ func (a *app) desktopWidgetView(id string) {
 		// Native right-click context menu for fast desktop pin management.
 		root.ContextMenu(func(m *ui.Menu) {
 			m.Item(tr("刷新数据")).OnClick(func() {
-				if sc.IsBar() {
-					a.refreshBar(sc.ID)
-				} else {
-					a.refreshScript(sc)
-				}
+				a.refreshScript(sc)
 			})
 			m.Separator()
 			m.Item(tr("紧凑尺寸 (300×220)")).OnClick(func() {
@@ -564,12 +558,7 @@ func (a *app) desktopWidgetView(id string) {
 				a.resetDesktopWidgetPosition(id)
 			})
 			m.Item(tr("在主窗口打开")).OnClick(func() {
-				a.showMain()
-				if sc.IsBar() {
-					a.router.Push("/bar/" + sc.ID)
-				} else {
-					a.router.Push("/full/" + sc.ID)
-				}
+				a.openCard(sc.ID)
 			})
 			m.Item(tr("关闭桌面组件")).OnClick(func() {
 				next := a.desktopWidgetOf(id)
@@ -581,17 +570,7 @@ func (a *app) desktopWidgetView(id string) {
 		root.Children(func() {
 			if sc.IsBar() {
 				_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
-				// Root owns the single window surface + hairline border, so render
-				// the .bar panel frameless ("glass") to avoid nested card-in-card borders.
-				deskScrollKey := "desktop:bar:" + sc.ID
-				if pk := barui.PanelPageKey(snap); pk != "" {
-					deskScrollKey += ":" + pk
-				}
-				ui.ScrollView().TrackScroll(a.scrollState(deskScrollKey)).Style(s.Width(s.Fill), s.Height(s.Fill)).Scrollbars(false).Children(func() {
-					ui.Column().Style(s.Width(s.Fill)).Children(func() {
-						a.barRenderPanel(snap, th, float32(dw), "glass", "barui:"+sc.ID+":desktop", a.barInsts[sc.ID])
-					})
-				})
+				a.embeddedBarContent(sc.ID, snap, th, "desktop")
 			} else {
 				// Render JS script or data table directly as the single card surface
 				// (no nested card-within-card).
@@ -620,11 +599,7 @@ func (a *app) desktopWidgetView(id string) {
 				)
 				ctrlBar.Children(func() {
 					a.desktopMiniIconBtn("dw-ref:"+id, "refresh-cw", tr("刷新数据"), false, func() {
-						if sc.IsBar() {
-							a.refreshBar(sc.ID)
-						} else {
-							a.refreshScript(sc)
-						}
+						a.refreshScript(sc)
 					})
 					pinTip := tr("置顶显示")
 					if cfg.AlwaysOnTop {
@@ -636,12 +611,7 @@ func (a *app) desktopWidgetView(id string) {
 						a.setDesktopWidget(id, next)
 					})
 					a.desktopMiniIconBtn("dw-open:"+id, "maximize-2", tr("在主窗口打开"), false, func() {
-						a.showMain()
-						if sc.IsBar() {
-							a.router.Push("/bar/" + sc.ID)
-						} else {
-							a.router.Push("/full/" + sc.ID)
-						}
+						a.openCard(sc.ID)
 					})
 					a.desktopMiniIconBtn("dw-close:"+id, "x", tr("关闭桌面组件"), false, func() {
 						next := a.desktopWidgetOf(id)

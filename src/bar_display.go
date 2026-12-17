@@ -255,7 +255,27 @@ func barMaterialVibrancy(material string) mygo.Vibrancy {
 }
 
 func (a *app) openTrayPanelWindow(id string, t *mygo.Tray, pref string, panelW, panelH int, build func()) *mygo.Window {
-	return a.openTrayPanelWindowWithMaterial(id, t, pref, panelW, panelH, "popover", build)
+	view := barViewport{width: panelW, height: panelH}
+	return a.openTrayPanelWindowWithMaterial(id, t, pref, view, "popover", func(barViewport) { build() })
+}
+
+func panelHeightUpdater(initial int, apply func(int)) func(int) {
+	current, pending := initial, initial
+	queued := false
+	return func(height int) {
+		pending = height
+		if queued || pending == current {
+			return
+		}
+		queued = true
+		ui.Current().Post(func() {
+			queued = false
+			if pending != current {
+				current = pending
+				apply(current)
+			}
+		})
+	}
 }
 
 func trayFlyoutBackgroundColor(vib mygo.Vibrancy) string {
@@ -310,35 +330,58 @@ func trayPanelWindowOptions(pos mygo.Point, panelW, panelH int, vib mygo.Vibranc
 	}
 }
 
-func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref string, panelW, panelH int, material string, build func()) *mygo.Window {
+func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref string, view barViewport, material string, build func(barViewport)) *mygo.Window {
 	displays := connectedDisplays()
 	cursor := mygo.Screen.CursorScreenPoint()
 	trayBounds := t.Bounds()
-	_, useAnchoredFlyout, pos := resolveTargetDisplay(displays, pref, cursor, trayBounds, panelW, panelH)
+	target, useAnchoredFlyout, _ := resolveTargetDisplay(displays, pref, cursor, trayBounds, view.width, view.height)
 	if os.Getenv("SCRIPTBOARD_FLYOUT_FORCE") != "" {
 		useAnchoredFlyout = true
 	}
 
 	vib := barMaterialVibrancy(material)
+	var win *mygo.Window
+	panelBounds := func(height int) mygo.Rectangle {
+		available := target.WorkArea.Height
+		if available <= 0 {
+			available = target.Bounds.Height
+		}
+		if available > 14 {
+			height = min(height, available-14)
+		}
+		_, _, pos := resolveTargetDisplay(displays, pref, cursor, trayBounds, view.width, height)
+		return mygo.Rectangle{X: pos.X, Y: pos.Y, Width: view.width, Height: height}
+	}
+	view.resize = panelHeightUpdater(view.height, func(height int) {
+		if win == nil || a.barFlyouts[id] != win {
+			return
+		}
+		if useAnchoredFlyout {
+			win.SetSize(view.width, height)
+			return
+		}
+		win.SetBounds(panelBounds(height))
+	})
 	if useAnchoredFlyout {
-		f := mygo.NewFlyout(trayFlyoutOptions(t, panelW, panelH, vib, build))
-		f.OnClosed(func() {
-			if a.barFlyouts[id] == f {
+		win = mygo.NewFlyout(trayFlyoutOptions(t, view.width, view.height, vib, func() { build(view) }))
+		win.OnClosed(func() {
+			if a.barFlyouts[id] == win {
 				a.markFlyoutClosed(id)
 			}
 		})
 		if runtime.GOOS == "darwin" {
 			// Join all Spaces (including full-screen apps) before showing so opening
 			// the flyout from another Space never switches to the main window's Space.
-			f.SetVisibleOnAllWorkspaces(true)
-			f.OnReadyToShow(f.Show)
+			win.SetVisibleOnAllWorkspaces(true)
+			win.OnReadyToShow(win.Show)
 		}
-		return f
+		return win
 	}
 
-	var win *mygo.Window
-	win = mygo.NewWindow(trayPanelWindowOptions(pos, panelW, panelH, vib, ui.View(func() {
-		build()
+	bounds := panelBounds(view.height)
+	pos := mygo.Point{X: bounds.X, Y: bounds.Y}
+	win = mygo.NewWindow(trayPanelWindowOptions(pos, bounds.Width, bounds.Height, vib, ui.View(func() {
+		build(view)
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			if win != nil {
 				win.Close()

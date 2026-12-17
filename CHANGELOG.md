@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.41
+
+- Adaptive Components & Local Task Progress (`src/internal/bar/task.go`, `src/internal/bar/template_task_board.go`, `src/internal/barui/render.go`, `src/internal/barui/preview.go`, `src/bar_render.go`, `src/bar_menubar.go`, `src/home.go`, `src/desktop_widget.go`):
+  - `.bar` panels support declarative `minHeight`, `maxHeight` and dynamic content height, with menu-bar flyouts, home cards, desktop widgets and previews sharing the same sizing rules.
+  - Added the `Task Board` component and local `task.json` / `reply.json` workflow for automatic progress, estimated step timing, manual checkpoints and editable parameters.
+  - Shared component state now updates every surface together; each surface keeps its own scroll and focus state.
+- Component Lifecycle & Atomic Management (`src/internal/store/store.go`, `src/internal/store/components.go`, `src/internal/mcpsvc/tools_ext.go`, `src/internal/mcpsvc/tools_bar.go`, `src/mcp_app.go`, `src/component_actions.go`):
+  - Save and delete operations validate before writing and preserve user settings, custom names, Overview membership and placements unless explicitly changed.
+  - Unified placement and pause semantics across menu bar, docks, shortcuts, custom home views and desktop widgets. Pausing stops instances and task watchers while retaining configuration.
+  - Normalized JS menu modes and preserved script-defined click behavior; menu panels now support executable actions and submenus.
+- Platform & Community Polish (`src/floating_bar.go`, `src/community_share.go`, `src/main.go`, `docs/examples/open-slum.bar`, `website/functions/api/market/[[path]].js`):
+  - Refined the non-macOS floating capsule geometry and antialiasing, and unified full-page detail entry points.
+  - Added `scriptboard://widget/` sharing links, community share dialogs and the Open SLUM monitoring example.
 ## 0.1.40
 
 - Component Hot-Reload & Theme Stability (`src/editor.go`, `src/bar_view.go`, `src/bar_manager.go`, `src/floating_bar.go`, `src/mcp_app.go`, `src/internal/bar/runtime.go`, `src/mcp_app_bar_test.go`):

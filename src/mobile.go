@@ -118,6 +118,10 @@ func (a *app) shareContent(opts mygo.ShareOptions, statusOK string) {
 }
 
 func (a *app) shareScript(sc store.Script) {
+	if a.canShareWidget(sc.CommunityID) {
+		a.shareInstalledWidget(sc.CommunityID)
+		return
+	}
 	a.shareContent(mygo.ShareOptions{Text: exportScript(sc)}, "")
 }
 

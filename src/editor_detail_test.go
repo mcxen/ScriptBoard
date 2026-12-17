@@ -45,7 +45,8 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	requireText(t, tt, "组件设置")
 	requireText(t, tt, "基本设置")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "启用菜单栏与停靠能力")
+	requireText(t, tt, "启用组件")
+	requireText(t, tt, "显示在总览")
 	requireText(t, tt, "来源")
 	savePNG(t, tt, "36-component-detail-bar")
 
@@ -115,7 +116,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 	// Switching to 源码 tab hides unrelated form sections so editing code is clean.
 	click(t, tt, "源码")
 	requireText(t, tt, "ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
-	absent(t, tt, "显示在首页", "卡片显示", "显示位置", "适用平台")
+	absent(t, tt, "显示在总览", "卡片显示", "显示位置", "适用平台")
 	savePNG(t, tt, "36-component-detail-source")
 
 	// User script: 删除 is immediately visible in the top toolbar (not buried in 更多操作)

@@ -3,6 +3,8 @@ package mcpsvc
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,36 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/notify"
 )
+
+func TestTaskBoardSandbox(t *testing.T) {
+	tpl, _ := bar.TemplateByID("task-board")
+	srv := Server{DataDir: t.TempDir(), ReadOnly: func() bool { return true }}
+	args := map[string]any{
+		"source": tpl.Source, "lang": "en", "outputDir": t.TempDir(),
+		"mockTask": map[string]any{
+			"runId": "demo", "status": "waiting", "requestId": "review", "completed": 2, "total": 5,
+			"params": map[string]any{"name": "Draft", "limit": 3, "verbose": false},
+		},
+		"steps": []map[string]any{
+			{"key": "param:name", "actionArg": "Final"}, {"key": "param:limit", "actionArg": "2"},
+			{"key": "param:verbose", "actionArg": true}, {"key": "continue"},
+		},
+	}
+	for _, tool := range []string{"bar_run", "bar_preview"} {
+		out, failed := callMCPTool(t, srv, tool, args)
+		var result struct {
+			Tray  bar.TraySpec
+			Audit struct{ OK bool }
+		}
+		if failed || json.Unmarshal([]byte(out), &result) != nil || result.Tray.Title != "Sent" ||
+			result.Tray.Progress == nil || *result.Tray.Progress != 40 || tool == "bar_preview" && !result.Audit.OK {
+			t.Fatalf("%s: %s", tool, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(bar.ComponentDataDir(srv.DataDir, tpl.ID), "reply.json")); !os.IsNotExist(err) {
+		t.Fatal("sandbox wrote a real response")
+	}
+}
 
 func TestMCPBarInteractions(t *testing.T) {
 	tpl, _ := bar.TemplateByID("focus-plan")

@@ -878,6 +878,7 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		closeMenu()
 		a.refreshScript(sc)
 	})
+	a.widgetShareMenuItem(sc.CommunityID, closeMenu)
 	paperMenuDivider(p)
 	for i, name := range sizeNames() {
 		i := i
@@ -1099,6 +1100,24 @@ func (a *app) removeFromHome(sc store.Script) {
 	a.pushToast(tr("已从首页移除，在「组件管理」里可以再显示"), "", "success", "", nil)
 }
 
+func (a *app) pausedBarView(sc store.Script) {
+	colors := pal()
+	ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(fsBody), style.FontWeight(550), style.SingleLine(true), style.Ellipsis("…"))
+		status := tr("已停用")
+		if title := a.pausedBarTitles[sc.ID]; title != "" {
+			status += " · " + title
+		}
+		ui.Text(status).Style(style.FontSize(fsSmall), style.FontFeatures("tnum"), style.TextColor(colors.muted))
+		btn(tr("启用组件")).OnClick(func() {
+			next := a.barPlacement(sc.ID)
+			next.Enabled = true
+			a.setBarPlacement(sc.ID, next)
+			a.bump()
+		})
+	})
+}
+
 func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal()
 	sp, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
@@ -1119,15 +1138,11 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		a.renderBarCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
-		ui.ScrollView().TrackScroll(a.scrollState("home:bar:"+sc.ID)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			if snap.Panel != nil {
-				a.barRenderNode(snap.Panel, th, "barui:"+sc.ID+":home", a.barInsts[sc.ID].ActionsFor(snap))
-			} else if snap.Error != "" {
-				ui.Column().Style(style.Padding(16)).Children(func() {
-					ui.Text(snap.Error).Style(style.FontSize(fsSmall), style.TextColor(p.up))
-				})
-			}
-		})
+		if !a.barPlacement(sc.ID).Enabled {
+			a.pausedBarView(sc)
+		} else {
+			a.embeddedBarContent(sc.ID, snap, th, "home")
+		}
 		if !a.editing && size != sizeMini {
 			a.hoverBar(sc, title, alwaysShow, hovered, w, barMenuItems)
 		}
@@ -1156,7 +1171,7 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 	}
 	el.OnClick(func() {
 		if !a.editing {
-			a.router.Push("/bar/" + sc.ID)
+			a.router.Push("/full/" + sc.ID)
 		}
 	})
 }
@@ -1178,6 +1193,10 @@ func (a *app) barCardContextMenu(sc store.Script, el ui.Element) {
 func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
+	paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
+		closeMenu()
+		a.router.Push("/full/" + sc.ID)
+	})
 	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
 		closeMenu()
 		a.openHomePreview(sc.ID)
@@ -1194,6 +1213,7 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		closeMenu()
 		a.refreshBar(sc.ID)
 	})
+	a.widgetShareMenuItem(sc.CommunityID, closeMenu)
 	paperMenuDivider(p)
 	for i, name := range sizeNames() {
 		i := i
@@ -1251,9 +1271,10 @@ func (a *app) cardActionSheet() {
 	var actions []mobile.Action
 	if sc.IsBar() {
 		actions = append(actions,
+			mobile.Action{Label: tr("查看全屏详情"), OnTap: func() { a.router.Push("/full/" + sc.ID) }},
 			mobile.Action{Label: tr("悬浮大图预览"), OnTap: func() { a.openHomePreview(sc.ID) }},
 			mobile.Action{Label: tr("刷新数据"), OnTap: func() { a.refreshBar(sc.ID) }},
-			mobile.Action{Label: tr("编辑"), OnTap: func() { a.router.Push("/bar/" + sc.ID) }},
+			mobile.Action{Label: tr("编辑"), OnTap: func() { a.router.Push("/edit/" + sc.ID) }},
 		)
 		if isMobile() {
 			actions = append(actions, mobile.Action{Label: tr("分享脚本"), OnTap: func() { a.shareScript(sc) }})

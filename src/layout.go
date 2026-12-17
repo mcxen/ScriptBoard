@@ -374,12 +374,15 @@ func (a *app) homeCardSlot(c *ui.Context, id string) {
 			if !ok {
 				return
 			}
+			if sc.IsBar() {
+				a.trackBarComponentUI(id)
+			}
 			a.card(sc, b, span, w)
 		})
 		ui.DynamicOn(func() bool {
 			a.trackUI()
-			sc, _, _, _, ok := a.homeCardGeometry(c, id)
-			return ok && a.editing && !a.compact && sc.Home
+			_, _, _, _, ok := a.homeCardGeometry(c, id)
+			return ok && a.editing && !a.compact
 		}, func(show bool) {
 			if !show {
 				return
@@ -453,8 +456,8 @@ func (a *app) resizeHandle(c *ui.Context, id string) {
 	h.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			sc, b, span, _, ok := a.homeCardGeometry(c, id)
-			if !ok || !sc.Home {
+			_, b, span, _, ok := a.homeCardGeometry(c, id)
+			if !ok {
 				return
 			}
 			startH := a.cardRenderedH[id]

@@ -7,6 +7,7 @@
 [![CI](https://github.com/mcxen/ScriptBoard/actions/workflows/ci.yml/badge.svg)](https://github.com/mcxen/ScriptBoard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mcxen/ScriptBoard)](https://github.com/mcxen/ScriptBoard/releases/latest)
 [![Website](https://img.shields.io/badge/Website-scriptboard.pages.dev-172554)](https://scriptboard.pages.dev)
+[![社区市场](https://img.shields.io/badge/社区市场-浏览所有组件-2A7B62)](https://b.xpai.uk/ScriptBoard-Market/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4B5563.svg)](LICENSE)
 
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [فارسی](README.fa.md) · [Русский](README.ru.md)
@@ -18,6 +19,7 @@
 **盯盯板（ScriptBoard）** 是一款基于 **Go**、**MyGo** 原生界面与轻量 **moejs** 脚本运行时打造的跨平台桌面与菜单栏仪表盘应用。只需编写一小段 ES 模块脚本或声明式 `.bar` XML 组件，即可同时渲染为 **首页数据卡片**、**菜单栏浮动面板 / 下拉菜单** 与 **桌面置顶悬浮条**，并内置 **MCP 服务器**，让 AI 助手直接帮你编写、校验与预览组件。
 
 > 在线互动介绍页：[scriptboard.pages.dev](https://scriptboard.pages.dev)
+> 浏览全部社区组件：[ScriptBoard 社区市场](https://b.xpai.uk/ScriptBoard-Market/)
 
 ![首页浅色](docs/images/readme-home-light.png)
 ![首页深色](docs/images/readme-home-dark.png)

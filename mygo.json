@@ -3,7 +3,8 @@
   "name": "ScriptBoard",
   "slug": "scriptboard",
   "identifier": "app.openspring.scriptboard",
-  "version": "0.1.40",
+  "urlSchemes": ["scriptboard"],
+  "version": "0.1.41",
   "out": "build",
   "updates": {
     "publicKey": "7O6VOAAnVCzwDLYnNadP8n2s/vWLjnPjnzXiMX+ubxM=",

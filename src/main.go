@@ -6,6 +6,7 @@ package main
 import (
 	"log"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -35,6 +36,10 @@ func main() {
 		}
 		return
 	}
+	forwardLinks := runtime.GOOS == "windows" || runtime.GOOS == "linux"
+	if forwardLinks && !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	if err := registerSkinFonts(); err != nil {
 		log.Printf("the pixel font: %v", err)
 	}
@@ -49,7 +54,26 @@ func main() {
 	// install) never check.
 	mygo.Use(updater.New(updater.Options{Language: curLang()}))
 	mygo.App.OnSaveState(a.encodeAppState)
+	var pendingLink string
+	mygo.App.OnOpenURL(func(raw string) {
+		if sharedWidgetID(raw) == "" {
+			return
+		}
+		if a.win == nil {
+			pendingLink = raw
+			return
+		}
+		a.openWidgetLink(raw)
+	})
+	if forwardLinks {
+		mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
+	}
 	mygo.App.WhenReady(func() {
+		if forwardLinks && !mygo.App.IsURLSchemeRegistered("scriptboard") {
+			if err := mygo.App.RegisterURLScheme("scriptboard"); err != nil {
+				log.Printf("register scriptboard links: %v", err)
+			}
+		}
 		if data := mygo.App.RestoredState(); len(data) > 0 {
 			a.restoreAppState(data)
 		}
@@ -68,6 +92,10 @@ func main() {
 		}))
 		a.keepRunning(w)
 		a.attach(w)
+		if pendingLink != "" {
+			a.openWidgetLink(pendingLink)
+			pendingLink = ""
+		}
 		if os.Getenv("SCRIPTBOARD_FLYOUT_STRESS") != "" {
 			go func() {
 				for i := 0; i < 20; i++ {

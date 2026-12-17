@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,11 +35,11 @@ func (a *app) ensureBuiltinBars() error {
 		sc, ok := a.store.Script(spec.ID)
 		if ok {
 			changed := false
-			if sc.Kind != store.KindBar || sc.Origin == "" {
-				sc.Kind = store.KindBar
-				if sc.Origin == "" {
-					sc.Origin = store.OriginBuiltin
-				}
+			if !sc.IsBar() {
+				continue
+			}
+			if sc.Origin == "" {
+				sc.Origin = store.OriginBuiltin
 				changed = true
 			}
 			// Auto-upgrade unmodified shipped sb-ping to latest v1.2.0 ($metrix.command.resolve support).
@@ -104,17 +105,7 @@ func (a *app) menuManageScripts() []store.Script {
 }
 
 func (a *app) scriptDockPlacement(id string) store.BarPlacement {
-	if a.set.BarPlacements != nil {
-		if pl, ok := a.set.BarPlacements[id]; ok {
-			return pl
-		}
-	}
-	return store.BarPlacement{
-		Enabled:     true,
-		MenuBar:     a.menuBarOn(id),
-		MenuBarMode: "menu",
-		ShortcutKey: "Alt+W",
-	}
+	return a.set.Placement(id, false)
 }
 
 func barIconName(raw string) string {
@@ -184,38 +175,38 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 }
 
 func (a *app) barPlacement(id string) store.BarPlacement {
-	if a.set.BarPlacements != nil {
-		if pl, ok := a.set.BarPlacements[id]; ok {
-			if pl.MenuBarMode == "" {
-				pl.MenuBarMode = "panel"
-			}
-			return pl
-		}
-	}
-	// Default: enabled and shown in Menu Bar as a floating panel.
-	return store.BarPlacement{
-		Enabled:     true,
-		MenuBar:     true,
-		MenuBarMode: "panel",
-		ShortcutKey: "Alt+W",
-	}
+	return a.set.Placement(id, true)
 }
 
 func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
-	if pl.MenuBarMode == "" {
+	sc, exists := a.store.Script(id)
+	isBar := sc.IsBar() || !exists && a.draft.ID == id && a.draft.IsBar()
+	if isBar && pl.MenuBarMode == "" {
 		pl.MenuBarMode = "panel"
 	}
-	if a.set.BarPlacements == nil {
-		a.set.BarPlacements = map[string]store.BarPlacement{}
+	next := a.set
+	next.SetPlacement(id, isBar, pl)
+	if err := a.store.SetSettings(next); err != nil {
+		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
+		return
 	}
-	a.set.BarPlacements[id] = pl
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
-	if !pl.Enabled && a.barOverlayID == id {
+	a.set = next
+	if (!pl.Enabled || !pl.Shortcut) && a.barOverlayID == id {
 		a.barOverlayID = ""
 	}
-	a.syncBarMenuBar()
+	if isBar {
+		if !pl.Enabled {
+			a.pauseBar(id)
+		} else {
+			delete(a.pausedBarTitles, id)
+		}
+		a.syncBarMenuBarFor(id)
+		a.syncFloatingBar()
+		a.syncDesktopWidgets()
+		a.bumpBarFor(id)
+	} else {
+		a.syncMenuBar()
+	}
 }
 
 func (a *app) barInputs(id string, spec bar.Spec) map[string]string {
@@ -252,6 +243,11 @@ func (a *app) setBarInput(id, key, val string) {
 }
 
 func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error) {
+	if !a.barPlacement(sc.ID).Enabled {
+		sp, _ := a.barSpecOf(sc)
+		return nil, sp, fmt.Errorf("%s", tr("已停用"))
+	}
+	a.ensureRev()
 	if inst, ok := a.barInsts[sc.ID]; ok {
 		if sp := inst.Spec(); sp.MatchesSource(sc.Source) {
 			inst.SetLang(curLang())
@@ -265,6 +261,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	id := sc.ID
 	themeName := a.effectiveThemeName()
+	componentDir := bar.ComponentDataDir(a.dataDir, id)
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
 		Client:      a.client,
@@ -272,7 +269,8 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		Lang:        curLang(),
 		Theme:       themeName,
 		Offline:     a.set.Offline,
-		DataDir:     bar.ComponentDataDir(a.dataDir, id),
+		DataDir:     componentDir,
+		TaskDir:     componentDir,
 		Commands:    appCommandBridge{a},
 		Credentials: a.credMgr,
 		OnCopyText:  func(s string) { a.post(func() { copyText(s) }) },
@@ -323,7 +321,7 @@ func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
 }
 
 func (a *app) refreshBar(id string) {
-	if a.isRefreshing(id) {
+	if !a.barPlacement(id).Enabled || a.isRefreshing(id) {
 		return
 	}
 	a.beginRefresh(id, 1)
@@ -413,27 +411,34 @@ func (a *app) refreshAfterCookieChange(id string) {
 }
 
 func (a *app) importBarSource(raw string) (store.Script, error) {
-	sp, err := bar.Parse(raw)
+	return a.importBarComponent(raw, store.OriginUser, "", false)
+}
+
+func (a *app) importBarComponent(raw, origin, communityID string, home bool) (store.Script, error) {
+	sp, _, err := bar.CompileCheck(raw)
 	if err != nil {
 		return store.Script{}, err
 	}
-	id := sp.ID
-	// Avoid clobbering a non-.bar script or an existing .bar with the same ID.
-	if existing, exists := a.store.Script(id); exists {
-		if existing.Kind == store.KindBar && existing.Origin != store.OriginBuiltin {
-			// Replace user-imported .bar with same ID or suffix if builtin.
+	if sp.ID == "." || isPluginScript(sp.ID) {
+		return store.Script{}, fmt.Errorf("invalid .bar id %q", sp.ID)
+	}
+	sc := store.Script{ID: sp.ID, Name: sp.Title, Origin: origin, CommunityID: communityID, Kind: store.KindBar}
+	if existing, exists := a.store.Script(sp.ID); exists {
+		if existing.IsBar() && a.canDelete(existing) && existing.CommunityID == communityID {
+			sc = existing
+			if old, err := bar.Parse(existing.Source); sc.Name == "" || err == nil && sc.Name == old.Title {
+				sc.Name = sp.Title
+			}
 		} else {
-			id = fmt.Sprintf("%s-%d", sp.ID, a.now().UnixNano())
+			for suffix := a.now().UnixNano(); ; suffix++ {
+				sc.ID = fmt.Sprintf("%s-%d", sp.ID, suffix)
+				if _, taken := a.store.Script(sc.ID); !taken {
+					break
+				}
+			}
 		}
 	}
-	sc := store.Script{
-		ID:     id,
-		Name:   sp.Title,
-		Source: raw,
-		Home:   false,
-		Origin: store.OriginUser,
-		Kind:   store.KindBar,
-	}
+	sc.Source, sc.Home = raw, sc.Home || home
 	if err := a.saveBarScript(sc, sp); err != nil {
 		return store.Script{}, err
 	}
@@ -443,6 +448,9 @@ func (a *app) importBarSource(raw string) (store.Script, error) {
 }
 
 func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
+	if current, exists := a.store.Script(sc.ID); exists && !current.IsBar() {
+		return fmt.Errorf("component %q is not a .bar", sc.ID)
+	}
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
@@ -456,10 +464,31 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	return nil
 }
 
+func (a *app) pauseBar(id string) {
+	if inst := a.barInsts[id]; inst != nil {
+		if tray := inst.Snapshot().Tray; tray != nil {
+			if a.pausedBarTitles == nil {
+				a.pausedBarTitles = map[string]string{}
+			}
+			a.pausedBarTitles[id] = tray.Title
+		}
+	}
+	a.retireBar(id)
+	if a.draft.ID == id {
+		a.closeBarDraftInst()
+	}
+}
+
 func (a *app) retireBar(id string) {
+	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
+		a.floatingBarFlyout.Close()
+	}
 	if inst, ok := a.barInsts[id]; ok {
 		inst.Close()
 		delete(a.barInsts, id)
+	}
+	if a.barOverlayID == id {
+		a.barOverlayID = ""
 	}
 	a.removeBarTray(id)
 	delete(a.barSpecs, id)
@@ -480,7 +509,6 @@ func (a *app) deleteBarComponent(id string) error {
 		return err
 	}
 	a.retireBar(id)
-	a.removeBarTray(id)
 	if dir := bar.ComponentDataDir(a.dataDir, id); dir != "" {
 		_ = os.RemoveAll(dir)
 	}
@@ -491,7 +519,6 @@ func (a *app) deleteBarComponent(id string) error {
 			a.barSelectedID = list[0].ID
 		}
 	}
-	a.syncBarMenuBar()
 	a.bumpBarFor(id)
 	return nil
 }
@@ -522,7 +549,7 @@ func (a *app) openBarFileDialog() {
 				}
 				return
 			}
-			sc, impErr := a.importBarSource(string(data))
+			sc, impErr := a.importBarComponent(string(data), store.OriginUser, "", fromHome)
 			if impErr != nil {
 				msg := fmt.Sprintf("%s (%s): %v", tr("导入失败"), filepath.Base(paths[0]), impErr)
 				a.barImportErr = msg
@@ -532,10 +559,6 @@ func (a *app) openBarFileDialog() {
 				return
 			}
 			if fromHome {
-				if !sc.Home {
-					sc.Home = true
-					_ = a.store.SaveScript(sc)
-				}
 				a.syncScriptToActiveCustomView(sc.ID)
 				a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
 			}
@@ -557,39 +580,75 @@ func (a *app) openBarFileDialog() {
 func (a *app) barLoop() {
 	last := map[string]time.Time{}
 	for now := range time.Tick(15 * time.Second) {
-		if a.isPaused() {
-			continue
-		}
-		now := now
-		a.postQuiet(func() { a.refreshBarsDue(now, last) })
+		a.postQuiet(func() {
+			for id := range last {
+				if _, exists := a.store.Script(id); !exists {
+					delete(last, id)
+				}
+			}
+			a.refreshBarsDue(now, last)
+			if !isMobile() {
+				a.refreshMenuBarDue(now, last)
+			}
+		})
 	}
 }
 
-func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
-	if a.set.Offline || a.isPaused() {
-		return
+func (a *app) hasBackgroundSurface(sc store.Script) bool {
+	if isMobile() {
+		return false
 	}
-	mobilePlatform := isMobile()
+	pl := a.placementFor(sc)
+	return pl.Enabled && (pl.MenuBar || a.isDesktopWidgetEnabled(sc.ID) || a.barFlyouts[sc.ID] != nil ||
+		a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == sc.ID)
+}
+
+func (a *app) componentActive(sc store.Script) bool {
+	pl := a.placementFor(sc)
+	if !pl.Enabled {
+		return false
+	}
+	if a.hasBackgroundSurface(sc) {
+		return true
+	}
+	if a.isPaused() {
+		return false
+	}
+	if !isMobile() && (pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut) {
+		return true
+	}
+	path := a.router.Path()
+	if path == "/full/"+sc.ID || path == "/bar/"+sc.ID || path == "/edit/"+sc.ID ||
+		path == "/bar" && a.barSelectedID == sc.ID || a.homePreviewID == sc.ID {
+		return true
+	}
+	if path != "/" {
+		return false
+	}
+	if view := a.activeHomeView(); view != nil && !view.All {
+		return slices.Contains(view.Scripts, sc.ID)
+	}
+	return sc.Home
+}
+
+func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 	for _, sc := range a.barScripts() {
-		pl := a.barPlacement(sc.ID)
-		if !pl.Enabled {
+		if !a.componentActive(sc) {
+			delete(last, sc.ID)
 			continue
 		}
-		var active bool
-		if mobilePlatform {
-			active = sc.Home || sc.ID == a.barSelectedID
-		} else {
-			active = pl.MenuBar || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut || sc.Home
-		}
-		if !active {
+		sp, err := a.barSpecOf(sc)
+		if err != nil || a.set.Offline && (len(sp.Permissions) > 0 || len(sp.CommandPerms) > 0) {
 			continue
 		}
-		inst, sp, err := a.ensureBarInstance(sc)
+		existing := a.barInsts[sc.ID]
+		inst, _, err := a.ensureBarInstance(sc)
 		if err != nil {
 			continue
 		}
-		every := bar.RefreshDuration(sp)
-		if prev, ok := last[sc.ID]; !ok || now.Sub(prev) >= every {
+		if existing != inst {
+			last[sc.ID] = now
+		} else if now.Sub(last[sc.ID]) >= bar.RefreshDuration(sp) && !inst.Refreshing() {
 			last[sc.ID] = now
 			inst.Refresh()
 		}

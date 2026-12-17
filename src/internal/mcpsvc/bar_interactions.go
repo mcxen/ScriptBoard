@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -137,16 +138,30 @@ func (s Server) setBarInputs(args map[string]any) (string, bool, error) {
 		return "", true, err
 	}
 	set := st.Settings()
+	if err := applyBarInputs(&set, id, sp, fields); err != nil {
+		return "", true, err
+	}
+	if err := st.SetSettings(set); err != nil {
+		return "", true, err
+	}
+	s.notifyChange()
+	data, err := json.Marshal(bar.MaskInputs(sp, bar.MergeInputs(sp, set.ScriptVars[id])))
+	return string(data), true, err
+}
+
+func applyBarInputs(set *store.Settings, id string, sp bar.Spec, fields map[string]any) error {
+	set.ScriptVars = maps.Clone(set.ScriptVars)
 	if set.ScriptVars == nil {
 		set.ScriptVars = make(map[string]map[string]string)
 	}
+	set.ScriptVars[id] = maps.Clone(set.ScriptVars[id])
 	if set.ScriptVars[id] == nil {
 		set.ScriptVars[id] = make(map[string]string)
 	}
 	for name, raw := range fields {
 		pos := slices.IndexFunc(sp.Inputs, func(input bar.InputSpec) bool { return input.Name == name })
 		if pos < 0 {
-			return "", true, fmt.Errorf("undeclared input %q", name)
+			return fmt.Errorf("undeclared input %q", name)
 		}
 		field := sp.Inputs[pos]
 		value, valid := raw.(string)
@@ -162,14 +177,9 @@ func (s Server) setBarInputs(args map[string]any) (string, bool, error) {
 			valid = valid && slices.ContainsFunc(field.Options, func(option bar.InputOption) bool { return option.Value == value })
 		}
 		if !valid || (field.Required && strings.TrimSpace(value) == "") {
-			return "", true, fmt.Errorf("invalid %s input %q", field.Type, name)
+			return fmt.Errorf("invalid %s input %q", field.Type, name)
 		}
 		set.ScriptVars[id][name] = value
 	}
-	if err := st.SetSettings(set); err != nil {
-		return "", true, err
-	}
-	s.notifyChange()
-	data, err := json.Marshal(bar.MaskInputs(sp, bar.MergeInputs(sp, set.ScriptVars[id])))
-	return string(data), true, err
+	return nil
 }

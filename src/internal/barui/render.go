@@ -331,6 +331,8 @@ type RenderOptions struct {
 	Width         float32
 	PanelHeight   float32
 	StableSize    bool
+	OnPanelHeight func(int)
+	Frameless     bool
 	KeyPrefix     string
 	Material      string
 	LoadingText   string
@@ -417,32 +419,17 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 	if width <= 0 {
 		width = 300
 	}
-	var prefH float32
-	stable := opts.StableSize
-	if snap.Panel != nil {
-		if pw, ok := PropFloat(snap.Panel.Props, "preferredWidth"); ok && pw > 0 && opts.Width <= 0 {
-			width = pw
-		}
-		if ph, ok := PropFloat(snap.Panel.Props, "preferredHeight"); ok && ph > 0 {
-			prefH = ph
-		}
-		if PropBool(snap.Panel.Props, "stableSize", false) {
-			stable = true
-		}
+	size := PanelSizing(snap)
+	if size.Width > 0 && opts.Width <= 0 {
+		width = size.Width
 	}
+	prefH := size.CardHeight()
+	stable := opts.StableSize || size.Stable
 	if opts.PanelHeight > 0 {
-		prefH = opts.PanelHeight
+		prefH = size.ClampHeight(opts.PanelHeight)
 	}
-	panel := snap.Panel
-	if stable && prefH > 0 && panel != nil {
-		// The fixed height is the viewport's, not the content's: a root that
-		// was also pinned to it could not grow past the viewport and scroll.
-		cp := *panel
-		cp.Props = maps.Clone(panel.Props)
-		delete(cp.Props, "preferredHeight")
-		delete(cp.Props, "stableSize")
-		panel = &cp
-	}
+	panel := size.Content(snap.Panel)
+	dynamic := size.DynamicHeight && !stable
 	surface := th.Surface
 	borderCol := th.Border
 	mat := strings.ToLower(strings.TrimSpace(opts.Material))
@@ -473,25 +460,56 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 		mygostyle.BorderColor(borderCol),
 		mygostyle.Overflow(mygostyle.Clip),
 	}
-	if prefH > 0 {
+	border := float32(2)
+	if opts.Frameless {
+		border = 0
+		cardAttrs = []mygostyle.Attr{mygostyle.Width(width), mygostyle.Overflow(mygostyle.Clip)}
+	}
+	if dynamic && opts.OnPanelHeight != nil {
+		cardAttrs = append(cardAttrs, mygostyle.Height(mygostyle.Fill))
+	} else if dynamic {
+		cardAttrs = append(cardAttrs, mygostyle.MinHeight(size.MinHeight))
+		if size.MaxHeight > 0 {
+			cardAttrs = append(cardAttrs, mygostyle.MaxHeight(size.MaxHeight))
+		}
+	} else if prefH > 0 {
 		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
 	}
 	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
 	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
-			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
+			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
+			if dynamic {
+				sv.Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinHeight(0))
+			} else {
+				sv.Style(mygostyle.Height(mygostyle.Fill))
+			}
 			if opts.ScrollState != nil {
 				if ss := opts.ScrollState(opts.pageScrollKey("panel")); ss != nil {
 					sv = sv.TrackScroll(ss)
 				}
 			}
 			sv.Children(func() {
+				if dynamic {
+					content := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true))
+					if opts.OnPanelHeight != nil {
+						measured := content.Size()
+						ui.Effect(func() {
+							if box := measured.Get(); box.Width > 0 {
+								opts.OnPanelHeight(max(1, int(math.Ceil(float64(size.ClampHeight(box.Height+border))))))
+							}
+						})
+					}
+					content.Children(func() { renderNodeWith(panel, th, opts, st) })
+					return
+				}
 				renderNodeWith(panel, th, opts, st)
 			})
 		}
 		if snap.Panel != nil {
-			if prefH > 0 && stable {
+			needsScroll := size.Bounded() && !HasScrollNode(panel) && !NodeFillsHeight(panel)
+			if dynamic || prefH > 0 && (stable || needsScroll) {
 				scroll()
 			} else {
 				renderNodeWith(panel, th, opts, st)
@@ -2274,21 +2292,88 @@ func PropBool(m map[string]any, key string, fallback bool) bool {
 	return b
 }
 
-// PanelSizeHints reports the fixed panel size a component declares on its
-// panel root: preferredWidth, preferredHeight and stableSize. A stable panel
-// keeps its height across refreshes; overflow scrolls inside the card.
-func PanelSizeHints(snap bar.Snapshot) (width, height float32, stable bool) {
+type PanelSize struct {
+	Width         float32 `json:"width"`
+	Height        float32 `json:"height"`
+	Stable        bool    `json:"stable"`
+	MinHeight     float32 `json:"minHeight,omitempty"`
+	MaxHeight     float32 `json:"maxHeight,omitempty"`
+	DynamicHeight bool    `json:"dynamicHeight"`
+}
+
+func (size PanelSize) Bounded() bool {
+	return size.MinHeight > 0 || size.MaxHeight > 0
+}
+
+func (size PanelSize) CardHeight() float32 {
+	if size.DynamicHeight {
+		return 0
+	}
+	if size.Height == 0 && (size.Stable || size.Bounded()) {
+		return size.ClampHeight(512)
+	}
+	return size.Height
+}
+
+func (size PanelSize) Content(panel *bar.Node) *bar.Node {
+	if panel == nil || !size.DynamicHeight && !size.Bounded() {
+		return panel
+	}
+	content := *panel
+	content.Props = maps.Clone(panel.Props)
+	delete(content.Props, "minHeight")
+	delete(content.Props, "maxHeight")
+	if size.DynamicHeight {
+		if PropBool(content.Props, "fill", false) {
+			content.Props["fillWidth"] = true
+		}
+		delete(content.Props, "fill")
+		delete(content.Props, "fillHeight")
+		delete(content.Props, "grow")
+	}
+	return &content
+}
+
+func (size PanelSize) ClampHeight(height float32) float32 {
+	if size.MaxHeight > 0 {
+		height = min(height, size.MaxHeight)
+	}
+	return max(size.MinHeight, height)
+}
+
+func PanelSizing(snap bar.Snapshot) PanelSize {
 	if snap.Panel == nil {
-		return 0, 0, false
+		return PanelSize{}
 	}
-	if w, ok := PropFloat(snap.Panel.Props, "preferredWidth"); ok && w > 0 {
-		width = w
+	props := snap.Panel.Props
+	positive := func(key string) float32 {
+		value, ok := PropFloat(props, key)
+		if !ok || !(value > 0) || math.IsInf(float64(value), 0) {
+			return 0
+		}
+		return value
 	}
-	if h, ok := PropFloat(snap.Panel.Props, "preferredHeight"); ok && h > 0 {
-		height = h
+	size := PanelSize{
+		Width:     positive("preferredWidth"),
+		Height:    positive("preferredHeight"),
+		Stable:    PropBool(props, "stableSize", false),
+		MinHeight: positive("minHeight"),
+		MaxHeight: positive("maxHeight"),
 	}
-	stable = PropBool(snap.Panel.Props, "stableSize", false)
-	return width, height, stable
+	if size.MaxHeight > 0 {
+		size.MaxHeight = max(size.MinHeight, size.MaxHeight)
+	}
+	auto := props["preferredHeight"] == "auto" || size.Height == 0 && size.Bounded()
+	size.DynamicHeight = !size.Stable && PropBool(props, "dynamicHeight", auto)
+	if size.Height > 0 {
+		size.Height = size.ClampHeight(size.Height)
+	}
+	return size
+}
+
+func PanelSizeHints(snap bar.Snapshot) (width, height float32, stable bool) {
+	size := PanelSizing(snap)
+	return size.Width, size.Height, size.Stable
 }
 
 // HasScrollNode reports whether n or any descendant is a Scroll container.

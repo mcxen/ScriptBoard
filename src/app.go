@@ -228,6 +228,7 @@ type app struct {
 
 	// .bar component runtime, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance
+	pausedBarTitles       map[string]string
 	barDraftInst          *bar.Instance
 	barSpecs              map[string]bar.Spec
 	barTrays              map[string]*mygo.Tray
@@ -265,7 +266,7 @@ type app struct {
 	floatingBarWin        *mygo.Window
 	floatingBarW          int
 	floatingBarFlyout     *mygo.Window
-	floatingBarFlyoutID   string
+	floatingBarFlyoutID   *ui.Signal[string]
 	desktopWins           map[string]*mygo.Window
 	desktopWinSig         map[string]string
 
@@ -370,6 +371,7 @@ func newApp(dir string, offline bool) (*app, error) {
 		desktopWins:       map[string]*mygo.Window{},
 		desktopWinSig:     map[string]string{},
 	}
+	a.floatingBarFlyoutID = ui.NewSignal("")
 	a.dataDir = filepath.Dir(st.Path())
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
 	a.forced = map[string]bool{}
@@ -396,9 +398,9 @@ func newApp(dir string, offline bool) (*app, error) {
 	if err := a.ensureBuiltinCommands(); err != nil {
 		return nil, err
 	}
+	a.set = st.Settings()
 	a.syncPlugins()
 	a.syncDeclaredCredentials()
-	a.set = st.Settings()
 	a.ensureHomeViews()
 	for id, style := range a.set.CardStyles {
 		a.styles[id] = style
@@ -497,10 +499,8 @@ func (a *app) attach(w *mygo.Window) {
 	if !isMobile() {
 		go a.watchPlugins()
 		go a.commandLoop()
-		go a.menuBarLoop()
 		a.applyMCP()
 		a.syncMenuBar()
-		a.syncBarMenuBar()
 		a.syncDesktopWidgets()
 		if runtime.GOOS == "windows" {
 			a.setupThumbBar(w)

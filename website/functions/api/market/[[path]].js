@@ -661,6 +661,7 @@ function detectPermissions(kind, source) {
     perms.add("network");
   }
   if (kind === "bar") {
+    if (/<notifications\b/i.test(source)) perms.add("notifications");
     if (/\$metrix\.exec\b|\$shell\b|<command\b|\bexec\s*\(/i.test(source)) {
       perms.add("shell");
     }

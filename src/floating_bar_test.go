@@ -1,14 +1,84 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
+func TestFloatingBarWindowShape(t *testing.T) {
+	for _, platform := range []string{"windows", "linux", "darwin"} {
+		opts := floatingBarWindowOptions(platform)
+		if !opts.Transparent || !opts.Frameless || !opts.DisableResize || opts.Height != floatingBarHeight {
+			t.Fatalf("%s: expected fixed transparent frameless window", platform)
+		}
+		if platform == "darwin" {
+			if opts.CornerRadius != floatingBarHeight/2 || opts.Vibrancy != mygo.VibrancyPopover {
+				t.Fatal("macOS should clip its material to the capsule")
+			}
+		} else if opts.CornerRadius != 0 || !opts.DisableShadow || opts.Vibrancy != mygo.VibrancyNone {
+			t.Fatalf("%s: native frame interferes with capsule edges", platform)
+		}
+	}
+}
+
+func TestFloatingBarAntialiasing(t *testing.T) {
+	host := newTestApp(t)
+	previous := curThemeMode()
+	t.Cleanup(func() { setThemeMode(previous) })
+	tt := ui.NewTester(host.floatingBarView, 275, floatingBarHeight)
+	for _, mode := range []string{themeLight, themeDark} {
+		setThemeMode(mode)
+		for _, scale := range []float32{1, 1.25, 1.5, 2} {
+			tt.SetScale(scale)
+			settle(tt)
+			img := tt.Image()
+			width, height := img.Bounds().Dx(), img.Bounds().Dy()
+			for _, corner := range [][2]int{{0, 0}, {width - 1, 0}, {0, height - 1}, {width - 1, height - 1}} {
+				if img.RGBAAt(corner[0], corner[1]).A != 0 {
+					t.Fatalf("%s %.2fx: corner %v is not transparent", mode, scale, corner)
+				}
+				transitions := 0
+				for row := range height / 2 {
+					for col := range height / 2 {
+						alpha := img.RGBAAt(absInt(corner[0]-col), absInt(corner[1]-row)).A
+						if alpha > 0 && alpha < 240 {
+							transitions++
+						}
+					}
+				}
+				if transitions < height/4 {
+					t.Fatalf("%s %.2fx: only %d antialiased pixels at %v", mode, scale, transitions, corner)
+				}
+			}
+			if img.RGBAAt(width/2, height/2).A < 240 {
+				t.Fatalf("%s %.2fx: missing capsule fill", mode, scale)
+			}
+		}
+	}
+}
+
+func TestFloatingPanelHeightKeepsAnchorInWorkArea(t *testing.T) {
+	work := mygo.Rectangle{X: 100, Y: 30, Width: 1000, Height: 700}
+	anchor := mygo.Rectangle{X: 930, Y: 650, Width: 160, Height: 38}
+	for _, height := range []int{100, 420, 1200, 100} {
+		bounds := floatingPanelBounds(anchor, work, 300, height)
+		if bounds.Y+bounds.Height != anchor.Y-6 || bounds.Y < work.Y || bounds.X+bounds.Width > work.X+work.Width {
+			t.Fatalf("above anchor at height %d: %+v", height, bounds)
+		}
+	}
+	anchor.Y = 60
+	bounds := floatingPanelBounds(anchor, work, 300, 1200)
+	if bounds.Y != anchor.Y+anchor.Height+6 || bounds.Y+bounds.Height != work.Y+work.Height {
+		t.Fatalf("below anchor: %+v", bounds)
+	}
+}
+
 func TestFloatingBarItemsWidthAndPosition(t *testing.T) {
 	a := newTestApp(t)
+	a.ensureRev()
 	t.Cleanup(a.closeBarInstances)
 	seedOptionalBuiltin(t, a, "gold-kv")
 	seedOptionalBuiltin(t, a, "world-clock")
@@ -30,12 +100,35 @@ func TestFloatingBarItemsWidthAndPosition(t *testing.T) {
 	}
 
 	w0 := floatingBarDesiredWidth(nil, 800)
-	if w0 != floatingBarMinWidth {
-		t.Errorf("empty width = %d, want %d", w0, floatingBarMinWidth)
+	if w0 < floatingBarMinWidth || w0 > 800 {
+		t.Errorf("empty width = %d, outside [%d, 800]", w0, floatingBarMinWidth)
 	}
 	w2 := floatingBarDesiredWidth(items, 800)
 	if w2 < floatingBarMinWidth || w2 > 800 {
 		t.Errorf("multi-item width = %d, out of [%d, 800]", w2, floatingBarMinWidth)
+	}
+	tt := ui.NewTester(a.floatingBarView, float32(w2), floatingBarHeight)
+	settle(tt)
+	scroll := a.scrollState("floating-bar:items")
+	if scroll.MaxX() > 1 {
+		t.Errorf("items overflow measured width by %v", scroll.MaxX())
+	}
+	before := tt.Image()
+	a.floatingBarFlyoutID.Set(items[0].Script.ID)
+	settle(tt)
+	if bytes.Equal(before.Pix, tt.Image().Pix) {
+		t.Error("opening a flyout did not highlight its item")
+	}
+	a.floatingBarFlyoutID.Set("")
+	settle(tt)
+	tt.Resize(160, floatingBarHeight)
+	settle(tt)
+	home, homeVisible := tt.Find(tr("打开主窗口"))
+	tt.Scroll(ui.Point{X: 70, Y: 18}, 80, 0)
+	settle(tt)
+	after, _ := tt.Find(tr("打开主窗口"))
+	if !homeVisible || home != after || home.X+home.W > 160 || scroll.X() <= 0 {
+		t.Errorf("narrow bar: home=%v after=%v scroll=%v", home, after, scroll.X())
 	}
 
 	displays := []displayInfo{

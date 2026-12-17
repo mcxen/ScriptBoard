@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -23,11 +24,8 @@ import (
 // enabled); a script keeps it in the menu bar list. Callers use this instead of
 // reading the two stores themselves, so every switch agrees with every other.
 func (a *app) componentInMenuBar(sc store.Script) bool {
-	if sc.IsBar() {
-		pl := a.barPlacement(sc.ID)
-		return pl.Enabled && pl.MenuBar
-	}
-	return a.menuBarOn(sc.ID)
+	pl := a.placementFor(sc)
+	return pl.Enabled && pl.MenuBar
 }
 
 // setComponentInMenuBar puts a component in the menu bar or takes it out, and
@@ -60,7 +58,15 @@ func (a *app) componentStatus(sc store.Script) (label string, live bool) {
 	if sc.IsBar() && !pl.Enabled {
 		return tr("已停用"), false
 	}
-	if a.componentInMenuBar(sc) {
+	if sc.Home {
+		places = append(places, tr("总览"))
+	}
+	for _, view := range a.set.HomeViews {
+		if !view.All && slices.Contains(view.Scripts, sc.ID) {
+			places = append(places, homeViewTitle(view))
+		}
+	}
+	if pl.MenuBar {
 		places = append(places, tr("菜单栏"))
 	}
 	if pl.LeftSidebar {
@@ -110,16 +116,14 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		a.router.Push("/edit/" + sc.ID)
 		a.bump()
 	})
-	if !sc.IsBar() {
-		paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
-			close()
-			a.router.Push("/full/" + sc.ID)
-			a.bump()
-		})
-	}
-	homeLbl := tr("显示在首页")
+	paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
+		close()
+		a.router.Push("/full/" + sc.ID)
+		a.bump()
+	})
+	homeLbl := tr("显示在总览")
 	if sc.Home {
-		homeLbl = tr("从首页移除")
+		homeLbl = tr("从总览移除")
 	}
 	paperMenuRow("layout-grid", nil, homeLbl, false, false).OnClick(func() {
 		close()
@@ -138,6 +142,7 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		a.bump()
 	})
 
+	a.widgetShareMenuItem(sc.CommunityID, close)
 	exportLbl := tr("导出脚本")
 	if sc.IsBar() {
 		exportLbl = tr("导出 .bar 源码")
@@ -178,7 +183,7 @@ func (a *app) deleteComponent(id string) error {
 		}
 		a.cleanupDeletedScript(id)
 	}
-	a.invalidate(id)
+	a.bump()
 	// Both trays and cards are rewritten, so neither keeps a ghost icon.
 	a.syncMenuBar()
 	a.bumpBar()

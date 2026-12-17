@@ -22,6 +22,9 @@ const DefaultBaseURL = "https://scriptboard.pages.dev"
 // DefaultRepo is the public GitHub repository backing the official market.
 const DefaultRepo = "mcxen/ScriptBoard-Market"
 
+const OfficialRepoURL = "https://github.com/" + DefaultRepo
+const StaticAssetsURL = "https://b.xpai.uk/ScriptBoard-Market"
+
 // Widget is one widget entry in the market index.
 type Widget struct {
 	ID             string   `json:"id"`
@@ -135,6 +138,13 @@ func (c *Client) CanPublish() bool {
 	return !isRawRepo
 }
 
+func (c *Client) readRepo() (string, bool) {
+	if c.BaseURL == DefaultBaseURL {
+		return DefaultRepo, true
+	}
+	return c.githubRepo()
+}
+
 func decorateGitHubWidget(w *Widget, repo string) {
 	if w.GitHubURL == "" {
 		w.GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + w.ID
@@ -151,7 +161,7 @@ func decorateGitHubWidget(w *Widget, repo string) {
 // List fetches the market catalog index.
 func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 	var out IndexResponse
-	if repo, ok := c.githubRepo(); ok {
+	if repo, ok := c.readRepo(); ok {
 		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/index.json"
 		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/json")
 		if err != nil {
@@ -181,7 +191,7 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 	if id == "" {
 		return out, errors.New("组件 ID 不能为空")
 	}
-	if repo, ok := c.githubRepo(); ok {
+	if repo, ok := c.readRepo(); ok {
 		base := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(id)
 		mData, err := c.fetchURL(ctx, http.MethodGet, base+"/manifest.json", nil, "application/json")
 		if err != nil {
@@ -227,7 +237,7 @@ func (c *Client) SnapshotZip(ctx context.Context) ([]byte, error) {
 	if !c.Configured() {
 		return nil, errors.New("还没有设置社区地址")
 	}
-	if repo, ok := c.githubRepo(); ok {
+	if repo, ok := c.readRepo(); ok {
 		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/market-snapshot.zip"
 		return c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/zip, application/octet-stream, */*")
 	}

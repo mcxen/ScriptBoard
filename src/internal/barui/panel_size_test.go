@@ -4,8 +4,91 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"scriptboard/src/internal/bar"
 )
+
+func TestDynamicPanelHeight(t *testing.T) {
+	props := map[string]any{"minHeight": 90, "maxHeight": 210, "fill": true, "padding": 10}
+	content := &bar.Node{Type: "Box", Props: map[string]any{}}
+	snap := bar.Snapshot{Panel: &bar.Node{Type: "Column", Props: props, Children: []*bar.Node{content}}}
+	for _, sample := range []struct{ height, want int }{{20, 90}, {120, 142}, {500, 210}} {
+		content.Props["height"] = sample.height
+		result, err := RenderPreview(snap, PreviewOptions{Scale: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.MeasuredHeight != sample.want || result.PixelHeight != sample.want+32 {
+			t.Errorf("content %d: measured %d, PNG %d, want %d plus padding", sample.height, result.MeasuredHeight, result.PixelHeight, sample.want)
+		}
+	}
+	if props["fill"] != true || props["minHeight"] != 90 || props["maxHeight"] != 210 {
+		t.Fatal("rendering modified root props")
+	}
+}
+
+func TestPanelHeightModes(t *testing.T) {
+	for _, sample := range []struct {
+		props   map[string]any
+		dynamic bool
+		want    int
+	}{
+		{map[string]any{"minHeight": 140}, true, 140},
+		{map[string]any{"maxHeight": 84}, true, 84},
+		{map[string]any{"maxHeight": 480}, true, 102},
+		{map[string]any{"preferredHeight": "auto"}, true, 102},
+		{map[string]any{"minHeight": 150, "maxHeight": 90}, true, 150},
+		{map[string]any{"preferredHeight": 250, "maxHeight": 200}, false, 200},
+		{map[string]any{"preferredHeight": 180, "maxHeight": 80, "stableSize": true}, false, 80},
+		{map[string]any{"preferredHeight": 180, "dynamicHeight": true, "stableSize": true}, false, 180},
+		{map[string]any{"preferredHeight": 200, "fill": true, "minHeight": 0}, false, 200},
+	} {
+		snap := bar.Snapshot{Panel: &bar.Node{
+			Type: "Column", Props: sample.props,
+			Children: []*bar.Node{{Type: "Box", Props: map[string]any{"height": 100}}},
+		}}
+		result, err := RenderPreview(snap, PreviewOptions{Scale: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size := PanelSizing(snap); size.DynamicHeight != sample.dynamic || result.MeasuredHeight != sample.want {
+			t.Errorf("%v: dynamic=%v height=%d, want %v and %d", sample.props, size.DynamicHeight, result.MeasuredHeight, sample.dynamic, sample.want)
+		}
+	}
+}
+
+func TestDynamicPanelResizeAndScroll(t *testing.T) {
+	height := ui.NewSignal(20)
+	scroll := ui.NewScrollState()
+	var reported int
+	tt := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			snap := bar.Snapshot{Panel: &bar.Node{
+				Type: "Column", Props: map[string]any{"dynamicHeight": true, "preferredHeight": 180, "minHeight": 80, "maxHeight": 200},
+				Children: []*bar.Node{{Type: "Box", Props: map[string]any{"height": height.Get()}}},
+			}}
+			RenderPanel(snap, ThemeFor(false, false), RenderOptions{
+				OnPanelHeight: func(value int) { reported = value },
+				ScrollState:   func(string) *ui.ScrollState { return scroll },
+			})
+		})
+	}, 300, 180)
+	for _, sample := range []struct{ height, want int }{{20, 80}, {150, 152}, {500, 200}, {50, 80}} {
+		height.Set(sample.height)
+		tt.Frame()
+		tt.Frame()
+		if reported != sample.want {
+			t.Fatalf("content %d: reported %d, want %d", sample.height, reported, sample.want)
+		}
+		tt.Resize(300, float32(reported))
+		tt.Frame()
+		tt.Frame()
+		if reported != sample.want || scroll.MaxY() != float32(max(0, sample.height+2-sample.want)) {
+			t.Errorf("content %d: settled height %d, scroll range %v", sample.height, reported, scroll.MaxY())
+		}
+	}
+}
 
 func TestPanelSizeHints(t *testing.T) {
 	snap := bar.Snapshot{Panel: &bar.Node{

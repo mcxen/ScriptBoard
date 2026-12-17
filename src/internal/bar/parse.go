@@ -36,6 +36,7 @@ type Spec struct {
 	CookieDomains    []string    `json:"cookieDomains,omitempty"`
 	CookiePerm       bool        `json:"cookies,omitempty"`
 	StoragePerm      bool        `json:"storage,omitempty"`
+	TaskPerm         bool        `json:"task,omitempty"`
 	ClipboardPerm    bool        `json:"clipboard,omitempty"`
 	NotificationPerm bool        `json:"notifications,omitempty"`
 	Credentials      []cred.Spec `json:"credentials,omitempty"`
@@ -89,6 +90,7 @@ type xmlPermissions struct {
 	Commands      []xmlCommandPerm `xml:"command"`
 	Cookies       []xmlCookiePerm  `xml:"cookies"`
 	Storage       *struct{}        `xml:"storage"`
+	Task          *struct{}        `xml:"task"`
 	Clipboard     *struct{}        `xml:"clipboard"`
 	Notifications *struct{}        `xml:"notifications"`
 }
@@ -220,6 +222,7 @@ func Parse(source string) (Spec, error) {
 			}
 		}
 		spec.StoragePerm = doc.Permissions.Storage != nil
+		spec.TaskPerm = doc.Permissions.Task != nil
 		spec.ClipboardPerm = doc.Permissions.Clipboard != nil
 		spec.NotificationPerm = doc.Permissions.Notifications != nil
 	}

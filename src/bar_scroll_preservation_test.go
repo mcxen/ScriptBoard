@@ -203,7 +203,7 @@ func TestMenubarFlyoutScrollPreservedAcrossRefreshes(t *testing.T) {
 
 			vibSig := ui.NewSignal(tc.vibrant)
 			tt := ui.NewTester(func() {
-				a.barFlyoutViewWithVibrancy(tc.id, tc.width, tc.height, tc.stable, vibSig)
+				a.barFlyoutView(tc.id, barViewport{width: tc.width, height: tc.height, stable: tc.stable}, vibSig)
 			}, float32(tc.width), float32(tc.height))
 			settle(tt)
 

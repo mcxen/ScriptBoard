@@ -66,7 +66,9 @@ type commState struct {
 	previews map[string]*commPreviewEntry
 
 	// Dedicated detail page (/community/{id}).
-	detailRouteID     string
+	shareOpen         bool
+	sharedWidget      community.Widget
+	detailRequest     uint64
 	detailID          string
 	detailLoading     bool
 	detail            *community.WidgetDetail
@@ -262,10 +264,16 @@ func (a *app) openCommunityDetailPage(id string) {
 // loadCommunityDetail fetches (or reads from local disk cache) manifest+source
 // for the dedicated detail page /community/{id} and prepares the sandbox.
 func (a *app) loadCommunityDetail(id string) {
-	if id == "" || (a.comm.detailID == id && a.comm.detail != nil && !a.comm.detailLoading) {
+	if id == "" || (a.comm.detailID == id && (a.comm.detail != nil || a.comm.detailLoading || a.comm.detailErr != "")) {
 		return
 	}
-	if a.comm.detailID != id {
+	a.fetchCommunityDetail(id, false)
+}
+
+func (a *app) fetchCommunityDetail(id string, fromLink bool) {
+	a.comm.detailRequest++
+	request := a.comm.detailRequest
+	if a.comm.detailID != id || fromLink {
 		a.closeCommunitySandbox()
 	}
 	a.comm.detailID = id
@@ -277,14 +285,18 @@ func (a *app) loadCommunityDetail(id string) {
 	applyDetail := func(detail community.WidgetDetail) {
 		a.comm.detailLoading = false
 		a.comm.detail = &detail
-		if len(detail.Mock) == 0 && widgetNeedsExternalAccess(detail.Manifest, detail.Source) && detail.Manifest.PreviewURL != "" && !a.comm.detailLiveNet {
+		if fromLink {
+			a.comm.detailTab = 3
+		} else if len(detail.Mock) == 0 && widgetNeedsExternalAccess(detail.Manifest, detail.Source) && detail.Manifest.PreviewURL != "" && !a.comm.detailLiveNet {
 			a.comm.detailTab = 1
 		}
-		a.ensureDetailSandbox(detail)
+		if a.comm.detailTab == 0 {
+			a.ensureDetailSandbox(detail)
+		}
 	}
 
 	// Check local disk cache (and embedded offline snapshot) first for instant load & preview.
-	if w, ok := a.findCommunityWidget(id); ok {
+	if w, ok := a.findCommunityWidget(id); ok && (!fromLink || a.communityOfflineBlocked()) {
 		digest := commSourceDigest(w)
 		if cached, ok := a.readCommCacheDetail(id, digest); ok {
 			applyDetail(cached)
@@ -310,12 +322,15 @@ func (a *app) loadCommunityDetail(id string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		detail, err := cl.Get(ctx, id)
+		if err == nil && detail.Manifest.ID != id {
+			err = fmt.Errorf("%s", tr("组件标识不匹配"))
+		}
 		if err == nil {
 			digest := commSourceDigest(detail.Manifest)
 			a.writeCommCacheDetail(detail, digest)
 		}
 		a.post(func() {
-			if a.comm.detailID != id {
+			if a.comm.detailRequest != request {
 				return
 			}
 			a.comm.detailLoading = false
@@ -399,14 +414,13 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	existing, hasExisting := a.installedCommunityScript(id)
 
 	if detail.Manifest.Kind == "bar" || bar.IsBarSource(src) {
-		sp, err := bar.Parse(src)
+		sp, _, err := bar.CompileCheck(src)
 		if err != nil {
 			return store.Script{}, false, err
 		}
 		if hasExisting && existing.IsBar() {
-			existing.Name = sp.Title
-			if existing.Name == "" {
-				existing.Name = detail.Manifest.Name
+			if old, err := bar.Parse(existing.Source); existing.Name == "" || err == nil && existing.Name == old.Title {
+				existing.Name = sp.Title
 			}
 			existing.Source = src
 			if err := a.saveBarScript(existing, sp); err != nil {
@@ -414,19 +428,8 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 			}
 			return existing, true, nil
 		}
-		sc, err := a.importBarSource(src)
-		if err != nil {
-			return store.Script{}, false, err
-		}
-		sc.Origin = store.OriginCommunity
-		sc.CommunityID = id
-		if detail.Manifest.Name != "" && sc.Name == "" {
-			sc.Name = detail.Manifest.Name
-		}
-		if err := a.store.SaveScript(sc); err != nil {
-			return store.Script{}, false, err
-		}
-		return sc, false, nil
+		sc, err := a.importBarComponent(src, store.OriginCommunity, id, false)
+		return sc, false, err
 	}
 
 	parsed, err := parseScript(src)
@@ -650,6 +653,12 @@ func (a *app) submitPublish() {
 			if a.router.Path() == "/community/publish" {
 				a.router.Back()
 			}
+			if res.Mode == "direct" && a.canShareWidget(res.ID) {
+				a.pushToast(msg+" · "+res.ID, "", "success", tr("立即分享"), func() {
+					a.showWidgetShare(res.Widget)
+				})
+				return
+			}
 			a.pushToast(msg+" · "+res.ID, "", "success", tr("查看"), func() {
 				a.openCommunityDetailPage(res.ID)
 			})
@@ -704,6 +713,8 @@ func permissionLabel(perm string) (label string, danger bool) {
 	switch strings.ToLower(perm) {
 	case "network":
 		return tr("联网"), false
+	case "notifications":
+		return tr("系统通知"), false
 	case "shell", "exec":
 		return tr("本地命令"), true
 	case "files":
@@ -1051,6 +1062,10 @@ func (a *app) communityDetailPage(id string, compact bool) {
 		if a.comm.detailErr != "" {
 			card().Style(style.Width(style.Fill)).Children(func() {
 				empty("info", tr("无法加载组件详情"), a.comm.detailErr)
+				btn(tr("重试")).OnClick(func() {
+					a.fetchCommunityDetail(id, true)
+					a.bump()
+				})
 			})
 			return
 		}
@@ -1060,7 +1075,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 		detail := *a.comm.detail
 		m := detail.Manifest
-		a.ensureDetailSandbox(detail)
+		if a.comm.detailTab == 0 {
+			a.ensureDetailSandbox(detail)
+		}
 
 		detailCardPad := float32(18)
 		if compact {
@@ -1222,6 +1239,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 								a.bump()
 							}
 						})
+						if a.canShareWidget(m.ID) {
+							btn(tr("分享组件")).Style(style.Width(style.Fill)).OnClick(func() { a.showWidgetShare(m) })
+						}
 						if installed {
 							btn(tr("在组件中打开")).Style(style.Width(style.Fill)).OnClick(func() {
 								if localSc.IsBar() {
