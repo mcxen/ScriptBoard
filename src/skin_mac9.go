@@ -240,7 +240,7 @@ func macSidebarItem(label string, iconName string, chosen bool, width float32, t
 		row = row.OnClick(onClick)
 	}
 	row.Children(func() {
-		ui.Icon(icon(iconName)).Style(s.FontSize(14), s.TextColor(fg))
+		buttonIcon(row, iconName, 14, fg)
 		ui.Text(label).Style(s.FontSize(fsBody), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.NoWrap(true))
 		if trailing != nil {
 			trailing()

@@ -16,6 +16,18 @@ func WidgetID(device, id string) string {
 	return "monitor-" + device + "-" + id
 }
 
+func UpgradeWidget(script *store.Script) bool {
+	if !script.IsBar() || !strings.HasPrefix(script.ID, "monitor-") {
+		return false
+	}
+	updated := strings.Replace(widgetSource, "MONITOR_ID", script.ID, 1)
+	if script.Source != strings.Replace(updated, widgetIcon, "", 1) {
+		return false
+	}
+	script.Source = updated
+	return true
+}
+
 func Pin(storage *store.Store, device string, state State, menu bool) (store.Script, error) {
 	if len(device) != 20 || !validID.MatchString(device) || !validID.MatchString(state.ID) {
 		return store.Script{}, errors.New("invalid monitor binding")
@@ -26,6 +38,7 @@ func Pin(storage *store.Store, device string, state State, menu bool) (store.Scr
 	settings := storage.Settings()
 	placement := settings.Placement(id, true)
 	if exists {
+		UpgradeWidget(&script)
 		if !script.IsBar() || script.Source != source {
 			return store.Script{}, errors.New("widget already exists with a different source")
 		}
@@ -86,6 +99,15 @@ func (binding widgetTransport) RoundTrip(request *http.Request) (*http.Response,
 		Body: io.NopCloser(bytes.NewReader(raw)), ContentLength: int64(len(raw)), Request: request}, nil
 }
 
+const widgetIcon = `      h("Icon",{name:"kubai:" + (!online ? "wifi-off" :
+        data.status==="failed" ? "circle-alert" : data.status==="completed" ? "circle-check" :
+        data.type==="camera" ? "camera" : data.type==="window" ? "screen-share" :
+        data.type==="download" ? "download" : data.type==="service" ? "server" :
+        data.type==="task" ? "loader-circle" : "activity"), size:16,
+        textColor:!online || data.status==="failed" ? "warning" : "textMuted",
+        animation:online && data.status==="running" ? "loop" : "hover"}),
+`
+
 const widgetSource = `<bar id="MONITOR_ID" title="Monitor" icon="activity" category="system" refresh="1m">
 <permissions><network origin="https://monitor.invalid"/></permissions>
 <script><![CDATA[
@@ -144,7 +166,7 @@ export default {
     const percent = data.progress ? Math.floor(data.progress.value / data.progress.max * 100) : null;
     const line = (text, props) => h("Text", Object.assign({fontSize:12, fontFeatures:"tnum", singleLine:true}, props), text);
     const heading = h("Row",{fillWidth:true, gap:8, align:"center"},
-      line(title,{grow:1,minWidth:0,fontWeight:600,fontSize:14}), line(status,{textColor:online?"textMuted":"warning"}));
+` + widgetIcon + `      line(title,{grow:1,minWidth:0,fontWeight:600,fontSize:14}), line(status,{textColor:online?"textMuted":"warning"}));
     const summary = [heading,
       percent !== null && line(percent+"%",{fontSize:28,fontWeight:450}),
       percent !== null && h("Progress",{percent, height:6, ariaLabel:title}),

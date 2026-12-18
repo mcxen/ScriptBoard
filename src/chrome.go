@@ -158,13 +158,15 @@ func toolbarIconBtn(key, iconName, tip string, danger, active bool) ui.Element {
 		if active {
 			attrs = append(attrs, s.Background(macAccent), s.BorderWidth(1), s.BorderColor(macBlack))
 			fg = macWhite
-			return ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip).Children(func() {
-				ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(fg))
-			})
+		} else {
+			attrs = append(attrs, s.Background(macFace), s.Hover(s.Background(macWhite)))
 		}
-		attrs = append(attrs, s.Background(macFace), s.Hover(s.Background(macWhite)))
-		return macBevel(ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip), false).Children(func() {
-			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(fg))
+		button := ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip)
+		if !active {
+			button = macBevel(button, false)
+		}
+		return button.Children(func() {
+			buttonIcon(button, iconName, 13, fg)
 		})
 	}
 	fg := p.muted
@@ -180,8 +182,9 @@ func toolbarIconBtn(key, iconName, tip string, danger, active bool) ui.Element {
 	} else {
 		attrs = append(attrs, s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline))))
 	}
-	return ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip).Children(func() {
-		ui.Icon(icon(iconName)).Style(s.FontSize(14), s.TextColor(fg))
+	button := ui.ButtonBase().Key(key).Style(attrs...).Tooltip(tip).Label(tip)
+	return button.Children(func() {
+		buttonIcon(button, iconName, 14, fg)
 	})
 }
 

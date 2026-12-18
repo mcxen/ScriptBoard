@@ -302,7 +302,7 @@ func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, ch
 						}
 					})
 				})
-				ui.Icon(icon(firstNonEmpty(res.Icon, meta.Icon))).Style(mygostyle.FontSize(heroIconFS), mygostyle.TextColor(accent))
+				widgetIcon(firstNonEmpty(res.Icon, meta.Icon), heroIconFS, accent)
 			})
 		}
 		if a.status != "" {

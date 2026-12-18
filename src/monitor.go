@@ -305,6 +305,11 @@ func (a *app) monitorDevices() {
 }
 
 func monitorTitle(state monitor.State) {
+	iconName := map[string]string{"camera": "camera", "window": "screen-share", "download": "download", "service": "server", "task": "loader-circle", "sensor": "activity"}[state.Type]
+	if iconName == "" {
+		iconName = "activity"
+	}
+	widgetIcon("kubai:"+iconName, 18, pal().muted)
 	ui.Column().Style(s.Grow(1), s.MinWidth(96), s.Gap(4)).Children(func() {
 		ui.Text(state.Title).Style(s.FontSize(fsBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"))
 		status := state.Status

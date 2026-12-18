@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/feed"
+	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/store"
 )
 
@@ -201,18 +201,17 @@ func refreshTextButtonWidth() float32 {
 	}
 }
 
-func refreshIconSVG(st refreshState) *ui.SVG {
+func refreshGlyph(button ui.Element, st refreshState, size float32, ink style.Color) {
 	switch st.phase {
+	case refreshRunning:
+		kubai.View("kubai:loader-circle", kubai.Options{Size: size, Color: ink, Animation: "loop"})
 	case refreshOK:
-		if s := barui.DefaultIcon("check"); s != nil {
-			return s
-		}
+		buttonIcon(button, "check", size, ink)
 	case refreshError:
-		if s := barui.DefaultIcon("alert-circle"); s != nil {
-			return s
-		}
+		buttonIcon(button, "circle-alert", size, ink)
+	default:
+		buttonIcon(button, "refresh-cw", size, ink)
 	}
-	return icon("refresh-cw")
 }
 
 func paintRefreshRing(pt *ui.Painter, r ui.Rect, st refreshState, col style.Color) {
@@ -403,13 +402,7 @@ func (a *app) refreshIconButton(key, id, accLabel string, size, iconSize float32
 			})
 		}
 		el.Children(func() {
-			ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(iconSize), style.TextColor(fg))
-			if st.phase == refreshRunning {
-				spin := ui.Loop(850*time.Millisecond, ui.Linear)
-				ic.Style(style.Dynamic(func() style.Attr {
-					return style.Rotate(spin.Get() * 360)
-				}))
-			}
+			refreshGlyph(el, st, iconSize, fg)
 		})
 	}
 	if st.phase != refreshRunning && onClick != nil {
@@ -463,13 +456,7 @@ func (a *app) refreshTextButton(id string, onClick func()) ui.Element {
 			})
 		}
 		b.Children(func() {
-			ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(12), style.TextColor(fg))
-			if st.phase == refreshRunning {
-				spin := ui.Loop(850*time.Millisecond, ui.Linear)
-				ic.Style(style.Dynamic(func() style.Attr {
-					return style.Rotate(spin.Get() * 360)
-				}))
-			}
+			refreshGlyph(b, st, 12, fg)
 			ui.Text(lbl).Style(style.FontSize(fsCaption), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
 		})
 		if st.phase != refreshRunning && onClick != nil {
@@ -508,20 +495,14 @@ func (a *app) refreshTextButton(id string, onClick func()) ui.Element {
 	if st.phase != refreshRunning {
 		bAttrs = append(bAttrs, style.Cursor(style.CursorPointer))
 	}
-	b := ui.ButtonBase().Key("full-ref:"+id).Style(bAttrs...).Label(tr("刷新数据")).Tooltip(tip)
+	b := ui.ButtonBase().Key("full-ref:" + id).Style(bAttrs...).Label(tr("刷新数据")).Tooltip(tip)
 	if st.phase == refreshRunning && st.total > 1 {
 		b = b.Draw(func(pt *ui.Painter, r ui.Rect) {
 			paintRefreshBar(pt, r, st, p.accent)
 		})
 	}
 	b.Children(func() {
-		ic := ui.Icon(refreshIconSVG(st)).Style(style.FontSize(12.5), style.TextColor(fg))
-		if st.phase == refreshRunning {
-			spin := ui.Loop(850*time.Millisecond, ui.Linear)
-			ic.Style(style.Dynamic(func() style.Attr {
-				return style.Rotate(spin.Get() * 360)
-			}))
-		}
+		refreshGlyph(b, st, 12.5, fg)
 		ui.Text(lbl).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
 	})
 	if st.phase != refreshRunning && onClick != nil {

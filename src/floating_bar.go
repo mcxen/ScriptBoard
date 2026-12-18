@@ -11,6 +11,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/store"
 )
 
@@ -443,7 +444,7 @@ func (a *app) floatingBarPill(item floatingBarItem, colors palette, active bool)
 		if item.Degraded {
 			ui.Box().Style(s.Width(floatingWarningSize), s.Height(floatingWarningSize), s.Radius(floatingWarningSize/2.0), s.Background(colors.warn))
 		}
-		if strings.TrimSpace(item.Icon) != "" {
+		if strings.TrimSpace(item.Icon) != "" && !kubai.InButton(pill, item.Icon, kubai.Options{Size: floatingItemIcon, Color: ink}) {
 			barui.RenderTrayIconInline(item.Icon, item.IconTemplate, floatingItemIcon, ink, func(name string) *ui.SVG {
 				return icon(barIconName(name))
 			}, barui.RenderOptions{

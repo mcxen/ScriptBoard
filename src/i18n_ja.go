@@ -3,6 +3,11 @@ package main
 // jaText is the Japanese localization for the UI strings (written in Chinese in source)
 // and English metadata keys from built-in .bar components.
 var jaText = map[string]string{
+	"线性": "線画",
+	"双色": "2色",
+	"彩色": "カラー",
+	"搜索 Kubai 图标": "Kubai アイコンを検索",
+	"没有匹配的图标": "一致するアイコンはありません",
 	"设备": "デバイス",
 	"共享窗口或选区": "ウィンドウや範囲を共有",
 	"停止窗口共享": "画面共有を停止",

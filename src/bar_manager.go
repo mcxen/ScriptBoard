@@ -20,6 +20,13 @@ import (
 )
 
 func (a *app) ensureBuiltinBars() error {
+	for _, script := range a.store.Scripts() {
+		if monitor.UpgradeWidget(&script) {
+			if err := a.store.SaveScript(script); err != nil {
+				return err
+			}
+		}
+	}
 	type builtinDef struct {
 		src  string
 		home bool

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.44
+
+### 简体中文
+
+- 接入 Kubai Icons 原生动态图标，覆盖侧边栏、工具栏、刷新状态、悬浮条、远程看板和 `.bar` 组件。
+- 图标选择器支持线性、双色、彩色三种风格，可搜索中英文名称、分页浏览、悬停查看动画并直接保存。
+- 新增 `kubai_preview` MCP 工具，可生成动态图标 GIF；`icon_catalog` 可搜索 Kubai 图标，`bar_icon_prepare` 可生成静态 PNG。
+- 图标数据随应用离线内置并附带许可文件，支持系统减少动态效果和任务状态循环动画。
+
+### English
+
+- Added native Kubai Icons animations across navigation, toolbar, refresh status, floating bars, remote monitors and `.bar` widgets.
+- The icon picker supports line, two-tone and color styles with multilingual search, pagination, hover previews and direct selection.
+- Added the `kubai_preview` MCP tool for animated GIFs. `icon_catalog` can search Kubai icons and `bar_icon_prepare` can create static PNGs.
+- Icon data and license notices ship offline with the app, with reduced-motion support and bounded task-state looping.
+
+### 日本語
+
+- Kubai Icons のネイティブ動的アイコンを、サイドバー、ツールバー、更新状態、フローティングバー、リモートモニター、`.bar` ウィジェットに追加しました。
+- アイコン選択では線画、2色、カラーのスタイルを切り替え、日本語・英語の検索、ページ送り、ホバープレビュー、直接保存ができます。
+- 動的 GIF を生成する `kubai_preview` MCP ツールを追加しました。`icon_catalog` で Kubai アイコンを検索でき、`bar_icon_prepare` で静止 PNG を作れます。
+- アイコンデータとライセンス表示はアプリに同梱され、アニメーション低減設定とタスク状態のループ演出に対応します。
+
+### Русский
+
+- Добавлены нативные анимации Kubai Icons для навигации, панели инструментов, статуса обновления, плавающих панелей, удалённых мониторов и компонентов `.bar`.
+- Выбор значков поддерживает линейный, двухцветный и цветной стили, поиск на китайском и английском, страницы, предпросмотр при наведении и сохранение.
+- Добавлен инструмент MCP `kubai_preview` для анимированных GIF. `icon_catalog` ищет значки Kubai, а `bar_icon_prepare` создаёт статичные PNG.
+- Данные значков и лицензии поставляются офлайн вместе с приложением; поддерживается уменьшение движения и ограниченные циклы статусов задач.
+
 ## 0.1.43
 
 ### 简体中文

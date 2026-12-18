@@ -16,6 +16,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
 	"scriptboard/src/internal/controlmodel"
+	"scriptboard/src/internal/kubai"
 )
 
 // Theme carries resolved semantic palette tokens for rendering a .bar virtual
@@ -762,14 +763,6 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	svgStr, _ := PropString(props, "svg")
 	svg := ParseSVG(svgStr)
-	if svg == nil {
-		if name, ok := PropString(props, "name"); ok && name != "" {
-			svg = opts.lookupIcon(name)
-		}
-	}
-	if svg == nil {
-		return
-	}
 	size := float32(16)
 	if fs, ok := PropFloat(props, "fontSize"); ok && fs > 0 {
 		size = fs
@@ -779,6 +772,26 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	col := st.pal.Text
 	if tc, ok := PropString(props, "textColor"); ok {
 		col = th.Resolve(tc, colortheme.RoleText, st.pal, st.rawColor, st.pal.Text)
+	}
+	name, _ := PropString(props, "name")
+	if svg == nil && strings.HasPrefix(name, "kubai:") {
+		if side, ok := PropFloat(props, "size"); ok && side > 0 {
+			size = side
+		}
+		if tone, ok := PropString(props, "color"); ok {
+			col = th.Resolve(tone, colortheme.RoleAccent, st.pal, st.rawColor, col)
+		}
+		options := kubai.Options{Size: size, Color: col, Variant: asPropStr(props["variant"]), Animation: asPropStr(props["animation"]), Active: propBool(props, "active", false), Label: asPropStr(props["label"])}
+		if element := kubai.View(name, options); element.Valid() {
+			applySizeProps(element, props)
+			return
+		}
+	}
+	if svg == nil && name != "" {
+		svg = opts.lookupIcon(name)
+	}
+	if svg == nil {
+		return
 	}
 	attrs := []mygostyle.Attr{mygostyle.FontSize(size), mygostyle.TextColor(col)}
 	if kf, ok := props["keyframes"].(map[string]any); ok {
@@ -893,13 +906,10 @@ func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 	b := applySizeProps(ui.Row().Style(attrs...), props)
 
-	var iconSVG *ui.SVG
-	if ic, ok := PropString(props, "icon"); ok && ic != "" {
-		iconSVG = opts.lookupIcon(ic)
-	}
+	iconName, _ := PropString(props, "icon")
 	res := b.Children(func() {
-		if iconSVG != nil {
-			ui.Icon(iconSVG).Style(mygostyle.FontSize(13), mygostyle.TextColor(fg))
+		if iconName != "" {
+			renderControlIcon(b, iconName, opts, 13, fg, !disabled && n.OnClickID != "")
 		}
 		if lbl != "" {
 			ui.Text(lbl).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.NoWrap(true))
@@ -909,6 +919,21 @@ func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		res.OnClick(func() {
 			opts.fireAction(n.OnClickID)
 		})
+	}
+}
+
+func renderControlIcon(parent ui.Element, name string, opts RenderOptions, size float32, ink mygostyle.Color, interactive bool) {
+	if kubai.Has(name) {
+		options := kubai.Options{Size: size, Color: ink}
+		if interactive {
+			kubai.InButton(parent, name, options)
+		} else {
+			kubai.View(name, options)
+		}
+		return
+	}
+	if svg := opts.lookupIcon(name); svg != nil {
+		ui.Icon(svg).Style(mygostyle.FontSize(size), mygostyle.TextColor(ink))
 	}
 }
 
@@ -1499,7 +1524,7 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if vc, ok := PropString(props, "valueColor"); ok {
 		valCol = th.Resolve(vc, colortheme.RoleText, st.pal, st.rawColor, valCol)
 	}
-	iconSVG := opts.lookupIcon(iconName)
+	hasIcon := kubai.Has(iconName) || opts.lookupIcon(iconName) != nil
 	chevSVG := opts.lookupIcon("chevron-right")
 
 	childrenRes := row.Children(func() {
@@ -1510,7 +1535,7 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				PaintDotAnimation(pt, r, effDotAnim, dotCol, 7, dotCnt, dotSpeed, true)
 			})
 		}
-		if iconSVG != nil {
+		if hasIcon {
 			icTone, hasIcTone := PropString(props, "iconColor")
 			plain := propBool(props, "iconPlain", false)
 			if ib, ok := PropString(props, "iconBg"); ok && strings.EqualFold(strings.TrimSpace(ib), "transparent") {
@@ -1526,7 +1551,7 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					}
 				}
 				ui.Box().Style(mygostyle.Width(18), mygostyle.Height(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
-					ui.Icon(iconSVG).Style(mygostyle.FontSize(15), mygostyle.TextColor(icFg))
+					renderControlIcon(row, iconName, opts, 15, icFg, clickable)
 				})
 			} else {
 				icFg, icBg := baseTh.toneColors(icTone)
@@ -1543,7 +1568,7 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					}
 				}
 				ui.Box().Style(mygostyle.Width(24), mygostyle.Height(24), mygostyle.Radius(7), mygostyle.Background(icBg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
-					ui.Icon(iconSVG).Style(mygostyle.FontSize(13), mygostyle.TextColor(icFg))
+					renderControlIcon(row, iconName, opts, 13, icFg, clickable)
 				})
 			}
 		}

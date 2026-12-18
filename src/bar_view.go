@@ -280,7 +280,7 @@ func (a *app) barRailListBody(p palette, filtered []store.Script) {
 		row := ui.Row().Key("bar-item:" + sc.ID).
 			Style(rowAttrs...).
 			Children(func() {
-				ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(p.text))
+				widgetIcon(iconName, 15, p.text)
 				ui.Text(title).Style(s.FontSize(fsSmall), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 				// The dot said nothing on its own: it now names the places
 				// the component takes, on hover.
@@ -457,7 +457,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 			Style(s.Width(s.Fill), s.BorderColor(p.hairline), s.Padding(14, 20), s.Gap(8), s.BorderWidth(0, 0, 1, 0)).
 			Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Icon(icon(barIconName(sp.Icon))).Style(s.FontSize(18), s.TextColor(p.accent))
+					widgetIcon(barIconName(sp.Icon), 18, p.accent)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
 						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
@@ -1881,7 +1881,7 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 			Style(s.Width(s.Fill), s.BorderColor(p.hairline), s.Padding(14, 20), s.Gap(8), s.BorderWidth(0, 0, 1, 0)).
 			Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent))
+					widgetIcon(meta.Icon, 18, p.accent)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
 						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
@@ -2214,7 +2214,7 @@ func (a *app) renderScriptMenuCard(sc store.Script, st *runState, meta engine.Me
 		Style(cardAttrs...).
 		Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(th.Accent))
+				widgetIcon(iconName, 13, th.Accent)
 				ui.Text(title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(th.Text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 				if st.res.MenuBar != nil && st.res.MenuBar.Title != "" {
 					chip(st.res.MenuBar.Title, th.Accent, th.Accent.Alpha(0.14))
@@ -2243,7 +2243,7 @@ func (a *app) renderScriptMenuCard(sc store.Script, st *runState, meta engine.Me
 									ui.Text(st.res.Sub).Style(s.FontSize(12.5), s.TextColor(th.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
 								}
 							})
-							ui.Icon(icon(iconName)).Style(s.FontSize(40), s.TextColor(th.Accent))
+							widgetIcon(iconName, 40, th.Accent)
 						})
 					} else if st.res.Sub != "" {
 						ui.Text(st.res.Sub).Style(s.FontSize(12.5), s.TextColor(th.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
@@ -2296,7 +2296,7 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 
 	ui.Column().Key("dock:" + sc.ID).Style(s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Width(300), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(p.muted), s.NoShrink(true))
+			widgetIcon(iconName, 13, p.muted).Style(s.NoShrink(true))
 			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
 			ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
 				a.router.Push("/full/" + sc.ID)

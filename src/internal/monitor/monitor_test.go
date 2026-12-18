@@ -20,7 +20,23 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"scriptboard/src/internal/store"
 )
+
+func TestUpgradeMonitorWidgetKeepsTrustBoundary(t *testing.T) {
+	id := WidgetID("01234567890123456789", "test")
+	current := strings.Replace(widgetSource, "MONITOR_ID", id, 1)
+	legacy := strings.Replace(current, widgetIcon, "", 1)
+	script := store.Script{ID: id, Kind: store.KindBar, Source: legacy}
+	if !UpgradeWidget(&script) || script.Source != current || UpgradeWidget(&script) {
+		t.Fatal("expected one upgrade")
+	}
+	script.Source = legacy + " "
+	if UpgradeWidget(&script) || Root(t.TempDir()).WidgetClient(script) != nil {
+		t.Fatal("modified script was granted device access")
+	}
+}
 
 func TestWindowFrameRequiresLocalSession(t *testing.T) {
 	folder := Root(t.TempDir())

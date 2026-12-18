@@ -232,13 +232,13 @@ func (a *app) topBarRefreshControl(p palette, key, stateKey, tip string, onClick
 
 func (a *app) topBarQuickThemeBtn(p palette) {
 	dark := p.dark
-	svg := lucideMoon()
+	name := "moon"
 	tip := tr("切换为深色")
 	if dark {
-		svg = lucideSun()
+		name = "sun"
 		tip = tr("切换为浅色")
 	}
-	topBarSVGIconBtn("tb-quick-theme", svg, tip, false, false).OnClick(func() {
+	toolbarIconBtn("tb-quick-theme", name, tip, false, false).OnClick(func() {
 		if dark {
 			a.themeIdx = 1
 			a.set.ThemeMode = themeLight
@@ -253,13 +253,13 @@ func (a *app) topBarQuickThemeBtn(p palette) {
 }
 
 func (a *app) topBarOfflineToggle(p palette) {
-	svg := lucideWifi()
+	name := "wifi"
 	tip := tr("切换为离线模式")
 	if a.set.Offline {
-		svg = lucideWifiOff()
+		name = "wifi-off"
 		tip = tr("关闭离线模式")
 	}
-	topBarSVGIconBtn("tb-quick-offline", svg, tip, false, a.set.Offline).OnClick(func() {
+	toolbarIconBtn("tb-quick-offline", name, tip, false, a.set.Offline).OnClick(func() {
 		a.set.Offline = !a.set.Offline
 		a.saveSettings()
 		a.invalidateAll()
@@ -363,7 +363,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.BackButton(a.router)
 			if iconName != "" {
-				ui.Icon(icon(iconName)).Style(style.FontSize(14), style.TextColor(p.muted), style.NoShrink(true))
+				widgetIcon(iconName, 14, p.muted).Style(style.NoShrink(true))
 			}
 			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 			ui.Spacer()
@@ -446,7 +446,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 			}
 			swBtn.Children(func() {
 				if icName != "" {
-					ui.Icon(icon(icName)).Style(style.FontSize(13.5), style.TextColor(p.muted), style.NoShrink(true))
+					widgetIcon(icName, 13.5, p.muted).Style(style.NoShrink(true))
 				}
 				ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Icon(lucideChevronDown()).Style(style.FontSize(12), style.TextColor(p.faint), style.NoShrink(true))
@@ -478,7 +478,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 			})
 		} else {
 			if icName != "" {
-				ui.Icon(icon(icName)).Style(style.FontSize(14), style.TextColor(p.muted), style.NoShrink(true))
+				widgetIcon(icName, 14, p.muted).Style(style.NoShrink(true))
 			}
 			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		}

@@ -5,8 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/kubai"
 )
 
 // The icons are Lucide (ISC license, see icons/LICENSE-lucide.txt). Scripts
@@ -41,7 +45,12 @@ func icon(name string) *ui.SVG {
 	if s, ok := iconCache[name]; ok {
 		return s
 	}
-	if validIconName.MatchString(name) {
+	if kubai.Has(name) {
+		if svg := kubai.SVG(name, style.Hex("#181715")); svg != nil {
+			iconCache[name] = svg
+			return svg
+		}
+	} else if validIconName.MatchString(name) {
 		if s := loadIcon(name); s != nil {
 			iconCache[name] = s
 			return s
@@ -54,6 +63,9 @@ func icon(name string) *ui.SVG {
 }
 
 func hasIcon(name string) bool {
+	if kubai.Has(name) {
+		return true
+	}
 	if _, ok := iconCache[name]; ok {
 		return true
 	}
@@ -65,6 +77,33 @@ func hasIcon(name string) bool {
 		return true
 	}
 	return false
+}
+
+func widgetIcon(name string, size float32, ink style.Color) ui.Element {
+	if kubai.Has(name) {
+		return kubai.View(name, kubai.Options{Size: size, Color: ink})
+	}
+	return ui.Icon(icon(name)).Style(style.FontSize(size), style.TextColor(ink))
+}
+
+func buttonIcon(button ui.Element, name string, size float32, ink style.Color) {
+	mapped := name
+	switch name {
+	case "refresh-cw":
+		mapped = "sync"
+	case "trash-2":
+		mapped = "trash"
+	case "maximize-2":
+		mapped = "expand"
+	case "panel-left":
+		mapped = "panel-left-open"
+	}
+	if !strings.HasPrefix(mapped, "kubai:") {
+		mapped = "kubai:line:" + mapped
+	}
+	if !kubai.InButton(button, mapped, kubai.Options{Size: size, Color: ink}) {
+		widgetIcon(name, size, ink)
+	}
 }
 
 func loadIcon(name string) *ui.SVG {

@@ -120,7 +120,8 @@ tray: {
 }
 §§§
 
-§icon§ accepts four formats:
+§icon§ accepts five formats:
+- **Kubai**: §"kubai:camera"§ or a style-qualified name like §"kubai:duotone:folder"§. The native tray uses a still PNG. The floating bar and in-app preview animate on hover.
 - **Lucide name**: §"lucide:film"§ or §"film"§ (see §icon_catalog§).
 - **Inline SVG**: a full §<svg ...>...</svg>§ string (recommended §viewBox="0 0 24 24"§). Prefer §stroke="currentColor"§ so non-template rendering follows the theme.
 - **Data URL**: §"data:image/png;base64,..."§ / JPEG / WebP / GIF / SVG.
@@ -254,6 +255,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 - **Layout**: §Column§, §Row§, §Box§, §Scroll§, §Spacer§, §Divider§.
 - **Text & Media**:
   - §Text§, §Icon§ (§name§ from §icon_catalog§ or inline §svg§, optional spin §keyframes§), §Image§ (§src: "https://..."§ or §"data:image/png;base64,..."§, optional §referer§ / §headers§, §width§, §height§, §radius§, §fit: "contain" | "cover"§, async cached with disk+RAM LRU).
+  - For native motion use §h("Icon",{name:"kubai:camera",size:20,variant:"line",color:"textMuted",animation:"hover"})§. Modes: hover (default), loop (busy status only), none. Styles: line, duotone, color, soft. Search with §icon_catalog({library:"kubai",query:"camera"})§, preview with §kubai_preview({icon:"kubai:camera"})§. Button.icon and ListRow.icon accept qualified names.
 - **Status & Visualization**:
   - §Badge§: §tone§ (§"accent"§|§"success"§|§"warning"§|§"danger"§|§"purple"§|§"cyan"§|§"neutral"§) auto-selects matched soft background + high-contrast text, §dot: true§, §dotAnimation§, §pulse§, optional §background§/§textColor§.
   - §StatusDot§: §color§, §size§ (4..16), §pulse: true§, §animation§ (§"none"§ | §"pulse"§ | §"ripple"§ | §"dots"§ | §"wave"§ | §"orbit"§ | §"blink"§ | §"matrix"§), §count§ (dots/wave/orbit/matrix count), §speed§ (0.25..4.0), §animate§ (default true).

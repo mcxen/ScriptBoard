@@ -20,6 +20,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cmdrun"
+	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
 )
@@ -172,7 +173,7 @@ func barTools() []Tool {
 		},
 		{
 			Name: "bar_icon_prepare",
-			Description: "Convert and validate a menubar tray icon from a Lucide name, inline SVG, local PNG/JPEG/WebP/SVG file, " +
+			Description: "Convert and validate a menubar tray icon from a Lucide or Kubai name, inline SVG, local PNG/JPEG/WebP/SVG file, " +
 				"remote image URL, or data URL into a Retina menubar-ready PNG data URL (with optional macOS monochrome template conversion) " +
 				"and write a PNG preview file for visual inspection.",
 			InputSchema: obj(map[string]any{
@@ -180,7 +181,7 @@ func barTools() []Tool {
 				"filePath":   str("absolute path to a local PNG/JPEG/WebP/GIF/SVG icon file"),
 				"url":        str("remote http(s):// icon URL to download and convert"),
 				"dataUrl":    str("existing data:image/... base64 URL to resize/normalize"),
-				"icon":       str("Lucide icon name such as film or lucide:film to rasterize"),
+				"icon":       str("Lucide or Kubai icon name such as film, lucide:film or kubai:camera to rasterize at rest"),
 				"referer":    str("optional Referer header when fetching url"),
 				"template":   boolProp("convert to monochrome alpha mask for macOS menubar auto dark/light tinting (default true)"),
 				"size":       intProp("target square pixel size 16..128 (default 36 = 2x Retina 18pt menubar)"),
@@ -1779,7 +1780,12 @@ func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {
 
 	case iconName != "":
 		kind = "lucide"
-		if barui.DefaultIcon(iconName) == nil {
+		if strings.HasPrefix(iconName, "kubai:") {
+			if !kubai.Has(iconName) {
+				return "", true, fmt.Errorf("unknown Kubai icon %q", iconName)
+			}
+			kind = "kubai"
+		} else if barui.DefaultIcon(iconName) == nil {
 			return "", true, fmt.Errorf("未知 Lucide 图标 %q（用 icon_catalog 查看可用图标）", iconName)
 		}
 		res := barui.RenderTrayIcon(context.Background(), iconName, barui.TrayIconOptions{

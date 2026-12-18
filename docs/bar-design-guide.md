@@ -192,12 +192,12 @@ return {
 
 ## 3. 菜单栏单色模板图标（Tray Icon）
 
-菜单栏图标由 `render()` 返回的 `tray` 对象控制。`tray.icon` 支持四种格式，`iconTemplate: true` 时统一转换为 macOS 单色模板（alpha mask），系统会随浅色/深色菜单栏自动着色：
+菜单栏图标由 `render()` 返回的 `tray` 对象控制。`tray.icon` 支持五种格式，`iconTemplate: true` 时统一转换为 macOS 单色模板（alpha mask），系统会随浅色或深色菜单栏自动着色。
 
 ```js
 tray: {
   title: "12",                        // 菜单栏文字，建议 <= 12 字符
-  icon: TRAY_SVG,                     // 见下方四种格式
+  icon: TRAY_SVG,
   iconTemplate: true,                 // macOS 自动单色（默认 true）
   tooltip: "豆瓣每日海报",
   menu: [{ label: "刷新", action: () => refresh() }]
@@ -207,6 +207,7 @@ tray: {
 | `tray.icon` 格式 | 示例 | 说明 |
 | --- | --- | --- |
 | Lucide 名称 | `"lucide:film"` / `"film"` | 使用 `icon_catalog` 中已内置的图标 |
+| Kubai 名称 | `"kubai:camera"` / `"kubai:color:folder"` | 系统托盘使用静止帧，悬浮条和应用内预览支持悬停动画 |
 | 内联 SVG | `'<svg viewBox="0 0 24 24" ...>...</svg>'` | 推荐 `viewBox="0 0 24 24"` 与 `stroke="currentColor"`；彩色填充也会被模板模式转为 alpha 遮罩 |
 | Data URL | `"data:image/png;base64,..."` | 支持 PNG / JPEG / WebP / GIF / SVG |
 | 远程 URL | `"https://.../icon.png"` | 异步下载 + RAM/磁盘缓存，不阻塞界面；离线时回退缓存 |
@@ -219,7 +220,25 @@ tray: {
 - **尺寸**：宿主按 36px（2x Retina）栅格化，SVG 建议 24×24 视口、线条 2px 左右，避免过细。
 - 清单里的 `icon` 属性仍用于应用列表；菜单栏图标请用 `tray.icon`。
 
+### Kubai 动态图标
+
+在「组件管理 → 可视化 → 更换图标」中切换线性、双色、彩色，按英文名称或已有中文标签搜索，悬停预览，选中后保存。普通脚本的 `meta().icon` 和 `menubar.icon` 也可以直接使用 `kubai:line:download` 等名称。
+
+```js
+h("Icon", {name: "kubai:camera", size: 20, variant: "line", color: "textMuted", animation: "hover"})
+h("Icon", {name: "kubai:loader-circle", size: 16, animation: busy ? "loop" : "none"})
+h("Button", {icon: "kubai:duotone:folder", onClick: openFolder}, "打开")
+h("ListRow", {icon: "kubai:color:download", title: "下载", onClick: download})
+```
+
+`kubai:名称` 优先匹配线性图标，找不到时尝试双色、彩色。带样式的名称优先于 `variant`。线性用 `line`，双色用 `duotone`，彩色用 `color`，彩色的柔和模式用 `soft`。不同风格的名称集合有差异。支持切换姿态的彩色图标可设 `active: true`。`label` 提供无障碍名称。
+
+默认 `hover` 在悬停时播放，`none` 保持静止。仅在任务执行时使用 `loop`。系统开启减少动态效果时图标静止。系统托盘可随脚本状态切换 `tray.icon`，不逐帧刷新。
+
 ### MCP 图标工具
+
+- `icon_catalog({library:"kubai", query:"camera", variant:"line", offset:0, limit:30})` 可搜索图标，结果包含可直接使用的完整名称。省略 `library` 保持原有 Lucide 目录。
+- `kubai_preview({icon:"kubai:camera", size:72, dark:false})` 生成本地 GIF 文件，返回 `previewPath`。`bar_icon_prepare` 可生成对应的静态 PNG。
 
 - `bar_icon_prepare({ icon | svg | filePath | url | dataUrl, template, size, outputPath })`：把 Lucide 名称或任意图片源转换为 Retina PNG Data URL，并写出 `previewPath` 供肉眼检查；`size` 支持 16–128。
 - `bar_preview`：除 `lightPath` / `darkPath` 外，还会输出 `trayIconPath`（36px PNG）与 `trayIcon { kind, template, width, height, ok }`。

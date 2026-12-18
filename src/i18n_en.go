@@ -4,6 +4,11 @@ package main
 // Fragments that are joined to a value ("已登录：" + name) are listed as they
 // appear in the source.
 var enText = map[string]string{
+	"线性": "Line",
+	"双色": "Two-tone",
+	"彩色": "Color",
+	"搜索 Kubai 图标": "Search Kubai icons",
+	"没有匹配的图标": "No matching icons",
 	"设备": "Devices",
 	"共享窗口或选区": "Share window or region",
 	"停止窗口共享": "Stop window sharing",

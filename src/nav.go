@@ -22,7 +22,7 @@ var navItems = []navItem{
 	{path: "/", icon: "layout-grid", label: "首页", also: []string{"/full/"}},
 	{path: "/edit", icon: "pencil-line", label: "组件管理", also: []string{"/edit/"}},
 	{path: "/bar", icon: "gauge", label: "菜单管理", also: []string{"/bar/"}},
-	{path: "/devices", icon: "globe", label: "设备"},
+	{path: "/devices", icon: "kubai:monitor-smartphone", label: "设备"},
 	{path: "/community", icon: "users", label: "社区", also: []string{"/community/"}},
 	{path: "/settings", icon: "settings", label: "设置", also: []string{"/feeds", "/commands", "/credentials"}},
 }
@@ -535,15 +535,16 @@ func sidebarToggle(iconName, title string) ui.Element {
 			s.Background(macFace), s.Hover(s.Background(macWhite)),
 		).Label(title).Tooltip(title)
 		return macBevel(b, false).Children(func() {
-			ui.Icon(icon(iconName)).Style(s.FontSize(13), s.TextColor(macBlack))
+			buttonIcon(b, iconName, 13, macBlack)
 		})
 	}
-	return ui.ButtonBase().Style(
+	button := ui.ButtonBase().Style(
 		s.Width(26), s.Height(26), s.Radius(7),
 		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(p.hover)),
-	).Label(title).Tooltip(title).Children(func() {
-		ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(p.muted))
+	).Label(title).Tooltip(title)
+	return button.Children(func() {
+		buttonIcon(button, iconName, 15, p.muted)
 	})
 }
 
@@ -582,7 +583,7 @@ func macOrRailItem(n navItem, chosen bool, p palette, onClick func()) {
 		el = el.OnClick(onClick)
 	}
 	el.Children(func() {
-		ui.Icon(icon(n.icon)).Style(s.FontSize(17), s.TextColor(fg))
+		buttonIcon(el, n.icon, 17, fg)
 	})
 }
 
@@ -624,7 +625,7 @@ func (a *app) tabBar(p palette, path string) {
 			}
 			el := ui.Column().Key("tab:" + n.path).Style(attrs...)
 			el.Children(func() {
-				ui.Icon(icon(n.icon)).Style(s.FontSize(20), s.TextColor(fg))
+				buttonIcon(el, n.icon, 20, fg)
 				tAttrs := []s.Attr{s.FontSize(fsTiny), s.TextColor(fg)}
 				if active {
 					tAttrs = append(tAttrs, s.FontWeight(s.Bold))

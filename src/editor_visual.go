@@ -8,6 +8,7 @@ import (
 
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/iconcat"
+	"scriptboard/src/internal/kubai"
 )
 
 // visualEditor holds UI state for the script visual configuration editor.
@@ -21,6 +22,8 @@ type visualEditor struct {
 	previewSize   int    // 0 中卡, 1 大卡
 	iconOpen      bool
 	iconCat       int
+	iconLibrary   int
+	iconQuery     string
 	tplOpen       bool
 	metaDesc      string
 	metaIcon      string
@@ -479,6 +482,11 @@ func (a *app) iconPickerPanel() {
 		a.visual.iconCat = 0
 	}
 	ui.Column().Style(s.Gap(10), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
+		choose(&a.visual.iconLibrary, a.bump, "Lucide", tr("线性"), tr("双色"), tr("彩色"))
+		if a.visual.iconLibrary > 0 {
+			a.kubaiPicker([]string{"", "line", "duotone", "color"}[a.visual.iconLibrary])
+			return
+		}
 		ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
 			for i, lbl := range catLabels {
 				i := i
@@ -526,6 +534,58 @@ func (a *app) iconPickerPanel() {
 					})
 				})
 			}
+		})
+	})
+}
+
+func (a *app) kubaiPicker(variant string) {
+	colors := pal()
+	query := ui.NewSignal(a.visual.iconQuery)
+	pageIndex := ui.NewSignal(0)
+	boundTextInput(query, tr("搜索 Kubai 图标"), false, func() {
+		a.visual.iconQuery = query.Peek()
+		pageIndex.Set(0)
+	}).Key("kubai-search").Style(s.Width(s.Fill))
+	ui.Dynamic(func() {
+		entries := kubai.Search(query.Get(), variant, "")
+		if len(entries) == 0 {
+			hint(tr("没有匹配的图标"))
+			return
+		}
+		const pageSize = 30
+		last := (len(entries) - 1) / pageSize
+		ui.Dynamic(func() {
+			current := min(pageIndex.Get(), last)
+			start := current * pageSize
+			ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Wrap(true)).Children(func() {
+				for _, entry := range entries[start:min(start+pageSize, len(entries))] {
+					name := strings.TrimPrefix(entry.Name, "kubai:"+variant+":")
+					tip := name
+					if curLang() == langZH && entry.Label != "" {
+						tip = entry.Label + " · " + name
+					}
+					button := ui.ButtonBase().Key("pick-"+entry.Name).Label(entry.Name).Tooltip(tip).
+						Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(colors.card)))
+					ink := colors.text
+					if variant != "line" {
+						ink = colors.accent
+					}
+					if a.visual.metaIcon == entry.Name || variant == "line" && a.visual.metaIcon == "kubai:"+name {
+						button.Style(s.Background(colors.accentSoft))
+						ink = colors.accent
+					}
+					button.Children(func() { buttonIcon(button, entry.Name, 23, ink) }).OnClick(func() {
+						a.applyIconChange(entry.Name)
+						a.visual.iconOpen = false
+						a.bump()
+					})
+				}
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				btn(tr("上一页")).Disabled(current == 0).OnClick(func() { pageIndex.Set(current - 1) })
+				ui.Textf("%d / %d", current+1, last+1).Style(s.FontFeatures("tnum"), s.FontSize(fsSmall), s.TextColor(colors.muted))
+				btn(tr("下一页")).Disabled(current == last).OnClick(func() { pageIndex.Set(current + 1) })
+			})
 		})
 	})
 }

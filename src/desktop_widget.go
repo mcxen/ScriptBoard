@@ -639,11 +639,7 @@ func (a *app) desktopMiniIconBtn(key, iconName, tip string, active bool, onClick
 		s.Cursor(s.CursorPointer),
 	).Tooltip(tip).Label(tip)
 	b.Children(func() {
-		svg := icon(iconName)
-		if iconName == "pin" {
-			svg = desktopPinSVG
-		}
-		ui.Icon(svg).Style(s.FontSize(12), s.TextColor(fg))
+		buttonIcon(b, iconName, 12, fg)
 	})
 	b.OnClick(onClick)
 }

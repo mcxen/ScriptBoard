@@ -560,7 +560,7 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 		} else {
 			if showTitle {
 				ui.Row().Style(style.MinHeight(24), style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Icon(icon(iconName)).Style(style.FontSize(13), style.TextColor(p.muted))
+					widgetIcon(iconName, 13, p.muted)
 					// The title gives way, with an ellipsis, so the tag and any buttons
 					// stay whole on a small card.
 					ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {

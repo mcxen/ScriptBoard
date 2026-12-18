@@ -470,7 +470,7 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 	el := b.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Icon(icon(iconName)).Style(s.FontSize(16), s.TextColor(p.accent), s.NoShrink(true))
+				widgetIcon(iconName, 16, p.accent).Style(s.NoShrink(true))
 				titleAttrs := []s.Attr{s.FontSize(fsBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)}
 				if !a.supported(sc) {
 					titleAttrs = append(titleAttrs, s.TextColor(p.warn))

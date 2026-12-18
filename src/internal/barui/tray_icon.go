@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/kubai"
 )
 
 // TrayIconKind classifies the source format of a .bar tray icon specification.
@@ -29,6 +30,7 @@ type TrayIconKind string
 const (
 	TrayIconEmpty   TrayIconKind = "empty"
 	TrayIconLucide  TrayIconKind = "lucide"
+	TrayIconKubai   TrayIconKind = "kubai"
 	TrayIconSVG     TrayIconKind = "svg"
 	TrayIconDataURL TrayIconKind = "data-url"
 	TrayIconRemote  TrayIconKind = "remote"
@@ -93,6 +95,9 @@ func ClassifyTrayIcon(raw string) TrayIconKind {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return TrayIconEmpty
+	}
+	if strings.HasPrefix(s, "kubai:") {
+		return TrayIconKubai
 	}
 	ls := strings.ToLower(s)
 	if strings.HasPrefix(ls, "<svg") || strings.HasPrefix(ls, "svg:") || strings.HasPrefix(ls, "data:image/svg+xml") {
@@ -236,10 +241,16 @@ func RenderTrayIcon(ctx context.Context, raw string, opts TrayIconOptions) TrayI
 	}
 
 	switch kind {
-	case TrayIconLucide:
+	case TrayIconLucide, TrayIconKubai:
 		name := strings.TrimPrefix(strings.TrimSpace(raw), "lucide:")
 		var svg *ui.SVG
-		if opts.IconLookup != nil {
+		if kind == TrayIconKubai {
+			tint := mygostyle.RGB(ink.R, ink.G, ink.B)
+			if !opts.Template && tint == mygostyle.RGB(0, 0, 0) {
+				tint = mygostyle.Hex("#23537A")
+			}
+			svg = kubai.SVG(name, tint)
+		} else if opts.IconLookup != nil {
 			svg = opts.IconLookup(name)
 		}
 		if svg == nil {
@@ -673,6 +684,11 @@ func ValidateTrayIcon(raw string, iconLookup func(string) *ui.SVG) (TrayIconKind
 		return kind, nil
 	case TrayIconRemote:
 		return kind, nil
+	case TrayIconKubai:
+		if !kubai.Has(raw) {
+			return kind, fmt.Errorf("unknown Kubai icon %q", raw)
+		}
+		return kind, nil
 	case TrayIconLucide:
 		name := strings.TrimPrefix(strings.TrimSpace(raw), "lucide:")
 		if iconLookup != nil && iconLookup(name) != nil {
@@ -693,6 +709,10 @@ func ValidateTrayIcon(raw string, iconLookup func(string) *ui.SVG) (TrayIconKind
 func RenderTrayIconInline(raw string, template bool, size float32, fg mygostyle.Color, iconLookup func(string) *ui.SVG, opts RenderOptions) {
 	kind := ClassifyTrayIcon(raw)
 	switch kind {
+	case TrayIconKubai:
+		if kubai.View(raw, kubai.Options{Size: size, Color: fg}).Valid() {
+			return
+		}
 	case TrayIconSVG:
 		if svg, err := ParseTraySVG(raw); err == nil && svg != nil {
 			ui.Icon(svg).Style(mygostyle.FontSize(size), mygostyle.TextColor(fg))

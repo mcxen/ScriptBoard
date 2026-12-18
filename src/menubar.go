@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -20,7 +21,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/store"
 )
 
@@ -675,6 +678,10 @@ func menuBarIconSpec(mb *engine.MenuBar) (shape, hex string) {
 	switch mb.Icon {
 	case "bars", "dot", "ring", "up", "down", "pulse":
 		shape = mb.Icon
+	default:
+		if kubai.Has(mb.Icon) {
+			shape = mb.Icon
+		}
 	}
 	if hexColor.MatchString(mb.Color) {
 		hex = strings.ToUpper(mb.Color)
@@ -710,6 +717,13 @@ func menuBarIconFor(mb *engine.MenuBar) ([]byte, bool) {
 		ink = color.NRGBA{R: uint8(r), G: uint8(g), B: uint8(b), A: 255}
 	}
 	const n = 32
+	if strings.HasPrefix(shape, "kubai:") {
+		result := barui.RenderTrayIcon(context.Background(), shape, barui.TrayIconOptions{Size: n, Ink: ink, Template: hex == ""})
+		if result.Err != nil {
+			return menuBarIcon(), true
+		}
+		return result.PNG, hex == ""
+	}
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
 	set := func(x, y int) {
 		if x >= 0 && x < n && y >= 0 && y < n {

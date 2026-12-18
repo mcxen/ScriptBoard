@@ -66,7 +66,7 @@ func MenuBarProblems(meta Meta, res Result) []string {
 		if mb.Click != "" && mb.Click != "menu" && mb.Click != "open" {
 			out = append(out, fmt.Sprintf("menubar.click 是 %q，只有 menu 和 open", mb.Click))
 		}
-		if mb.Icon != "" && !slices.Contains(MenuBarIcons, mb.Icon) {
+		if mb.Icon != "" && !slices.Contains(MenuBarIcons, mb.Icon) && !strings.HasPrefix(mb.Icon, "kubai:") {
 			out = append(out, fmt.Sprintf("menubar.icon 是 %q，可选值：%v", mb.Icon, MenuBarIcons))
 		}
 		if mb.Color != "" && !reMenuColor.MatchString(mb.Color) {

@@ -194,7 +194,8 @@ Chart(c, ChartProps{
 | `plugin_list` / `plugin_get` | 列出或读取本地插件清单与源码 |
 | `plugin_save` / `plugin_delete` | 编译校验后保存插件（支持 `menubar`、`position`、`size`）或删除插件 |
 | `plugin_guide` / `script_check` | 输出最新插件开发规范，或静态校验脚本元信息、图标与菜单栏配置 |
-| `icon_add` / `icon_list` / `icon_catalog` | 保存安全 SVG 图标、列出可用图标或按分类浏览内置 Lucide 图标 |
+| `icon_add` / `icon_list` / `icon_catalog` | 保存安全 SVG 图标、列出可用图标或按分类浏览内置 Lucide 图标。传入 `library: "kubai"` 可搜索动态图标 |
+| `kubai_preview` | 通过图标名称生成悬停动画 GIF，支持 `size` 和 `dark` |
 | `bar_guide` / `bar_templates` | 获取 `.bar` XML 开发规范与内置模板 |
 | `bar_check` / `bar_run` / `bar_preview` | 校验并预览组件。后两者支持 `steps` 连续操作和 `notifications` 模拟通知记录 |
 | `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置停靠与多屏位置或导入 Cookie 会话 |
@@ -262,6 +263,10 @@ export function meta() {
 - **平台模拟**：开发时可通过 `SCRIPTBOARD_OS=windows` 或 `SCRIPTBOARD_PLATFORM=mobile` 模拟目标平台规则。
 
 ---
+
+## Kubai 图标数据
+
+`src/internal/kubai` 使用 Kubai Icons for MyGo v0.28.1 的图标和动效数据，由 ScriptBoard 的 MyGo 1.0 绘制层播放。无需下载运行时资源。`python3 tools/sync_kubai.py` 按 Go 模块校验和重新生成图标索引、动效算法和 `resources/Kubai-Notices.txt`。升级时一并核对版本、校验和、许可和图标数量，运行 `go test ./src/internal/kubai ./src/internal/mcpsvc ./src`。用法见[动态图标与 MCP 预览](bar-design-guide.md#kubai-动态图标)。
 
 ## 自动更新与镜像
 

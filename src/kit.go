@@ -660,11 +660,11 @@ func paperOutlineBtn(text string, solidInk bool) ui.Element {
 func iconBadge(name string, color s.Color, size float32) ui.Element {
 	if isMac() {
 		return macBevel(ui.Row().Style(s.Width(size), s.Height(size), s.Background(macWhite), s.Align(s.Center), s.Justify(s.Center)), false).Children(func() {
-			ui.Icon(icon(name)).Style(s.FontSize(size*0.56), s.TextColor(macBlack))
+			widgetIcon(name, size*0.56, macBlack)
 		})
 	}
 	return ui.Row().Style(s.Width(size), s.Height(size), s.Radius(size*0.26), s.Background(color.Alpha(0.11)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Icon(icon(name)).Style(s.FontSize(size*0.52), s.TextColor(color))
+		widgetIcon(name, size*0.52, color)
 	})
 }
 
@@ -690,7 +690,7 @@ func navRow(key, iconName, label string, active bool, width float32, trailing fu
 		b = b.OnClick(onClick)
 	}
 	b.Children(func() {
-		ui.Icon(icon(iconName)).Style(s.FontSize(15), s.TextColor(icCol))
+		buttonIcon(b, iconName, 15, icCol)
 		ui.Text(label).Style(s.FontSize(fsBody), s.FontWeight(weight), s.TextColor(txtCol), s.SingleLine(true))
 		ui.Spacer()
 		if trailing != nil {

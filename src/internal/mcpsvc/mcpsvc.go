@@ -22,6 +22,7 @@ import (
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/iconcat"
+	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/plugins"
 	"scriptboard/src/internal/spec"
@@ -314,10 +315,25 @@ func Tools() []Tool {
 			Name: "icon_catalog",
 			Description: "The shipped icons, by category, with what each shows in Chinese and English. " +
 				"Pick a script's meta().icon from this list: it is the one shown on its card. " +
-				"Give category to list one category only.",
+				"Give category to list one category only. Use library=kubai to search animated icons, then kubai_preview to inspect motion.",
 			InputSchema: obj(map[string]any{
 				"category": str("category key, such as weather or finance; optional"),
+				"library":  str("lucide (default) or kubai"),
+				"query":    str("Kubai name or Chinese label"),
+				"variant":  str("line, duotone or color (default all)"),
+				"offset":   map[string]any{"type": "integer", "minimum": 0},
+				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			}),
+		},
+		{
+			Name:        "kubai_preview",
+			Description: "Render a Kubai hover animation as a local GIF. Returns previewPath, icon and frame count.",
+			InputSchema: obj(map[string]any{
+				"icon":    str("Kubai ID, e.g. kubai:camera or kubai:color:folder"),
+				"variant": str("line, duotone, color, soft"),
+				"dark":    map[string]any{"type": "boolean"},
+				"size":    map[string]any{"type": "integer", "minimum": 16, "maximum": 128},
+			}, "icon"),
 		},
 	}
 }
@@ -443,7 +459,12 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		out, _ := json.MarshalIndent(meta, "", "  ")
 		return "脚本可以运行\n" + string(out) + "\n" + contractReport(meta) + sourceReport(meta) + iconReport(meta, dataDir) + chartReport(str("source")) + menubarReport(meta, str("source")), nil
 	case "icon_catalog":
+		if str("library") == "kubai" || strings.HasPrefix(str("query"), "kubai:") {
+			return kubaiCatalog(a)
+		}
 		return catalogText(str("category")), nil
+	case "kubai_preview":
+		return previewKubai(a)
 	case "icon_add":
 		path, err := plugins.AddIcon(dataDir, str("plugin"), str("name"), []byte(str("svg")))
 		if err != nil {
@@ -510,7 +531,7 @@ func categoryKeys() string {
 // iconReport warns when a script's icon is neither in the catalog nor among the
 // icons the user or a plugin added, so that it would show the default picture.
 func iconReport(meta engine.Meta, dataDir string) string {
-	if meta.Icon == "" || iconcat.Has(meta.Icon) {
+	if meta.Icon == "" || iconcat.Has(meta.Icon) || kubai.Has(meta.Icon) {
 		return ""
 	}
 	for _, n := range plugins.ListIcons(dataDir) {
