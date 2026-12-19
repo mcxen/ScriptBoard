@@ -19,6 +19,7 @@ const DEFAULT_BRANCH = "main";
 const MAX_SOURCE_BYTES = 128 * 1024;
 const MAX_PREVIEW_BYTES = 512 * 1024;
 const VALID_CATEGORIES = new Set(["finance", "system", "network", "life", "dev", "other"]);
+const VALID_PLATFORMS = new Set(["desktop", "mobile", "macos", "windows", "linux", "android", "ios"]);
 
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
@@ -363,6 +364,7 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
   }
 
   const permissions = detectPermissions(kind, source);
+  const platforms = detectPlatforms(kind, source);
   const digest = await sha256Hex(source);
   const file = kind === "bar" ? "widget.bar" : "widget.js";
 
@@ -403,6 +405,7 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
       icon,
       description,
       permissions,
+      platforms,
       file,
       sha256: digest,
       created_at: now,
@@ -460,6 +463,7 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
       author,
       category,
       permissions,
+      platforms,
       description,
       changelog,
       preview: manifest.preview || "",
@@ -662,6 +666,7 @@ function detectPermissions(kind, source) {
   }
   if (kind === "bar") {
     if (/<notifications\b/i.test(source)) perms.add("notifications");
+    if (/<camera-preview\b/i.test(source)) perms.add("camera-preview");
     if (/\$metrix\.exec\b|\$shell\b|<command\b|\bexec\s*\(/i.test(source)) {
       perms.add("shell");
     }
@@ -677,6 +682,23 @@ function detectPermissions(kind, source) {
     }
   }
   return [...perms];
+}
+
+function detectPlatforms(kind, source) {
+  const found = new Set();
+  const values = [];
+  if (kind === "bar") {
+    const attr = source.match(/\bplatforms\s*=\s*["']([^"']+)["']/i);
+    if (attr) values.push(...attr[1].split(/[,\s]+/));
+  } else {
+    const meta = source.match(/\bplatforms\s*:\s*\[([^\]]*)\]/i);
+    if (meta) values.push(...meta[1].match(/[a-z0-9]+/gi) || []);
+  }
+  for (const value of values) {
+    const normalized = value.toLowerCase();
+    if (VALID_PLATFORMS.has(normalized)) found.add(normalized);
+  }
+  return [...found];
 }
 
 function generateUniqueID(name, existingIDs) {
@@ -710,7 +732,7 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function buildWidgetReadme({ id, kind, name, version, author, category, permissions, description, changelog, preview, previewDark }) {
+function buildWidgetReadme({ id, kind, name, version, author, category, platforms, permissions, description, changelog, preview, previewDark }) {
   const lines = [
     `# ${name}`,
     "",
@@ -726,6 +748,7 @@ function buildWidgetReadme({ id, kind, name, version, author, category, permissi
     `| Version | \`${version}\` |`,
     `| Author | ${author} |`,
     `| Category | \`${category}\` |`,
+    `| Platforms | ${platforms.length ? platforms.map((p) => `\`${p}\``).join(", ") : "all"} |`,
     `| Permissions | ${permissions.length ? permissions.map((p) => `\`${p}\``).join(", ") : "none"} |`,
     "",
   );

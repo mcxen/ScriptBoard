@@ -212,14 +212,11 @@ func (a *app) devicesPage(compact bool) {
 	a.pageTracked("devices", compact, func() {
 		ui.Dynamic(func() {
 			a.trackUI()
-			header(tr("远程看板"), "", func() {
+			header(tr("设备"), "", func() {
 				if !isMobile() {
 					choose(&view.tab, func() { view.note = ""; a.bump() }, tr("连接设备"), tr("本机共享"))
 				}
 			})
-			if a.set.Offline {
-				hint(tr("离线模式"))
-			}
 			if view.busy {
 				hint(tr("加载中…"))
 			}
@@ -227,7 +224,7 @@ func (a *app) devicesPage(compact bool) {
 				hint(view.note)
 			}
 			if view.tab == 1 && !isMobile() {
-				a.monitorSharing(compact)
+				a.monitorSharing()
 			} else {
 				a.monitorDevices()
 			}
@@ -235,53 +232,99 @@ func (a *app) devicesPage(compact bool) {
 	})
 }
 
+func monitorPanel(title string, actions, body func()) {
+	card().Style(s.Padding(16), s.Gap(gapItem)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			sectionTitle(title).Style(s.Grow(1))
+			if actions != nil {
+				actions()
+			}
+		})
+		body()
+	})
+}
+
+func monitorRule() {
+	ui.Box().Style(s.Height(1), s.Background(pal().hairline))
+}
+
+func monitorField(title string, basis, grow float32, input func() ui.Element) {
+	ui.Column().Style(s.Basis(basis), s.Grow(grow), s.MinWidth(0), s.Gap(6)).Children(func() {
+		label(title)
+		input().Style(s.Width(s.Fill), s.FontFeatures("tnum")).Label(title)
+	})
+}
+
+func monitorItem(info, actions func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Basis(220), s.Grow(1), s.MinWidth(0)).Children(info)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(actions)
+	})
+}
+
+func monitorPeer(peer monitor.Device, actions func()) {
+	monitorItem(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text(peer.Name).Style(s.FontSize(fsBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…")).Tooltip(peer.Name)
+			hint(peer.Address).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.Ellipsis("…")).Tooltip(peer.Address)
+		})
+	}, actions)
+}
+
 func (a *app) monitorDevices() {
 	view := &a.monitor
 	disabled := view.busy || a.set.Offline
-	card().Style(s.Padding(16), s.Gap(10)).Children(func() {
-		field(tr("服务地址"), "", func() {
-			textInput(&view.address, "192.168.1.20:9889").Key("monitor-address").Style(s.Width(s.Fill))
-		})
-		field(tr("访问密钥"), "", func() {
-			passwordInput(&view.key, "").Key("monitor-token").Style(s.Width(s.Fill))
-		})
-		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
-			btn(tr("连接")).Disabled(disabled).OnClick(func() { a.monitorLoad("connect", "") })
-			btn(tr("搜索局域网")).Disabled(disabled).OnClick(func() { a.monitorLoad("search", "") })
-		})
-		hint(tr("仅连接可信设备。局域网 HTTP 未加密，外部地址请使用 HTTPS。"))
+	monitorPanel(tr("添加设备"), func() {
+		btn(tr("搜索局域网")).Disabled(disabled).OnClick(func() { a.monitorLoad("search", "") })
+	}, func() {
 		for _, peer := range view.found {
-			btn(peer.Name + " · " + peer.Address).OnClick(func() {
-				view.address, view.key = peer.Address, ""
-				a.bump()
+			monitorPeer(peer, func() {
+				btn(tr("填入地址")).Disabled(disabled).OnClick(func() {
+					view.address, view.key = peer.Address, ""
+					a.bump()
+				})
 			})
+			monitorRule()
 		}
+		ui.Row().Style(s.Gap(gapItem), s.Wrap(true), s.Align(s.End)).Children(func() {
+			monitorField(tr("服务地址"), 240, 1, func() ui.Element {
+				return textInput(&view.address, "192.168.1.20:9889").Key("monitor-address")
+			})
+			monitorField(tr("访问密钥"), 240, 1, func() ui.Element {
+				return passwordInput(&view.key, "").Key("monitor-token")
+			})
+		})
+		monitorItem(func() {
+			hint(tr("仅连接可信设备。局域网 HTTP 未加密，外部地址请使用 HTTPS。")).Style(s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
+		}, func() {
+			if a.set.Offline {
+				hint(tr("离线模式"))
+			}
+			btn(tr("连接")).Disabled(disabled).OnClick(func() { a.monitorLoad("connect", "") })
+		})
 	})
 	if len(view.devices) == 0 {
 		return
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
-		sectionTitle(tr("已配对设备"))
+	monitorPanel(tr("已配对设备"), func() {
 		btn(tr("刷新")).Disabled(view.busy).OnClick(func() { a.monitorLoad("reload", "") })
-	})
-	for _, peer := range view.devices {
-		card().Style(s.Padding(16), s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				ui.Text(peer.Name).Style(s.FontWeight(600), s.Grow(1), s.MinWidth(80), s.SingleLine(true), s.Ellipsis("…"))
+	}, func() {
+		for index, peer := range view.devices {
+			if index > 0 {
+				monitorRule()
+			}
+			monitorPeer(peer, func() {
 				btn(tr("共享内容")).Disabled(disabled).OnClick(func() { a.monitorLoad("list", peer.ID) })
 				btn(tr("忘记设备")).Disabled(view.busy).OnClick(func() { a.monitorLoad("forget", peer.ID) })
 			})
-			hint(peer.Address)
 			if view.selected != peer.ID {
-				return
+				continue
 			}
 			if len(view.catalog.Monitors) == 0 {
 				hint(tr("暂无共享"))
 			}
 			for _, state := range view.catalog.Monitors {
-				ui.Box().Style(s.Height(1), s.Background(pal().hairline))
-				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-					monitorTitle(state)
+				monitorItem(func() { monitorTitle(state) }, func() {
 					id := monitor.WidgetID(peer.ID, state.ID)
 					if script, exists := a.store.Script(id); exists && script.Home {
 						btn(tr("打开详情")).OnClick(func() { a.router.Push("/full/" + id) })
@@ -300,8 +343,8 @@ func (a *app) monitorDevices() {
 					}
 				})
 			}
-		})
-	}
+		}
+	})
 }
 
 func monitorTitle(state monitor.State) {
@@ -310,8 +353,8 @@ func monitorTitle(state monitor.State) {
 		iconName = "activity"
 	}
 	widgetIcon("kubai:"+iconName, 18, pal().muted)
-	ui.Column().Style(s.Grow(1), s.MinWidth(96), s.Gap(4)).Children(func() {
-		ui.Text(state.Title).Style(s.FontSize(fsBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"))
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+		ui.Text(state.Title).Style(s.FontSize(fsBody), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…")).Tooltip(state.Title)
 		status := state.Status
 		if state.Type != "" {
 			status = strings.TrimSuffix(state.Type+" · "+status, " · ")
@@ -350,23 +393,35 @@ func (a *app) monitorCapture(kind, title, startLabel, stopLabel string) {
 	})
 }
 
-func (a *app) monitorSharing(compact bool) {
+func (a *app) monitorSwitch(title, note string, value *bool, disabled bool) {
+	monitorRule()
+	ui.Row().Style(s.Align(s.Center), s.Gap(16)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fsBody), s.FontWeight(500))
+			hint(note).Style(s.LineHeight(1.4))
+		})
+		sw(value, a.bump).Label(title).Disabled(disabled).Style(s.NoShrink(true))
+	})
+}
+
+func (a *app) monitorSharing() {
 	view := &a.monitor
 	config := view.config
-	if view.serviceError != "" {
-		hint(view.serviceError).Style(s.TextColor(pal().up))
-	}
 	if view.service != nil {
 		host := "127.0.0.1"
-		if config.LAN && lanAddress() != "" {
-			host = lanAddress()
+		if config.LAN {
+			if local := lanAddress(); local != "" {
+				host = local
+			}
 		}
 		address := "http://" + net.JoinHostPort(host, strconv.Itoa(config.Port)) + "/monitor"
 		if config.PublicURL != "" {
 			address, _ = monitor.Address(config.PublicURL)
 		}
-		card().Style(s.Padding(16), s.Gap(10)).Children(func() {
-			ui.Text(address).Style(s.FontFeatures("tnum"), s.FontWeight(550))
+		monitorPanel(tr("正在共享"), func() {
+			btn(tr("停止共享")).OnClick(func() { a.saveMonitor(false, false) })
+		}, func() {
+			ui.Text(address).Style(s.FontFeatures("tnum"), s.FontWeight(550), s.SingleLine(true), s.Ellipsis("…")).Tooltip(address)
 			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
 				copyMonitor(tr("复制地址"), address)
 				copyMonitor(tr("复制只读密钥"), config.ReadKey)
@@ -374,47 +429,79 @@ func (a *app) monitorSharing(compact bool) {
 					copyMonitor(tr("复制操作密钥"), config.WriteKey)
 				}
 			})
-			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			monitorRule()
+			monitorItem(func() { label(tr("画面共享")) }, func() {
 				a.monitorCapture(monitor.Window, tr("窗口画面"), tr("共享窗口或选区"), tr("停止窗口共享"))
 				a.monitorCapture(monitor.Camera, tr("摄像头画面"), tr("共享摄像头"), tr("停止摄像头共享"))
 			})
 		})
 	}
-	group(tr("共享设置"), compact,
-		row{title: tr("设备名称"), control: func() { textInput(&view.name, "ScriptBoard").Style(s.Width(170)) }},
-		row{title: tr("服务端口"), control: func() { textInput(&view.port, "9889").Style(s.Width(90)) }},
-		row{title: tr("公开地址"), stack: true, control: func() { textInput(&view.public, "https://example.org/monitor").Style(s.Width(s.Fill)) }},
-		row{title: tr("局域网访问"), note: tr("关闭时只接受本机连接，可配合 HTTPS 反向代理。"), control: func() { sw(&view.lan, a.bump) }},
-		row{title: tr("局域网发现"), note: tr("只广播设备名称和端口，不发送密钥和共享内容。"), control: func() { sw(&view.advertise, a.bump).Disabled(!view.lan) }},
-		row{title: tr("允许远程操作"), note: tr("仅操作密钥可提交已声明的动作和参数。"), control: func() { sw(&view.write, a.bump) }},
-	)
-	ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
-		btn(tr("保存并启用")).Disabled(a.set.Offline).OnClick(func() { a.saveMonitor(true, false) })
-		if config.Enabled {
+	monitorPanel(tr("共享设置"), func() {
+		if a.set.Offline {
+			hint(tr("离线模式"))
+		}
+		if config.Enabled && view.service == nil {
 			btn(tr("停止共享")).OnClick(func() { a.saveMonitor(false, false) })
-			btn(tr("重置密钥")).OnClick(func() { a.saveMonitor(true, true) })
+		}
+	}, func() {
+		ui.Row().Style(s.Gap(gapItem), s.Wrap(true), s.Align(s.End)).Children(func() {
+			monitorField(tr("设备名称"), 156, 1, func() ui.Element {
+				return textInput(&view.name, "ScriptBoard").Key("monitor-name")
+			})
+			monitorField(tr("服务端口"), 120, 0, func() ui.Element {
+				return textInput(&view.port, "9889").Key("monitor-port")
+			})
+			monitorField(tr("公开地址（可选）"), 268, 2, func() ui.Element {
+				return textInput(&view.public, "https://example.org/monitor").Key("monitor-public")
+			})
+		})
+		a.monitorSwitch(tr("局域网访问"), tr("关闭时只接受本机连接，可配合 HTTPS 反向代理。"), &view.lan, false)
+		a.monitorSwitch(tr("局域网发现"), tr("只广播设备名称和端口，不发送密钥和共享内容。"), &view.advertise, !view.lan)
+		a.monitorSwitch(tr("允许远程操作"), tr("仅操作密钥可提交已声明的动作和参数。"), &view.write, false)
+		monitorRule()
+		if view.serviceError != "" {
+			hint(view.serviceError).Style(s.TextColor(pal().up))
+		}
+		ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(func() {
+			if config.Enabled {
+				btn(tr("重置密钥")).OnClick(func() { a.saveMonitor(true, true) })
+			}
+			save := tr("保存并启用")
+			if view.service != nil {
+				save = tr("保存")
+			}
+			btn(save).Disabled(a.set.Offline).OnClick(func() { a.saveMonitor(true, false) })
+		})
+	})
+	a.monitorLocalItems()
+}
+
+func (a *app) monitorLocalItems() {
+	view := &a.monitor
+	monitorPanel(tr("共享内容"), func() {
+		btn(tr("刷新")).Disabled(view.busy).OnClick(func() { a.monitorLoad("reload", "") })
+	}, func() {
+		hint(tr("将本地脚本的状态写入 state.json，操作请求会写入同目录的 reply.json。")).Style(s.LineHeight(1.4))
+		ui.Row().Style(s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
+			monitorField(tr("共享 ID"), 140, 1, func() ui.Element {
+				return textInput(&view.shareID, "build-01").Key("monitor-share-id")
+			})
+			btn(tr("新建共享")).Disabled(view.busy).OnClick(func() { a.monitorLoad("create", strings.TrimSpace(view.shareID)) })
+		})
+		for _, state := range view.local.Monitors {
+			monitorRule()
+			path, _, _ := view.folder.Paths(state.ID)
+			monitorItem(func() { monitorTitle(state) }, func() {
+				copyMonitor(tr("复制路径"), path)
+				if view.removing == state.ID {
+					btn(tr("取消")).OnClick(func() { view.removing = ""; a.bump() })
+					btn(tr("确认删除")).Disabled(view.busy).OnClick(func() { view.removing = ""; a.monitorLoad("remove", state.ID) })
+				} else {
+					btn(tr("删除")).Disabled(view.busy).OnClick(func() { view.removing = state.ID; a.bump() })
+				}
+			})
 		}
 	})
-	sectionTitle(tr("共享内容"))
-	hint(tr("将本地脚本的状态写入 state.json，操作请求会写入同目录的 reply.json。"))
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-		textInput(&view.shareID, "build-01").Style(s.Grow(1), s.MinWidth(100))
-		btn(tr("新建共享")).Disabled(view.busy).OnClick(func() { a.monitorLoad("create", strings.TrimSpace(view.shareID)) })
-		btn(tr("刷新")).Disabled(view.busy).OnClick(func() { a.monitorLoad("reload", "") })
-	})
-	for _, state := range view.local.Monitors {
-		path, _, _ := view.folder.Paths(state.ID)
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			monitorTitle(state)
-			copyMonitor(tr("复制路径"), path)
-			if view.removing == state.ID {
-				btn(tr("取消")).OnClick(func() { view.removing = ""; a.bump() })
-				btn(tr("确认删除")).Disabled(view.busy).OnClick(func() { view.removing = ""; a.monitorLoad("remove", state.ID) })
-			} else {
-				btn(tr("删除")).Disabled(view.busy).OnClick(func() { view.removing = state.ID; a.bump() })
-			}
-		})
-	}
 }
 
 func copyMonitor(title, value string) {

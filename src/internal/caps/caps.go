@@ -80,17 +80,18 @@ const (
 	// Key: it needs a key or token of a service that the user enters.
 	Key           = "key"
 	Notifications = "notifications"
+	CameraPreview = "camera-preview"
 )
 
 // Needs lists every valid need, in the order the interface shows them.
-var Needs = []string{Network, Files, Exec, Key, Notifications}
+var Needs = []string{Network, Files, Exec, Key, Notifications, CameraPreview}
 
 // DesktopOnly are the needs a phone cannot meet.
-var DesktopOnly = map[string]bool{Files: true, Exec: true, Notifications: true}
+var DesktopOnly = map[string]bool{Files: true, Exec: true, Notifications: true, CameraPreview: true}
 
 // Sensitive are the needs that reach beyond the app: a script that is not built
 // in may use them only after the user allows it.
-var Sensitive = map[string]bool{Files: true, Exec: true, Key: true, Notifications: true}
+var Sensitive = map[string]bool{Files: true, Exec: true, Key: true, Notifications: true, CameraPreview: true}
 
 var current atomic.Value
 

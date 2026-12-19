@@ -42,6 +42,7 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 ```xml
 <bar protocol-version="0" version="1.0.0" id="demo-nav-map"
      title="节点时钟" category="life" icon="globe"
+     platforms="desktop,mobile"
      refresh="30s" material="glass">
   <script><![CDATA[
     const NODES = [
@@ -122,11 +123,20 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 </bar>
 ```
 
+`.bar` 组件可用根节点 `platforms="macos"` 等属性声明适用平台，与 JS `meta().platforms`
+使用同一组词：`desktop`、`mobile`、`macos`、`windows`、`linux`、`android`、`ios`。
+依赖本机摄像头预览的组件同时声明 `<permissions><camera-preview /></permissions>`；
+社区组件安装后会显示适用平台和权限，并在首次使用前要求单独授权。
+
 ---
 
 ### 2.3 面板高度与图片过渡
 
-列表展开、收起或换页时，可以让菜单栏和悬浮栏弹窗跟随内容调整高度。把范围写在 `panel` 根节点上，单位为 DIP。
+普通菜单只需声明内容和宽度，例如 `panel: h("Column", { preferredWidth: 332, padding: 12 }, ...rows)`。菜单栏和悬浮栏弹窗会在内容更新或换页后重新测量，默认最多显示 512 DIP，超出部分在面板内滚动。屏幕可用空间更小时，以可用空间为准。
+
+根节点使用 `fill`、`fillHeight`、正数 `grow` 或面板内含 `Scroll` 时，宿主保留原有布局策略。需要由宿主测量这类面板时，可显式设置 `dynamicHeight: true`。希望沿用宿主原有默认高度时，可设 `dynamicHeight: false`。
+
+需要自定义范围时，在 `panel` 根节点声明上下限，单位为 DIP。
 
 ```js
 panel: h("Column", {
@@ -140,7 +150,7 @@ panel: h("Column", {
 ```
 
 - 内容不足 120 时保留最小高度，超过 480 时在面板内滚动。上下限可单独设置，窗口还受屏幕可用空间限制。下限大于上限时按下限处理。
-- 未指定数值 `preferredHeight` 时，任一正数上下限或 `preferredHeight: "auto"` 都会启用动态高度。明确设置 `dynamicHeight: true` 时，数值 `preferredHeight` 只用于初始尺寸。`stableSize: true` 优先保持固定高度。
+- 未指定数值 `preferredHeight` 时，任一正数上下限或 `preferredHeight: "auto"` 都会启用动态高度。显式启用动态高度后，512 DIP 的默认上限不再生效，可用 `maxHeight` 指定上限。搭配 `dynamicHeight: true` 时，数值 `preferredHeight` 只用于初始尺寸。`stableSize: true` 优先保持固定高度。
 - `$ui.navStack` 的选项和页面描述对象都接受这三个属性。同名选项以 `navStack` 的设置为准。子节点上的 `minHeight` 和 `maxHeight` 只影响该节点。
 - `bar_check`、`bar_run` 和 `bar_preview` 返回 `panelSize`。用 `bar_preview` 的 `measuredHeight` 查看实际预览高度，不含外侧留白。
 

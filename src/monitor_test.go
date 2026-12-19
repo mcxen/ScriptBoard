@@ -1,12 +1,15 @@
 package main
 
 import (
+	"net"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/monitor"
 )
@@ -28,8 +31,19 @@ func TestMonitorDeviceThroughBar(t *testing.T) {
 	settle(tester)
 	click(t, tester, "设备")
 	requireText(t, tester, "搜索局域网")
-	hostApp.monitor.address = server.URL
-	hostApp.monitor.key = config.WriteKey
+	hostApp.monitor.found = []monitor.Device{{Name: config.Name, Address: server.URL}}
+	hostApp.monitor.key = "previous-key"
+	hostApp.bump()
+	click(t, tester, "填入地址")
+	if hostApp.monitor.address != server.URL || hostApp.monitor.key != "" {
+		t.Fatal("selecting a discovered device must fill the address and clear the previous key")
+	}
+	token, ok := tester.AccessByRole(ui.RoleTextField, "访问密钥")
+	if !ok || !token.Password {
+		t.Fatal("missing masked access key")
+	}
+	tester.ClickAt(token.Bounds.Center())
+	tester.Type(config.WriteKey)
 	click(t, tester, "连接")
 	requireText(t, tester, state.Title)
 	savePNG(t, tester, "monitor-devices")
@@ -117,6 +131,9 @@ func TestMonitorPageSettings(t *testing.T) {
 	click(t, tester, "新建共享")
 	requireText(t, tester, "复制路径")
 	savePNG(t, tester, "monitor-sharing")
+	click(t, tester, "删除")
+	click(t, tester, "取消")
+	requireText(t, tester, "复制路径")
 	defer setLang(langZH)
 	setLang(langEN)
 	settle(tester)
@@ -124,4 +141,91 @@ func TestMonitorPageSettings(t *testing.T) {
 	tester.Resize(390, 844)
 	settle(tester)
 	savePNG(t, tester, "monitor-phone")
+}
+
+func TestMonitorFormLayout(t *testing.T) {
+	host := newTestApp(t)
+	tester := ui.NewTester(host.view, 1120, 840)
+	click(t, tester, "设备")
+	bounds := func(name string) ui.Rect {
+		t.Helper()
+		field, ok := tester.AccessByRole(ui.RoleTextField, tr(name))
+		if !ok || field.Offscreen {
+			t.Fatalf("missing field %q", name)
+		}
+		return field.Bounds
+	}
+	address, token := bounds("服务地址"), bounds("访问密钥")
+	if address.Y != token.Y || address.X+address.W >= token.X {
+		t.Fatalf("desktop connection fields overlap or wrap: %v %v", address, token)
+	}
+	tester.Resize(390, 844)
+	settle(tester)
+	address, token = bounds("服务地址"), bounds("访问密钥")
+	if address.Y+address.H >= token.Y || address.W != token.W || address.W < 300 {
+		t.Fatalf("compact connection fields should stack: %v %v", address, token)
+	}
+	savePNG(t, tester, "monitor-connect-phone")
+	click(t, tester, "本机共享")
+	defer setLang(langZH)
+	for _, language := range []string{langZH, langEN, langJA, langRU} {
+		setLang(language)
+		for _, width := range []int{1120, 760, 390, 320} {
+			tester.Resize(float32(width), 844)
+			settle(tester)
+			name, port, public := bounds("设备名称"), bounds("服务端口"), bounds("公开地址（可选）")
+			if public.W < 240 || public.X+public.W > float32(width)-16 {
+				t.Errorf("%s %d: public address clipped: %v", language, width, public)
+			}
+			if width == 1120 && (name.Y != port.Y || port.Y != public.Y || port.X+port.W >= public.X) {
+				t.Errorf("%s: desktop fields should align: %v %v %v", language, name, port, public)
+			}
+			if width <= 760 && (public.Y < port.Y+port.H || public.X != name.X) {
+				t.Errorf("%s %d: public address should have its own row: %v %v %v", language, width, name, port, public)
+			}
+		}
+	}
+}
+
+func TestMonitorActiveSharing(t *testing.T) {
+	host := newTestApp(t)
+	host.set.Offline = false
+	host.persistSettings()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.monitor.port = strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	listener.Close()
+	defer func() { host.monitor.service.Close() }()
+	tester := ui.NewTester(host.view, 1120, 900)
+	tester.SetDark(true)
+	click(t, tester, "设备")
+	click(t, tester, "本机共享")
+	public, ok := tester.AccessByRole(ui.RoleTextField, "公开地址（可选）")
+	if !ok {
+		t.Fatal("missing public address")
+	}
+	tester.ClickAt(public.Bounds.Center())
+	tester.Type("https://example.org/monitor")
+	remote, ok := tester.AccessByRole(ui.RoleSwitch, "允许远程操作")
+	if !ok {
+		t.Fatal("missing remote control switch")
+	}
+	tester.ClickAt(remote.Bounds.Center())
+	settle(tester)
+	if !host.monitor.write {
+		t.Fatal("remote control switch did not enable writes")
+	}
+	click(t, tester, "保存并启用")
+	requireText(t, tester, "正在共享")
+	requireText(t, tester, "复制操作密钥")
+	requireText(t, tester, "共享摄像头")
+	if host.monitor.config.PublicURL != "https://example.org/monitor" {
+		t.Fatal("lost public address after changing remote permissions")
+	}
+	savePNG(t, tester, "monitor-active-dark")
+	click(t, tester, "停止共享")
+	absent(t, tester, "复制操作密钥", "共享摄像头")
+	requireText(t, tester, "保存并启用")
 }

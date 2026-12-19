@@ -145,7 +145,9 @@ tray: {
 
 ## 3.6. Panel Height & Image Transitions
 
-For a menu that grows and shrinks with its content, use §panel: h("Column", { dynamicHeight: true, minHeight: 120, maxHeight: 480, padding: 12 }, ...rows)§. The menu scrolls above the limit. Each bound is optional and measured in DIPs. The minimum wins if the bounds conflict. Nested bounds affect only their own element.
+Plain menus such as §panel: h("Column", { preferredWidth: 332, padding: 12 }, ...rows)§ automatically fit their content up to 512 DIPs and scroll beyond that. The available display area can further limit the window. A root with §fill§, §fillHeight§ or positive §grow§, or a panel containing §Scroll§, keeps its existing layout unless you request dynamic sizing. Set §dynamicHeight: false§ to keep the host's default height.
+
+To choose your own limits, use §panel: h("Column", { dynamicHeight: true, minHeight: 120, maxHeight: 480, padding: 12 }, ...rows)§. Explicit dynamic sizing replaces the default 512 DIP cap. Each bound is optional and measured in DIPs. The minimum wins if the bounds conflict. Nested bounds affect only their own element.
 
 §$ui.navStack§ accepts these settings on a page descriptor or in the stack options, with stack options taking precedence. A positive bound without a numeric §preferredHeight§, or §preferredHeight: "auto"§, enables dynamic height. With §dynamicHeight: true§ a numeric §preferredHeight§ only sets the initial size. §stableSize: true§ takes priority and keeps the height fixed.
 

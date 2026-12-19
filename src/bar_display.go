@@ -259,6 +259,17 @@ func (a *app) openTrayPanelWindow(id string, t *mygo.Tray, pref string, panelW, 
 	return a.openTrayPanelWindowWithMaterial(id, t, pref, view, "popover", func(barViewport) { build() })
 }
 
+func (display displayInfo) panelHeight(height int) int {
+	available := display.WorkArea.Height
+	if available <= 0 {
+		available = display.Bounds.Height
+	}
+	if available > 14 {
+		height = min(height, available-14)
+	}
+	return max(1, height)
+}
+
 func panelHeightUpdater(initial int, apply func(int)) func(int) {
 	current, pending := initial, initial
 	queued := false
@@ -342,17 +353,11 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 	vib := barMaterialVibrancy(material)
 	var win *mygo.Window
 	panelBounds := func(height int) mygo.Rectangle {
-		available := target.WorkArea.Height
-		if available <= 0 {
-			available = target.Bounds.Height
-		}
-		if available > 14 {
-			height = min(height, available-14)
-		}
 		_, _, pos := resolveTargetDisplay(displays, pref, cursor, trayBounds, view.width, height)
 		return mygo.Rectangle{X: pos.X, Y: pos.Y, Width: view.width, Height: height}
 	}
-	view.resize = panelHeightUpdater(view.height, func(height int) {
+	view.height = target.panelHeight(view.height)
+	resize := panelHeightUpdater(view.height, func(height int) {
 		if win == nil || a.barFlyouts[id] != win {
 			return
 		}
@@ -362,6 +367,7 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 		}
 		win.SetBounds(panelBounds(height))
 	})
+	view.resize = func(height int) { resize(target.panelHeight(height)) }
 	if useAnchoredFlyout {
 		win = mygo.NewFlyout(trayFlyoutOptions(t, view.width, view.height, vib, func() { build(view) }))
 		win.OnClosed(func() {

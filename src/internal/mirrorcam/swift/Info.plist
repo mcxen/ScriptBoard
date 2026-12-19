@@ -1,0 +1,6 @@
+<plist version="1.0">
+<dict>
+    <key>NSCameraUsageDescription</key>
+    <string>化妆镜使用相机在本机显示实时镜像，关闭面板后停止。Mirror shows a local live preview while the panel is open.</string>
+</dict>
+</plist>

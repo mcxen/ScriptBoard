@@ -331,8 +331,6 @@ func barUITheme(th Theme) *ui.Theme {
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
 	Width         float32
-	PanelHeight   float32
-	StableSize    bool
 	OnPanelHeight func(int)
 	Frameless     bool
 	KeyPrefix     string
@@ -417,21 +415,20 @@ func (o RenderOptions) fireActionArg(actionID string, arg any) {
 // RenderPanel renders snap.Panel (or snap.Error / loading placeholder) inside
 // a rounded menubar panel card.
 func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
+	return PanelSizing(snap).Render(snap, th, opts)
+}
+
+func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 	width := opts.Width
 	if width <= 0 {
 		width = 300
 	}
-	size := PanelSizing(snap)
 	if size.Width > 0 && opts.Width <= 0 {
 		width = size.Width
 	}
 	prefH := size.CardHeight()
-	stable := opts.StableSize || size.Stable
-	if opts.PanelHeight > 0 {
-		prefH = size.ClampHeight(opts.PanelHeight)
-	}
 	panel := size.Content(snap.Panel)
-	dynamic := size.DynamicHeight && !stable
+	dynamic := size.DynamicHeight
 	surface := th.Surface
 	borderCol := th.Border
 	mat := strings.ToLower(strings.TrimSpace(opts.Material))
@@ -510,8 +507,7 @@ func RenderPanel(snap bar.Snapshot, th Theme, opts RenderOptions) ui.Element {
 			})
 		}
 		if snap.Panel != nil {
-			needsScroll := size.Bounded() && !HasScrollNode(panel) && !NodeFillsHeight(panel)
-			if dynamic || prefH > 0 && (stable || needsScroll) {
+			if dynamic || prefH > 0 && (size.Stable || size.Bounded()) && size.NeedsOuterScroll(panel) {
 				scroll()
 			} else {
 				renderNodeWith(panel, th, opts, st)
@@ -2267,6 +2263,8 @@ func PropBool(m map[string]any, key string, fallback bool) bool {
 	return b
 }
 
+const DefaultPanelHeight = 512
+
 type PanelSize struct {
 	Width         float32 `json:"width"`
 	Height        float32 `json:"height"`
@@ -2280,12 +2278,23 @@ func (size PanelSize) Bounded() bool {
 	return size.MinHeight > 0 || size.MaxHeight > 0
 }
 
+func (size PanelSize) NeedsOuterScroll(panel *bar.Node) bool {
+	return !size.DynamicHeight && (size.Stable || panel != nil && !NodeFillsHeight(panel) && !HasScrollNode(panel))
+}
+
+func (size PanelSize) InitialHeight(fallback int) float32 {
+	if size.Height > 0 {
+		return size.Height
+	}
+	return size.ClampHeight(float32(fallback))
+}
+
 func (size PanelSize) CardHeight() float32 {
 	if size.DynamicHeight {
 		return 0
 	}
-	if size.Height == 0 && (size.Stable || size.Bounded()) {
-		return size.ClampHeight(512)
+	if size.Stable || size.Bounded() {
+		return size.InitialHeight(DefaultPanelHeight)
 	}
 	return size.Height
 }
@@ -2317,7 +2326,17 @@ func (size PanelSize) ClampHeight(height float32) float32 {
 }
 
 func PanelSizing(snap bar.Snapshot) PanelSize {
-	return NodeSizing(snap.Panel)
+	panel := snap.Panel
+	size := NodeSizing(panel)
+	if panel == nil || size.Stable || size.Height > 0 || size.DynamicHeight || size.Bounded() {
+		return size
+	}
+	grow, _ := PropFloat(panel.Props, "grow")
+	if PropBool(panel.Props, "dynamicHeight", true) && !NodeFillsHeight(panel) && grow <= 0 && !HasScrollNode(panel) {
+		size.DynamicHeight = true
+		size.MaxHeight = DefaultPanelHeight
+	}
+	return size
 }
 
 func NodeSizing(node *bar.Node) PanelSize {

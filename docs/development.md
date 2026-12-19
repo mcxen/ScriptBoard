@@ -261,6 +261,7 @@ export function meta() {
 - **权限隔离**：`files`、`exec`、`key` 属于敏感能力，非内置脚本须经用户在编辑页逐项授权后方可运行，且可随时撤销。
 - **沙箱约束**：脚本不直接访问网络或文件系统，取数由宿主完成并自动缓存；单次执行超过 3 秒或内存超过 16 MB 会被强制中断。
 - **平台模拟**：开发时可通过 `SCRIPTBOARD_OS=windows` 或 `SCRIPTBOARD_PLATFORM=mobile` 模拟目标平台规则。
+- **`.bar` 平台与本机能力**：`.bar` 根节点使用 `platforms="macos"` 等属性声明平台；需要相机时声明 `<permissions><camera-preview /></permissions>`。它与 JS `meta().platforms` / `needs` 走统一能力契约，社区组件的本机摄像头预览必须由用户单独授权。
 
 ---
 

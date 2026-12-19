@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +37,9 @@ func (a *app) ensureBuiltinBars() error {
 		{src: bar.BuiltinPingBar, home: !isMobile()},
 		{src: bar.BuiltinRhythmBar, home: false},
 	}
+	if runtime.GOOS == "darwin" {
+		defs = append(defs, builtinDef{src: bar.BuiltinMirrorBar})
+	}
 	for _, d := range defs {
 		spec, err := bar.Parse(d.src)
 		if err != nil {
@@ -56,11 +61,17 @@ func (a *app) ensureBuiltinBars() error {
 				sc.Name = spec.Title
 				changed = true
 			}
-			// Auto-upgrade unmodified shipped sb-rhythm v1.0.0 to v1.1.0 (obsidian translucent HUD redesign).
-			if sc.ID == "sb-rhythm" && sc.Origin == store.OriginBuiltin && strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`) {
-				sc.Source = d.src
-				sc.Name = spec.Title
-				changed = true
+			if sc.ID == "sb-rhythm" && sc.Origin == store.OriginBuiltin {
+				const rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
+				switch {
+				case strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`):
+					sc.Source = d.src
+					sc.Name = spec.Title
+					changed = true
+				case fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source))) == rhythm110Digest:
+					sc.Source = d.src
+					changed = true
+				}
 			}
 			if changed {
 				if err := a.store.SaveScript(sc); err != nil {
@@ -175,9 +186,13 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 		Icon:        barIconName(sp.Icon),
 		Version:     sp.Version,
 		Description: sp.Description,
+		Platforms:   sp.Platforms,
 	}
 	if sp.NotificationPerm {
-		meta.Needs = []string{caps.Notifications}
+		meta.Needs = append(meta.Needs, caps.Notifications)
+	}
+	if sp.CameraPreviewPerm {
+		meta.Needs = append(meta.Needs, caps.CameraPreview)
 	}
 	return meta
 }

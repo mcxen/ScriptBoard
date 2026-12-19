@@ -14,6 +14,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/store"
 )
 
@@ -326,18 +327,41 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 		return
 	}
 
-	view := newBarViewport(a.barInsts[id], 512)
+	view := newBarViewport(a.barInsts[id], barui.DefaultPanelHeight)
 	material := ""
 	if inst := a.barInsts[id]; inst != nil {
 		material = inst.Spec().Material
 	}
 
 	pl := a.barPlacement(id)
+	script, _ := a.store.Script(id)
+	mirror := isBuiltinMirror(script)
+	var grantCamera func()
+	if mirror && !a.granted(script, caps.CameraPreview) {
+		grantCamera = func() {
+			a.setGrant(id, caps.CameraPreview, true)
+			if panel := a.barFlyouts[id]; panel != nil {
+				panel.Close()
+			}
+			a.pushToast(tr("已授权本机摄像头预览，请重新打开化妆镜"), "", "success", "", nil)
+		}
+	}
+	if mirror {
+		view = a.mirrorViewport()
+	}
 	if a.barFlyoutActive == nil {
 		a.barFlyoutActive = map[string]bool{}
 	}
 	a.barFlyoutActive[id] = barMaterialVibrancy(material) != mygo.VibrancyNone
 	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, view, material, func(view barViewport) {
+		if mirror {
+			mirrorFlyout(func() {
+				if panel := a.barFlyouts[id]; panel != nil {
+					panel.Close()
+				}
+			}, grantCamera)
+			return
+		}
 		a.barFlyoutView(id, view, nil)
 	})
 }
@@ -415,9 +439,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			dark = true
 		}
 		snap := inst.Snapshot()
-		size := barui.PanelSizing(snap)
-		isStable := view.stable || size.Stable
-		outerScroll := !size.DynamicHeight && (isStable || (snap.Panel != nil && !barui.HasScrollNode(snap.Panel) && !barui.NodeFillsHeight(snap.Panel)))
+		size := view.panelSizing(snap)
 		return flyoutShellKey{
 			skin:        sk,
 			mode:        mode,
@@ -426,8 +448,8 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			dark:        dark,
 			material:    mat,
 			hasPanel:    snap.Panel != nil,
-			stable:      isStable || size.Bounded(),
-			outerScroll: outerScroll,
+			stable:      size.Stable || size.Bounded(),
+			outerScroll: size.NeedsOuterScroll(snap.Panel),
 			pageKey:     barui.PanelPageKey(snap),
 		}
 	}, func(k flyoutShellKey) {

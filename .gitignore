@@ -1,5 +1,6 @@
 /build/
 /.mygo/
+/src/internal/mirrorcam/swift/.build/
 mygo_windows_*.syso
 bin/
 .dev.vars

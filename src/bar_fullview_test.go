@@ -1,13 +1,77 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 )
+
+func TestRhythmFlyoutHeight(t *testing.T) {
+	board := newTestApp(t)
+	t.Cleanup(board.closeBarInstances)
+	script, _ := board.store.Script("sb-rhythm")
+	inst, spec, err := board.ensureBarInstance(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("Rhythm did not settle")
+	}
+	view := newBarViewport(inst, 512)
+	for _, vibrant := range []bool{true, false} {
+		measured := 0
+		view.resize = func(height int) { measured = height }
+		tester := ui.NewTester(func() {
+			board.barRenderFlyout(inst.Snapshot(), barui.ThemeFor(true, vibrant), view, spec.Material, "barui:sb-rhythm:flyout", inst)
+		}, float32(view.width), 512)
+		settle(tester)
+		if measured <= 0 || measured >= 512 {
+			t.Fatalf("vibrancy=%v: expected content height below 512, got %d", vibrant, measured)
+		}
+		height := measured
+		tester.Resize(float32(view.width), float32(height))
+		settle(tester)
+		scroll := board.scrollState("barui:sb-rhythm:flyout:panel")
+		if measured != height || scroll.MaxY() > 0 {
+			t.Fatalf("vibrancy=%v: panel did not fit after resizing to %d", vibrant, height)
+		}
+		tester.Resize(float32(view.width), float32(height-2))
+		settle(tester)
+		if scroll.MaxY() == 0 {
+			t.Fatalf("vibrancy=%v: panel had at least 2 points of unused height", vibrant)
+		}
+	}
+}
+
+func TestRhythmBuiltinUpgrade(t *testing.T) {
+	board := newTestApp(t)
+	script, _ := board.store.Script("sb-rhythm")
+	previous := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.1"`, `version="1.1.0"`, 1)
+	previous = strings.Replace(previous, "        preferredHeight: 387,\n        dynamicHeight: true,\n", "", 1)
+	for _, source := range []string{previous, strings.Replace(previous, "Daily rhythm", "My rhythm", 1)} {
+		script.Source = source
+		script.Name = "My Rhythm"
+		if err := board.store.SaveScript(script); err != nil {
+			t.Fatal(err)
+		}
+		if err := board.ensureBuiltinBars(); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := board.store.Script(script.ID)
+		want := source
+		if source == previous {
+			want = bar.BuiltinRhythmBar
+		}
+		if got.Source != want || got.Name != script.Name {
+			t.Fatalf("unexpected Rhythm upgrade result for customized=%v", source != previous)
+		}
+	}
+}
 
 func waitForText(t *testing.T, tt *ui.Tester, want string) {
 	t.Helper()

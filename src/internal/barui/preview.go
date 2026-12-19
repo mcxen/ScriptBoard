@@ -119,7 +119,7 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	view := func() {
 		ui.Current().DisableAnimations()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
-			card := RenderPanel(snap, th, RenderOptions{
+			card := size.Render(snap, th, RenderOptions{
 				Width:         float32(panelW),
 				Material:      opts.Material,
 				LoadingText:   opts.LoadingText,

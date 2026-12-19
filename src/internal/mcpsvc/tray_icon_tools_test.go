@@ -98,6 +98,34 @@ func TestBarToolsReportDynamicPanelSize(t *testing.T) {
 	}
 }
 
+func TestBarToolsInferPanelHeight(t *testing.T) {
+	srv := Server{DataDir: t.TempDir()}
+	for _, tool := range []string{"bar_check", "bar_run", "bar_preview"} {
+		out, failed := callMCPTool(t, srv, tool, map[string]any{
+			"source": demoTrayIconBarXML, "offline": true, "outputDir": t.TempDir(), "theme": "light",
+		})
+		if failed {
+			t.Fatalf("%s failed: %s", tool, out)
+		}
+		var result struct {
+			PanelSize struct {
+				DynamicHeight bool
+				MaxHeight     int
+			}
+			MeasuredHeight int
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		if !result.PanelSize.DynamicHeight || result.PanelSize.MaxHeight != 512 {
+			t.Errorf("%s panelSize: %+v", tool, result.PanelSize)
+		}
+		if tool == "bar_preview" && (result.MeasuredHeight <= 0 || result.MeasuredHeight >= result.PanelSize.MaxHeight) {
+			t.Errorf("unexpected preview height %d", result.MeasuredHeight)
+		}
+	}
+}
+
 func TestBarCheckReportsStablePanelSize(t *testing.T) {
 	srv := Server{DataDir: t.TempDir()}
 	const source = `<bar id="stable-demo" title="Stable Demo" version="1.0.0" category="developer" icon="panel-top">

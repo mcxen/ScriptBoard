@@ -107,6 +107,8 @@ func needLabel(need string) string {
 		return tr("需要密钥")
 	case caps.Notifications:
 		return tr("系统通知")
+	case caps.CameraPreview:
+		return tr("本机摄像头预览")
 	}
 	return need
 }

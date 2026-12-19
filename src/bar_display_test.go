@@ -6,7 +6,33 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+
+	"scriptboard/src/internal/bar"
 )
+
+func TestTrayPanelHeightLimits(t *testing.T) {
+	display := displayInfo{Bounds: mygo.Rectangle{Height: 720}, WorkArea: mygo.Rectangle{Height: 480}}
+	if display.panelHeight(900) != 466 || display.panelHeight(320) != 320 {
+		t.Fatal("tray height must fit the work area without stretching short panels")
+	}
+	display.WorkArea.Height = 0
+	if display.panelHeight(900) != 706 {
+		t.Fatal("missing work area should fall back to screen bounds")
+	}
+	display.Bounds.Height = 0
+	if display.panelHeight(900) != 900 || display.panelHeight(0) != 1 {
+		t.Fatal("invalid display metrics should preserve a positive height")
+	}
+}
+
+func TestStableFlyoutKeepsHeightOnImplicitPage(t *testing.T) {
+	view := barViewport{width: 320, height: 580, stable: true}
+	panel := &bar.Node{Type: "Column"}
+	size := view.panelSizing(bar.Snapshot{Panel: panel})
+	if size.DynamicHeight || !size.NeedsOuterScroll(panel) || size.CardHeight() != 580 {
+		t.Fatalf("stable viewport lost its height on page change: %+v", size)
+	}
+}
 
 func TestResolveTargetDisplayBuiltInAndExternal(t *testing.T) {
 	internal := displayInfo{

@@ -33,6 +33,7 @@ type Widget struct {
 	Version        string   `json:"version"`
 	Author         string   `json:"author"`
 	Category       string   `json:"category"`
+	Platforms      []string `json:"platforms,omitempty"`
 	Icon           string   `json:"icon"`
 	Description    string   `json:"description"`
 	Permissions    []string `json:"permissions,omitempty"`

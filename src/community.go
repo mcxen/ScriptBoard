@@ -709,12 +709,46 @@ func categoryLabel(key string) string {
 	return tr("其他")
 }
 
+func communityPlatformLabel(platforms []string) string {
+	if len(platforms) == 0 {
+		return ""
+	}
+	if len(platforms) == 1 {
+		switch platforms[0] {
+		case "desktop":
+			return tr("仅电脑")
+		case "mobile":
+			return tr("仅手机")
+		case "macos":
+			return "仅 macOS"
+		case "windows":
+			return "仅 Windows"
+		case "linux":
+			return "仅 Linux"
+		case "android":
+			return "仅 Android"
+		case "ios":
+			return "仅 iOS"
+		}
+	}
+	names := make([]string, 0, len(platforms))
+	for _, platform := range platforms {
+		names = append(names, map[string]string{
+			"desktop": "电脑", "mobile": "手机", "macos": "macOS",
+			"windows": "Windows", "linux": "Linux", "android": "Android", "ios": "iOS",
+		}[platform])
+	}
+	return tr("仅 ") + strings.Join(names, "、")
+}
+
 func permissionLabel(perm string) (label string, danger bool) {
 	switch strings.ToLower(perm) {
 	case "network":
 		return tr("联网"), false
 	case "notifications":
 		return tr("系统通知"), false
+	case "camera-preview", "camera":
+		return tr("本机摄像头预览"), true
 	case "shell", "exec":
 		return tr("本地命令"), true
 	case "files":
@@ -985,6 +1019,9 @@ func (a *app) communityCard(w community.Widget, width float32) {
 							sub = "v" + w.Version + " · " + sub
 						}
 						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
+						if label := communityPlatformLabel(w.Platforms); label != "" {
+							hint(label)
+						}
 					})
 					chip(kindTag, p.accent, p.accentSoft)
 				})
@@ -1001,6 +1038,9 @@ func (a *app) communityCard(w community.Widget, width float32) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				chip(categoryLabel(w.Category), p.muted, p.chip)
+				if label := communityPlatformLabel(w.Platforms); label != "" {
+					chip(label, p.warn, p.warn.Alpha(0.14))
+				}
 				for _, perm := range w.Permissions {
 					lbl, danger := permissionLabel(perm)
 					if danger {
@@ -1184,6 +1224,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						chip(kindTag, p.accent, p.accentSoft)
 					}
 					chip(categoryLabel(m.Category), p.muted, p.chip)
+					if label := communityPlatformLabel(m.Platforms); label != "" {
+						chip(label, p.warn, p.warn.Alpha(0.14))
+					}
 					chip(tr("本机已缓存"), p.down, p.down.Alpha(0.14))
 				})
 
@@ -1792,6 +1835,9 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 	b.WriteString("| --- | --- |\n")
 	fmt.Fprintf(&b, "| %s | `%s` |\n", tr("类型"), escapeMDCell(kind))
 	fmt.Fprintf(&b, "| %s | %s |\n", tr("分类"), escapeMDCell(categoryLabel(m.Category)))
+	if label := communityPlatformLabel(m.Platforms); label != "" {
+		fmt.Fprintf(&b, "| %s | %s |\n", tr("适用平台"), escapeMDCell(label))
+	}
 	fmt.Fprintf(&b, "| %s | `v%s` |\n", tr("版本"), escapeMDCell(ver))
 	fmt.Fprintf(&b, "| %s | %s |\n", tr("作者"), escapeMDCell(author))
 

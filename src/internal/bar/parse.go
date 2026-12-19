@@ -19,30 +19,32 @@ import (
 
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
-	source           string
-	ProtocolVersion  string      `json:"protocolVersion,omitempty"`
-	Version          string      `json:"version,omitempty"`
-	ID               string      `json:"id"`
-	Title            string      `json:"title"`
-	Category         string      `json:"category,omitempty"`
-	Icon             string      `json:"icon,omitempty"`
-	Description      string      `json:"description,omitempty"`
-	License          string      `json:"license,omitempty"`
-	Homepage         string      `json:"homepage,omitempty"`
-	Refresh          string      `json:"refresh,omitempty"`
-	Material         string      `json:"material,omitempty"`
-	Permissions      []string    `json:"permissions,omitempty"`
-	CommandPerms     []string    `json:"commandPerms,omitempty"`
-	CookieDomains    []string    `json:"cookieDomains,omitempty"`
-	CookiePerm       bool        `json:"cookies,omitempty"`
-	StoragePerm      bool        `json:"storage,omitempty"`
-	TaskPerm         bool        `json:"task,omitempty"`
-	ClipboardPerm    bool        `json:"clipboard,omitempty"`
-	NotificationPerm bool        `json:"notifications,omitempty"`
-	Credentials      []cred.Spec `json:"credentials,omitempty"`
-	Inputs           []InputSpec `json:"inputs,omitempty"`
-	Script           string      `json:"-"`
-	ScriptAPIs       []string    `json:"scriptAPIs,omitempty"`
+	source            string
+	ProtocolVersion   string      `json:"protocolVersion,omitempty"`
+	Version           string      `json:"version,omitempty"`
+	ID                string      `json:"id"`
+	Title             string      `json:"title"`
+	Category          string      `json:"category,omitempty"`
+	Icon              string      `json:"icon,omitempty"`
+	Description       string      `json:"description,omitempty"`
+	License           string      `json:"license,omitempty"`
+	Homepage          string      `json:"homepage,omitempty"`
+	Refresh           string      `json:"refresh,omitempty"`
+	Material          string      `json:"material,omitempty"`
+	Platforms         []string    `json:"platforms,omitempty"`
+	Permissions       []string    `json:"permissions,omitempty"`
+	CommandPerms      []string    `json:"commandPerms,omitempty"`
+	CookieDomains     []string    `json:"cookieDomains,omitempty"`
+	CookiePerm        bool        `json:"cookies,omitempty"`
+	StoragePerm       bool        `json:"storage,omitempty"`
+	TaskPerm          bool        `json:"task,omitempty"`
+	ClipboardPerm     bool        `json:"clipboard,omitempty"`
+	NotificationPerm  bool        `json:"notifications,omitempty"`
+	CameraPreviewPerm bool        `json:"cameraPreview,omitempty"`
+	Credentials       []cred.Spec `json:"credentials,omitempty"`
+	Inputs            []InputSpec `json:"inputs,omitempty"`
+	Script            string      `json:"-"`
+	ScriptAPIs        []string    `json:"scriptAPIs,omitempty"`
 }
 
 func (sp Spec) MatchesSource(source string) bool {
@@ -79,6 +81,7 @@ type xmlBar struct {
 	Homepage        string          `xml:"homepage,attr"`
 	Refresh         string          `xml:"refresh,attr"`
 	Material        string          `xml:"material,attr"`
+	Platforms       string          `xml:"platforms,attr"`
 	Permissions     *xmlPermissions `xml:"permissions"`
 	Credentials     *xmlCredentials `xml:"credentials"`
 	Inputs          *xmlInputs      `xml:"inputs"`
@@ -93,6 +96,7 @@ type xmlPermissions struct {
 	Task          *struct{}        `xml:"task"`
 	Clipboard     *struct{}        `xml:"clipboard"`
 	Notifications *struct{}        `xml:"notifications"`
+	CameraPreview *struct{}        `xml:"camera-preview"`
 }
 
 type xmlNetwork struct {
@@ -182,6 +186,10 @@ func Parse(source string) (Spec, error) {
 	if title == "" {
 		title = doc.ID
 	}
+	platforms, err := parsePlatforms(doc.Platforms)
+	if err != nil {
+		return Spec{}, err
+	}
 	spec := Spec{
 		source:          source,
 		ProtocolVersion: doc.ProtocolVersion,
@@ -195,6 +203,7 @@ func Parse(source string) (Spec, error) {
 		Homepage:        strings.TrimSpace(doc.Homepage),
 		Refresh:         strings.TrimSpace(doc.Refresh),
 		Material:        strings.TrimSpace(doc.Material),
+		Platforms:       platforms,
 		Script:          script,
 	}
 	if doc.Script.APIs != "" {
@@ -225,6 +234,7 @@ func Parse(source string) (Spec, error) {
 		spec.TaskPerm = doc.Permissions.Task != nil
 		spec.ClipboardPerm = doc.Permissions.Clipboard != nil
 		spec.NotificationPerm = doc.Permissions.Notifications != nil
+		spec.CameraPreviewPerm = doc.Permissions.CameraPreview != nil
 	}
 	if doc.Credentials != nil {
 		for _, xc := range doc.Credentials.Items {
@@ -325,6 +335,25 @@ func Parse(source string) (Spec, error) {
 		}
 	}
 	return spec, nil
+}
+
+func parsePlatforms(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var out []string
+	for _, value := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n'
+	}) {
+		value = strings.ToLower(strings.TrimSpace(value))
+		switch value {
+		case "desktop", "mobile", "macos", "windows", "linux", "android", "ios":
+			out = append(out, value)
+		default:
+			return nil, fmt.Errorf("invalid .bar platforms %q", raw)
+		}
+	}
+	return out, nil
 }
 
 // RefreshDuration parses spec.Refresh (e.g. "15m", "30s", "1h"), defaulting to 15m

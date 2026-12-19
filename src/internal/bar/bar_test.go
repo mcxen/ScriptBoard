@@ -51,6 +51,25 @@ func TestParseBuiltinWeather(t *testing.T) {
 	}
 }
 
+func TestParseBarPlatformsAndCameraPreview(t *testing.T) {
+	const source = `<bar protocol-version="0" version="1.0.0" id="camera-demo" title="Camera" platforms="macos">
+  <permissions><camera-preview /></permissions>
+  <script><![CDATA[
+    export default { render() { return { panel: h("Text", {}, "ok") }; } };
+  ]]></script>
+</bar>`
+	sp, err := Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sp.Platforms) != 1 || sp.Platforms[0] != "macos" || !sp.CameraPreviewPerm {
+		t.Fatalf("unexpected manifest: %+v", sp)
+	}
+	if _, err := Parse(strings.Replace(source, `platforms="macos"`, `platforms="amiga"`, 1)); err == nil {
+		t.Fatal("invalid platform accepted")
+	}
+}
+
 func TestParseUserUploadedWeatherBarIfPresent(t *testing.T) {
 	const path = "/Users/mcx/.gemini/antigravity/brain/302ae9ae-3eb0-4cce-8206-c0a10eae599b/.user_uploaded/media_1795351310761_ab5d2834.bar"
 	b, err := os.ReadFile(path)

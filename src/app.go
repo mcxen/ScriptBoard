@@ -1035,6 +1035,9 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 	}
 	if sc.IsBar() {
 		m := a.barMeta(sc)
+		if r := a.specOf(sc); !r.SupportsOS(caps.OS()) {
+			return engine.Result{}, errUnsupported(r)
+		}
 		return engine.Result{Title: m.Name, Icon: m.Icon}, nil
 	}
 	// The system first, then the user's permission: a script that cannot run

@@ -83,7 +83,7 @@ func (a *app) floatingBarItems() []floatingBarItem {
 	var out []floatingBarItem
 	for _, sc := range a.barScripts() {
 		pl := a.barPlacement(sc.ID)
-		if !pl.Enabled || !pl.MenuBar {
+		if !pl.Enabled || !pl.MenuBar || isBuiltinMirror(sc) {
 			continue
 		}
 		inst, sp, err := a.ensureBarInstance(sc)

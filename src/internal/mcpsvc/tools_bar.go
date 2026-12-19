@@ -267,12 +267,14 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			Category        string             `json:"category,omitempty"`
 			Icon            string             `json:"icon,omitempty"`
 			Description     string             `json:"description,omitempty"`
+			Platforms       []string           `json:"platforms,omitempty"`
 			Origin          string             `json:"origin,omitempty"`
 			Home            bool               `json:"home"`
 			Refresh         string             `json:"refresh,omitempty"`
 			Permissions     []string           `json:"permissions,omitempty"`
 			CommandPerms    []string           `json:"commandPerms,omitempty"`
 			Notifications   bool               `json:"notifications,omitempty"`
+			CameraPreview   bool               `json:"cameraPreview,omitempty"`
 			Inputs          []bar.InputSpec    `json:"inputs,omitempty"`
 			Placement       store.BarPlacement `json:"placement"`
 			CookieCount     int                `json:"cookieCount"`
@@ -301,12 +303,14 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 				Category:        sp.Category,
 				Icon:            sp.Icon,
 				Description:     sp.Description,
+				Platforms:       sp.Platforms,
 				Origin:          sc.Origin,
 				Home:            sc.Home,
 				Refresh:         sp.Refresh,
 				Permissions:     sp.Permissions,
 				CommandPerms:    sp.CommandPerms,
 				Notifications:   sp.NotificationPerm,
+				CameraPreview:   sp.CameraPreviewPerm,
 				Inputs:          sp.Inputs,
 				Placement:       pl,
 				CookieCount:     cc,

@@ -611,13 +611,25 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 			}
 			trayTemplate = snap.Tray.IconTemplate
 		}
-		ui.Column().Style(s.Width(300), s.Gap(10)).Children(func() {
+		previewWidth := float32(300)
+		mirror := isBuiltinMirror(sc)
+		if mirror && !compact {
+			previewWidth += float32(a.mirrorViewport().width-372) * 0.5
+		}
+		ui.Column().Style(s.Width(previewWidth), s.MaxWidth(s.Fill), s.Gap(10)).Children(func() {
 			renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, trayTip, snap.Error != "", 0, barui.RenderOptions{
 				ImageClient:   a.client,
 				ImageCacheDir: a.barImageCacheDir(),
 				Offline:       a.set.Offline,
 			})
-			a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc))
+			if mirror {
+				height := 376 + float32(a.mirrorViewport().height-488)*0.5
+				ui.Themed(brandDefault.theme(th.Dark)).Style(s.Height(height), s.Radius(14), s.Background(th.Surface)).Children(func() {
+					mirrorPanel(nil, nil, nil)
+				})
+			} else {
+				a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc))
+			}
 		})
 	})
 }
@@ -806,6 +818,8 @@ func (a *app) barThemeSwitcher(p palette) {
 }
 
 func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
+	script, _ := a.store.Script(id)
+	mirror := isBuiltinMirror(script)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Text(tr("显示位置")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
 		if isMobile() {
@@ -822,7 +836,7 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 			// Menu bar row; the mode selector sits under it while it is on.
-			a.barPlacementToggleRow(p, barMenuBarSVG, tr("菜单栏"), true, func() bool {
+			a.barPlacementToggleRow(p, barMenuBarSVG, tr("菜单栏"), !mirror, func() bool {
 				a.trackUI()
 				saved := a.barPlacement(id)
 				return saved.Enabled && saved.MenuBar
@@ -839,6 +853,11 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 				a.setBarPlacement(id, next)
 				a.bump()
 			}, func() {
+				if mirror {
+					label(tr("显示器"))
+					a.barDisplaySelect(id, func() store.BarPlacement { return a.barPlacement(id) })
+					return
+				}
 				labels := []string{tr("浮动面板"), tr("下拉菜单"), tr("打开详情")}
 				a.boundSelect("bar-mode:"+id, labels, func() int {
 					a.trackUI()
@@ -857,6 +876,9 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 				})
 			})
 
+			if mirror {
+				return
+			}
 			a.desktopWidgetPlacementRow(p, id)
 
 			a.barSecondaryPlacements(p, id, pl, false)
@@ -1040,31 +1062,28 @@ func (a *app) barSecondaryPlacements(p palette, id string, pl store.BarPlacement
 }
 
 func (a *app) barDisplayRow(p palette, id string, readPl func() store.BarPlacement) {
-	labels := []string{tr("跟随点击"), tr("内接显示器"), tr("外接显示器")}
 	a.barPlacementRow(p, barDisplaySVG, tr("显示器"), true, func() {
-		a.boundSelect("bar-disp:"+id, labels, func() int {
-			a.trackUI()
-			switch readPl().Display {
-			case "internal":
-				return 1
-			case "external":
-				return 2
-			default:
-				return 0
-			}
-		}, func(dispIdx int) {
-			next := readPl()
-			switch dispIdx {
-			case 1:
-				next.Display = "internal"
-			case 2:
-				next.Display = "external"
-			default:
-				next.Display = ""
-			}
-			a.setBarPlacement(id, next)
-			a.bump()
-		})
+		a.barDisplaySelect(id, readPl)
+	})
+}
+
+func (a *app) barDisplaySelect(id string, readPl func() store.BarPlacement) {
+	labels := []string{tr("跟随点击"), tr("内接显示器"), tr("外接显示器")}
+	a.boundSelect("bar-disp:"+id, labels, func() int {
+		a.trackUI()
+		switch readPl().Display {
+		case "internal":
+			return 1
+		case "external":
+			return 2
+		default:
+			return 0
+		}
+	}, func(dispIdx int) {
+		next := readPl()
+		next.Display = []string{"", "internal", "external"}[clampIndex(dispIdx, len(labels))]
+		a.setBarPlacement(id, next)
+		a.bump()
 	})
 }
 

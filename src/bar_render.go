@@ -83,15 +83,22 @@ func newBarViewport(inst *bar.Instance, defaultHeight int) barViewport {
 	if size.Width > 0 {
 		width = int(size.Width)
 	}
-	height := size.Height
-	if height <= 0 {
-		height = size.ClampHeight(float32(defaultHeight))
-	}
+	height := size.InitialHeight(defaultHeight)
 	return barViewport{width: width, height: int(math.Ceil(float64(height))), stable: size.Stable}
 }
 
-func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance) {
+func (view barViewport) panelSizing(snap bar.Snapshot) barui.PanelSize {
 	size := barui.PanelSizing(snap)
+	if view.stable {
+		size.Stable = true
+		size.DynamicHeight = false
+		size.Height = float32(view.height)
+	}
+	return size
+}
+
+func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance) {
+	size := view.panelSizing(snap)
 	opts := a.barRenderOptions(prefix, snap.Panel, inst.ActionsFor(snap))
 	opts.Width = float32(view.width)
 	opts.Material = material
@@ -99,11 +106,7 @@ func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewpor
 		opts.Frameless = th.Vibrancy
 		opts.OnPanelHeight = view.resize
 	} else {
-		opts.StableSize = view.stable || size.Stable
-		height := size.Height
-		if height <= 0 || view.stable {
-			height = size.ClampHeight(float32(view.height))
-		}
+		height := size.InitialHeight(view.height)
 		if view.resize != nil {
 			view.resize(int(math.Ceil(float64(height))))
 		}
@@ -111,11 +114,11 @@ func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewpor
 			barui.RenderNode(size.Content(snap.Panel), th, opts)
 			return
 		}
-		if opts.StableSize || size.Bounded() {
-			opts.PanelHeight = height
+		if size.Stable || size.Bounded() {
+			size.Height = height
 		}
 	}
-	barui.RenderPanel(snap, th, opts)
+	size.Render(snap, th, opts)
 }
 
 func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {

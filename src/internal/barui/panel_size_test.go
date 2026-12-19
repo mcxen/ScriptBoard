@@ -34,6 +34,8 @@ func TestPanelHeightModes(t *testing.T) {
 		dynamic bool
 		want    int
 	}{
+		{nil, true, 102},
+		{map[string]any{"preferredWidth": 332, "fillWidth": true}, true, 102},
 		{map[string]any{"minHeight": 140}, true, 140},
 		{map[string]any{"maxHeight": 84}, true, 84},
 		{map[string]any{"maxHeight": 480}, true, 102},
@@ -54,6 +56,76 @@ func TestPanelHeightModes(t *testing.T) {
 		}
 		if size := PanelSizing(snap); size.DynamicHeight != sample.dynamic || result.MeasuredHeight != sample.want {
 			t.Errorf("%v: dynamic=%v height=%d, want %v and %d", sample.props, size.DynamicHeight, result.MeasuredHeight, sample.dynamic, sample.want)
+		}
+	}
+}
+
+func TestPanelHeightCompatibility(t *testing.T) {
+	for _, sample := range []struct {
+		name    string
+		props   map[string]any
+		scroll  bool
+		dynamic bool
+		initial float32
+	}{
+		{"width only", map[string]any{"preferredWidth": 332}, false, true, 340},
+		{"opt out", map[string]any{"dynamicHeight": false}, false, false, 340},
+		{"fill", map[string]any{"fill": true}, false, false, 340},
+		{"fill height", map[string]any{"fillHeight": true}, false, false, 340},
+		{"grow", map[string]any{"grow": 1}, false, false, 340},
+		{"inner scroll", nil, true, false, 340},
+		{"explicit auto", map[string]any{"preferredHeight": "auto"}, true, true, 340},
+		{"explicit bounds", map[string]any{"maxHeight": 260, "fill": true}, false, true, 260},
+		{"fixed", map[string]any{"preferredHeight": 620}, false, false, 620},
+		{"estimate", map[string]any{"preferredHeight": 620, "dynamicHeight": true}, false, true, 620},
+		{"stable", map[string]any{"stableSize": true, "dynamicHeight": true}, false, false, 340},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			panel := &bar.Node{Type: "Column", Props: sample.props}
+			if sample.scroll {
+				panel.Children = []*bar.Node{{Type: "Scroll"}}
+			}
+			size := PanelSizing(bar.Snapshot{Panel: panel})
+			if size.DynamicHeight != sample.dynamic || size.InitialHeight(340) != sample.initial {
+				t.Fatalf("unexpected height policy: %+v", size)
+			}
+		})
+	}
+}
+
+func TestImplicitPanelHeightTracksContent(t *testing.T) {
+	for _, frameless := range []bool{true, false} {
+		height := ui.NewSignal(80)
+		scroll := ui.NewScrollState()
+		reported := 0
+		tester := ui.NewTester(func() {
+			ui.Dynamic(func() {
+				panel := &bar.Node{Type: "Column", Children: []*bar.Node{{Type: "Box", Props: map[string]any{"height": height.Get()}}}}
+				RenderPanel(bar.Snapshot{Panel: panel}, ThemeFor(true, frameless), RenderOptions{
+					Frameless:     frameless,
+					OnPanelHeight: func(value int) { reported = value },
+					ScrollState:   func(string) *ui.ScrollState { return scroll },
+				})
+			})
+		}, 300, 340)
+		for _, content := range []int{80, 750, 120} {
+			height.Set(content)
+			tester.Frame()
+			tester.Frame()
+			natural := content
+			if !frameless {
+				natural += 2
+			}
+			want := min(natural, DefaultPanelHeight)
+			if reported != want {
+				t.Fatalf("frameless=%v content=%d: height %d, want %d", frameless, content, reported, want)
+			}
+			tester.Resize(300, float32(reported))
+			tester.Frame()
+			tester.Frame()
+			if reported != want || scroll.MaxY() != float32(natural-want) {
+				t.Fatalf("frameless=%v content=%d: settled height %d, scroll range %v", frameless, content, reported, scroll.MaxY())
+			}
 		}
 	}
 }

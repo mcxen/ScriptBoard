@@ -9,7 +9,7 @@ func init() {
 // page owns a full-window statistics view with curves, a month calendar and a
 // daily log.
 const BuiltinRhythmBar = `<bar protocol-version="0"
-     version="1.1.0"
+     version="1.1.1"
      id="sb-rhythm"
      title="节律"
      category="life"
@@ -809,6 +809,8 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
       return h("Column", {
         preferredWidth: 332,
+        preferredHeight: 387,
+        dynamicHeight: true,
         fillWidth: true,
         adaptColors: false,
         gradient: hudBackdropGradient(hp),
