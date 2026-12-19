@@ -98,7 +98,7 @@ func (a *app) barView(compact bool) {
 	}
 
 	ui.DynamicOn(func() barShellKey {
-		a.trackBarUI()
+		a.trackUI()
 		_, selected := resolveSelection()
 		k := barShellKey{
 			skin:    skinSig.Get(),
@@ -132,13 +132,18 @@ func (a *app) barView(compact bool) {
 				sc = sc.Scrollbars(false)
 			}
 			sc.Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Dynamic(func() {
-					a.trackBarUI()
-					all, _ := resolveSelection()
-					filtered := filterScripts(all)
-					ui.Column().Style(s.Width(s.Fill), s.Padding(pad(true)), s.Gap(12)).Children(func() {
-						a.barRail(p, filtered, len(all), true)
+				ui.Column().Style(s.Width(s.Fill), s.Padding(pad(true)), s.Gap(12)).Children(func() {
+					// Rebuild the rail only for app state (search, selection,
+					// placement), not for every component snapshot. The
+					// workspace owns its snapshot subscriptions separately.
+					ui.Dynamic(func() {
+						a.trackUI()
+						all, _ := resolveSelection()
+						a.barRail(p, filterScripts(all), len(all), true)
 						a.barImportBox(p)
+					})
+					ui.Dynamic(func() {
+						a.trackUI()
 						renderSelected(true)
 					})
 				})
@@ -358,7 +363,11 @@ func (a *app) barImportBox(p palette) {
 		})
 		hint(tr("选择一个标杆样式一键创建，或粘贴/导入自定义 .bar XML。"))
 		// Say where a new component lands before it lands there.
-		hint(tr("导入后会立即出现在菜单栏，可在「显示位置」里改。"))
+		if isMobile() {
+			hint(tr("移动端在应用内「菜单管理」与首页卡片中显示"))
+		} else {
+			hint(tr("导入后会立即出现在菜单栏，可在「显示位置」里改。"))
+		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.Text(tr("参考样式模板")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
@@ -421,7 +430,7 @@ func (a *app) barImportBox(p palette) {
 }
 
 func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
-	sp, _, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
+	sp, _ := a.barSpecOf(sc)
 	pl := a.barPlacement(sc.ID)
 
 	title := a.scriptDisplayName(sc)
@@ -432,22 +441,6 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 	if ver == "" {
 		ver = "1.0.0"
 	}
-	subParts := []string{}
-	if cat := barCategoryLabel(sp.Category); cat != "" {
-		subParts = append(subParts, cat)
-	}
-	subParts = append(subParts, "v"+ver)
-	switch st := a.refreshStateOf(sc.ID); st.phase {
-	case refreshRunning:
-		subParts = append(subParts, tr("刷新中…"))
-	case refreshOK:
-		subParts = append(subParts, tr("已刷新"))
-	case refreshError:
-		subParts = append(subParts, tr("刷新失败"))
-	default:
-		subParts = append(subParts, fmt.Sprintf(tr("更新于 %s"), barRelativeTime(snap.UpdatedAt, a.now())))
-	}
-	subtitle := strings.Join(subParts, " · ")
 
 	// On desktop, the fused traffic-light top bar owns the component title,
 	// enabled toggle, theme switcher, refresh, home pin, edit, and more menu
@@ -460,7 +453,28 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 					widgetIcon(barIconName(sp.Icon), 18, p.accent)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
-						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Dynamic(func() {
+							a.trackBarComponentUI(sc.ID)
+							parts := []string{"v" + ver}
+							if cat := barCategoryLabel(sp.Category); cat != "" {
+								parts = []string{cat, "v" + ver}
+							}
+							switch a.refreshStateOf(sc.ID).phase {
+							case refreshRunning:
+								parts = append(parts, tr("刷新中…"))
+							case refreshOK:
+								parts = append(parts, tr("已刷新"))
+							case refreshError:
+								parts = append(parts, tr("刷新失败"))
+							default:
+								var updated time.Time
+								if inst := a.barInsts[sc.ID]; inst != nil {
+									updated = inst.Snapshot().UpdatedAt
+								}
+								parts = append(parts, fmt.Sprintf(tr("更新于 %s"), barRelativeTime(updated, a.now())))
+							}
+							ui.Text(strings.Join(parts, " · ")).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+						})
 					})
 
 					enabled := pl.Enabled
@@ -469,8 +483,11 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 						a.setBarPlacement(sc.ID, pl)
 						a.bump()
 					}).Tooltip(tr("启用组件"))
-					a.refreshGhostButton("bar-ws-ref:"+sc.ID, sc.ID, func() {
-						a.refreshBar(sc.ID)
+					ui.Dynamic(func() {
+						a.trackBarComponentUI(sc.ID)
+						a.refreshGhostButton("bar-ws-ref:"+sc.ID, sc.ID, func() {
+							a.refreshBar(sc.ID)
+						})
 					})
 					moreBtn := ghostIconBtn(barMoreSVG, tr("更多操作"), a.barMoreOpen)
 					moreBtn.OnClick(func() {
@@ -1905,10 +1922,12 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 						ui.Text(title).Style(s.FontSize(15), s.FontWeight(650), s.SingleLine(true), s.Ellipsis("…"))
 						ui.Text(subtitle).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 					})
-					enabled := inBar
-					a.menuBarSwitch(&enabled, curSC, "sc-ws-menu:"+curSC.ID, func() {
-						a.bump()
-					})
+					if !isMobile() {
+						enabled := inBar
+						a.menuBarSwitch(&enabled, curSC, "sc-ws-menu:"+curSC.ID, func() {
+							a.bump()
+						})
+					}
 					a.refreshGhostButton("sc-ws-ref:"+curSC.ID, curSC.ID, func() {
 						a.refreshScript(curSC)
 						a.syncMenuBar()

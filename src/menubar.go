@@ -102,9 +102,9 @@ func (a *app) menuBarCard(id string) (store.Script, *runState, bool) {
 
 // syncMenuBar shows exactly the cards the user chose: an icon for each, and no
 // icon for a card taken out or no longer able to show there. It runs on the
-// main thread, and does nothing before the window exists.
+// main thread, and does nothing on mobile or before the window exists.
 func (a *app) syncMenuBar() {
-	if a.win == nil {
+	if a.win == nil || isMobile() {
 		return
 	}
 	if a.bars == nil {
