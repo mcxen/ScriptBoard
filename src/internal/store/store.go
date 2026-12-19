@@ -41,7 +41,9 @@ type Script struct {
 	Origin string `json:"origin,omitempty"`
 	// CommunityID is the id the script has in the community, for one that was
 	// downloaded from it.
-	CommunityID string `json:"communityID,omitempty"`
+	CommunityID        string `json:"communityID,omitempty"`
+	CommunityPlatforms string `json:"communityPlatforms,omitempty"`
+	CommunityMenuOnly  bool   `json:"communityMenuOnly,omitempty"`
 	// Position is where a plugin's card sits on the home page (1 is first), and
 	// Size its default size (mini, small, medium, large, wide); both come from the
 	// plugin's manifest.

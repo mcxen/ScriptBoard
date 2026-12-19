@@ -19,9 +19,11 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/notify"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -245,6 +247,25 @@ func barTools() []Tool {
 	}
 }
 
+func barAvailability(resolved spec.Resolved) map[string]any {
+	system := caps.OS()
+	return map[string]any{
+		"platforms":     resolved.Platforms,
+		"menuOnly":      resolved.MenuOnly,
+		"supported":     resolved.SupportsOS(system),
+		"home":          resolved.SupportsCard(system),
+		"tray":          resolved.SupportsTray(system),
+		"desktopWidget": resolved.SupportsDesktopWidget(system),
+	}
+}
+
+func savedBarAvailability(script store.Script, component bar.Spec) map[string]any {
+	if component.ID == "" {
+		return barAvailability(spec.Resolved{})
+	}
+	return barAvailability(spec.Resolve(spec.BarMeta(component)).ForScript(script))
+}
+
 func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 	str := func(key string) string {
 		v, _ := a[key].(string)
@@ -268,6 +289,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			Icon            string             `json:"icon,omitempty"`
 			Description     string             `json:"description,omitempty"`
 			Platforms       []string           `json:"platforms,omitempty"`
+			Availability    map[string]any     `json:"availability"`
 			Origin          string             `json:"origin,omitempty"`
 			Home            bool               `json:"home"`
 			Refresh         string             `json:"refresh,omitempty"`
@@ -304,6 +326,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 				Icon:            sp.Icon,
 				Description:     sp.Description,
 				Platforms:       sp.Platforms,
+				Availability:    savedBarAvailability(sc, sp),
 				Origin:          sc.Origin,
 				Home:            sc.Home,
 				Refresh:         sp.Refresh,
@@ -355,16 +378,17 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			keys = kv.Keys()
 		}
 		payload := map[string]any{
-			"id":          sc.ID,
-			"name":        sc.Name,
-			"origin":      sc.Origin,
-			"home":        sc.Home,
-			"spec":        sp,
-			"source":      sc.Source,
-			"placement":   pl,
-			"inputs":      inputs,
-			"cookieCount": cc,
-			"storageKeys": keys,
+			"availability": savedBarAvailability(sc, sp),
+			"id":           sc.ID,
+			"name":         sc.Name,
+			"origin":       sc.Origin,
+			"home":         sc.Home,
+			"spec":         sp,
+			"source":       sc.Source,
+			"placement":    pl,
+			"inputs":       inputs,
+			"cookieCount":  cc,
+			"storageKeys":  keys,
 		}
 		if sp.TaskPerm && s.DataDir != "" {
 			dir := bar.ComponentDataDir(s.DataDir, sc.ID)
@@ -419,11 +443,12 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			warnings = append(warnings, "stableSize is set without preferredHeight. The menu bar defaults to 512 DIP within the height bounds.")
 		}
 		payload := map[string]any{
-			"ok":        true,
-			"spec":      sp,
-			"warnings":  warnings,
-			"trayIcon":  trayIconInfo,
-			"panelSize": panelSize,
+			"availability": barAvailability(spec.Resolve(spec.BarMeta(sp))),
+			"ok":           true,
+			"spec":         sp,
+			"warnings":     warnings,
+			"trayIcon":     trayIconInfo,
+			"panelSize":    panelSize,
 			"preview": map[string]any{
 				"actions":    bar.CollectActions(snap),
 				"detail":     snap.Detail,

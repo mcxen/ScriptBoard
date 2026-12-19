@@ -93,7 +93,8 @@ type Meta struct {
 	// Menubar says the card can show in the menu bar (macOS) or notification
 	// area: the user chooses whether it does. What it shows there is the
 	// result's MenuBar and Menu.
-	Menubar bool `json:"menubar"`
+	Menubar  bool `json:"menubar"`
+	MenuOnly bool `json:"menuOnly,omitempty"`
 	// Live names the sources that are asked for again every few seconds while
 	// the card is on screen (see live.go). Their history is kept for the script.
 	Live *Live `json:"live"`

@@ -83,8 +83,8 @@ func (a *app) capabilitiesOf(sc store.Script, meta engine.Meta) componentSurface
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		return componentSurfaceCaps{
-			HasCard:        true,
-			HasMenuBar:     true,
+			HasCard:        a.supportsCard(sc),
+			HasMenuBar:     !isMobile() && a.supported(sc),
 			HasLive:        true,
 			HasInputs:      err == nil && len(sp.Inputs) > 0,
 			HasCredentials: err == nil && len(sp.Credentials) > 0,
@@ -94,8 +94,8 @@ func (a *app) capabilitiesOf(sc store.Script, meta engine.Meta) componentSurface
 		return componentSurfaceCaps{HasCard: true}
 	}
 	return componentSurfaceCaps{
-		HasCard:        true,
-		HasMenuBar:     meta.Menubar,
+		HasCard:        a.supportsCard(sc),
+		HasMenuBar:     meta.Menubar && !isMobile() && a.supported(sc),
 		HasLive:        meta.Live != nil,
 		HasInputs:      len(meta.Vars) > 0 || len(meta.Dims) > 0,
 		HasCredentials: len(meta.Credentials) > 0,

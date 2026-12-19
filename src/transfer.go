@@ -87,7 +87,7 @@ func (a *app) importScript(text, origin, communityID string) error {
 			return err
 		}
 		a.syncBarMenuBar()
-		if sc.Home {
+		if sc.Home && a.supportsCard(sc) {
 			a.syncScriptToActiveCustomView(sc.ID)
 		}
 		if fromHome {
@@ -95,7 +95,7 @@ func (a *app) importScript(text, origin, communityID string) error {
 		} else {
 			a.status = tr("已导入")
 		}
-		if strings.HasPrefix(a.router.Path(), "/edit") {
+		if strings.HasPrefix(a.router.Path(), "/edit") || !a.supported(sc) {
 			a.openEditor(sc.ID)
 			a.editorRouteID = sc.ID
 			a.router.Push("/edit/" + sc.ID)
@@ -113,7 +113,7 @@ func (a *app) importScript(text, origin, communityID string) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
-	if sc.Home {
+	if sc.Home && a.supportsCard(sc) {
 		a.syncScriptToActiveCustomView(sc.ID)
 	}
 	a.editorID = ""

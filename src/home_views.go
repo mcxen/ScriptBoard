@@ -259,7 +259,7 @@ func (a *app) activeHomeScripts() []store.Script {
 			continue
 		}
 		sc, ok := a.store.Script(id)
-		if !ok || !a.supported(sc) {
+		if !ok || !a.supportsCard(sc) {
 			continue
 		}
 		seen[id] = true
@@ -308,7 +308,7 @@ func (a *app) openEditHomeViewEditor(id string) {
 	sel := map[string]bool{}
 	if v.All {
 		for _, sc := range a.store.Scripts() {
-			if sc.Home && a.supported(sc) {
+			if sc.Home && a.supportsCard(sc) {
 				sel[sc.ID] = true
 			}
 		}
@@ -367,7 +367,7 @@ func (a *app) saveHomeViewEditor() {
 		id := a.uniqueHomeViewID(name)
 		var picked []string
 		for _, sc := range all {
-			if a.supported(sc) && e.selected[sc.ID] {
+			if a.supportsCard(sc) && e.selected[sc.ID] {
 				picked = append(picked, sc.ID)
 			}
 		}
@@ -399,7 +399,7 @@ func (a *app) saveHomeViewEditor() {
 	v.Icon = icName
 	if v.All {
 		for _, sc := range all {
-			if !a.supported(sc) {
+			if !a.supportsCard(sc) {
 				continue
 			}
 			want := e.selected[sc.ID]
@@ -424,7 +424,7 @@ func (a *app) saveHomeViewEditor() {
 		}
 	}
 	for _, sc := range all {
-		if a.supported(sc) && e.selected[sc.ID] && !added[sc.ID] {
+		if a.supportsCard(sc) && e.selected[sc.ID] && !added[sc.ID] {
 			added[sc.ID] = true
 			next = append(next, sc.ID)
 		}
@@ -722,7 +722,7 @@ func (a *app) homeViewEditorModal(compact bool) {
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(p.hairline))
 
 			// Scrollable body
-			scroll := ui.ScrollView().Key("hv-modal-scroll").TrackScroll(a.scrollState("modal:homeview:" + e.viewID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill))
+			scroll := ui.ScrollView().Key("hv-modal-scroll").TrackScroll(a.scrollState("modal:homeview:"+e.viewID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill))
 			if isMobile() {
 				scroll = scroll.Scrollbars(false)
 			}
@@ -754,7 +754,7 @@ func (a *app) homeViewEditorModal(compact bool) {
 									} else {
 										bAttrs = append(bAttrs, s.Background(p.chip), s.Hover(s.Background(p.hover)))
 									}
-									ui.ButtonBase().Key("hv-ic:"+icName).Style(bAttrs...).Label(icName).Children(func() {
+									ui.ButtonBase().Key("hv-ic:" + icName).Style(bAttrs...).Label(icName).Children(func() {
 										ui.Icon(icon(icName)).Style(s.FontSize(14), s.TextColor(fg))
 									}).OnClick(func() {
 										e.iconIdx = i
@@ -771,7 +771,7 @@ func (a *app) homeViewEditorModal(compact bool) {
 					var supported []store.Script
 					selectedCount := 0
 					for _, sc := range allScripts {
-						if a.supported(sc) {
+						if a.supportsCard(sc) {
 							supported = append(supported, sc)
 							if e.selected[sc.ID] {
 								selectedCount++
@@ -877,7 +877,7 @@ func (a *app) homeViewEditorModal(compact bool) {
 												s.Hover(s.Of(s.Background(p.hover), s.BorderColor(p.border))),
 											)
 										}
-										ui.ButtonBase().Key("hv-pick:"+sc.ID).Style(itemAttrs...).Label(disp).Children(func() {
+										ui.ButtonBase().Key("hv-pick:" + sc.ID).Style(itemAttrs...).Label(disp).Children(func() {
 											ui.Icon(icon(icName)).Style(s.FontSize(14), s.TextColor(icCol), s.NoShrink(true))
 											ui.Text(disp).Style(s.FontSize(12.5), s.FontWeight(550), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 											if sc.IsBar() {
@@ -983,6 +983,9 @@ func (a *app) toggleScriptHome(sc store.Script) {
 	if current, exists := a.store.Script(sc.ID); exists {
 		sc = current
 	} else {
+		return
+	}
+	if !sc.Home && !a.supportsCard(sc) {
 		return
 	}
 	sc.Home = !sc.Home

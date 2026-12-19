@@ -25,6 +25,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -432,7 +433,7 @@ func (a *app) hydrateCommunitySnapshot(force bool) bool {
 	}
 	if len(a.comm.items) == 0 || force {
 		a.comm.repo = idx.Repo
-		a.comm.items = idx.Widgets
+		a.comm.items = communityCatalog(idx.Widgets)
 	}
 	return true
 }
@@ -847,7 +848,8 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 
 		// If widget requires network/shell/files and has no mock data or uploaded preview,
 		// do not cache a "Fetch failed" screen as its thumbnail.
-		if len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
+		resolved, resolveErr := communitySourceSpec(detail)
+		if resolveErr != nil || !resolved.SupportsOS(caps.OS()) || len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
 			a.post(func() {
 				e.loading = false
 			})
@@ -916,12 +918,21 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 	} else if len(detail.Mock) > 0 {
 		liveStr = "mock"
 	}
-	key := detail.Manifest.ID + "|" + commBytesDigest([]byte(detail.Source)) + "|" + commBytesDigest(detail.Mock) + "|" + liveStr
+	key := caps.OS() + "|" + detail.Manifest.ID + "|" + commBytesDigest([]byte(detail.Source)) + "|" + commBytesDigest(detail.Mock) + "|" + liveStr
 	if a.comm.sandboxKey == key && (a.comm.sandboxBarInst != nil || a.comm.sandboxJSScript != nil || a.comm.sandboxJSLoading || a.comm.sandboxJSErr != "") {
 		return
 	}
 	a.closeCommunitySandbox()
 	a.comm.sandboxKey = key
+	resolved, err := communitySourceSpec(detail)
+	if err != nil {
+		a.comm.sandboxJSErr = err.Error()
+		return
+	}
+	if !resolved.SupportsOS(caps.OS()) {
+		a.comm.sandboxJSErr = errUnsupported(resolved).Error()
+		return
+	}
 
 	if detail.Manifest.Kind == "bar" || bar.IsBarSource(detail.Source) {
 		sp, err := bar.Parse(detail.Source)

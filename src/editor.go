@@ -110,7 +110,7 @@ func (a *app) duplicateDraft() {
 		ID:     fmt.Sprintf("script-%d", a.now().UnixNano()),
 		Name:   a.draft.Name + " " + tr("副本"),
 		Source: a.draft.Source,
-		Home:   true,
+		Home:   a.supportsCard(a.draft),
 		// A copy is the user's own, whatever it was copied from.
 		Origin: store.OriginUser,
 		Kind:   a.draft.Kind,
@@ -157,7 +157,7 @@ func (a *app) saveDraft() {
 		a.status = tr("保存失败：") + err.Error()
 		return
 	}
-	if !existed && a.draft.Home {
+	if !existed && a.draft.Home && a.supportsCard(a.draft) {
 		a.syncScriptToActiveCustomView(a.draft.ID)
 	}
 	a.invalidate(a.draft.ID)
@@ -165,6 +165,7 @@ func (a *app) saveDraft() {
 	if a.draft.IsBar() {
 		a.syncBarMenuBar()
 	}
+	a.syncDesktopWidgets()
 	a.editorBase = a.draft
 	a.closeBarDraftInst()
 	a.status = tr("已保存")
@@ -481,16 +482,15 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 			ui.Text(sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-				if sc.Home {
+				if sc.Home && a.supportsCard(sc) {
 					chip(tr("首页"), p.down, p.down.Alpha(0.11))
 				}
 				if sc.IsBar() {
 					chip(".bar", p.accent, p.accentSoft)
-					pl := a.barPlacement(sc.ID)
-					if pl.Enabled && pl.MenuBar {
+					if a.componentInMenuBar(sc) {
 						chip(tr("菜单栏"), p.accent, p.accentSoft)
 					}
-				} else if meta.Menubar {
+				} else if meta.Menubar && !isMobile() && a.supported(sc) {
 					fg, bg := p.muted, p.chip
 					if a.menuBarOn(sc.ID) {
 						fg, bg = p.accent, p.accentSoft
@@ -545,10 +545,12 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				})
 			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
-			item(tr("显示在总览"), sc.Home, func() {
-				a.toggleScriptHome(sc)
-			})
-			if sc.IsBar() || meta.Menubar {
+			if a.supportsCard(sc) {
+				item(tr("显示在总览"), sc.Home, func() {
+					a.toggleScriptHome(sc)
+				})
+			}
+			if (sc.IsBar() || meta.Menubar) && a.supported(sc) && !isMobile() {
 				// Checked means "in the menu bar" — the same state the menu
 				// manager and the card show. It used to count the sidebars too,
 				// so unchecking it also switched off places it never showed.
@@ -718,7 +720,9 @@ func (a *app) componentDetailShell(compact bool) {
 			})
 			ui.Dynamic(func() {
 				a.trackUI()
-				homeSwitch(&a.draft.Home, func() { a.bump() })
+				if a.supportsCard(a.draft) {
+					homeSwitch(&a.draft.Home, func() { a.bump() })
+				}
 				pl := a.barPlacement(a.draft.ID)
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Text(tr("启用组件")).Style(s.FontSize(fsBody), s.Grow(1))

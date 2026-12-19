@@ -519,7 +519,7 @@ func (a *app) infoBlock(sc store.Script, meta engine.Meta, compact bool) {
 	if meta.Version != "" {
 		kind += " · v" + meta.Version
 	}
-	r := spec.Resolve(meta)
+	r := spec.Resolve(meta).ForScript(sc)
 	where := tr("电脑与手机")
 	if pl := platformLabel(r); pl != "" {
 		where = pl
@@ -532,7 +532,7 @@ func (a *app) infoBlock(sc store.Script, meta engine.Meta, compact bool) {
 		{title: tr("来源"), control: val(kind)},
 		{title: tr("平台"), control: val(where)},
 		{title: tr("图标"), control: val(meta.Icon)},
-		{title: tr("首页显示"), control: val(onOff(sc.Home))},
+		{title: tr("首页显示"), control: val(onOff(sc.Home && a.supportsCard(sc)))},
 	}
 	if len(needs) > 0 {
 		rows = append(rows, row{title: tr("依赖"), control: val(joinNames(needs))})

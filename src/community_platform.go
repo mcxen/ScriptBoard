@@ -1,0 +1,80 @@
+package main
+
+import (
+	"slices"
+	"strings"
+
+	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
+	"scriptboard/src/internal/community"
+	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/spec"
+	"scriptboard/src/internal/store"
+)
+
+func applyCommunityLimits(script *store.Script, resolved spec.Resolved) {
+	script.CommunityMenuOnly = resolved.MenuOnly
+	script.CommunityPlatforms = ""
+	if len(resolved.OSes) != len(caps.Systems) {
+		script.CommunityPlatforms = strings.Join(resolved.Platforms, " ")
+	}
+}
+
+func communityIndexSpec(widget community.Widget) spec.Resolved {
+	meta := engine.Meta{Platforms: widget.Platforms, Menubar: true, MenuOnly: widget.MenuOnly}
+	for _, permission := range widget.Permissions {
+		switch permission {
+		case caps.CameraPreview:
+			meta.MenuOnly = true
+			meta.Needs = append(meta.Needs, permission)
+		case caps.Files, caps.Exec, caps.Notifications:
+			meta.Needs = append(meta.Needs, permission)
+		}
+	}
+	return spec.Resolve(meta)
+}
+
+func communitySourceSpec(detail community.WidgetDetail) (spec.Resolved, error) {
+	manifest := communityIndexSpec(detail.Manifest)
+	if !manifest.SupportsOS(caps.OS()) {
+		return manifest, nil
+	}
+	var meta engine.Meta
+	if detail.Manifest.Kind == "bar" || bar.IsBarSource(detail.Source) {
+		component, err := bar.Parse(detail.Source)
+		if err != nil {
+			return spec.Resolved{}, err
+		}
+		meta = spec.BarMeta(component)
+	} else {
+		script, err := engine.CompileLang(detail.Manifest.Name, detail.Source, curLang())
+		if err != nil {
+			return spec.Resolved{}, err
+		}
+		meta = script.Meta
+	}
+	return spec.Resolve(meta).Intersect(manifest), nil
+}
+
+func communityCatalog(widgets []community.Widget) []community.Widget {
+	catalog := slices.Clone(widgets)
+	for index, widget := range catalog {
+		if widget.Kind != "bar" || widget.SHA256 == "" {
+			continue
+		}
+		bundle, ok := community.EmbeddedWidget(widget.ID)
+		if !ok || bundle.Detail.Manifest.SHA256 != widget.SHA256 {
+			continue
+		}
+		component, err := bar.Parse(bundle.Detail.Source)
+		if err != nil {
+			continue
+		}
+		resolved := spec.Resolve(spec.BarMeta(component)).Intersect(communityIndexSpec(widget))
+		if len(resolved.OSes) > 0 {
+			catalog[index].Platforms = resolved.Platforms
+			catalog[index].MenuOnly = resolved.MenuOnly
+		}
+	}
+	return catalog
+}

@@ -3,6 +3,9 @@ package main
 // ruText is the Russian localization for the UI strings (written in Chinese in source)
 // and English metadata keys from built-in .bar components.
 var ruText = map[string]string{
+	"仅菜单栏":   "Только строка меню",
+	"此设备不支持": "Недоступно на этом устройстве",
+
 	"线性":          "Линии",
 	"双色":          "Два тона",
 	"彩色":          "Цвет",

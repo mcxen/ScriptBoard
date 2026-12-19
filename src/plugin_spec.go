@@ -24,12 +24,23 @@ func (a *app) specOf(sc store.Script) spec.Resolved {
 	if err != nil {
 		return spec.Resolved{Platforms: caps.Platforms}
 	}
+	if !sc.IsTable() {
+		return a.metas[sc.ID].resolved.ForScript(sc)
+	}
 	return spec.Resolve(m)
 }
 
 // supported reports whether the script can run on this system.
 func (a *app) supported(sc store.Script) bool {
 	return a.specOf(sc).SupportsOS(caps.OS())
+}
+
+func (a *app) supportsCard(sc store.Script) bool {
+	return a.specOf(sc).SupportsCard(caps.OS())
+}
+
+func (a *app) supportsDesktopWidget(sc store.Script) bool {
+	return a.specOf(sc).SupportsDesktopWidget(caps.OS())
 }
 
 // osName is how a system is written for the user.
@@ -54,7 +65,7 @@ func errUnsupported(r spec.Resolved) error {
 	if len(r.OSes) == 0 {
 		return errors.New(tr("这个组件不能在任何设备上使用，它的 meta() 有矛盾。"))
 	}
-	if r.DesktopOnly() && r.PlatformDependent() && caps.Platform() == caps.Mobile {
+	if r.DesktopOnly() && r.Needing(caps.Files) && caps.Platform() == caps.Mobile {
 		return errors.New(tr("这个组件只能在电脑上使用：它要读电脑上的文件。"))
 	}
 	names := make([]string, len(r.OSes))
@@ -80,6 +91,8 @@ func originLabel(origin string) string {
 // platformLabel names where a script runs, or "" when it runs everywhere.
 func platformLabel(r spec.Resolved) string {
 	switch {
+	case len(r.OSes) == 0:
+		return tr("此设备不支持")
 	case len(r.OSes) == len(caps.Systems):
 		return ""
 	case r.DesktopOnly() && len(r.OSes) == len(caps.Expand(caps.Desktop)):
@@ -122,7 +135,10 @@ func (a *app) scriptNote(sc store.Script) string {
 		return tr("数据表") + " · " + parts[0]
 	}
 	if sc.IsBar() {
-		return tr("组件") + " · " + parts[0]
+		parts = append([]string{tr("组件")}, parts...)
+	}
+	if r.MenuOnly {
+		parts = append(parts, tr("仅菜单栏"))
 	}
 	if p := platformLabel(r); p != "" {
 		parts = append(parts, p)
@@ -144,7 +160,7 @@ func (a *app) specInfoChips(sc store.Script) {
 	if err != nil {
 		return
 	}
-	r := spec.Resolve(m)
+	r := a.specOf(sc)
 	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
 		chip(originLabel(a.originOf(sc)), p.accent, p.accentSoft)
 		if m.Version != "" {
@@ -169,11 +185,11 @@ func (a *app) specInfoChips(sc store.Script) {
 // notices, and metadata validation warnings.
 func (a *app) specInfoAlerts(sc store.Script) {
 	p := pal()
-	m, err := a.metaOf(sc)
+	_, err := a.metaOf(sc)
 	if err != nil {
 		return
 	}
-	r := spec.Resolve(m)
+	r := a.specOf(sc)
 	a.grantRows(sc)
 	if !r.SupportsOS(caps.OS()) {
 		notice(errUnsupported(r).Error(), alertWarning)

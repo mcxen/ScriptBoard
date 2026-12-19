@@ -6,8 +6,49 @@ import (
 	"testing"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/store"
 )
+
+func TestDesktopWidgetRejectsIncompatiblePlacements(t *testing.T) {
+	caps.SetOS(caps.Linux)
+	t.Cleanup(func() { caps.SetOS("") })
+	server := Server{DataDir: t.TempDir()}
+	const source = `<bar id="menu-tool" title="Tool" menu-only="true"><script><![CDATA[
+	export default { render() { return {tray:{title:"Tool"}} } };
+	]]></script></bar>`
+	if out, failed := callMCPTool(t, server, "bar_save", map[string]any{"source": source}); failed {
+		t.Fatal(out)
+	}
+	for _, tool := range []string{"bar_check", "bar_get", "bar_list"} {
+		out, failed := callMCPTool(t, server, tool, map[string]any{"id": "menu-tool", "source": source})
+		if failed || !strings.Contains(out, `"menuOnly": true`) || !strings.Contains(out, `"desktopWidget": false`) {
+			t.Fatalf("%s missing menu-only capabilities: %s", tool, out)
+		}
+	}
+	for _, args := range []map[string]any{{"desktopWidget": true}, {"home": true}, {"leftSidebar": true}} {
+		args["source"] = source
+		if _, failed := callMCPTool(t, server, "bar_save", args); !failed {
+			t.Fatalf("invalid placement accepted: %v", args)
+		}
+	}
+	if out, failed := callMCPTool(t, server, "desktop_widget_list", nil); failed || strings.Contains(out, "menu-tool") {
+		t.Fatalf("desktop candidates: %s", out)
+	}
+	if out, failed := callMCPTool(t, server, "tray_list", nil); failed || !strings.Contains(out, "menu-tool") {
+		t.Fatalf("tray candidates: %s", out)
+	}
+	for _, enabled := range []bool{true, false} {
+		_, failed := callMCPTool(t, server, "desktop_widget_set", map[string]any{"id": "menu-tool", "enabled": enabled})
+		if failed != enabled {
+			t.Fatalf("desktop_widget_set enabled=%v, failed=%v", enabled, failed)
+		}
+	}
+	caps.SetOS(caps.Android)
+	if out, failed := callMCPTool(t, server, "tray_list", nil); failed || strings.Contains(out, "menu-tool") {
+		t.Fatalf("mobile tray candidates: %s", out)
+	}
+}
 
 func TestDesktopWidgetMCPToolsAndAgyResetsShowcase(t *testing.T) {
 	dir := t.TempDir()

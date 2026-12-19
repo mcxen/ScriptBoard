@@ -69,7 +69,7 @@ func (a *app) barTrayIconPNG(scID, iconSpec, fallbackName, iconSig string, templ
 
 func (a *app) barMenuBarActive() bool {
 	for _, sc := range a.barScripts() {
-		pl := a.barPlacement(sc.ID)
+		pl := a.placementFor(sc)
 		if pl.Enabled && pl.MenuBar {
 			return true
 		}
@@ -98,7 +98,7 @@ func (a *app) syncBarMenuBar() {
 
 	live := map[string]bool{}
 	for _, sc := range a.barScripts() {
-		pl := a.barPlacement(sc.ID)
+		pl := a.placementFor(sc)
 		if !pl.Enabled || !pl.MenuBar {
 			continue
 		}
@@ -123,8 +123,12 @@ func (a *app) syncBarMenuBarFor(id string) {
 		return
 	}
 	sc, ok := a.store.Script(id)
-	pl := a.barPlacement(id)
-	if !ok || !sc.IsBar() || !pl.Enabled || !pl.MenuBar {
+	if !ok || !sc.IsBar() {
+		a.removeBarTray(id)
+		return
+	}
+	pl := a.placementFor(sc)
+	if !pl.Enabled || !pl.MenuBar {
 		a.removeBarTray(id)
 		return
 	}

@@ -36,7 +36,11 @@ func (a *app) isDesktopWidgetEnabled(id string) bool {
 		return false
 	}
 	cfg, ok := a.set.DesktopWidgets[id]
-	return ok && cfg.Enabled
+	if !ok || !cfg.Enabled {
+		return false
+	}
+	script, exists := a.store.Script(id)
+	return exists && a.supportsDesktopWidget(script)
 }
 
 func (a *app) defaultDesktopWidgetFor(sc store.Script) store.DesktopWidget {
@@ -75,6 +79,11 @@ func (a *app) setDesktopWidget(id string, cfg store.DesktopWidget) {
 		return
 	}
 	cfg = store.NormalizeDesktopWidget(cfg)
+	if cfg.Enabled {
+		if script, exists := a.store.Script(id); !exists || !a.supportsDesktopWidget(script) {
+			return
+		}
+	}
 	if a.set.DesktopWidgets == nil {
 		a.set.DesktopWidgets = map[string]store.DesktopWidget{}
 	}
@@ -232,7 +241,7 @@ func (a *app) syncDesktopWidgets() {
 		if !cfg.Enabled {
 			continue
 		}
-		if sc, ok := a.store.Script(id); !ok || sc.IsBar() && !a.barPlacement(id).Enabled {
+		if sc, ok := a.store.Script(id); !ok || !a.supportsDesktopWidget(sc) || sc.IsBar() && !a.barPlacement(id).Enabled {
 			continue
 		}
 		desired[id] = cfg

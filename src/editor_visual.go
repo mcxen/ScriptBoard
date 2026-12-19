@@ -372,7 +372,9 @@ func (a *app) visualBasicFields(ro bool) {
 		a.iconPickerPanel()
 	}
 
-	homeSwitch(&a.draft.Home, func() { a.bump() })
+	if a.supportsCard(a.draft) {
+		homeSwitch(&a.draft.Home, func() { a.bump() })
+	}
 }
 
 func (a *app) visualPlatformAndMenubar() {

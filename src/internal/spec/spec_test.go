@@ -4,9 +4,36 @@ import (
 	"strings"
 	"testing"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
 )
+
+func TestBarPlatformAndSurfaceMatrix(t *testing.T) {
+	for _, sample := range []struct {
+		component bar.Spec
+		systems   []string
+		menuOnly  bool
+	}{
+		{bar.Spec{}, caps.Systems, false},
+		{bar.Spec{Platforms: []string{"windows", "ios"}}, []string{caps.Windows, caps.IOS}, false},
+		{bar.Spec{CommandPerms: []string{"net-ping"}}, caps.Expand(caps.Desktop), false},
+		{bar.Spec{TaskPerm: true}, caps.Expand(caps.Desktop), false},
+		{bar.Spec{MenuOnly: true}, caps.Expand(caps.Desktop), true},
+		{bar.Spec{CameraPreviewPerm: true}, []string{caps.MacOS}, true},
+		{bar.Spec{Platforms: []string{"mobile"}, CommandPerms: []string{"net-ping"}}, nil, false},
+	} {
+		resolved := Resolve(BarMeta(sample.component))
+		for _, system := range caps.Systems {
+			run := has(sample.systems, system)
+			card := run && !sample.menuOnly
+			desktop := card && caps.GroupOf(system) == caps.Desktop
+			if resolved.SupportsOS(system) != run || resolved.SupportsCard(system) != card || resolved.SupportsDesktopWidget(system) != desktop {
+				t.Errorf("%s: unexpected capabilities %+v for %+v", system, resolved, sample.component)
+			}
+		}
+	}
+}
 
 func has(list []string, s string) bool {
 	for _, x := range list {

@@ -888,8 +888,8 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		})
 	}
 	hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
-	hasBar := menuBarOffered(meta)
-	hasDesktop := !isMobile()
+	hasBar := menuBarOffered(meta) && !isMobile() && a.supported(sc)
+	hasDesktop := a.supportsDesktopWidget(sc)
 	if hasLegend || hasBar || hasDesktop {
 		paperMenuDivider(p)
 	}

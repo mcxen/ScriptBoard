@@ -18,6 +18,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
@@ -73,6 +74,7 @@ type commState struct {
 	detailLoading     bool
 	detail            *community.WidgetDetail
 	detailErr         string
+	detailUnavailable string
 	detailTab         int  // 0=实时效果预览, 1=本地缓存截图, 2=源码
 	detailPreviewSize int  // 0=中卡, 1=大卡, 2=菜单面板 (for .js)
 	detailImgTheme    int  // 0=跟随当前明暗, 1=浅色, 2=深色
@@ -163,7 +165,7 @@ func (a *app) loadCommunity() {
 	if len(a.comm.items) == 0 {
 		if idx, ok := a.readCommCacheIndex(); ok {
 			a.comm.repo = idx.Repo
-			a.comm.items = idx.Widgets
+			a.comm.items = communityCatalog(idx.Widgets)
 		}
 	}
 	if len(a.comm.items) == 0 && !a.communityOfflineBlocked() {
@@ -201,7 +203,7 @@ func (a *app) loadCommunity() {
 			}
 			a.comm.err = ""
 			a.comm.repo = idx.Repo
-			a.comm.items = idx.Widgets
+			a.comm.items = communityCatalog(idx.Widgets)
 		})
 	}
 	if a.win == nil {
@@ -279,13 +281,27 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 	a.comm.detailID = id
 	a.comm.detail = nil
 	a.comm.detailErr = ""
+	a.comm.detailUnavailable = ""
 	a.comm.detailLiveNet = false
 	a.comm.detailTab = 0
 
 	applyDetail := func(detail community.WidgetDetail) {
 		a.comm.detailLoading = false
+		resolved, err := communitySourceSpec(detail)
+		if err != nil {
+			a.comm.detailUnavailable = err.Error()
+		} else {
+			detail.Manifest.Platforms = resolved.Platforms
+			detail.Manifest.MenuOnly = resolved.MenuOnly
+			if !resolved.SupportsOS(caps.OS()) {
+				a.comm.detailUnavailable = errUnsupported(resolved).Error()
+			}
+		}
 		a.comm.detail = &detail
-		if fromLink {
+		if a.comm.detailUnavailable != "" {
+			a.closeCommunitySandbox()
+		}
+		if fromLink || a.comm.detailUnavailable != "" {
 			a.comm.detailTab = 3
 		} else if len(detail.Mock) == 0 && widgetNeedsExternalAccess(detail.Manifest, detail.Source) && detail.Manifest.PreviewURL != "" && !a.comm.detailLiveNet {
 			a.comm.detailTab = 1
@@ -354,17 +370,27 @@ func (a *app) installCommunityWidget(w community.Widget) {
 	if a.comm.busy {
 		return
 	}
+	if resolved := communityIndexSpec(w); !resolved.SupportsOS(caps.OS()) {
+		a.pushToast(errUnsupported(resolved).Error(), "", "error", "", nil)
+		return
+	}
 	cl := a.communityClient()
 	a.comm.busy = true
 
 	finishInstall := func(detail community.WidgetDetail) {
 		a.comm.busy = false
+		if detail.Manifest.ID != w.ID {
+			a.pushToast(tr("组件标识不匹配"), "", "error", "", nil)
+			return
+		}
 		sc, updated, err := a.saveCommunityWidget(detail)
 		if err != nil {
 			a.pushToast(tr("安装失败：")+err.Error(), "", "error", "", nil)
 			return
 		}
 		a.writeCommCacheDetail(detail, commSourceDigest(detail.Manifest))
+		a.syncMenuBar()
+		a.syncDesktopWidgets()
 		title := fmt.Sprintf(tr("已安装「%s」"), detail.Manifest.Name)
 		if updated {
 			title = fmt.Sprintf(tr("已更新「%s」"), detail.Manifest.Name)
@@ -409,9 +435,19 @@ func (a *app) installCommunityWidget(w community.Widget) {
 }
 
 func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Script, updated bool, err error) {
+	resolved, err := communitySourceSpec(detail)
+	if err != nil {
+		return store.Script{}, false, err
+	}
+	if !resolved.SupportsOS(caps.OS()) {
+		return store.Script{}, false, errUnsupported(resolved)
+	}
 	id := detail.Manifest.ID
 	src := detail.Source
 	existing, hasExisting := a.installedCommunityScript(id)
+	if hasExisting {
+		applyCommunityLimits(&existing, resolved)
+	}
 
 	if detail.Manifest.Kind == "bar" || bar.IsBarSource(src) {
 		sp, _, err := bar.CompileCheck(src)
@@ -428,7 +464,9 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 			}
 			return existing, true, nil
 		}
-		sc, err := a.importBarComponent(src, store.OriginCommunity, id, false)
+		component := store.Script{Source: src, Origin: store.OriginCommunity, CommunityID: id}
+		applyCommunityLimits(&component, resolved)
+		sc, err := a.importBarScript(component, isMobile())
 		return sc, false, err
 	}
 
@@ -452,6 +490,17 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	parsed.ID = fmt.Sprintf("comm-%s-%d", id, a.now().UnixNano()%100000)
 	parsed.Origin = store.OriginCommunity
 	parsed.CommunityID = id
+	applyCommunityLimits(&parsed, resolved)
+	parsed.Home = !resolved.MenuOnly
+	if resolved.MenuOnly {
+		settings := a.set
+		settings.SetPlacement(parsed.ID, false, store.BarPlacement{Enabled: true, MenuBar: true})
+		if err := a.store.SaveComponent(parsed, &settings); err != nil {
+			return store.Script{}, false, err
+		}
+		a.set = settings
+		return parsed, false, nil
+	}
 	if err := a.store.SaveScript(parsed); err != nil {
 		return store.Script{}, false, err
 	}
@@ -682,6 +731,7 @@ func (a *app) filteredCommunityItems() []community.Widget {
 	wantCat := a.comm.category
 
 	out := make([]community.Widget, 0, len(a.comm.items))
+	var unavailable []community.Widget
 	for _, w := range a.comm.items {
 		if wantKind != "" && w.Kind != wantKind {
 			continue
@@ -695,9 +745,13 @@ func (a *app) filteredCommunityItems() []community.Widget {
 				continue
 			}
 		}
-		out = append(out, w)
+		if communityIndexSpec(w).SupportsOS(caps.OS()) {
+			out = append(out, w)
+		} else {
+			unavailable = append(unavailable, w)
+		}
 	}
-	return out
+	return append(out, unavailable...)
 }
 
 func categoryLabel(key string) string {
@@ -710,35 +764,7 @@ func categoryLabel(key string) string {
 }
 
 func communityPlatformLabel(platforms []string) string {
-	if len(platforms) == 0 {
-		return ""
-	}
-	if len(platforms) == 1 {
-		switch platforms[0] {
-		case "desktop":
-			return tr("仅电脑")
-		case "mobile":
-			return tr("仅手机")
-		case "macos":
-			return "仅 macOS"
-		case "windows":
-			return "仅 Windows"
-		case "linux":
-			return "仅 Linux"
-		case "android":
-			return "仅 Android"
-		case "ios":
-			return "仅 iOS"
-		}
-	}
-	names := make([]string, 0, len(platforms))
-	for _, platform := range platforms {
-		names = append(names, map[string]string{
-			"desktop": "电脑", "mobile": "手机", "macos": "macOS",
-			"windows": "Windows", "linux": "Linux", "android": "Android", "ios": "iOS",
-		}[platform])
-	}
-	return tr("仅 ") + strings.Join(names, "、")
+	return platformLabel(communityIndexSpec(community.Widget{Platforms: platforms}))
 }
 
 func permissionLabel(perm string) (label string, danger bool) {
@@ -936,6 +962,8 @@ func (a *app) communityFilterBar(compact bool) {
 
 func (a *app) communityCard(w community.Widget, width float32) {
 	p := pal()
+	resolved := communityIndexSpec(w)
+	available := resolved.SupportsOS(caps.OS())
 	_, installed := a.installedCommunityScript(w.ID)
 	kindTag := ".js"
 	if w.Kind == "bar" {
@@ -990,7 +1018,9 @@ func (a *app) communityCard(w community.Widget, width float32) {
 						ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
 							ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
 							lbl := tr("本地渲染预览中…")
-							if prev != nil && !prev.loading {
+							if !available {
+								lbl = tr("说明文档") + " · " + tr("源码")
+							} else if prev != nil && !prev.loading {
 								lbl = tr("点击进入详情实时预览")
 							}
 							ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
@@ -1019,9 +1049,6 @@ func (a *app) communityCard(w community.Widget, width float32) {
 							sub = "v" + w.Version + " · " + sub
 						}
 						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
-						if label := communityPlatformLabel(w.Platforms); label != "" {
-							hint(label)
-						}
 					})
 					chip(kindTag, p.accent, p.accentSoft)
 				})
@@ -1038,8 +1065,11 @@ func (a *app) communityCard(w community.Widget, width float32) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				chip(categoryLabel(w.Category), p.muted, p.chip)
-				if label := communityPlatformLabel(w.Platforms); label != "" {
+				if label := platformLabel(resolved); label != "" && !(resolved.MenuOnly && resolved.Supports(caps.Desktop)) {
 					chip(label, p.warn, p.warn.Alpha(0.14))
+				}
+				if resolved.MenuOnly {
+					chip(tr("仅菜单栏"), p.muted, p.chip)
 				}
 				for _, perm := range w.Permissions {
 					lbl, danger := permissionLabel(perm)
@@ -1053,7 +1083,9 @@ func (a *app) communityCard(w community.Widget, width float32) {
 					chip(tr("已安装"), p.down, p.down.Alpha(0.14))
 				}
 			})
-			if installed {
+			if !available {
+				ui.Text(tr("此设备不支持")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+			} else if installed {
 				btn(tr("更新")).OnClick(func() {
 					if !a.comm.busy {
 						a.installCommunityWidget(w)
@@ -1115,7 +1147,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 		detail := *a.comm.detail
 		m := detail.Manifest
-		if a.comm.detailTab == 0 {
+		if a.comm.detailTab == 0 && a.comm.detailUnavailable == "" {
 			a.ensureDetailSandbox(detail)
 		}
 
@@ -1214,6 +1246,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				if m.Description != "" {
 					ui.Text(m.Description).Style(style.FontSize(fsCaption), style.TextColor(p.muted))
 				}
+				if a.comm.detailUnavailable != "" {
+					hint(a.comm.detailUnavailable)
+				}
 
 				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 					if compact {
@@ -1226,6 +1261,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					chip(categoryLabel(m.Category), p.muted, p.chip)
 					if label := communityPlatformLabel(m.Platforms); label != "" {
 						chip(label, p.warn, p.warn.Alpha(0.14))
+					}
+					if m.MenuOnly {
+						chip(tr("仅菜单栏"), p.muted, p.chip)
 					}
 					chip(tr("本机已缓存"), p.down, p.down.Alpha(0.14))
 				})
@@ -1276,12 +1314,14 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						if installed {
 							btnLabel = tr("更新到最新")
 						}
-						primaryBtn(btnLabel).Style(style.Width(style.Fill)).OnClick(func() {
-							if !a.comm.busy {
-								a.installCommunityWidget(m)
-								a.bump()
-							}
-						})
+						if a.comm.detailUnavailable == "" {
+							primaryBtn(btnLabel).Style(style.Width(style.Fill)).OnClick(func() {
+								if !a.comm.busy {
+									a.installCommunityWidget(m)
+									a.bump()
+								}
+							})
+						}
 						if a.canShareWidget(m.ID) {
 							btn(tr("分享组件")).Style(style.Width(style.Fill)).OnClick(func() { a.showWidgetShare(m) })
 						}
@@ -1329,6 +1369,10 @@ func (a *app) communityDetailPage(id string, compact bool) {
 }
 
 func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bool) {
+	if a.comm.detailUnavailable != "" {
+		hint(a.comm.detailUnavailable)
+		return
+	}
 	p := pal()
 	m := detail.Manifest
 
@@ -1880,6 +1924,11 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 		m.ID = "local-pkg-" + fmt.Sprintf("%d", a.now().Unix()%100000)
 		bundle.Detail.Manifest.ID = m.ID
 	}
+	if _, _, err := a.saveCommunityWidget(bundle.Detail); err != nil {
+		return err
+	}
+	a.syncMenuBar()
+	a.syncDesktopWidgets()
 	digest := commSourceDigest(m)
 	a.writeCommCacheDetail(bundle.Detail, digest)
 	if len(bundle.PreviewLight) > 0 {
@@ -1899,9 +1948,6 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 	}
 	if !found {
 		a.comm.items = append([]community.Widget{m}, a.comm.items...)
-	}
-	if _, _, err := a.saveCommunityWidget(bundle.Detail); err != nil {
-		return err
 	}
 	return nil
 }

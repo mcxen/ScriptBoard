@@ -67,10 +67,10 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 			ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
 				ui.Text(tr(sc.Name)).Style(s.FontSize(fsBody), s.NoWrap(true))
-				if sc.Home {
+				if sc.Home && a.supportsCard(sc) {
 					chip(tr("首页"), p.down, p.down.Alpha(0.11))
 				}
-				if sc.IsBar() || meta.Menubar {
+				if (sc.IsBar() || meta.Menubar) && !isMobile() && a.supported(sc) {
 					chip(tr("菜单栏"), p.accent, p.accentSoft)
 				}
 			})

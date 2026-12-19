@@ -4,6 +4,9 @@ package main
 // Fragments that are joined to a value ("已登录：" + name) are listed as they
 // appear in the source.
 var enText = map[string]string{
+	"仅菜单栏":   "Menu bar only",
+	"此设备不支持": "Unavailable on this device",
+
 	"线性":          "Line",
 	"双色":          "Two-tone",
 	"彩色":          "Color",

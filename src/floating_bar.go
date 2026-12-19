@@ -83,7 +83,7 @@ func (a *app) floatingBarItems() []floatingBarItem {
 	var out []floatingBarItem
 	for _, sc := range a.barScripts() {
 		pl := a.barPlacement(sc.ID)
-		if !pl.Enabled || !pl.MenuBar || isBuiltinMirror(sc) {
+		if !pl.Enabled || !pl.MenuBar || !a.supportsDesktopWidget(sc) {
 			continue
 		}
 		inst, sp, err := a.ensureBarInstance(sc)
@@ -141,7 +141,7 @@ func (a *app) floatingBarItems() []floatingBarItem {
 			continue
 		}
 		meta, err := a.metaOf(sc)
-		if err != nil || !meta.Menubar {
+		if err != nil || !meta.Menubar || !a.supportsDesktopWidget(sc) {
 			continue
 		}
 		_, vals := a.viewOf(sc.ID, meta.Dims)

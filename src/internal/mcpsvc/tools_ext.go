@@ -15,6 +15,7 @@ import (
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/iconcat"
 	"scriptboard/src/internal/plugins"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 	"scriptboard/src/internal/table"
 )
@@ -447,7 +448,12 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			seen[sc.ID] = true
 			if sc.IsBar() {
 				pl := mcpPlacementFor(sc.ID, true, set)
-				sp, _ := bar.Parse(sc.Source)
+				sp, parseErr := bar.Parse(sc.Source)
+				resolved := spec.Resolve(spec.BarMeta(sp)).ForScript(sc)
+				if parseErr != nil || !supportsTray(resolved) {
+					continue
+				}
+				pl = resolved.Placement(caps.OS(), pl)
 				name := sp.Title
 				if name == "" {
 					name = sc.Name
@@ -487,7 +493,11 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				continue
 			}
 			if meta, err := plugins.CheckSource(sc.ID+".js", sc.Source); err == nil && meta.Menubar {
-				pl := mcpPlacementFor(sc.ID, false, set)
+				resolved := spec.Resolve(meta).ForScript(sc)
+				if !supportsTray(resolved) {
+					continue
+				}
+				pl := resolved.Placement(caps.OS(), mcpPlacementFor(sc.ID, false, set))
 				pinnedScripts[sc.ID] = pl.MenuBar
 				disp := pl.Display
 				if disp == "" {
@@ -521,7 +531,11 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					continue
 				}
 				if meta, err := plugins.CheckSource(p.Manifest.ID+".js", p.Source); err == nil && meta.Menubar {
-					pl := mcpPlacementFor(pid, false, set)
+					resolved := spec.Resolve(meta)
+					if !supportsTray(resolved) {
+						continue
+					}
+					pl := resolved.Placement(caps.OS(), mcpPlacementFor(pid, false, set))
 					pinnedScripts[pid] = pl.MenuBar
 					disp := pl.Display
 					if disp == "" {
@@ -593,7 +607,14 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if !found || sc.IsTable() {
 			return "", true, fmt.Errorf("未找到可设置菜单栏的组件 %q", id)
 		}
-		if !sc.IsBar() {
+		var resolved spec.Resolved
+		if sc.IsBar() {
+			component, err := bar.Parse(sc.Source)
+			if err != nil {
+				return "", true, err
+			}
+			resolved = spec.Resolve(spec.BarMeta(component))
+		} else {
 			meta, err := plugins.CheckSource(id+".js", sc.Source)
 			if err != nil || !meta.Menubar {
 				return "", true, fmt.Errorf("组件 %q 未声明 menubar: true", id)
@@ -601,6 +622,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			if _, ok := a["paused"]; ok {
 				return "", true, fmt.Errorf("paused 仅适用于 .bar 组件")
 			}
+			resolved = spec.Resolve(meta)
+		}
+		if err := validatePlacement(resolved.ForScript(sc), a); err != nil {
+			return "", true, err
 		}
 		set := st.Settings()
 		pl := set.Placement(id, sc.IsBar())
@@ -660,6 +685,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 			if sc.IsBar() {
 				pl := mcpPlacementFor(sc.ID, true, set)
+				if component, err := bar.Parse(sc.Source); err == nil && !supportsTray(spec.Resolve(spec.BarMeta(component)).ForScript(sc)) {
+					continue
+				}
 				if idFilter == "" && (!pl.Enabled || !pl.MenuBar) {
 					continue
 				}
@@ -670,7 +698,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			if idFilter == "" && !pinned {
 				continue
 			}
-			if meta, err := plugins.CheckSource(sc.ID+".js", sc.Source); err == nil && (meta.Menubar || idFilter != "") {
+			if meta, err := plugins.CheckSource(sc.ID+".js", sc.Source); err == nil && supportsTray(spec.Resolve(meta).ForScript(sc)) && (meta.Menubar || idFilter != "") {
 				items = append(items, s.renderScriptMCPShow(sc.ID, sc.Name, sc.Source, set, lang))
 			}
 		}
@@ -687,7 +715,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				if idFilter == "" && !pinned {
 					continue
 				}
-				if meta, err := plugins.CheckSource(p.Manifest.ID+".js", p.Source); err == nil && (meta.Menubar || idFilter != "") {
+				if meta, err := plugins.CheckSource(p.Manifest.ID+".js", p.Source); err == nil && supportsTray(spec.Resolve(meta)) && (meta.Menubar || idFilter != "") {
 					items = append(items, s.renderScriptMCPShow(pid, p.Manifest.Name, p.Source, set, lang))
 				}
 			}
@@ -731,6 +759,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			sc.Name = sp.Title
 		}
 		sc.Source = source
+		resolved := spec.Resolve(spec.BarMeta(sp)).ForScript(sc)
+		if err := validatePlacement(resolved, a); err != nil {
+			return "", true, err
+		}
 		if home, ok := a["home"].(bool); ok {
 			sc.Home = home
 		}
@@ -769,6 +801,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				}
 			default:
 				return "", true, fmt.Errorf("desktopWidget 必须是布尔值或配置对象")
+			}
+			if dwCfg.Enabled && !resolved.SupportsDesktopWidget(caps.OS()) {
+				return "", true, fmt.Errorf("组件 %q 不支持在此设备上固定到桌面", id)
 			}
 			set.DesktopWidgets[id] = dwCfg
 		}
@@ -879,6 +914,25 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 
 func mcpPlacementFor(id string, isBar bool, set store.Settings) store.BarPlacement {
 	return set.Placement(id, isBar)
+}
+
+func supportsTray(resolved spec.Resolved) bool {
+	return resolved.SupportsTray(caps.OS())
+}
+
+func validatePlacement(resolved spec.Resolved, args map[string]any) error {
+	if args["enabled"] == true && !supportsTray(resolved) {
+		return fmt.Errorf("此设备不支持该组件的系统菜单栏")
+	}
+	if args["home"] == true && !resolved.SupportsCard(caps.OS()) {
+		return fmt.Errorf("此设备不支持该组件的首页卡片")
+	}
+	for _, key := range []string{"leftSidebar", "rightSidebar", "bottomBar", "shortcut"} {
+		if args[key] == true && !resolved.SupportsDesktopWidget(caps.OS()) {
+			return fmt.Errorf("此设备不支持该组件的位置 %s", key)
+		}
+	}
+	return nil
 }
 
 func applyPlacementArgs(pl *store.BarPlacement, a map[string]any) error {

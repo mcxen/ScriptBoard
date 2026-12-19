@@ -12,7 +12,9 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -540,6 +542,14 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 }
 
 func (a *app) barCardPreviewStage(p palette, sc store.Script, snap bar.Snapshot, compact bool) {
+	if !a.supportsCard(sc) {
+		if a.supported(sc) {
+			hint(tr("仅菜单栏"))
+		} else {
+			hint(errUnsupported(a.specOf(sc)).Error())
+		}
+		return
+	}
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		ui.Text(tr("首页卡片样式")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 		ui.Spacer()
@@ -745,6 +755,10 @@ func (a *app) componentPlacementSummary(p palette, id string) {
 	if !ok {
 		return
 	}
+	if !a.supported(sc) {
+		hint(errUnsupported(a.specOf(sc)).Error())
+		return
+	}
 	if !sc.IsBar() {
 		if meta, err := a.metaOf(sc); err != nil || !meta.Menubar {
 			return
@@ -876,7 +890,7 @@ func (a *app) barPlacementSection(p palette, id string, pl store.BarPlacement) {
 				})
 			})
 
-			if mirror {
+			if !a.supportsDesktopWidget(script) {
 				return
 			}
 			a.desktopWidgetPlacementRow(p, id)
@@ -1733,7 +1747,7 @@ func (a *app) collectDockGroups() dockGroups {
 }
 
 func (a *app) placementFor(sc store.Script) store.BarPlacement {
-	return a.set.Placement(sc.ID, sc.IsBar())
+	return a.specOf(sc).Placement(caps.OS(), a.set.Placement(sc.ID, sc.IsBar()))
 }
 
 // dockInsets returns the desktop widths/heights currently occupied by enabled docked panels.
@@ -1831,6 +1845,11 @@ func (a *app) barEditorSnapshot(sc store.Script, themeChoice int) (bar.Spec, bar
 		themeStr = "light"
 	}
 	sp, err := bar.Parse(sc.Source)
+	if err == nil {
+		if resolved := spec.Resolve(spec.BarMeta(sp)).ForScript(sc); !resolved.SupportsOS(caps.OS()) {
+			err = errUnsupported(resolved)
+		}
+	}
 	if err != nil {
 		a.closeBarDraftInst()
 		return bar.Spec{}, th, bar.Snapshot{Error: err.Error()}, err
@@ -2165,8 +2184,10 @@ func (a *app) scriptMenuPlacementSection(p palette, sc store.Script, res engine.
 					}
 				})
 			})
-			a.desktopWidgetPlacementRow(p, sc.ID)
-			a.barSecondaryPlacements(p, sc.ID, pl, true)
+			if a.supportsDesktopWidget(sc) {
+				a.desktopWidgetPlacementRow(p, sc.ID)
+				a.barSecondaryPlacements(p, sc.ID, pl, true)
+			}
 		})
 	})
 }

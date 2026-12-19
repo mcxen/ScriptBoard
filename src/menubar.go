@@ -54,7 +54,17 @@ func (a *app) menuBarOn(id string) bool {
 
 // menuBarActive says whether a card or .bar component is in the bar. Then the app keeps running
 // with its window hidden, so that the bar can show the window again.
-func (a *app) menuBarActive() bool { return len(a.set.MenuBar) > 0 || a.barMenuBarActive() }
+func (a *app) menuBarActive() bool {
+	if isMobile() {
+		return false
+	}
+	for _, id := range a.set.MenuBar {
+		if sc, ok := a.store.Script(id); ok && !sc.IsBar() && a.placementFor(sc).MenuBar {
+			return true
+		}
+	}
+	return a.barMenuBarActive()
+}
 
 // toggleMenuBar puts a card in the menu bar, or takes it out, and keeps the
 // choice. When the last card leaves, the window comes back.
@@ -92,7 +102,7 @@ func (a *app) menuBarCard(id string) (store.Script, *runState, bool) {
 		return store.Script{}, nil, false
 	}
 	meta, err := a.metaOf(sc)
-	if err != nil || !meta.Menubar {
+	if err != nil || sc.IsBar() || !meta.Menubar || !a.componentInMenuBar(sc) {
 		return sc, nil, false
 	}
 	a.watchLive(sc.ID, meta)

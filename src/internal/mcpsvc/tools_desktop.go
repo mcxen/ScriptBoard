@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/plugins"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -22,7 +24,7 @@ func desktopTools() []Tool {
 	return []Tool{
 		{
 			Name: "desktop_widget_list",
-			Description: "List all scripts, tables, plugins, and .bar components with their desktop floating widget pin state, " +
+			Description: "List compatible scripts, tables, plugins, and .bar components with their desktop floating widget pin state, " +
 				"window geometry, material (paper / vibrancy / glass), and live window bounds when running inside ScriptBoard.",
 			InputSchema: obj(map[string]any{
 				"id":         str("optional widget/script/plugin id to inspect a single item"),
@@ -31,7 +33,7 @@ func desktopTools() []Tool {
 		},
 		{
 			Name: "desktop_widget_set",
-			Description: "Pin, unpin, resize, move, or restyle a frameless MyGo 1.0 desktop floating widget window for any installed " +
+			Description: "Pin, unpin, resize, move, or restyle a frameless MyGo 1.0 desktop floating widget window for a compatible " +
 				"script, table, plugin, or .bar component. Changes apply immediately in the running desktop app.",
 			InputSchema: obj(map[string]any{
 				"id":            str("widget id (script id, .bar id, or plugin:<id>)"),
@@ -160,6 +162,18 @@ func defaultDesktopWidgetConfig(sc *store.Script, sp *bar.Spec) store.DesktopWid
 	return store.NormalizeDesktopWidget(cfg)
 }
 
+func canPinDesktop(sc store.Script) bool {
+	if sc.IsTable() {
+		return caps.Platform() == caps.Desktop
+	}
+	if sc.IsBar() {
+		component, err := bar.Parse(sc.Source)
+		return err == nil && spec.Resolve(spec.BarMeta(component)).ForScript(sc).SupportsDesktopWidget(caps.OS())
+	}
+	meta, err := plugins.CheckSource(sc.ID+".js", sc.Source)
+	return err == nil && spec.Resolve(meta).ForScript(sc).SupportsDesktopWidget(caps.OS())
+}
+
 func (s Server) callDesktop(name string, a map[string]any) (string, bool, error) {
 	str := func(key string) string {
 		v, _ := a[key].(string)
@@ -188,6 +202,10 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 		seen := map[string]bool{}
 		var all []entry
 		for _, sc := range st.Scripts() {
+			seen[sc.ID] = true
+			if !canPinDesktop(sc) {
+				continue
+			}
 			kind := "script"
 			switch {
 			case sc.IsBar():
@@ -196,12 +214,11 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 				kind = "table"
 			}
 			all = append(all, entry{id: sc.ID, name: sc.Name, kind: kind})
-			seen[sc.ID] = true
 		}
 		if plist, err := plugins.List(s.DataDir); err == nil {
 			for _, p := range plist {
 				pid := plugins.ScriptPrefix + p.Manifest.ID
-				if seen[pid] {
+				if seen[pid] || !canPinDesktop(store.Script{ID: pid, Source: p.Source}) {
 					continue
 				}
 				all = append(all, entry{id: pid, name: p.Manifest.Name, kind: "plugin"})
@@ -252,7 +269,7 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 			displays = s.Displays()
 		}
 		payload := map[string]any{
-			"supported":   true,
+			"supported":   caps.Platform() == caps.Desktop,
 			"materials":   []string{"paper", "vibrancy", "glass"},
 			"pinnedCount": pinnedCount,
 			"count":       len(items),
@@ -288,6 +305,7 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 			for _, p := range plist {
 				if plugins.ScriptPrefix+p.Manifest.ID == id || p.Manifest.ID == rawID {
 					id = plugins.ScriptPrefix + p.Manifest.ID
+					targetScript = &store.Script{ID: id, Source: p.Source}
 					found = true
 					break
 				}
@@ -312,6 +330,9 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 		}
 		if err := applyDesktopWidgetMap(&cfg, a); err != nil {
 			return "", true, err
+		}
+		if cfg.Enabled && !canPinDesktop(*targetScript) {
+			return "", true, fmt.Errorf("组件 %q 不支持在此设备上固定到桌面", id)
 		}
 		set.DesktopWidgets[id] = cfg
 		if err := st.SetSettings(set); err != nil {

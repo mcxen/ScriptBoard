@@ -128,7 +128,7 @@ func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, actio
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
 	key := surface + ":bar:" + id
 	node := snap.Panel
-	if surface == "home" {
+	if surface == "home" || surface == "desktop" && node == nil {
 		node = snap.CardNode()
 	}
 	node = barui.NodeSizing(node).Content(node)

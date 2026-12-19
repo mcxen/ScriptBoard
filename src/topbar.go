@@ -527,7 +527,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 					a.refreshScript(sc)
 				})
 			}
-			if menuBarOffered(meta) {
+			if menuBarOffered(meta) && !isMobile() && a.supported(sc) {
 				inBar := a.menuBarOn(sc.ID)
 				tip := tr("在菜单栏显示")
 				if inBar {
@@ -678,14 +678,16 @@ func (a *app) topBarBarScene(p palette, _ string) {
 						a.refreshBar(sc.ID)
 					})
 				}
-				homeTip := tr("显示在总览")
-				if sc.Home {
-					homeTip = tr("从总览移除")
+				if a.supportsCard(sc) {
+					homeTip := tr("显示在总览")
+					if sc.Home {
+						homeTip = tr("从总览移除")
+					}
+					toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
+						a.toggleScriptHome(sc)
+						a.bump()
+					})
 				}
-				toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
-					a.toggleScriptHome(sc)
-					a.bump()
-				})
 			} else {
 				if isMac() {
 					toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
@@ -789,6 +791,10 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)
 				})
+			}
+			if a.comm.detailUnavailable != "" {
+				hint(tr("此设备不支持"))
+				return
 			}
 			localSc, installed := a.installedCommunityScript(w.ID)
 			if installed {

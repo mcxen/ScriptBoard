@@ -34,6 +34,7 @@ type Widget struct {
 	Author         string   `json:"author"`
 	Category       string   `json:"category"`
 	Platforms      []string `json:"platforms,omitempty"`
+	MenuOnly       bool     `json:"menuOnly,omitempty"`
 	Icon           string   `json:"icon"`
 	Description    string   `json:"description"`
 	Permissions    []string `json:"permissions,omitempty"`

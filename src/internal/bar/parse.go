@@ -32,6 +32,7 @@ type Spec struct {
 	Refresh           string      `json:"refresh,omitempty"`
 	Material          string      `json:"material,omitempty"`
 	Platforms         []string    `json:"platforms,omitempty"`
+	MenuOnly          bool        `json:"menuOnly,omitempty"`
 	Permissions       []string    `json:"permissions,omitempty"`
 	CommandPerms      []string    `json:"commandPerms,omitempty"`
 	CookieDomains     []string    `json:"cookieDomains,omitempty"`
@@ -82,6 +83,7 @@ type xmlBar struct {
 	Refresh         string          `xml:"refresh,attr"`
 	Material        string          `xml:"material,attr"`
 	Platforms       string          `xml:"platforms,attr"`
+	MenuOnly        bool            `xml:"menu-only,attr"`
 	Permissions     *xmlPermissions `xml:"permissions"`
 	Credentials     *xmlCredentials `xml:"credentials"`
 	Inputs          *xmlInputs      `xml:"inputs"`
@@ -204,6 +206,7 @@ func Parse(source string) (Spec, error) {
 		Refresh:         strings.TrimSpace(doc.Refresh),
 		Material:        strings.TrimSpace(doc.Material),
 		Platforms:       platforms,
+		MenuOnly:        doc.MenuOnly,
 		Script:          script,
 	}
 	if doc.Script.APIs != "" {

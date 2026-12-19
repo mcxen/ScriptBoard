@@ -13,15 +13,20 @@ package spec
 import (
 	"fmt"
 	"sort"
+	"strings"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
 	"scriptboard/src/internal/usage"
 )
 
 // Resolved is a script's platforms and needs after the host has added what it
 // sees the script use to what the script declares.
 type Resolved struct {
+	MenuOnly bool
+	Menubar  bool
 	// OSes are the systems the script can run on, in caps.Systems' order.
 	OSes []string
 	// Platforms say the same in the words a script uses: "desktop" or "mobile"
@@ -40,9 +45,80 @@ type Resolved struct {
 	Problems []string
 }
 
+func BarMeta(component bar.Spec) engine.Meta {
+	meta := engine.Meta{
+		Name:        component.Title,
+		Icon:        component.Icon,
+		Description: component.Description,
+		Version:     component.Version,
+		Platforms:   component.Platforms,
+		MenuOnly:    component.MenuOnly || component.CameraPreviewPerm,
+		Menubar:     true,
+	}
+	if len(component.CommandPerms) > 0 {
+		meta.Needs = append(meta.Needs, caps.Exec)
+	}
+	if component.TaskPerm {
+		meta.Needs = append(meta.Needs, caps.Files)
+	}
+	if component.NotificationPerm {
+		meta.Needs = append(meta.Needs, caps.Notifications)
+	}
+	if component.CameraPreviewPerm {
+		meta.Needs = append(meta.Needs, caps.CameraPreview)
+	}
+	return meta
+}
+
+func (r Resolved) SupportsCard(system string) bool {
+	return !r.MenuOnly && r.SupportsOS(system)
+}
+
+func (r Resolved) SupportsDesktopWidget(system string) bool {
+	return caps.GroupOf(system) == caps.Desktop && r.SupportsCard(system)
+}
+
+func (r Resolved) SupportsTray(system string) bool {
+	return r.Menubar && caps.GroupOf(system) == caps.Desktop && r.SupportsOS(system)
+}
+
+func (r Resolved) Placement(system string, saved store.BarPlacement) store.BarPlacement {
+	if !r.SupportsTray(system) {
+		saved.MenuBar = false
+	}
+	if !r.Menubar || !r.SupportsDesktopWidget(system) {
+		saved.LeftSidebar, saved.RightSidebar, saved.BottomBar, saved.Shortcut = false, false, false, false
+	}
+	return saved
+}
+
+func (r Resolved) ForScript(script store.Script) Resolved {
+	if len(script.CommunityPlatforms) == 0 && !script.CommunityMenuOnly {
+		return r
+	}
+	return r.Intersect(Resolve(engine.Meta{
+		Platforms: strings.Fields(script.CommunityPlatforms),
+		Menubar:   true,
+		MenuOnly:  script.CommunityMenuOnly,
+	}))
+}
+
+func (r Resolved) Intersect(other Resolved) Resolved {
+	var systems []string
+	for _, system := range r.OSes {
+		if other.SupportsOS(system) {
+			systems = append(systems, system)
+		}
+	}
+	r.OSes = systems
+	r.Platforms = words(systems)
+	r.MenuOnly = r.MenuOnly || other.MenuOnly
+	return r
+}
+
 // Resolve works out what m means.
 func Resolve(m engine.Meta) Resolved {
-	r := Resolved{Declared: m.Platforms != nil || m.Needs != nil}
+	r := Resolved{Declared: m.Platforms != nil || m.Needs != nil, Menubar: m.Menubar, MenuOnly: m.MenuOnly && m.Menubar}
 
 	// What the host sees the script use.
 	inferred := map[string]bool{}
@@ -59,7 +135,7 @@ func Resolve(m engine.Meta) Resolved {
 	}
 	allowed := map[string]bool{}
 	for _, sys := range caps.Systems {
-		allowed[sys] = true
+		allowed[sys] = !r.MenuOnly || caps.GroupOf(sys) == caps.Desktop
 	}
 	for _, id := range m.Usage {
 		plats, needs := usage.CapsOf(id)
@@ -101,6 +177,13 @@ func Resolve(m engine.Meta) Resolved {
 		}
 	}
 	for n := range needs {
+		if n == caps.CameraPreview {
+			for system := range allowed {
+				if system != caps.MacOS {
+					delete(allowed, system)
+				}
+			}
+		}
 		if caps.DesktopOnly[n] {
 			for _, sys := range caps.Expand(caps.Mobile) {
 				delete(allowed, sys)

@@ -299,7 +299,9 @@ Keep values in module state and update them in callbacks. Use unique §key§ pro
 
 ## 8. Desktop Floating Widgets (MyGo 1.0 Frameless Windows)
 
-Any §.bar§ component or JS card can be pinned directly onto the desktop as a frameless, rounded, draggable floating window (powered by MyGo 1.0):
+Use §menu-only="true"§ on the §<bar>§ root for a desktop tray utility that should stay out of Home, desktop windows, floating bars and docks. Existing components keep their card fallback. The §platforms§ attribute lists supported systems or groups. Local commands and task files require a computer. Camera preview is a macOS menu-only capability. Inspect §availability§ in §bar_check§, §bar_list§ and §bar_get§ before setting placements.
+
+Compatible cards can be pinned directly onto the desktop as a frameless, rounded, draggable floating window (powered by MyGo 1.0):
 
 - **Reference Template**: Call §bar_template_get(id: "agy-resets-desktop")§ to inspect the flagship **AgyResets** desktop widget showcase (344×396, §material="glass"§, Paper & Ink Archival Data Palette, live API + offline sample fallback, interactive §12W/26W§ heatmap, and §$ui.navStack§ timeline drill-down).
 - **One-step Save & Pin**: Pass §desktopWidget: true§ or §desktopWidget: { enabled: true, width: 344, height: 396, material: "glass", alwaysOnTop: true, allWorkspaces: true, panel: false }§ directly to §bar_save§.

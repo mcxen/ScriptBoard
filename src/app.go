@@ -33,6 +33,7 @@ import (
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/feed"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -303,10 +304,11 @@ type runState struct {
 }
 
 type metaEntry struct {
-	lang   string
-	source string
-	meta   engine.Meta
-	err    error
+	lang     string
+	source   string
+	meta     engine.Meta
+	resolved spec.Resolved
+	err      error
 }
 
 const draftKey = "draft"
@@ -713,7 +715,7 @@ func (a *app) metaOf(sc store.Script) (engine.Meta, error) {
 	}
 	if sc.IsBar() {
 		m := a.barMeta(sc)
-		a.metas[sc.ID] = metaEntry{lang: lang, source: sc.Source, meta: m}
+		a.metas[sc.ID] = metaEntry{lang: lang, source: sc.Source, meta: m, resolved: spec.Resolve(m)}
 		return m, nil
 	}
 	e := metaEntry{lang: lang, source: sc.Source}
@@ -721,6 +723,7 @@ func (a *app) metaOf(sc store.Script) (engine.Meta, error) {
 		e.err = err
 	} else {
 		e.meta = s.Meta
+		e.resolved = spec.Resolve(e.meta)
 	}
 	a.metas[sc.ID] = e
 	return e.meta, e.err
@@ -1291,7 +1294,7 @@ func (a *app) homeScripts() []store.Script {
 	var out []store.Script
 	for _, sc := range a.store.Scripts() {
 		// A script this device cannot run has no card on it.
-		if sc.Home && a.supported(sc) {
+		if sc.Home && a.supportsCard(sc) {
 			out = append(out, sc)
 		}
 	}

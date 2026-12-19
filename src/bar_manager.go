@@ -18,6 +18,7 @@ import (
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/monitor"
 	"scriptboard/src/internal/notify"
+	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -97,7 +98,7 @@ func (a *app) ensureBuiltinBars() error {
 func (a *app) barScripts() []store.Script {
 	var out []store.Script
 	for _, sc := range a.store.Scripts() {
-		if sc.IsBar() {
+		if sc.IsBar() && a.supported(sc) {
 			out = append(out, sc)
 		}
 	}
@@ -109,6 +110,9 @@ func (a *app) barScripts() []store.Script {
 func (a *app) menuManageScripts() []store.Script {
 	var bars, scripts []store.Script
 	for _, sc := range a.store.Scripts() {
+		if !a.supported(sc) {
+			continue
+		}
 		if sc.IsBar() {
 			bars = append(bars, sc)
 			continue
@@ -181,19 +185,9 @@ func (a *app) barMeta(sc store.Script) engine.Meta {
 	if name == "" {
 		name = sc.Name
 	}
-	meta := engine.Meta{
-		Name:        trMeta(name),
-		Icon:        barIconName(sp.Icon),
-		Version:     sp.Version,
-		Description: sp.Description,
-		Platforms:   sp.Platforms,
-	}
-	if sp.NotificationPerm {
-		meta.Needs = append(meta.Needs, caps.Notifications)
-	}
-	if sp.CameraPreviewPerm {
-		meta.Needs = append(meta.Needs, caps.CameraPreview)
-	}
+	meta := spec.BarMeta(sp)
+	meta.Name = trMeta(name)
+	meta.Icon = barIconName(sp.Icon)
 	return meta
 }
 
@@ -269,6 +263,12 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	if !a.barPlacement(sc.ID).Enabled {
 		sp, _ := a.barSpecOf(sc)
 		return nil, sp, fmt.Errorf("%s", tr("已停用"))
+	}
+	if resolved := a.specOf(sc); !resolved.SupportsOS(caps.OS()) {
+		if a.barInsts[sc.ID] != nil {
+			a.retireBar(sc.ID)
+		}
+		return nil, bar.Spec{}, errUnsupported(resolved)
 	}
 	a.ensureRev()
 	if inst, ok := a.barInsts[sc.ID]; ok {
@@ -446,6 +446,11 @@ func (a *app) importBarSource(raw string) (store.Script, error) {
 }
 
 func (a *app) importBarComponent(raw, origin, communityID string, home bool) (store.Script, error) {
+	return a.importBarScript(store.Script{Source: raw, Origin: origin, CommunityID: communityID}, home)
+}
+
+func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) {
+	raw := sc.Source
 	sp, _, err := bar.CompileCheck(raw)
 	if err != nil {
 		return store.Script{}, err
@@ -453,9 +458,9 @@ func (a *app) importBarComponent(raw, origin, communityID string, home bool) (st
 	if sp.ID == "." || isPluginScript(sp.ID) {
 		return store.Script{}, fmt.Errorf("invalid .bar id %q", sp.ID)
 	}
-	sc := store.Script{ID: sp.ID, Name: sp.Title, Origin: origin, CommunityID: communityID, Kind: store.KindBar}
+	sc.ID, sc.Name, sc.Kind = sp.ID, sp.Title, store.KindBar
 	if existing, exists := a.store.Script(sp.ID); exists {
-		if existing.IsBar() && a.canDelete(existing) && existing.CommunityID == communityID {
+		if existing.IsBar() && a.canDelete(existing) && existing.CommunityID == sc.CommunityID {
 			sc = existing
 			if old, err := bar.Parse(existing.Source); sc.Name == "" || err == nil && sc.Name == old.Title {
 				sc.Name = sp.Title
@@ -469,7 +474,8 @@ func (a *app) importBarComponent(raw, origin, communityID string, home bool) (st
 			}
 		}
 	}
-	sc.Source, sc.Home = raw, sc.Home || home
+	sc.Source = raw
+	sc.Home = sc.Home || home && a.supportsCard(sc)
 	if err := a.saveBarScript(sc, sp); err != nil {
 		return store.Script{}, err
 	}
@@ -589,7 +595,7 @@ func (a *app) openBarFileDialog() {
 				}
 				return
 			}
-			if fromHome {
+			if fromHome && a.supportsCard(sc) {
 				a.syncScriptToActiveCustomView(sc.ID)
 				a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
 			}
@@ -635,6 +641,9 @@ func (a *app) hasBackgroundSurface(sc store.Script) bool {
 }
 
 func (a *app) componentActive(sc store.Script) bool {
+	if !a.supported(sc) {
+		return false
+	}
 	pl := a.placementFor(sc)
 	if !pl.Enabled {
 		return false
@@ -653,7 +662,7 @@ func (a *app) componentActive(sc store.Script) bool {
 		path == "/bar" && a.barSelectedID == sc.ID || a.homePreviewID == sc.ID {
 		return true
 	}
-	if path != "/" {
+	if path != "/" || !a.supportsCard(sc) {
 		return false
 	}
 	if view := a.activeHomeView(); view != nil && !view.All {

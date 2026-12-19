@@ -3,6 +3,9 @@ package main
 // jaText is the Japanese localization for the UI strings (written in Chinese in source)
 // and English metadata keys from built-in .bar components.
 var jaText = map[string]string{
+	"仅菜单栏":   "メニューバーのみ",
+	"此设备不支持": "この端末では利用できません",
+
 	"线性":          "線画",
 	"双色":          "2色",
 	"彩色":          "カラー",

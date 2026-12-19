@@ -365,6 +365,13 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
 
   const permissions = detectPermissions(kind, source);
   const platforms = detectPlatforms(kind, source);
+  const menuOnly = kind === "bar"
+    ? /\bmenu-only\s*=\s*["'](?:true|1)["']/i.test(source.match(/<bar\b[^>]*>/i)?.[0] || "") || permissions.includes("camera-preview")
+    : /\bmenubar\s*:\s*true\b/.test(source) && /\bmenuOnly\s*:\s*true\b/.test(source);
+  if (!platforms.length && permissions.includes("camera-preview")) platforms.push("macos");
+  if (!platforms.length && (menuOnly || permissions.some((name) => ["exec", "files", "notifications"].includes(name)) || (kind === "bar" && /<(?:command|task)\b/i.test(source)))) {
+    platforms.push("desktop");
+  }
   const digest = await sha256Hex(source);
   const file = kind === "bar" ? "widget.bar" : "widget.js";
 
@@ -406,6 +413,7 @@ async function publishWidget(request, env, repo, branch, mode, origin) {
       description,
       permissions,
       platforms,
+      menuOnly,
       file,
       sha256: digest,
       created_at: now,
@@ -667,9 +675,10 @@ function detectPermissions(kind, source) {
   if (kind === "bar") {
     if (/<notifications\b/i.test(source)) perms.add("notifications");
     if (/<camera-preview\b/i.test(source)) perms.add("camera-preview");
-    if (/\$metrix\.exec\b|\$shell\b|<command\b|\bexec\s*\(/i.test(source)) {
+    if (/\$metrix\.exec\b|\$shell\b|<command\b|(?:^|[^\w$.])exec\s*\(/i.test(source)) {
       perms.add("shell");
     }
+    if (/<task\b/i.test(source)) perms.add("files");
     if (/\$cookies\b|cookies\s*:/i.test(source)) {
       perms.add("cookies");
     }
@@ -688,7 +697,7 @@ function detectPlatforms(kind, source) {
   const found = new Set();
   const values = [];
   if (kind === "bar") {
-    const attr = source.match(/\bplatforms\s*=\s*["']([^"']+)["']/i);
+    const attr = source.match(/<bar\b[^>]*\bplatforms\s*=\s*["']([^"']+)["']/i);
     if (attr) values.push(...attr[1].split(/[,\s]+/));
   } else {
     const meta = source.match(/\bplatforms\s*:\s*\[([^\]]*)\]/i);
