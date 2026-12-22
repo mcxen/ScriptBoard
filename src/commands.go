@@ -762,6 +762,12 @@ func cmdDisplaySummaryLabel(d *cmdrun.DisplayStyle) string {
 		return tr("心跳闪烁")
 	case cmdrun.AnimMatrix:
 		return tr("点阵流光")
+	case cmdrun.AnimScanner:
+		return tr("方块扫光")
+	case cmdrun.AnimTwinkle:
+		return tr("方块闪烁")
+	case cmdrun.AnimBars:
+		return tr("状态块条")
 	}
 	if d.Variant != "" && d.Variant != cmdrun.StyleVariantDefault {
 		return d.Variant

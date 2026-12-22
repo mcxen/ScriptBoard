@@ -242,8 +242,15 @@ func (a *app) markFlyoutClosed(id string) {
 }
 
 func barMaterialVibrancy(material string) mygo.Vibrancy {
+	return barPanelVibrancy(material, nil)
+}
+
+func barPanelVibrancy(material string, blurRadius *float64) mygo.Vibrancy {
 	switch strings.ToLower(strings.TrimSpace(material)) {
 	case "glass":
+		if blurRadius != nil && *blurRadius <= 8 {
+			return mygo.VibrancyGlassClear
+		}
 		return mygo.VibrancyGlass
 	case "hud":
 		return mygo.VibrancyHUD
@@ -342,6 +349,10 @@ func trayPanelWindowOptions(pos mygo.Point, panelW, panelH int, vib mygo.Vibranc
 }
 
 func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref string, view barViewport, material string, build func(barViewport)) *mygo.Window {
+	return a.openTrayPanelWindowWithBackdrop(id, t, pref, view, material, nil, build)
+}
+
+func (a *app) openTrayPanelWindowWithBackdrop(id string, t *mygo.Tray, pref string, view barViewport, material string, blurRadius *float64, build func(barViewport)) *mygo.Window {
 	displays := connectedDisplays()
 	cursor := mygo.Screen.CursorScreenPoint()
 	trayBounds := t.Bounds()
@@ -350,7 +361,7 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 		useAnchoredFlyout = true
 	}
 
-	vib := barMaterialVibrancy(material)
+	vib := barPanelVibrancy(material, blurRadius)
 	var win *mygo.Window
 	panelBounds := func(height int) mygo.Rectangle {
 		_, _, pos := resolveTargetDisplay(displays, pref, cursor, trayBounds, view.width, height)

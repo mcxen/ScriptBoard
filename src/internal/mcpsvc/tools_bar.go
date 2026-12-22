@@ -1577,6 +1577,9 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 			Height:           height,
 			Scale:            scale,
 			Material:         material,
+			PanelOpacity:     sb.Spec.Opacity,
+			BackgroundTint:   sb.Spec.BackgroundTint,
+			BlurRadius:       sb.Spec.BlurRadius,
 			ImageCacheDir:    cacheDir,
 			LoadRemoteImages: !offline,
 		})
@@ -1602,6 +1605,9 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 			Height:           height,
 			Scale:            scale,
 			Material:         material,
+			PanelOpacity:     sb.Spec.Opacity,
+			BackgroundTint:   sb.Spec.BackgroundTint,
+			BlurRadius:       sb.Spec.BlurRadius,
 			ImageCacheDir:    cacheDir,
 			LoadRemoteImages: !offline,
 		})

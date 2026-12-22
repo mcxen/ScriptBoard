@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -330,12 +331,16 @@ func barUITheme(th Theme) *ui.Theme {
 
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
-	Width         float32
-	OnPanelHeight func(int)
-	Frameless     bool
-	KeyPrefix     string
-	Material      string
-	LoadingText   string
+	Width          float32
+	OnPanelHeight  func(int)
+	Frameless      bool
+	SkipBackdrop   bool
+	KeyPrefix      string
+	Material       string
+	PanelOpacity   *float64
+	BackgroundTint string
+	BlurRadius     *float64
+	LoadingText    string
 	IconLookup    func(name string) *ui.SVG
 	OnAction      func(actionID string)
 	OnActionArg   func(actionID string, arg any)
@@ -431,34 +436,12 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 	prefH := size.CardHeight()
 	panel := size.Content(snap.Panel)
 	dynamic := size.DynamicHeight
-	surface := th.Surface
-	borderCol := th.Border
-	mat := strings.ToLower(strings.TrimSpace(opts.Material))
-	if mat == "hud" {
-		if th.Vibrancy {
-			surface = mygostyle.RGBA(10, 11, 15, 0.78)
-		} else {
-			surface = mygostyle.RGBA(10, 11, 15, 0.94)
-		}
-		borderCol = mygostyle.RGBA(255, 255, 255, 0.12)
-	} else if th.Vibrancy {
-		switch mat {
-		case "solid":
-			surface = th.Surface
-		default:
-			if th.Dark {
-				surface = mygostyle.RGBA(24, 27, 34, 0.72)
-			} else {
-				surface = mygostyle.RGBA(255, 255, 255, 0.78)
-			}
-		}
-	}
+	backdrop := ResolvePanelBackdrop(snap, th, opts)
 	cardAttrs := []mygostyle.Attr{
 		mygostyle.Width(width),
-		mygostyle.Background(surface),
 		mygostyle.Radius(14),
 		mygostyle.BorderWidth(1),
-		mygostyle.BorderColor(borderCol),
+		mygostyle.BorderColor(backdrop.Border),
 		mygostyle.Overflow(mygostyle.Clip),
 	}
 	border := float32(2)
@@ -477,6 +460,9 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
 	}
 	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
+	if !opts.SkipBackdrop {
+		cardEl = backdrop.Apply(cardEl)
+	}
 	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
@@ -614,6 +600,9 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		return
 	case "StampCard":
 		renderStampCard(n, th, opts, st)
+		return
+	case "PixelGrid":
+		renderPixelGrid(n, th, opts, st)
 		return
 	}
 
@@ -1862,6 +1851,10 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 
 	var bg mygostyle.Color
 	hasBG := false
+	blurR, hasBlur := panelBlurProp(props)
+	if hasBlur {
+		blurR = clampBlurRadius(blurR)
+	}
 	if gm, ok := props["gradient"].(map[string]any); ok {
 		lg, fromCol, toCol := parseLinearGradient(gm, colortheme.RoleSurface, th, st)
 		childPal = st.pal.WithSurface(fromCol.Mix(toCol, 0.5))
@@ -1870,8 +1863,27 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 		if bs, ok := PropString(props, "background"); ok {
 			bg = th.Resolve(bs, colortheme.RoleSurface, st.pal, st.rawColor, mygostyle.Transparent)
 			hasBG = true
+		} else if ts, ok := panelTintProp(props); ok {
+			bg = parseTintColor(ts, th, mygostyle.Transparent)
+			hasBG = true
 		}
-		if hasBG {
+		if blurR > 0 {
+			el = el.Material(backdropMaterial{
+				blur: glass.Blur{Radius: blurR},
+				tint: bg,
+			})
+			if bg.A > 0 {
+				childPal = st.pal.WithSurface(bg)
+			}
+		} else if patSpec, hasPat := parseContainerPattern(props, th, st); hasPat {
+			el = el.Material(pixelGridMaterial{
+				bg:   bg,
+				spec: patSpec,
+			})
+			if bg.A > 0 {
+				childPal = st.pal.WithSurface(bg)
+			}
+		} else if hasBG {
 			attrs = append(attrs, mygostyle.Background(bg))
 			if bg.A > 0 {
 				childPal = st.pal.WithSurface(bg)
@@ -2256,13 +2268,19 @@ func (size PanelSize) CardHeight() float32 {
 }
 
 func (size PanelSize) Content(panel *bar.Node) *bar.Node {
-	if panel == nil || !size.DynamicHeight && !size.Bounded() {
+	if panel == nil {
+		return nil
+	}
+	stripBackdrop := hasPanelBackdropProps(panel.Props)
+	if !size.DynamicHeight && !size.Bounded() && !stripBackdrop {
 		return panel
 	}
 	content := *panel
 	content.Props = maps.Clone(panel.Props)
-	delete(content.Props, "minHeight")
-	delete(content.Props, "maxHeight")
+	if size.DynamicHeight || size.Bounded() {
+		delete(content.Props, "minHeight")
+		delete(content.Props, "maxHeight")
+	}
 	if size.DynamicHeight {
 		if PropBool(content.Props, "fill", false) {
 			content.Props["fillWidth"] = true
@@ -2270,6 +2288,9 @@ func (size PanelSize) Content(panel *bar.Node) *bar.Node {
 		delete(content.Props, "fill")
 		delete(content.Props, "fillHeight")
 		delete(content.Props, "grow")
+	}
+	if stripBackdrop {
+		stripPanelBackdropProps(content.Props)
 	}
 	return &content
 }

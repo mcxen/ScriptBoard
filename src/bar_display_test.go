@@ -4,10 +4,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 )
 
 func TestTrayPanelHeightLimits(t *testing.T) {
@@ -137,5 +141,83 @@ func TestTrayPanelWindowOptionsNonActivating(t *testing.T) {
 	solidOpts := trayPanelWindowOptions(mygo.Point{X: 10, Y: 20}, 300, 320, mygo.VibrancyNone, nil)
 	if solidOpts.Transparent {
 		t.Fatalf("solid panel Transparent = true, want false when Vibrancy is VibrancyNone")
+	}
+}
+
+func TestBarPanelVibrancyBlurRadius(t *testing.T) {
+	low, high := 6.0, 20.0
+	if got := barPanelVibrancy("glass", nil); got != mygo.VibrancyGlass {
+		t.Fatalf("glass default = %q, want %q", got, mygo.VibrancyGlass)
+	}
+	if got := barPanelVibrancy("glass", &low); got != mygo.VibrancyGlassClear {
+		t.Fatalf("glass low blur = %q, want %q", got, mygo.VibrancyGlassClear)
+	}
+	if got := barPanelVibrancy("glass", &high); got != mygo.VibrancyGlass {
+		t.Fatalf("glass high blur = %q, want %q", got, mygo.VibrancyGlass)
+	}
+	if got := barPanelVibrancy("solid", &high); got != mygo.VibrancyNone {
+		t.Fatalf("solid = %q, want %q", got, mygo.VibrancyNone)
+	}
+}
+
+func TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening(t *testing.T) {
+	const src = `<bar id="dyn-first-open" title="Dynamic First Open" material="glass">
+  <script><![CDATA[
+    export default {
+      render() {
+        return {
+          tray: { title: "Dyn" },
+          panel: h("Column", { preferredWidth: 312, padding: 14, gap: 8 },
+            h("Text", { fontSize: 14, fontWeight: 600 }, "Compact Panel"),
+            h("Box", { height: 96 })
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	host := newTestApp(t)
+	host.ensureRev()
+	t.Cleanup(host.closeBarInstances)
+	sc, err := host.importBarSource(src)
+	if err != nil {
+		t.Fatalf("importBarSource: %v", err)
+	}
+	inst, sp, err := host.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatalf("ensureBarInstance: %v", err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("instance did not settle")
+	}
+
+	view := host.barFlyoutViewport(inst, sp.Material, barui.DefaultPanelHeight)
+	if view.width != 312 {
+		t.Fatalf("view.width = %d, want 312", view.width)
+	}
+	if view.height <= 96 || view.height >= 260 {
+		t.Fatalf("dynamic-height panel initial height = %d, want compact measured height (not 512 default)", view.height)
+	}
+
+	// Opening the flyout directly at the measured height should need zero post-open resize
+	// and must paint a light frosted surface veil over a pure black backdrop.
+	resizeCalls := 0
+	view.resize = panelHeightUpdater(view.height, func(int) { resizeCalls++ })
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0))).Children(func() {
+			host.barFlyoutView(sc.ID, view, ui.NewSignal(true))
+		})
+	}, float32(view.width), float32(view.height))
+	tt.SetDark(false)
+	tt.SetVibrancy(true)
+	settle(tt)
+	settle(tt)
+
+	if resizeCalls != 0 {
+		t.Fatalf("expected 0 post-open resize calls when created at measured height %d, got %d", view.height, resizeCalls)
+	}
+	px := tt.Image().RGBAAt(view.width/2, view.height-20)
+	if px.R < 190 || px.G < 190 || px.B < 190 {
+		t.Fatalf("black backdrop bled through light vibrant flyout: pixel=%+v", px)
 	}
 }

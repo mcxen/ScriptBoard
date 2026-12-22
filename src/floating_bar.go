@@ -492,14 +492,22 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		return
 	}
 
-	view := newBarViewport(a.barInsts[it.Script.ID], 340)
+	var inst *bar.Instance
+	var blurRadius *float64
+	if it.IsBar {
+		inst = a.barInsts[it.Script.ID]
+		if inst != nil {
+			blurRadius = barui.PanelBlurRadius(inst.Snapshot(), inst.Spec().BlurRadius)
+		}
+	}
+	view := a.barFlyoutViewport(inst, it.Material, 340)
 	barBounds := a.floatingBarWin.Bounds()
 	display, _ := matchingDisplay(connectedDisplays(), barBounds)
 	bounds := floatingPanelBounds(barBounds, display.WorkArea, view.width, view.height)
 	pos := mygo.Point{X: bounds.X, Y: bounds.Y}
 
 	id := it.Script.ID
-	vib := barMaterialVibrancy(it.Material)
+	vib := barPanelVibrancy(it.Material, blurRadius)
 	var win *mygo.Window
 	view.resize = panelHeightUpdater(bounds.Height, func(height int) {
 		if win != nil && a.floatingBarFlyout == win {
@@ -507,6 +515,14 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		}
 	})
 	win = mygo.NewWindow(trayPanelWindowOptions(pos, view.width, bounds.Height, vib, ui.View(func() {
+		c := ui.Current()
+		var winVib ui.Reader[bool]
+		if c != nil {
+			winVib = c.Vibrancy()
+			if vib != mygo.VibrancyNone {
+				c.Root().Style(s.Background(s.Transparent))
+			}
+		}
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			if win != nil {
 				win.Close()
@@ -519,6 +535,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 				a.trackUI()
 			}
 			applySkin()
+			hasVib := winVib != nil && winVib.Get()
 			th := barThemeFor(barThemeAuto)
 			if it.IsBar {
 				sc, ok := a.store.Script(id)
@@ -526,6 +543,10 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 					return
 				}
 				inst, sp, err := a.ensureBarInstance(sc)
+				vibrant := hasVib && !strings.EqualFold(strings.TrimSpace(sp.Material), "solid")
+				if vibrant && strings.EqualFold(strings.TrimSpace(sp.Material), "hud") {
+					th = barThemeFor(barThemeDark)
+				}
 				var snap bar.Snapshot
 				if err == nil && inst != nil {
 					if !a.barThemeLockedByLiveSurface(id, sp, barThemeAuto) {
@@ -533,11 +554,14 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 						if !th.Dark {
 							themeName = "light"
 						}
-						inst.SetTheme(themeName)
+						inst.SetAppearance(themeName, vibrant)
 					}
 					snap = inst.Snapshot()
 				} else if err != nil {
 					snap.Error = err.Error()
+				}
+				if vibrant && snap.Panel != nil {
+					th = barui.ThemeFor(th.Dark, true)
 				}
 				a.barRenderFlyout(snap, th, view, sp.Material, "barui:"+id+":float", inst)
 				return

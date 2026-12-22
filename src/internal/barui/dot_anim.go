@@ -12,7 +12,7 @@ import (
 func NormalizeDotAnimation(anim string, pulse bool) string {
 	a := strings.ToLower(strings.TrimSpace(anim))
 	switch a {
-	case "none", "pulse", "ripple", "dots", "wave", "orbit", "blink", "matrix":
+	case "none", "pulse", "ripple", "dots", "wave", "orbit", "blink", "matrix", "scanner", "twinkle", "bars":
 		return a
 	case "":
 		if pulse {
@@ -48,6 +48,18 @@ func DotAnimationBoxSize(anim string, dotSize float32, dotCount int) (w, h float
 	case "matrix":
 		step := dotSize*0.85 + 3
 		return float32(cnt)*step + 8, dotSize*1.8 + 8
+	case "scanner":
+		cell := clampF(dotSize*0.68, 3, 7)
+		gap := float32(2)
+		return float32(cnt)*(cell+gap) - gap + 2, cell + 4
+	case "twinkle":
+		cell := clampF(dotSize*0.58, 2.5, 6)
+		gap := float32(2)
+		return float32(cnt)*(cell+gap) - gap + 2, 2*(cell+gap) - gap + 2
+	case "bars":
+		barW := clampF(dotSize*0.36, 2, 4)
+		gap := float32(1.5)
+		return float32(cnt)*(barW+gap) - gap + 2, clampF(dotSize*1.6, 10, 18)
 	default:
 		return dotSize + 2, dotSize + 2
 	}
@@ -58,8 +70,12 @@ func normalizeDotCount(anim string, dotCount int) int {
 		switch anim {
 		case "orbit":
 			return 3
-		case "matrix":
+		case "matrix", "bars":
 			return 5
+		case "scanner":
+			return 6
+		case "twinkle":
+			return 4
 		default:
 			return 4
 		}
@@ -234,6 +250,81 @@ func PaintDotAnimation(
 				whiteMix := 0.16 + 0.36*w
 				paintLED(pt, dx, dy, dotR, col, intensity, whiteMix)
 			}
+		}
+
+	case "scanner":
+		// OpenCode-inspired horizontal square-block bounce scanner with crisp alpha trail.
+		cnt := normalizeDotCount("scanner", dotCount)
+		gap := float32(2)
+		cell := clampF((r.W-float32(cnt-1)*gap)/float32(cnt), 2.5, min(r.H, 8))
+		totalW := float32(cnt)*cell + float32(cnt-1)*gap
+		sx := r.X + (r.W-totalW)/2
+		sy := r.Y + (r.H-cell)/2
+		// Ping-pong head position across [0, cnt-1].
+		span := float64(max(1, cnt-1))
+		cyc := math.Mod(sec*2.4, span*2)
+		head := cyc
+		if head > span {
+			head = span*2 - head
+		}
+		for i := 0; i < cnt; i++ {
+			dist := math.Abs(float64(i) - head)
+			var alpha float32
+			switch {
+			case dist < 0.65:
+				alpha = 0.96
+			case dist < 1.55:
+				alpha = 0.54
+			case dist < 2.55:
+				alpha = 0.24
+			default:
+				alpha = 0.11
+			}
+			bx := sx + float32(i)*(cell+gap)
+			pt.Fill(ui.Rect{X: bx, Y: sy, W: cell, H: cell}, col.Alpha(alpha), 0.75)
+		}
+
+	case "twinkle":
+		// Crisp frameless geometric 2-row micro-square field with asynchronous alpha twinkle.
+		cnt := normalizeDotCount("twinkle", dotCount)
+		rows := 2
+		gap := float32(2)
+		cellW := (r.W - float32(cnt-1)*gap) / float32(cnt)
+		cellH := (r.H - float32(rows-1)*gap) / float32(rows)
+		cell := clampF(min(cellW, cellH), 2.2, 7)
+		totalW := float32(cnt)*cell + float32(cnt-1)*gap
+		totalH := float32(rows)*cell + float32(rows-1)*gap
+		sx := r.X + (r.W-totalW)/2
+		sy := r.Y + (r.H-totalH)/2
+		for c := 0; c < cnt; c++ {
+			for row := 0; row < rows; row++ {
+				h0 := cellHash01(c+3, row+7)
+				h1 := cellHash01(c+19, row+11)
+				w := float32(0.5 + 0.5*math.Sin(sec*(2.1+h0*2.4)+h1*6.28318))
+				w = w * w
+				alpha := 0.14 + 0.82*w
+				bx := sx + float32(c)*(cell+gap)
+				by := sy + float32(row)*(cell+gap)
+				pt.Fill(ui.Rect{X: bx, Y: by, W: cell, H: cell}, col.Alpha(alpha), 0.6)
+			}
+		}
+
+	case "bars":
+		// OpenCode status-bar style crisp vertical micro-bars with subtle live cadence.
+		cnt := normalizeDotCount("bars", dotCount)
+		gap := float32(1.5)
+		barW := clampF((r.W-float32(cnt-1)*gap)/float32(cnt), 1.8, 4.5)
+		totalW := float32(cnt)*barW + float32(cnt-1)*gap
+		sx := r.X + (r.W-totalW)/2
+		maxH := clampF(r.H-2, 6, 18)
+		for i := 0; i < cnt; i++ {
+			h0 := cellHash01(i+5, 13)
+			w := float32(0.5 + 0.5*math.Sin(sec*(2.2+h0*1.4)-float64(i)*0.7))
+			bh := maxH * (0.48 + 0.52*w)
+			alpha := 0.32 + 0.64*w
+			bx := sx + float32(i)*(barW+gap)
+			by := r.Y + (r.H-bh)/2
+			pt.Fill(ui.Rect{X: bx, Y: by, W: barW, H: bh}, col.Alpha(alpha), 0.75)
 		}
 
 	default:

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.48
+
+### 简体中文
+
+- 新增统一小方块网格绘制能力，支持静态网格、闪烁、扫描、呼吸与柔光效果，并适配系统减少动态效果设置。
+- 趋势图支持曲线下方的方块网格填充、边缘柔化与末端点呼吸动效；新增独立 `PixelGrid` 组件及容器 `pattern` 属性。
+- `StatusDot` 与命令显示样式新增方块扫描、闪烁和条形预设，并完善对应组件文档与 MCP 指南。
+
+### English
+
+- Added a shared pixel-grid renderer with static, twinkle, scan, pulse and shimmer modes, including support for the system Reduce Motion setting.
+- Trend charts can now fill beneath curves with animated pixel grids, softened edges and a pulsing end dot. Added the standalone `PixelGrid` component and container `pattern` property.
+- Added block scanner, twinkle and bars presets for `StatusDot` and command display styles, with matching component documentation and MCP guidance.
+
+### 日本語
+
+- 静的表示、きらめき、スキャン、脈動、シマーに対応する共通ピクセルグリッド描画機能を追加し、システムの「視差効果を減らす」設定にも対応しました。
+- トレンドチャートで曲線下のピクセルグリッド塗りつぶし、端のフェード、終点の脈動を利用できます。独立した `PixelGrid` コンポーネントとコンテナの `pattern` 属性も追加しました。
+- `StatusDot` とコマンド表示スタイルにブロックスキャナー、きらめき、バーのプリセットを追加し、関連ドキュメントと MCP ガイドを更新しました。
+
+### Русский
+
+- Добавлен общий рендерер пиксельной сетки со статическим режимом, мерцанием, сканированием, пульсацией и мягким свечением; поддерживается системный режим уменьшения движения.
+- Графики тренда теперь поддерживают заливку пиксельной сеткой под кривой, плавное затухание у краёв и пульсирующую конечную точку. Добавлены отдельный компонент `PixelGrid` и свойство контейнера `pattern`.
+- Для `StatusDot` и стилей отображения команд добавлены пресеты блочного сканера, мерцания и полос; обновлены документация компонентов и руководство MCP.
+
 ## 0.1.47
 
 ### 简体中文

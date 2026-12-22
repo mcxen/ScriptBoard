@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -31,6 +32,9 @@ type Spec struct {
 	Homepage          string      `json:"homepage,omitempty"`
 	Refresh           string      `json:"refresh,omitempty"`
 	Material          string      `json:"material,omitempty"`
+	Opacity           *float64    `json:"opacity,omitempty"`
+	BackgroundTint    string      `json:"backgroundTint,omitempty"`
+	BlurRadius        *float64    `json:"blurRadius,omitempty"`
 	Platforms         []string    `json:"platforms,omitempty"`
 	MenuOnly          bool        `json:"menuOnly,omitempty"`
 	Permissions       []string    `json:"permissions,omitempty"`
@@ -80,9 +84,14 @@ type xmlBar struct {
 	Description     string          `xml:"description,attr"`
 	License         string          `xml:"license,attr"`
 	Homepage        string          `xml:"homepage,attr"`
-	Refresh         string          `xml:"refresh,attr"`
-	Material        string          `xml:"material,attr"`
-	Platforms       string          `xml:"platforms,attr"`
+	Refresh            string          `xml:"refresh,attr"`
+	Material           string          `xml:"material,attr"`
+	Opacity            string          `xml:"opacity,attr"`
+	BackgroundTint     string          `xml:"background-tint,attr"`
+	BackgroundTintAlt  string          `xml:"backgroundTint,attr"`
+	BlurRadius         string          `xml:"blur-radius,attr"`
+	BlurRadiusAlt      string          `xml:"blurRadius,attr"`
+	Platforms          string          `xml:"platforms,attr"`
 	MenuOnly        bool            `xml:"menu-only,attr"`
 	Permissions     *xmlPermissions `xml:"permissions"`
 	Credentials     *xmlCredentials `xml:"credentials"`
@@ -218,6 +227,22 @@ func Parse(source string) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
+	opacity, err := parseOptionalBoundedFloat(doc.Opacity, "opacity", 0, 1)
+	if err != nil {
+		return Spec{}, err
+	}
+	blurRaw := strings.TrimSpace(doc.BlurRadius)
+	if blurRaw == "" {
+		blurRaw = strings.TrimSpace(doc.BlurRadiusAlt)
+	}
+	blurRadius, err := parseOptionalBoundedFloat(blurRaw, "blur-radius", 0, 80)
+	if err != nil {
+		return Spec{}, err
+	}
+	bgTint := strings.TrimSpace(doc.BackgroundTint)
+	if bgTint == "" {
+		bgTint = strings.TrimSpace(doc.BackgroundTintAlt)
+	}
 	spec := Spec{
 		source:          source,
 		ProtocolVersion: doc.ProtocolVersion,
@@ -231,6 +256,9 @@ func Parse(source string) (Spec, error) {
 		Homepage:        strings.TrimSpace(doc.Homepage),
 		Refresh:         strings.TrimSpace(doc.Refresh),
 		Material:        strings.TrimSpace(doc.Material),
+		Opacity:         opacity,
+		BackgroundTint:  bgTint,
+		BlurRadius:      blurRadius,
 		Platforms:       platforms,
 		MenuOnly:        doc.MenuOnly,
 		Script:          script,
@@ -632,6 +660,24 @@ func CookiesPath(rootDataDir, id string) string {
 		return ""
 	}
 	return filepath.Join(dir, "cookies.json")
+}
+
+func parseOptionalBoundedFloat(raw, name string, minV, maxV float64) (*float64, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil, fmt.Errorf("invalid %s %q", name, raw)
+	}
+	if v < minV {
+		v = minV
+	}
+	if maxV > minV && v > maxV {
+		v = maxV
+	}
+	return &v, nil
 }
 
 // StoragePath returns the persisted KVStore JSON file path for component id.

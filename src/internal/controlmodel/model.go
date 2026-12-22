@@ -300,13 +300,23 @@ type ReferenceLine struct {
 	Label string
 }
 
-// ChartGrid configures vertical and/or horizontal guide lines in a chart plot.
+// ChartGrid configures vertical/horizontal guide lines or a geometric
+// micro-square block field ("blocks") in a chart plot.
 type ChartGrid struct {
-	Vertical   bool
-	Horizontal bool
-	Count      int
-	Dashed     bool
-	Set        bool
+	Style          string // "" / "lines" | "blocks"
+	Vertical       bool
+	Horizontal     bool
+	Count          int
+	Dashed         bool
+	CellSize       float64
+	Gap            float64
+	Motion         string // "shimmer" | "twinkle" | "scan" | "pulse" | "none"
+	Speed          float64
+	FillUnderCurve *bool
+	FadeEdges      *bool
+	BaseOpacity    float64
+	PeakOpacity    float64
+	Set            bool
 }
 
 // ChartEndDot configures the emphasized terminal point marker on line/area charts.
@@ -315,6 +325,18 @@ type ChartEndDot struct {
 	Set    bool
 	Radius float64
 	Halo   bool
+	Pulse  bool
+	HasPulse bool
+}
+
+// ChartMotion configures alive motion on a chart (such as square-grid shimmer
+// and breathing terminal end-dot pulse).
+type ChartMotion struct {
+	Animate     bool
+	Set         bool
+	Mode        string // "shimmer" | "twinkle" | "scan" | "pulse" | "none"
+	Speed       float64
+	EndDotPulse bool
 }
 
 // ChartSummary configures the automatic trend summary header (selected series
@@ -348,6 +370,7 @@ type Chart struct {
 	ShowAxes             *bool
 	Grid                 ChartGrid
 	EndDot               ChartEndDot
+	Motion               ChartMotion
 	Summary              ChartSummary
 	Legend               ChartLegend
 	Interactive          *bool
@@ -494,6 +517,10 @@ func ParseChart(props map[string]any) Chart {
 
 	chart.Grid = parseChartGrid(props, isTrend)
 	chart.EndDot = parseChartEndDot(props, chart.Type)
+	chart.Motion = parseChartMotion(props, chart.Grid, chart.EndDot)
+	if !chart.EndDot.HasPulse && chart.Motion.EndDotPulse {
+		chart.EndDot.Pulse = true
+	}
 	chart.Summary = parseChartSummary(props, isTrend)
 	chart.Legend = parseChartLegend(props, isTrend, len(chart.Series))
 
@@ -569,21 +596,73 @@ func parseChartGrid(props map[string]any, isTrend bool) ChartGrid {
 				case "both", "xy", "all":
 					g.Vertical = true
 					g.Horizontal = true
+				case "blocks", "pixel", "pixels", "squares", "square", "grid", "blocks-shimmer":
+					g.Style = "blocks"
+					g.Motion = "shimmer"
+				case "blocks-twinkle", "twinkle":
+					g.Style = "blocks"
+					g.Motion = "twinkle"
+				case "blocks-scan", "scan":
+					g.Style = "blocks"
+					g.Motion = "scan"
+				case "blocks-pulse":
+					g.Style = "blocks"
+					g.Motion = "pulse"
+				case "blocks-static":
+					g.Style = "blocks"
+					g.Motion = "none"
 				default: // "vertical", "v", "x", "true"
 					g.Vertical = true
 				}
 			case map[string]any:
+				if st := strings.ToLower(strings.TrimSpace(stringProp(v, "style"))); st != "" {
+					switch st {
+					case "blocks", "pixel", "pixels", "squares", "square":
+						g.Style = "blocks"
+					default:
+						g.Style = st
+					}
+				}
 				g.Vertical = boolProp(v, "vertical", g.Vertical)
 				g.Horizontal = boolProp(v, "horizontal", g.Horizontal)
 				g.Dashed = boolProp(v, "dashed", true)
 				if c, ok := numberValue(v, "count"); ok && c > 0 {
 					g.Count = int(clamp(2, c, 12))
 				}
+				if cs, ok := numberValue(v, "cellSize"); ok && cs > 0 {
+					g.CellSize = clamp(2, cs, 10)
+				}
+				if gp, ok := numberValue(v, "gap"); ok && gp > 0 {
+					g.Gap = clamp(1, gp, 14)
+				}
+				if m := strings.TrimSpace(firstString(v, "motion", "animation")); m != "" {
+					g.Motion = m
+				}
+				if sp, ok := numberValue(v, "speed"); ok && sp > 0 {
+					g.Speed = clamp(0.2, sp, 4.0)
+				}
+				if f, ok := v["fillUnderCurve"].(bool); ok {
+					g.FillUnderCurve = &f
+				} else if f, ok := v["underCurve"].(bool); ok {
+					g.FillUnderCurve = &f
+				}
+				if fe, ok := v["fadeEdges"].(bool); ok {
+					g.FadeEdges = &fe
+				}
+				if bo, ok := numberValue(v, "baseOpacity"); ok && bo >= 0 {
+					g.BaseOpacity = clamp(0, bo, 1)
+				}
+				if po, ok := numberValue(v, "peakOpacity"); ok && po >= 0 {
+					g.PeakOpacity = clamp(0, po, 1)
+				}
 			}
 		}
 	}
 	if !g.Set && isTrend {
 		g.Vertical = true
+	}
+	if g.Style == "blocks" && g.Motion == "" {
+		g.Motion = "shimmer"
 	}
 	return g
 }
@@ -614,8 +693,85 @@ func parseChartEndDot(props map[string]any, chartType string) ChartEndDot {
 		if r, ok := numberValue(v, "radius"); ok && r > 0 {
 			d.Radius = clamp(1.5, r, 6)
 		}
+		if p, ok := v["pulse"].(bool); ok {
+			d.Pulse = p
+			d.HasPulse = true
+		} else if p, ok := v["animate"].(bool); ok {
+			d.Pulse = p
+			d.HasPulse = true
+		}
 	}
 	return d
+}
+
+func parseChartMotion(props map[string]any, grid ChartGrid, endDot ChartEndDot) ChartMotion {
+	m := ChartMotion{
+		Speed: 1.0,
+	}
+	if grid.Speed > 0 {
+		m.Speed = grid.Speed
+	}
+	if grid.Style == "blocks" && grid.Motion != "none" {
+		m.Animate = true
+		m.Mode = grid.Motion
+		m.EndDotPulse = true
+	}
+	if endDot.HasPulse {
+		m.EndDotPulse = endDot.Pulse
+		if endDot.Pulse {
+			m.Animate = true
+		}
+	}
+	if props == nil {
+		return m
+	}
+	raw, exists := props["animate"]
+	if !exists {
+		raw, exists = props["motion"]
+	}
+	if !exists || raw == nil {
+		return m
+	}
+	m.Set = true
+	switch v := raw.(type) {
+	case bool:
+		m.Animate = v
+		if !endDot.HasPulse {
+			m.EndDotPulse = v
+		}
+		if v && m.Mode == "" {
+			m.Mode = "shimmer"
+		}
+	case string:
+		key := strings.ToLower(strings.TrimSpace(v))
+		if key == "" || key == "false" || key == "none" || key == "off" || key == "static" {
+			m.Animate = false
+			m.Mode = "none"
+			if !endDot.HasPulse {
+				m.EndDotPulse = false
+			}
+		} else {
+			m.Animate = true
+			m.Mode = key
+			if !endDot.HasPulse {
+				m.EndDotPulse = true
+			}
+		}
+	case map[string]any:
+		m.Animate = boolProp(v, "enabled", boolProp(v, "animate", true))
+		if mode := strings.TrimSpace(firstString(v, "mode", "motion")); mode != "" {
+			m.Mode = mode
+		}
+		if sp, ok := numberValue(v, "speed"); ok && sp > 0 {
+			m.Speed = clamp(0.2, sp, 4.0)
+		}
+		if ep, ok := v["endDotPulse"].(bool); ok {
+			m.EndDotPulse = ep
+		} else if !endDot.HasPulse {
+			m.EndDotPulse = m.Animate
+		}
+	}
+	return m
 }
 
 func parseChartSummary(props map[string]any, isTrend bool) ChartSummary {

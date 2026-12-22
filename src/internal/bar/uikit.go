@@ -1074,6 +1074,9 @@ const barUIKitJS = `(function () {
       if (rendered.minHeight != null) pageProps.minHeight = rendered.minHeight;
       if (rendered.maxHeight != null) pageProps.maxHeight = rendered.maxHeight;
       if (rendered.dynamicHeight != null) pageProps.dynamicHeight = !!rendered.dynamicHeight;
+      if (rendered.opacity != null) pageProps.opacity = rendered.opacity;
+      if (rendered.backgroundTint != null) pageProps.backgroundTint = rendered.backgroundTint;
+      if (rendered.blurRadius != null) pageProps.blurRadius = rendered.blurRadius;
     } else if (rendered) {
       children.push(rendered);
     }
@@ -1098,6 +1101,9 @@ const barUIKitJS = `(function () {
     if (opts.minHeight != null) rootProps.minHeight = opts.minHeight;
     if (opts.maxHeight != null) rootProps.maxHeight = opts.maxHeight;
     if (opts.dynamicHeight != null) rootProps.dynamicHeight = !!opts.dynamicHeight;
+    if (opts.opacity != null) rootProps.opacity = opts.opacity;
+    if (opts.backgroundTint != null) rootProps.backgroundTint = opts.backgroundTint;
+    if (opts.blurRadius != null) rootProps.blurRadius = opts.blurRadius;
     if (opts.padding != null) rootProps.padding = opts.padding;
     if (opts.gap != null) rootProps.gap = opts.gap;
     if (Object.keys(shortcuts).length > 0) {
@@ -1136,6 +1142,18 @@ const barUIKitJS = `(function () {
       pattern: "guilloche",
       padding: 10,
       gap: 6
+    }, opts || {}), kids);
+  }
+
+  function pixelGrid(opts) {
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    return h("PixelGrid", Object.assign({
+      cellSize: 3,
+      gap: 3,
+      motion: "shimmer",
+      fadeEdges: true,
+      animate: true
     }, opts || {}), kids);
   }
 
@@ -1205,6 +1223,7 @@ const barUIKitJS = `(function () {
     worldMap: worldMap,
     qrCode: qrCode,
     stampCard: stampCard,
+    pixelGrid: pixelGrid,
     empty: empty,
     skeleton: skeleton,
     footer: footer,

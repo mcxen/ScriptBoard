@@ -55,14 +55,14 @@ func commandTools() []Tool {
 		},
 		{
 			Name:        "cmd_style_set",
-			Description: "Customize or reset visual presentation and dot animations (pulse, ripple, dots, wave, orbit, blink, matrix) for a command's extracted return values.",
+			Description: "Customize or reset visual presentation and dot/block animations (pulse, ripple, dots, wave, orbit, blink, matrix, scanner, twinkle, bars) for a command's extracted return values.",
 			InputSchema: obj(map[string]any{
 				"id":           str("command id"),
-				"preset":       str("optional style preset: default, dot-pulse, dot-ripple, dot-dots, dot-wave, dot-orbit, dot-blink, dot-matrix, badge, bar"),
+				"preset":       str("optional style preset: default, dot-pulse, dot-ripple, dot-dots, dot-wave, dot-orbit, dot-blink, dot-matrix, block-scanner, block-twinkle, block-bars, badge, bar"),
 				"display":      map[string]any{"type": "object", "description": "full or partial DisplayStyle object ({primaryField, variant, animation, color, unit, prefix, suffix, format, valueMap, fallback, decimals, dotCount, dotSize, speed, min, max, thresholds, fields})"},
 				"primaryField": str("shorthand: primary extracted field key to highlight"),
 				"variant":      str("shorthand variant: default, dot, dots, badge, matrix, bar"),
-				"animation":    str("shorthand dot animation: none, pulse, ripple, dots, wave, orbit, blink, matrix"),
+				"animation":    str("shorthand dot/block animation: none, pulse, ripple, dots, wave, orbit, blink, matrix, scanner, twinkle, bars"),
 				"color":        str("shorthand color token (success, accent, warning, danger, cyan, purple) or hex/rgb"),
 				"unit":         str("shorthand display unit (e.g. ms, %, MB)"),
 				"prefix":       str("shorthand value prefix"),
@@ -260,7 +260,7 @@ func (s Server) callCommand(name string, a map[string]any) (string, bool, error)
 			if preset := strings.TrimSpace(str("preset")); preset != "" {
 				pStyle, exists := cmdrun.PresetDisplayStyle(preset)
 				if !exists {
-					return "", true, fmt.Errorf("未知样式预设 %q（可选 default, dot-pulse, dot-ripple, dot-dots, dot-wave, dot-orbit, dot-blink, dot-matrix, badge, bar）", preset)
+					return "", true, fmt.Errorf("未知样式预设 %q（可选 default, dot-pulse, dot-ripple, dot-dots, dot-wave, dot-orbit, dot-blink, dot-matrix, block-scanner, block-twinkle, block-bars, badge, bar）", preset)
 				}
 				patch = pStyle
 			}

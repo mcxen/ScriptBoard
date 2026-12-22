@@ -27,8 +27,11 @@ const (
 	AnimDots   = "dots"
 	AnimWave   = "wave"
 	AnimOrbit  = "orbit"
-	AnimBlink  = "blink"
-	AnimMatrix = "matrix"
+	AnimBlink   = "blink"
+	AnimMatrix  = "matrix"
+	AnimScanner = "scanner"
+	AnimTwinkle = "twinkle"
+	AnimBars    = "bars"
 )
 
 var templateTokenRe = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}`)
@@ -56,6 +59,9 @@ func ValidDisplayAnimations() []string {
 		AnimOrbit,
 		AnimBlink,
 		AnimMatrix,
+		AnimScanner,
+		AnimTwinkle,
+		AnimBars,
 	}
 }
 
@@ -294,7 +300,7 @@ func isValidVariant(v string) bool {
 
 func isValidAnimation(a string) bool {
 	switch a {
-	case AnimNone, AnimPulse, AnimRipple, AnimDots, AnimWave, AnimOrbit, AnimBlink, AnimMatrix:
+	case AnimNone, AnimPulse, AnimRipple, AnimDots, AnimWave, AnimOrbit, AnimBlink, AnimMatrix, AnimScanner, AnimTwinkle, AnimBars:
 		return true
 	}
 	return false
@@ -319,6 +325,12 @@ func PresetDisplayStyle(preset string) (*DisplayStyle, bool) {
 		return &DisplayStyle{Variant: StyleVariantDot, Animation: AnimBlink, DotSize: 8, Speed: 1}, true
 	case "dot-matrix", "matrix":
 		return &DisplayStyle{Variant: StyleVariantMatrix, Animation: AnimMatrix, DotCount: 6, DotSize: 5, Speed: 1}, true
+	case "block-scanner", "scanner":
+		return &DisplayStyle{Variant: StyleVariantDots, Animation: AnimScanner, DotCount: 6, DotSize: 6, Speed: 1}, true
+	case "block-twinkle", "twinkle":
+		return &DisplayStyle{Variant: StyleVariantDots, Animation: AnimTwinkle, DotCount: 4, DotSize: 6, Speed: 1}, true
+	case "block-bars", "bars":
+		return &DisplayStyle{Variant: StyleVariantDots, Animation: AnimBars, DotCount: 5, DotSize: 6, Speed: 1}, true
 	case "badge":
 		return &DisplayStyle{Variant: StyleVariantBadge, Animation: AnimPulse, DotSize: 6, Speed: 1}, true
 	case "bar":
@@ -713,7 +725,7 @@ func (d *DisplayStyle) resolveFieldWithContext(
 		switch out.Animation {
 		case AnimMatrix:
 			out.Variant = StyleVariantMatrix
-		case AnimDots, AnimWave:
+		case AnimDots, AnimWave, AnimScanner, AnimTwinkle, AnimBars:
 			out.Variant = StyleVariantDots
 		default:
 			out.Variant = StyleVariantDot

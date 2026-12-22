@@ -174,6 +174,11 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		showAxes = *chartModel.ShowAxes && hasAnyDates
 	}
 
+	showBlockGrid := chartModel.Grid.Style == "blocks"
+	blockFillUnderCurve := true
+	if chartModel.Grid.FillUnderCurve != nil {
+		blockFillUnderCurve = *chartModel.Grid.FillUnderCurve
+	}
 	showVertGrid := chartModel.Grid.Vertical
 	showHorizGrid := chartModel.Grid.Horizontal
 	if !chartModel.Grid.Set && !isTrend && hasAnyDates && kind != "sparkline" && h >= 56 {
@@ -187,6 +192,12 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	endDotRadius := float32(chartModel.EndDot.Radius)
 	if endDotRadius <= 0 {
 		endDotRadius = 2.6
+	}
+	endDotPulse := chartModel.EndDot.Pulse
+	chartAnimate := chartModel.Motion.Animate
+	chartSpeed := chartModel.Motion.Speed
+	if chartSpeed <= 0 {
+		chartSpeed = 1.0
 	}
 
 	interactive := isTrend || hasAnyDates || len(chartModel.Tooltips) > 0 || len(n.ChartTooltips) > 0 || n.OnChangeID != "" || h >= 56
@@ -603,7 +614,7 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 
 	// Render plot area + hover crosshair + click popover + axis labels.
 	plotInset := func(r ui.Rect) ui.Rect {
-		if r.H < 44 || (!showEndDot && !showVertGrid && !interactive) {
+		if r.H < 44 || (!showEndDot && !showVertGrid && !showBlockGrid && !interactive) {
 			return r
 		}
 		padX := float32(6)
@@ -711,6 +722,47 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			hidden := state.hiddenMask.Peek()
 			geom := computeGeom(activeIdx, hidden)
 			primary := allSeries[geom.primaryIdx]
+
+			// 0. Optional geometric micro-square block field ("blocks") with alive motion.
+			if showBlockGrid {
+				gridSpec := defaultPixelGridSpec(baseTh, primary.col)
+				if chartModel.Grid.CellSize > 0 {
+					gridSpec.CellSize = float32(chartModel.Grid.CellSize)
+				}
+				if chartModel.Grid.Gap > 0 {
+					gridSpec.Gap = float32(chartModel.Grid.Gap)
+				}
+				motionMode := chartModel.Grid.Motion
+				if chartModel.Motion.Set && chartModel.Motion.Mode != "" {
+					motionMode = chartModel.Motion.Mode
+				}
+				if motionMode != "" {
+					gridSpec.Motion = motionMode
+				}
+				gridSpec.Speed = chartSpeed
+				gridSpec.Animate = chartAnimate
+				if chartModel.Grid.FadeEdges != nil {
+					gridSpec.FadeEdges = *chartModel.Grid.FadeEdges
+				}
+				if chartModel.Grid.BaseOpacity > 0 {
+					gridSpec.BaseAlpha = float32(chartModel.Grid.BaseOpacity)
+				}
+				if chartModel.Grid.PeakOpacity > 0 {
+					gridSpec.PeakAlpha = float32(chartModel.Grid.PeakOpacity)
+				}
+				if blockFillUnderCurve && kind != "bar" && len(primary.pts) >= 2 {
+					pxs := make([]float32, len(primary.pts))
+					pys := make([]float32, len(primary.pts))
+					for i, pt := range primary.pts {
+						pxs[i] = float32((pt.X - geom.xMin) / geom.xSpan)
+						pys[i] = float32((pt.Y - geom.yMin) / geom.ySpan)
+					}
+					gridSpec.CurveYAt = samplePolylineY(pxs, pys)
+				}
+				PaintPixelGrid(p, r, gridSpec)
+				// Quiet bottom baseline grounding the micro-square field.
+				p.Line(r.X, r.Y+r.H, r.X+r.W, r.Y+r.H, 0.85, st.pal.Border)
+			}
 
 			// 1. Subtle horizontal grid (opt-in).
 			if showHorizGrid {
@@ -824,7 +876,7 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					if len(s.pts) == 1 {
 						lx := chart.X(r, float32((s.pts[0].X-geom.xMin)/geom.xSpan))
 						ly := chart.Y(r, float32((s.pts[0].Y-geom.yMin)/geom.ySpan))
-						paintEndDot(p, lx, ly, endDotRadius, s.col, baseTh.Surface, chartModel.EndDot.Halo)
+						paintEndDot(p, lx, ly, endDotRadius, s.col, baseTh.Surface, chartModel.EndDot.Halo, endDotPulse && sIdx == geom.primaryIdx, chartSpeed)
 					}
 					continue
 				}
@@ -843,8 +895,15 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					lineW = max(1.2, strokeW*0.72)
 				}
 				if allowFill {
+					fromA := s.fillFrom
+					toA := s.fillTo
+					if showBlockGrid && blockFillUnderCurve {
+						// Keep the micro-square grid crisp under the curve with only a whisper glaze.
+						fromA *= 0.30
+						toA *= 0.30
+					}
 					p.FillPathGradient(chart.Area(r, xs, nil, ys, curveKind), ui.LinearGradient{
-						From: s.col.Alpha(s.fillFrom), To: s.col.Alpha(s.fillTo), Angle: 180,
+						From: s.col.Alpha(fromA), To: s.col.Alpha(toA), Angle: 180,
 					})
 				}
 				path := chart.Line(r, xs, ys, curveKind)
@@ -856,7 +915,7 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				if showEndDot && !dimmed && (sIdx == geom.primaryIdx || len(drawOrder) <= 2) {
 					lx := chart.X(r, xs[len(xs)-1])
 					ly := chart.Y(r, ys[len(ys)-1])
-					paintEndDot(p, lx, ly, endDotRadius, s.col, baseTh.Surface, chartModel.EndDot.Halo)
+					paintEndDot(p, lx, ly, endDotRadius, s.col, baseTh.Surface, chartModel.EndDot.Halo, endDotPulse && sIdx == geom.primaryIdx, chartSpeed)
 				}
 			}
 
@@ -1211,8 +1270,24 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	})
 }
 
-func paintEndDot(p *ui.Painter, x, y, r float32, col, surface mygostyle.Color, halo bool) {
-	if halo {
+func paintEndDot(p *ui.Painter, x, y, r float32, col, surface mygostyle.Color, halo, pulse bool, speed float64) {
+	if pulse && !p.Preferences().ReduceMotion {
+		p.AnimationFrameRate(20)
+		if speed <= 0 {
+			speed = 1.0
+		}
+		sec := (float64(p.Now().UnixNano()) / 1e9) * speed
+		phase := float32(math.Mod(sec*0.55, 1.0))
+		ringR := r + 2.2 + phase*5.2
+		ringA := (1 - phase) * (1 - phase) * 0.34
+		if ringA > 0.015 {
+			p.StrokePath((&ui.Path{}).Circle(x, y, ringR), 1.15, col.Alpha(ringA))
+		}
+		breath := float32(0.5 + 0.5*math.Sin(sec*2.6))
+		if halo {
+			p.FillPath((&ui.Path{}).Circle(x, y, r+2.6+breath*1.4), col.Alpha(0.14+0.12*breath))
+		}
+	} else if halo {
 		p.FillPath((&ui.Path{}).Circle(x, y, r+3.2), col.Alpha(0.18))
 	}
 	p.FillPath((&ui.Path{}).Circle(x, y, r+1.2), surface)

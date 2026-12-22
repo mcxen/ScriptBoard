@@ -26,6 +26,9 @@ type PreviewOptions struct {
 	Height           int
 	Scale            float32
 	Material         string
+	PanelOpacity     *float64
+	BackgroundTint   string
+	BlurRadius       *float64
 	LoadingText      string
 	IconLookup       func(name string) *ui.SVG
 	ImageClient      *http.Client
@@ -60,6 +63,59 @@ type VisualAudit struct {
 }
 
 var previewMu sync.Mutex
+
+// MeasurePanelHeight lays out snap offscreen at opts.Width (or the panel's
+// preferredWidth / default 300px) and returns the clamped content height in
+// DIPs so dynamic-height panels can create their vibrancy window directly at
+// the measured height instead of opening at height=0 -> 512 default -> resize.
+func MeasurePanelHeight(snap bar.Snapshot, th Theme, opts RenderOptions) int {
+	if snap.Panel == nil {
+		return 0
+	}
+	size := PanelSizing(snap)
+	if !size.DynamicHeight {
+		return int(math.Ceil(float64(size.InitialHeight(DefaultPanelHeight))))
+	}
+
+	previewMu.Lock()
+	defer previewMu.Unlock()
+
+	width := opts.Width
+	if width <= 0 {
+		width = size.Width
+	}
+	if width <= 0 {
+		width = 300
+	}
+	measureH := float32(960)
+	if size.MaxHeight > measureH {
+		measureH = size.MaxHeight + 64
+	}
+
+	measured := 0
+	measureOpts := opts
+	measureOpts.Width = width
+	measureOpts.Offline = true
+	measureOpts.ImageClient = nil
+	measureOpts.OnAction = nil
+	measureOpts.OnActionArg = nil
+	measureOpts.ScrollState = nil
+	measureOpts.ChartState = nil
+	measureOpts.FieldFocus = nil
+	measureOpts.OnPanelHeight = func(h int) {
+		measured = h
+	}
+
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		size.Render(snap, th, measureOpts)
+	}, width, measureH)
+	tt.SetDark(th.Dark)
+	tt.SetVibrancy(th.Vibrancy)
+	tt.Frame()
+	tt.Frame()
+	return measured
+}
 
 // RenderPreview renders snap offscreen via ui.NewTester and returns a cleanly
 // framed PNG suitable for visual inspection by MCP clients or tests.
@@ -120,13 +176,16 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 		ui.Current().DisableAnimations()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
 			card := size.Render(snap, th, RenderOptions{
-				Width:         float32(panelW),
-				Material:      opts.Material,
-				LoadingText:   opts.LoadingText,
-				IconLookup:    opts.IconLookup,
-				ImageClient:   opts.ImageClient,
-				ImageCacheDir: opts.ImageCacheDir,
-				Offline:       !opts.LoadRemoteImages && opts.ImageClient == nil,
+				Width:          float32(panelW),
+				Material:       opts.Material,
+				PanelOpacity:   opts.PanelOpacity,
+				BackgroundTint: opts.BackgroundTint,
+				BlurRadius:     opts.BlurRadius,
+				LoadingText:    opts.LoadingText,
+				IconLookup:     opts.IconLookup,
+				ImageClient:    opts.ImageClient,
+				ImageCacheDir:  opts.ImageCacheDir,
+				Offline:        !opts.LoadRemoteImages && opts.ImageClient == nil,
 			})
 			if size.DynamicHeight {
 				panelSize = card.Size()
@@ -274,7 +333,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 				tinyFontWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("fontSize %.1f on Text %q is below 10px readability floor", fs, n.Text))
 			}
-		case "Ring", "Progress":
+		case "Ring", "Progress", "PixelGrid":
 			a.HasVisualization = true
 		case "Chart":
 			a.HasVisualization = true

@@ -331,14 +331,21 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 		return
 	}
 
-	view := newBarViewport(a.barInsts[id], barui.DefaultPanelHeight)
-	material := ""
-	if inst := a.barInsts[id]; inst != nil {
-		material = inst.Spec().Material
-	}
-
 	pl := a.barPlacement(id)
 	script, _ := a.store.Script(id)
+	inst := a.barInsts[id]
+	if inst == nil && script.IsBar() {
+		inst, _, _ = a.ensureBarInstance(script)
+	}
+	material := ""
+	var blurRadius *float64
+	if inst != nil {
+		sp := inst.Spec()
+		material = sp.Material
+		blurRadius = barui.PanelBlurRadius(inst.Snapshot(), sp.BlurRadius)
+	}
+
+	view := a.barFlyoutViewport(inst, material, barui.DefaultPanelHeight)
 	mirror := isBuiltinMirror(script)
 	var grantCamera func()
 	if mirror && !a.granted(script, caps.CameraPreview) {
@@ -356,8 +363,8 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	if a.barFlyoutActive == nil {
 		a.barFlyoutActive = map[string]bool{}
 	}
-	a.barFlyoutActive[id] = barMaterialVibrancy(material) != mygo.VibrancyNone
-	a.barFlyouts[id] = a.openTrayPanelWindowWithMaterial(id, t, pl.Display, view, material, func(view barViewport) {
+	a.barFlyoutActive[id] = barPanelVibrancy(material, blurRadius) != mygo.VibrancyNone
+	a.barFlyouts[id] = a.openTrayPanelWindowWithBackdrop(id, t, pl.Display, view, material, blurRadius, func(view barViewport) {
 		if mirror {
 			mirrorFlyout(func() {
 				if panel := a.barFlyouts[id]; panel != nil {
@@ -406,6 +413,8 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 		stable      bool
 		outerScroll bool
 		pageKey     string
+		shellBG     s.Color
+		shellBlur   float32
 	}
 
 	ui.DynamicOn(func() flyoutShellKey {
@@ -444,6 +453,21 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 		}
 		snap := inst.Snapshot()
 		size := view.panelSizing(snap)
+		outerScroll := size.NeedsOuterScroll(snap.Panel)
+		var shellBG s.Color
+		var shellBlur float32
+		if hasVib && snap.Panel != nil && mat != "solid" && outerScroll {
+			bdOpts := barui.RenderOptions{
+				Material:       sp.Material,
+				Frameless:      true,
+				PanelOpacity:   sp.Opacity,
+				BackgroundTint: sp.BackgroundTint,
+				BlurRadius:     sp.BlurRadius,
+			}
+			bd := barui.ResolvePanelBackdrop(snap, barui.ThemeFor(dark, true), bdOpts)
+			shellBG = bd.Surface
+			shellBlur = bd.BlurRadius
+		}
 		return flyoutShellKey{
 			skin:        sk,
 			mode:        mode,
@@ -453,12 +477,14 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			material:    mat,
 			hasPanel:    snap.Panel != nil,
 			stable:      size.Stable || size.Bounded(),
-			outerScroll: size.NeedsOuterScroll(snap.Panel),
+			outerScroll: outerScroll,
 			pageKey:     barui.PanelPageKey(snap),
+			shellBG:     shellBG,
+			shellBlur:   shellBlur,
 		}
 	}, func(k flyoutShellKey) {
 		applySkin()
-		renderContent := func(vibrant bool) {
+		renderContent := func(vibrant, skipBackdrop bool) {
 			sc, ok := a.store.Script(id)
 			if !ok {
 				return
@@ -480,7 +506,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			if vibrant && snap.Panel != nil {
 				th = barui.ThemeFor(th.Dark, true)
 			}
-			a.barRenderFlyout(snap, th, view, sp.Material, "barui:"+id+":flyout", inst)
+			a.barRenderFlyoutWithBackdrop(snap, th, view, sp.Material, "barui:"+id+":flyout", inst, skipBackdrop)
 		}
 
 		if k.hasVib && k.hasPanel && k.material != "solid" {
@@ -488,7 +514,11 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			if k.dark {
 				uiTh = ui.DarkTheme()
 			}
-			ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			shell := ui.Themed(uiTh).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Height(s.Fill))
+			if k.outerScroll {
+				shell = (barui.PanelBackdrop{Surface: k.shellBG, BlurRadius: k.shellBlur}).Apply(shell)
+			}
+			shell.Children(func() {
 				if k.outerScroll {
 					ui.ScrollView().
 						TrackScroll(a.scrollState(barFlyoutScrollKey(id, k.pageKey))).
@@ -497,7 +527,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 							ui.Dynamic(func() {
 								a.trackBarComponentUI(id)
 								applySkin()
-								renderContent(true)
+								renderContent(true, true)
 							})
 						})
 					return
@@ -505,7 +535,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 				ui.Dynamic(func() {
 					a.trackBarComponentUI(id)
 					applySkin()
-					renderContent(true)
+					renderContent(true, false)
 				})
 			})
 			return
@@ -518,7 +548,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 					ui.Dynamic(func() {
 						a.trackBarComponentUI(id)
 						applySkin()
-						renderContent(false)
+						renderContent(false, false)
 					})
 				})
 			return
@@ -526,7 +556,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 		ui.Dynamic(func() {
 			a.trackBarComponentUI(id)
 			applySkin()
-			renderContent(false)
+			renderContent(false, false)
 		})
 	})
 }
