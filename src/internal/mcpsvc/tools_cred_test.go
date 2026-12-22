@@ -318,3 +318,55 @@ func TestCredMCPHTTPContextCancellation(t *testing.T) {
 	}
 	<-doneCh
 }
+
+func TestCredHistoryAndExplainMCPTools(t *testing.T) {
+	dir := t.TempDir()
+	mgr, err := cred.NewManager(dir, cred.NewMemoryBackend(), cred.LoginHandlers{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := Server{DataDir: dir, CredManager: func() *cred.Manager { return mgr }}
+
+	saveOut, handled, err := srv.callCred("cred_save", map[string]any{
+		"id":       "token-hub",
+		"account":  "corp",
+		"type":     "cookie",
+		"origin":   "https://token-hub.alibaba-inc.com",
+		"domains":  []any{".alibaba-inc.com"},
+		"provider": "webview",
+		"loginUrl": "https://token-hub.alibaba-inc.com/bridge/usage/credits",
+		"invalidate": []any{
+			map[string]any{"status": []any{float64(401), float64(403)}},
+			map[string]any{"redirectHost": "login.alibaba-inc.com"},
+		},
+		"recover": map[string]any{
+			"replay": "once",
+			"silent": true,
+		},
+	})
+	if !handled || err != nil || !strings.Contains(saveOut, "login.alibaba-inc.com") {
+		t.Fatalf("cred_save with invalidate/recover failed: handled=%v err=%v out=%s", handled, err, saveOut)
+	}
+
+	if _, _, err := srv.callCred("cred_import", map[string]any{
+		"id":     "token-hub",
+		"format": "cookie",
+		"input":  "SSO=super_secret_cookie_val",
+	}); err != nil {
+		t.Fatalf("cred_import failed: %v", err)
+	}
+
+	// Both cred_history and cred_explain must work in ReadOnly mode and redact secrets.
+	roSrv := Server{DataDir: dir, ReadOnly: func() bool { return true }, CredManager: func() *cred.Manager { return mgr }}
+	reqHist := `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"cred_history","arguments":{"id":"token-hub","limit":5}}}`
+	histResp := string(roSrv.Handle([]byte(reqHist)))
+	if !strings.Contains(histResp, "imported") || strings.Contains(histResp, "super_secret_cookie_val") {
+		t.Fatalf("unexpected ReadOnly cred_history response: %s", histResp)
+	}
+
+	reqExp := `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"cred_explain","arguments":{"id":"token-hub"}}}`
+	expResp := string(roSrv.Handle([]byte(reqExp)))
+	if !strings.Contains(expResp, `\"status\": \"ready\"`) || !strings.Contains(expResp, `\"silentRefresh\": true`) {
+		t.Fatalf("unexpected ReadOnly cred_explain response: %s", expResp)
+	}
+}

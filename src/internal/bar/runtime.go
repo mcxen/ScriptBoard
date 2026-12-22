@@ -384,10 +384,28 @@ type barLoggingTransport struct {
 	inst *Instance
 }
 
+func (inst *Instance) isManualRun() bool {
+	if inst == nil {
+		return false
+	}
+	inst.mu.RLock()
+	defer inst.mu.RUnlock()
+	return inst.schedManual
+}
+
 func (t *barLoggingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := t.base
 	if base == nil {
 		base = http.DefaultTransport
+	}
+	if t.inst != nil && req != nil {
+		trigger := cred.TriggerAuto
+		if t.inst.isManualRun() {
+			trigger = cred.TriggerManualRefresh
+		}
+		ctx := cred.WithTrigger(req.Context(), trigger)
+		ctx = cred.WithSourcePlugin(ctx, t.inst.spec.ID)
+		req = req.Clone(ctx)
 	}
 	start := time.Now()
 	resp, err := base.RoundTrip(req)
@@ -395,7 +413,7 @@ func (t *barLoggingTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	urlStr := sanitizeLogURL(req.URL)
 	if err != nil {
 		t.inst.markFetchErr()
-		t.inst.appendLogAndNotify(fmt.Sprintf("[%s] [error] %s %s -> %v (%dms)", time.Now().Format("15:04:05"), req.Method, urlStr, err, durMs))
+		t.inst.appendLogAndNotify(fmt.Sprintf("[%s] [error] %s %s -> %v (%dms)", time.Now().Format("15:04:05"), req.Method, urlStr, cred.RedactText(err.Error()), durMs))
 		return nil, err
 	}
 	if resp != nil && resp.StatusCode >= 400 {
@@ -418,7 +436,10 @@ func sanitizeLogURL(u *url.URL) string {
 		changed := false
 		for k := range q {
 			lk := strings.ToLower(k)
-			if strings.Contains(lk, "key") || strings.Contains(lk, "token") || strings.Contains(lk, "secret") || strings.Contains(lk, "pass") || strings.Contains(lk, "auth") {
+			if strings.Contains(lk, "key") || strings.Contains(lk, "token") || strings.Contains(lk, "secret") ||
+				strings.Contains(lk, "pass") || strings.Contains(lk, "auth") || strings.Contains(lk, "ticket") ||
+				strings.Contains(lk, "code") || strings.Contains(lk, "cookie") || strings.Contains(lk, "session") ||
+				strings.Contains(lk, "sig") || strings.Contains(lk, "saml") || strings.Contains(lk, "jwt") {
 				q.Set(k, "***")
 				changed = true
 			}
@@ -890,6 +911,126 @@ func installBarGlobals(
 		return cred.BuildRuntimeData(cred.Record{Spec: target, Status: cred.StatusMissing}, cred.SecretPayload{}, false)
 	}
 
+	// Single-flight JS Promise cache per credential ID (event-loop goroutine only):
+	// concurrent login()/ensureReady()/refresh() calls reuse the exact same Promise.
+	inflightPromises := map[string]moejs.Value{}
+
+	runCredPromise := func(r *moejs.Realm, args []moejs.Value, mode string) (moejs.Value, error) {
+		if creds == nil || loop == nil {
+			return moejs.Undefined(), errors.New("credential provider unavailable")
+		}
+		var idArg moejs.Value = moejs.Undefined()
+		var optsMap map[string]any
+		if len(args) >= 1 && !args[0].IsUndefined() && !args[0].IsNull() {
+			if raw0, err := rt.ToGo(args[0]); err == nil {
+				if m, ok := raw0.(map[string]any); ok {
+					optsMap = m
+				} else {
+					idArg = args[0]
+				}
+			} else {
+				idArg = args[0]
+			}
+		}
+		if len(args) >= 2 && !args[1].IsUndefined() && !args[1].IsNull() {
+			if raw1, err := rt.ToGo(args[1]); err == nil {
+				if m, ok := raw1.(map[string]any); ok {
+					optsMap = m
+				}
+			}
+		}
+		target, err := findCredTarget(r, idArg)
+		if err != nil {
+			return moejs.Undefined(), err
+		}
+		if mode == "ensureReady" {
+			if rec, ok := creds.Get(target.ID); ok && rec.Status == cred.StatusReady && rec.HasSecret {
+				p, settle := loop.NewPromise()
+				settle(func(rt2 *moejs.Runtime) (moejs.Value, error) {
+					return rt2.FromGo(runtimeDataFor(target))
+				})
+				return p, nil
+			}
+		}
+		if existing, ok := inflightPromises[target.ID]; ok {
+			return existing, nil
+		}
+
+		acqOpts := cred.AcquireOptions{
+			Source:       "js_login",
+			SourcePlugin: spec.ID,
+		}
+		switch mode {
+		case "login":
+			acqOpts.Trigger = cred.TriggerUserLogin
+			acqOpts.ForceInteractive = true
+		case "ensureReady":
+			acqOpts.Trigger = cred.TriggerManualRefresh
+			acqOpts.ForceInteractive = false
+			if target.Recover.ShouldTrySilent() {
+				t := true
+				acqOpts.SilentOverride = &t
+			}
+		case "refresh":
+			acqOpts.Trigger = cred.TriggerManualRefresh
+			acqOpts.ForceInteractive = true
+			if target.Recover.ShouldTrySilent() {
+				t := true
+				acqOpts.SilentOverride = &t
+			}
+		}
+		if optsMap != nil {
+			if b, ok := optsMap["silent"].(bool); ok {
+				acqOpts.SilentOverride = &b
+			}
+			if b, ok := optsMap["interactive"].(bool); ok {
+				acqOpts.AllowInteractive = &b
+				if b {
+					acqOpts.ForceInteractive = true
+				}
+			}
+			if b, ok := optsMap["force"].(bool); ok {
+				acqOpts.ForceInteractive = b
+			}
+			if prov, ok := optsMap["provider"].(string); ok && strings.TrimSpace(prov) != "" {
+				target.Provider = strings.ToLower(strings.TrimSpace(prov))
+			}
+		}
+
+		runCtx := ctx
+		if runCtx == nil {
+			runCtx = context.Background()
+		}
+		p, settle := loop.NewPromise()
+		inflightPromises[target.ID] = p
+		go func() {
+			var payload cred.SecretPayload
+			var acqErr error
+			switch mode {
+			case "ensureReady":
+				payload, acqErr = creds.EnsureReady(runCtx, target, acqOpts)
+			case "refresh":
+				payload, acqErr = creds.Refresh(runCtx, target, acqOpts)
+			default:
+				payload, acqErr = creds.AcquireWithOptions(runCtx, target, acqOpts)
+			}
+			if acqErr == nil {
+				syncCredCookiesToJar(cookies, payload.Cookies)
+			}
+			settle(func(rt2 *moejs.Runtime) (moejs.Value, error) {
+				delete(inflightPromises, target.ID)
+				if acqErr != nil {
+					return moejs.Undefined(), acqErr
+				}
+				if onInvalidate != nil {
+					onInvalidate()
+				}
+				return rt2.FromGo(runtimeDataFor(target))
+			})
+		}()
+		return p, nil
+	}
+
 	credentialsAPI := map[string]any{
 		"status": rt.Function("status", 0, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 			if creds == nil {
@@ -1084,34 +1225,62 @@ func installBarGlobals(
 			return rt.FromGo(runtimeDataFor(target))
 		}),
 		"login": rt.Function("login", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
-			if creds == nil || loop == nil {
-				return moejs.Undefined(), errors.New("credential provider unavailable")
+			return runCredPromise(r, args, "login")
+		}),
+		"ensureReady": rt.Function("ensureReady", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			return runCredPromise(r, args, "ensureReady")
+		}),
+		"refresh": rt.Function("refresh", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			return runCredPromise(r, args, "refresh")
+		}),
+		"cancel": rt.Function("cancel", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if creds == nil {
+				return moejs.Bool(false), nil
+			}
+			if len(args) == 0 || args[0].IsUndefined() || args[0].IsNull() {
+				any := false
+				for _, sp := range spec.Credentials {
+					if creds.Cancel(sp.ID) {
+						any = true
+					}
+				}
+				return moejs.Bool(any), nil
+			}
+			target, err := findCredTarget(r, moejs.Arg(args, 0))
+			if err != nil {
+				return moejs.Bool(false), err
+			}
+			return moejs.Bool(creds.Cancel(target.ID)), nil
+		}),
+		"history": rt.Function("history", 2, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if creds == nil {
+				return rt.FromGo([]cred.AuthEvent{})
 			}
 			target, err := findCredTarget(r, moejs.Arg(args, 0))
 			if err != nil {
 				return moejs.Undefined(), err
 			}
-			runCtx := ctx
-			if runCtx == nil {
-				runCtx = context.Background()
-			}
-			p, settle := loop.NewPromise()
-			go func() {
-				payload, acqErr := creds.Acquire(runCtx, target, 0, true)
-				if acqErr == nil {
-					syncCredCookiesToJar(cookies, payload.Cookies)
+			limit := 20
+			if len(args) > 1 && !args[1].IsUndefined() && !args[1].IsNull() {
+				if n, nerr := r.ToNumber(args[1]); nerr == nil && int(n) > 0 {
+					limit = int(n)
 				}
-				settle(func(rt2 *moejs.Runtime) (moejs.Value, error) {
-					if acqErr != nil {
-						return moejs.Undefined(), acqErr
-					}
-					if onInvalidate != nil {
-						onInvalidate()
-					}
-					return rt2.FromGo(runtimeDataFor(target))
-				})
-			}()
-			return p, nil
+			}
+			return rt.FromGo(creds.History(target.ID, limit))
+		}),
+		"explain": rt.Function("explain", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if creds == nil {
+				return moejs.Null(), nil
+			}
+			target, err := findCredTarget(r, moejs.Arg(args, 0))
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			exp, ok := creds.Explain(target.ID)
+			if !ok {
+				return moejs.Null(), nil
+			}
+			return rt.FromGo(exp)
 		}),
 	}
 

@@ -1117,6 +1117,7 @@ var enText = map[string]string{
 	"已保存凭据 ":         "Saved credential ",
 	"已就绪":            "Ready",
 	"已过期":            "Expired",
+	"待用户登录":          "Sign-in required",
 	"需重新登录":          "Sign-in needed",
 	"未配置":            "Missing",
 	"+ 新建凭据":         "+ New credential",

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -21,21 +22,39 @@ const (
 	defaultFailCooldown       = 3 * time.Second
 	maxReplayRequestBody      = 2 << 20
 	maxBufferedErrorBody      = 64 << 10
+	maxAutoAttemptsPerMinute  = 4
 )
 
 // LoginHandlers provides host-implemented interactive credential providers.
 type LoginHandlers struct {
-	WebView  func(ctx context.Context, spec Spec) (SecretPayload, error)
-	Browser  func(ctx context.Context, spec Spec) (SecretPayload, error)
-	Ego      func(ctx context.Context, spec Spec) (SecretPayload, error)
-	CDP      func(ctx context.Context, spec Spec) (SecretPayload, error)
-	OnChange func(id string)
+	WebView        func(ctx context.Context, spec Spec) (SecretPayload, error)
+	Browser        func(ctx context.Context, spec Spec) (SecretPayload, error)
+	Ego            func(ctx context.Context, spec Spec) (SecretPayload, error)
+	CDP            func(ctx context.Context, spec Spec) (SecretPayload, error)
+	OnChange       func(id string)
+	OnChangeDetail func(ev ChangeEvent)
+}
+
+// AcquireOptions configures one single-flight credential acquisition or refresh.
+type AcquireOptions struct {
+	Trigger          string // TriggerAuto | TriggerManualRefresh | TriggerUserLogin | TriggerMCP
+	ForceInteractive bool
+	SilentOverride   *bool
+	AllowInteractive *bool
+	Source           string // roundtrip_recover | js_login | ui_login | mcp
+	SourcePlugin     string
+	OriginURL        string
+	TriggerStatus    int
+	FailureKind      string
+	FailureDetail    string
+	RedirectHost     string
 }
 
 type inflightAuth struct {
 	done            chan struct{}
 	cancel          context.CancelFunc
 	provider        string
+	method          string
 	startedAt       time.Time
 	cancelledByUser bool
 	payload         SecretPayload
@@ -52,6 +71,9 @@ type Manager struct {
 	handlers           LoginHandlers
 	inFlight           map[string]*inflightAuth
 	cooldownUntil      map[string]time.Time
+	cancelCount        map[string]int
+	recentAttempts     map[string][]time.Time
+	history            []AuthEvent
 	revision           uint64
 	InteractiveTimeout time.Duration
 	Cooldown           time.Duration
@@ -70,6 +92,8 @@ func NewManager(dataDir string, backend SecretBackend, handlers LoginHandlers) (
 		handlers:           handlers,
 		inFlight:           map[string]*inflightAuth{},
 		cooldownUntil:      map[string]time.Time{},
+		cancelCount:        map[string]int{},
+		recentAttempts:     map[string][]time.Time{},
 		InteractiveTimeout: defaultInteractiveTimeout,
 		Cooldown:           defaultFailCooldown,
 	}
@@ -79,7 +103,7 @@ func NewManager(dataDir string, backend SecretBackend, handlers LoginHandlers) (
 	return m, nil
 }
 
-// Reload reads metadata records and encrypted secrets from disk.
+// Reload reads metadata records, encrypted secrets, and redacted auth history from disk.
 func (m *Manager) Reload() error {
 	if m == nil {
 		return nil
@@ -92,12 +116,14 @@ func (m *Manager) Reload() error {
 	if err != nil {
 		return err
 	}
+	hist, _ := m.vault.LoadHistory()
 	backendName := m.vault.BackendName()
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.records = make(map[string]Record, len(recs))
 	m.secrets = make(map[string]SecretPayload, len(secs))
+	m.history = hist
 	for k, p := range secs {
 		m.secrets[k] = p
 	}
@@ -328,23 +354,36 @@ func (m *Manager) RuntimeDataMap(specs []Spec) map[string]RuntimeData {
 // with live decrypted credential values for plugin runtime execution.
 func BuildRuntimeData(rec Record, p SecretPayload, hasSec bool) RuntimeData {
 	rd := RuntimeData{
-		ID:          rec.Spec.ID,
-		Name:        rec.Spec.Name,
-		Type:        rec.Spec.Type,
-		Origin:      rec.Spec.Origin,
-		Provider:    rec.Spec.Provider,
-		Status:      rec.Status,
-		HasSecret:   hasSec,
-		CookieCount: rec.CookieCount,
-		CookieNames: append([]string(nil), rec.CookieNames...),
-		UpdatedAt:   rec.UpdatedAt,
-		LastError:   rec.LastError,
+		ID:               rec.Spec.ID,
+		Name:             rec.Spec.Name,
+		Account:          rec.Spec.Account,
+		Type:             rec.Spec.Type,
+		Origin:           rec.Spec.Origin,
+		Provider:         rec.Spec.Provider,
+		Status:           rec.Status,
+		HasSecret:        hasSec,
+		CookieCount:      rec.CookieCount,
+		CookieNames:      append([]string(nil), rec.CookieNames...),
+		UpdatedAt:        rec.UpdatedAt,
+		LastSuccessAt:    rec.LastSuccessAt,
+		LastError:        rec.LastError,
+		LastFailureKind:  rec.LastFailureKind,
+		LastRedirectHost: rec.LastRedirectHost,
+		BackoffUntil:     rec.BackoffUntil,
 	}
 	if !hasSec {
 		return rd
 	}
 	if len(p.Cookies) > 0 {
-		rd.Cookies, rd.CookieHeader = CookieMap(p.Cookies)
+		// Sort so origin-matching and more specific domain/path cookies win on
+		// name collisions while keeping all stored cookie names accessible.
+		ordered := orderCookiesForOrigin(p.Cookies, rec.Spec.Origin)
+		rd.Cookies, rd.CookieHeader = CookieMap(ordered)
+		if rec.Spec.Origin != "" {
+			if scoped := CookiesForURL(p.Cookies, rec.Spec.Origin); len(scoped) > 0 {
+				_, rd.CookieHeader = CookieMap(scoped)
+			}
+		}
 	}
 	rd.Token = p.Token
 	rd.Username = p.Username
@@ -352,6 +391,30 @@ func BuildRuntimeData(rec Record, p SecretPayload, hasSec bool) RuntimeData {
 	rd.HeaderName = hName
 	rd.HeaderValue = hVal
 	return rd
+}
+
+func orderCookiesForOrigin(cookies []StoredCookie, rawOrigin string) []StoredCookie {
+	var origHost string
+	if u, err := url.Parse(strings.TrimSpace(rawOrigin)); err == nil {
+		origHost = strings.ToLower(u.Hostname())
+	}
+	out := make([]StoredCookie, len(cookies))
+	copy(out, cookies)
+	sort.SliceStable(out, func(i, j int) bool {
+		// Lower priority first so CookieMap's last-write-wins lets the most
+		// specific origin cookie win.
+		a, b := out[i], out[j]
+		aMatch := origHost != "" && cookieDomainMatchesHost(a.Domain, origHost)
+		bMatch := origHost != "" && cookieDomainMatchesHost(b.Domain, origHost)
+		if aMatch != bMatch {
+			return !aMatch
+		}
+		if len(a.Domain) != len(b.Domain) {
+			return len(a.Domain) < len(b.Domain)
+		}
+		return len(a.Path) < len(b.Path)
+	})
+	return out
 }
 
 // ExpandTemplate replaces {cred.<id>.cookie.<name>}, {cred.<id>.cookieHeader},
@@ -503,7 +566,33 @@ func (m *Manager) SaveSpec(spec Spec) (Record, error) {
 }
 
 // SaveSecret validates origin scoping and stores a secret payload in the encrypted vault.
+func (m *Manager) emitChange(onChange func(string), onDetail func(ChangeEvent), ev ChangeEvent) {
+	if onDetail != nil {
+		onDetail(ev)
+		return
+	}
+	if onChange != nil {
+		onChange(ev.CredID)
+	}
+}
+
+func (m *Manager) recordEvent(ev AuthEvent) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.history = appendHistoryLocked(m.history, ev)
+	histCopy := make([]AuthEvent, len(m.history))
+	copy(histCopy, m.history)
+	m.mu.Unlock()
+	_ = m.vault.SaveHistory(histCopy)
+}
+
 func (m *Manager) SaveSecret(id string, p SecretPayload) (Record, error) {
+	return m.saveSecretWithSource(id, p, "manual_import", TriggerUserLogin, "")
+}
+
+func (m *Manager) saveSecretWithSource(id string, p SecretPayload, source, trigger, sourcePlugin string) (Record, error) {
 	if m == nil {
 		return Record{}, errors.New("cred: manager is nil")
 	}
@@ -533,13 +622,20 @@ func (m *Manager) SaveSecret(id string, p SecretPayload) (Record, error) {
 		return Record{}, err
 	}
 
+	nowMs := p.UpdatedAt
 	m.mu.Lock()
 	rec = m.records[id]
 	m.secrets[id] = p
 	delete(m.cooldownUntil, id)
+	delete(m.cancelCount, id)
 	rec.Status = StatusReady
 	rec.LastError = ""
 	rec.LastStatusCode = 0
+	rec.LastFailureKind = ""
+	rec.LastRedirectHost = ""
+	rec.BackoffUntil = 0
+	rec.CancelCount = 0
+	rec.LastSuccessAt = nowMs
 	if p.Provider != "" {
 		rec.LastProvider = p.Provider
 	}
@@ -549,14 +645,28 @@ func (m *Manager) SaveSecret(id string, p SecretPayload) (Record, error) {
 	m.revision++
 	recs := m.sortedRecordsLocked()
 	onChange := m.handlers.OnChange
+	onDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
 	if err := m.vault.SaveRecords(recs); err != nil {
 		return Record{}, err
 	}
-	if onChange != nil {
-		onChange(id)
+	if source == "manual_import" {
+		m.recordEvent(AuthEvent{
+			Timestamp: nowMs,
+			CredID:    id,
+			Trigger:   trigger,
+			Method:    firstNonEmpty(p.Provider, ProviderManual),
+			Outcome:   "imported",
+		})
 	}
+	m.emitChange(onChange, onDetail, ChangeEvent{
+		CredID:       id,
+		Source:       source,
+		Trigger:      trigger,
+		SourcePlugin: sourcePlugin,
+		Ready:        true,
+	})
 	return rec, nil
 }
 
@@ -587,24 +697,30 @@ func (m *Manager) ClearSecret(id string) error {
 	m.mu.Lock()
 	delete(m.secrets, id)
 	delete(m.cooldownUntil, id)
+	delete(m.cancelCount, id)
+	delete(m.recentAttempts, id)
 	if rec, ok := m.records[id]; ok {
 		rec.Status = StatusMissing
 		rec.LastError = ""
 		rec.LastStatusCode = 0
+		rec.LastFailureKind = ""
+		rec.LastRedirectHost = ""
+		rec.BackoffUntil = 0
+		rec.CancelCount = 0
 		syncRecordSummary(&rec, SecretPayload{}, false)
 		m.records[id] = rec
 	}
 	m.revision++
 	recs := m.sortedRecordsLocked()
 	onChange := m.handlers.OnChange
+	onDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
 	if err := m.vault.SaveRecords(recs); err != nil {
 		return err
 	}
-	if onChange != nil {
-		onChange(id)
-	}
+	m.recordEvent(AuthEvent{CredID: id, Trigger: TriggerUserLogin, Outcome: "cleared"})
+	m.emitChange(onChange, onDetail, ChangeEvent{CredID: id, Source: "clear", Trigger: TriggerUserLogin, Ready: false})
 	return nil
 }
 
@@ -622,17 +738,18 @@ func (m *Manager) Delete(id string) error {
 	delete(m.secrets, id)
 	delete(m.records, id)
 	delete(m.cooldownUntil, id)
+	delete(m.cancelCount, id)
+	delete(m.recentAttempts, id)
 	m.revision++
 	recs := m.sortedRecordsLocked()
 	onChange := m.handlers.OnChange
+	onDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
 	if err := m.vault.SaveRecords(recs); err != nil {
 		return err
 	}
-	if onChange != nil {
-		onChange(id)
-	}
+	m.emitChange(onChange, onDetail, ChangeEvent{CredID: id, Source: "clear", Trigger: TriggerUserLogin, Ready: false})
 	return nil
 }
 
@@ -673,13 +790,24 @@ func applySecretToRequest(req *http.Request, sp Spec, p SecretPayload) {
 	}
 	switch typ {
 	case TypeCookie:
-		matching := matchingCookiesForURL(p.Cookies, req.URL.Hostname(), req.URL.Path, strings.EqualFold(req.URL.Scheme, "https"))
+		var specOriginHost string
+		if u, err := url.Parse(sp.Origin); err == nil {
+			specOriginHost = strings.ToLower(u.Hostname())
+		}
+		matching := matchingCookiesForURL(p.Cookies, req.URL.Hostname(), req.URL.Path, strings.EqualFold(req.URL.Scheme, "https"), specOriginHost)
 		if len(matching) > 0 {
 			if merged := mergeCookieHeader(req.Header.Get("Cookie"), matching); merged != "" {
 				req.Header.Set("Cookie", merged)
 			}
 		}
 		if sp.CookieKey != "" && sp.HeaderName != "" {
+			for _, c := range matching {
+				if c.Name == sp.CookieKey && c.Value != "" {
+					req.Header.Set(sp.HeaderName, sp.HeaderPrefix+c.Value)
+					return
+				}
+			}
+			// Fallback to full payload only if CookieKey explicitly targets an SSO cookie.
 			for _, c := range p.Cookies {
 				if c.Name == sp.CookieKey && c.Value != "" {
 					req.Header.Set(sp.HeaderName, sp.HeaderPrefix+c.Value)
@@ -723,13 +851,13 @@ func applySecretToRequest(req *http.Request, sp Spec, p SecretPayload) {
 	}
 }
 
-func matchingCookiesForURL(cookies []StoredCookie, host, path string, isHTTPS bool) []StoredCookie {
+func matchingCookiesForURL(cookies []StoredCookie, host, path string, isHTTPS bool, specOriginHost string) []StoredCookie {
 	host = strings.ToLower(strings.TrimSpace(host))
 	if path == "" {
 		path = "/"
 	}
 	nowSec := time.Now().Unix()
-	var strict, unexpired []StoredCookie
+	var strict []StoredCookie
 	for _, c := range cookies {
 		if c.Name == "" {
 			continue
@@ -737,26 +865,78 @@ func matchingCookiesForURL(cookies []StoredCookie, host, path string, isHTTPS bo
 		if c.Expires > 0 && c.Expires <= nowSec {
 			continue
 		}
-		unexpired = append(unexpired, c)
 		if c.Secure && !isHTTPS {
 			continue
 		}
-		if c.Domain != "" && c.Domain != "*" && !domainAppliesToHost(host, c.Domain) {
+		dom := strings.ToLower(strings.TrimSpace(c.Domain))
+		if dom == "" {
+			// Legacy cookie stored without domain: scope only to spec's own origin.
+			if specOriginHost != "" && !domainAppliesToHost(host, specOriginHost) {
+				continue
+			}
+		} else if dom != "*" && !cookieDomainMatchesHost(dom, host) {
 			continue
 		}
 		cp := c.Path
 		if cp == "" {
 			cp = "/"
 		}
-		if !strings.HasPrefix(path, cp) {
+		if !cookiePathMatches(cp, path) {
 			continue
 		}
 		strict = append(strict, c)
 	}
-	if len(strict) > 0 {
-		return strict
+	// RFC 6265 specificity ordering: longest path first, then most specific domain
+	// (host-only before parent wildcard), then name.
+	sort.SliceStable(strict, func(i, j int) bool {
+		a, b := strict[i], strict[j]
+		ap, bp := a.Path, b.Path
+		if ap == "" {
+			ap = "/"
+		}
+		if bp == "" {
+			bp = "/"
+		}
+		if len(ap) != len(bp) {
+			return len(ap) > len(bp)
+		}
+		aHostOnly := !strings.HasPrefix(a.Domain, ".")
+		bHostOnly := !strings.HasPrefix(b.Domain, ".")
+		if aHostOnly != bHostOnly {
+			return aHostOnly
+		}
+		if len(a.Domain) != len(b.Domain) {
+			return len(a.Domain) > len(b.Domain)
+		}
+		return a.Name < b.Name
+	})
+	return strict
+}
+
+func cookieDomainMatchesHost(cookieDomain, host string) bool {
+	cd := strings.ToLower(strings.TrimSpace(cookieDomain))
+	host = strings.ToLower(strings.TrimSpace(host))
+	if cd == "" || host == "" {
+		return false
 	}
-	return unexpired
+	if strings.HasPrefix(cd, ".") {
+		base := cd[1:]
+		return base != "" && (host == base || strings.HasSuffix(host, cd))
+	}
+	// Host-only cookie matches exact host strictly (prevents sibling/child overwrite).
+	return host == cd
+}
+
+func cookiePathMatches(cookiePath, reqPath string) bool {
+	if cookiePath == "" || cookiePath == "/" || reqPath == cookiePath {
+		return true
+	}
+	if strings.HasPrefix(reqPath, cookiePath) {
+		if strings.HasSuffix(cookiePath, "/") || (len(reqPath) > len(cookiePath) && reqPath[len(cookiePath)] == '/') {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeCookieHeader(existing string, fresh []StoredCookie) string {
@@ -779,13 +959,20 @@ func mergeCookieHeader(existing string, fresh []StoredCookie) string {
 		index[name] = len(order)
 		order = append(order, pair{name: name, val: val})
 	}
+	// Add existing jar cookies first, then override with domain-matched vault cookies
+	// while preserving RFC 6265 specificity order within fresh (first match wins per name).
 	for _, part := range strings.Split(existing, ";") {
 		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
 		if ok {
 			add(strings.TrimSpace(k), strings.TrimSpace(v), false)
 		}
 	}
+	seenFresh := map[string]bool{}
 	for _, c := range fresh {
+		if seenFresh[c.Name] {
+			continue
+		}
+		seenFresh[c.Name] = true
 		add(c.Name, c.Value, true)
 	}
 	if len(order) == 0 {
@@ -880,18 +1067,84 @@ func (m *Manager) SyncCookies(ctx context.Context, id, provider, cdpURL string) 
 	return updated, nil
 }
 
+// EnsureReady returns the stored secret immediately when the credential is
+// already ready; otherwise it runs single-flight acquisition/recovery.
+func (m *Manager) EnsureReady(ctx context.Context, rawSpec Spec, opts AcquireOptions) (SecretPayload, error) {
+	if m == nil {
+		return SecretPayload{}, errors.New("cred: manager is nil")
+	}
+	sp := rawSpec.Normalized()
+	if rec, ok := m.Get(sp.ID); ok && rec.Status == StatusReady && rec.HasSecret {
+		if sec, has := m.GetSecret(sp.ID); has {
+			return sec, nil
+		}
+	}
+	if opts.Trigger == "" {
+		opts.Trigger = TriggerUserLogin
+	}
+	return m.AcquireWithOptions(ctx, sp, opts)
+}
+
+// Refresh proactively refreshes a credential via single-flight acquisition,
+// preferring silent refresh when configured on the spec (unless overridden).
+func (m *Manager) Refresh(ctx context.Context, rawSpec Spec, opts AcquireOptions) (SecretPayload, error) {
+	if opts.Trigger == "" {
+		opts.Trigger = TriggerManualRefresh
+	}
+	return m.AcquireWithOptions(ctx, rawSpec, opts)
+}
+
 // Acquire executes the configured credential provider with single-flight
 // deduplication and failure/cancel cooldown protection.
 func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, forceInteractive bool) (SecretPayload, error) {
+	trigger := TriggerFromContext(ctx)
+	if forceInteractive {
+		trigger = TriggerUserLogin
+	}
+	return m.AcquireWithOptions(ctx, rawSpec, AcquireOptions{
+		Trigger:          trigger,
+		ForceInteractive: forceInteractive,
+		Source:           "ui_login",
+		SourcePlugin:     SourcePluginFromContext(ctx),
+		TriggerStatus:    triggerStatus,
+	})
+}
+
+// AcquireWithOptions executes single-flight credential acquisition with full
+// trigger, silent-refresh fallback, rate limiting, exponential backoff, and
+// redacted observability history.
+func (m *Manager) AcquireWithOptions(ctx context.Context, rawSpec Spec, opts AcquireOptions) (SecretPayload, error) {
+	payload, ev, record, err := m.acquireInternal(ctx, rawSpec, opts)
+	if record {
+		m.recordEvent(ev)
+	}
+	return payload, err
+}
+
+func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts AcquireOptions) (SecretPayload, AuthEvent, bool, error) {
+	started := time.Now()
+	ev := AuthEvent{
+		Timestamp:     started.UnixMilli(),
+		CredID:        strings.TrimSpace(rawSpec.ID),
+		Trigger:       firstNonEmpty(opts.Trigger, TriggerFromContext(ctx), TriggerAuto),
+		OriginURL:     opts.OriginURL,
+		HTTPStatus:    opts.TriggerStatus,
+		FailureKind:   opts.FailureKind,
+		FailureDetail: opts.FailureDetail,
+		RedirectHost:  opts.RedirectHost,
+	}
 	if m == nil {
-		return SecretPayload{}, errors.New("cred: manager is nil")
+		return SecretPayload{}, ev, false, errors.New("cred: manager is nil")
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	sp := rawSpec.Normalized()
+	ev.CredID = sp.ID
 	if err := sp.Validate(); err != nil {
-		return SecretPayload{}, err
+		ev.Outcome = "failed"
+		ev.Error = err.Error()
+		return SecretPayload{}, ev, true, err
 	}
 	if _, exists := m.Get(sp.ID); !exists {
 		m.RegisterSpecs(sp.SourcePlugin, []Spec{sp})
@@ -906,21 +1159,38 @@ func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, 
 		if strings.TrimSpace(rawSpec.CDPURL) != "" {
 			runSpec.CDPURL = strings.TrimRight(strings.TrimSpace(rawSpec.CDPURL), "/")
 		}
+		if len(rawSpec.Invalidate) > 0 {
+			runSpec.Invalidate = rawSpec.Invalidate
+		}
+		if rawSpec.Recover != nil {
+			runSpec.Recover = rawSpec.Recover
+		}
 		sp = runSpec
 	}
 
+	// Single-flight deduplication: concurrent callers share the exact same in-flight login.
 	if infl, busy := m.inFlight[sp.ID]; busy {
 		m.mu.Unlock()
 		select {
 		case <-infl.done:
-			return infl.payload, infl.err
+			ev.DurationMs = time.Since(started).Milliseconds()
+			ev.Method = infl.method
+			if infl.err == nil {
+				ev.Outcome = "recovered"
+			} else {
+				ev.Outcome = "failed"
+				ev.Error = infl.err.Error()
+			}
+			// Leader already recorded the event; follower does not duplicate history.
+			return infl.payload, ev, false, infl.err
 		case <-ctx.Done():
-			return SecretPayload{}, ctx.Err()
+			return SecretPayload{}, ev, false, ctx.Err()
 		}
 	}
 
-	if !forceInteractive {
-		if until, cooling := m.cooldownUntil[sp.ID]; cooling && time.Now().Before(until) {
+	now := time.Now()
+	if !opts.ForceInteractive {
+		if until, cooling := m.cooldownUntil[sp.ID]; cooling && now.Before(until) {
 			lastErr := ""
 			if rec, ok := m.records[sp.ID]; ok {
 				lastErr = rec.LastError
@@ -929,22 +1199,68 @@ func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, 
 			if lastErr == "" {
 				lastErr = "credential refresh cooling down"
 			}
-			return SecretPayload{}, errors.New(lastErr)
+			ev.Outcome = "backoff"
+			ev.Error = lastErr
+			return SecretPayload{}, ev, false, errors.New(lastErr)
 		}
+		// Sliding-window rate limit for automatic recoveries (max 4/min).
+		cutoff := now.Add(-time.Minute)
+		var kept []time.Time
+		for _, ts := range m.recentAttempts[sp.ID] {
+			if ts.After(cutoff) {
+				kept = append(kept, ts)
+			}
+		}
+		if len(kept) >= maxAutoAttemptsPerMinute {
+			m.recentAttempts[sp.ID] = kept
+			m.mu.Unlock()
+			ev.Outcome = "rate_limited"
+			ev.Error = ErrRateLimited.Error()
+			return SecretPayload{}, ev, true, ErrRateLimited
+		}
+		m.recentAttempts[sp.ID] = append(kept, now)
 	}
 
 	if sp.Provider == ProviderManual {
 		if rec, ok := m.records[sp.ID]; ok {
-			rec.Status = StatusExpired
-			rec.LastStatusCode = triggerStatus
+			rec.Status = StatusPendingLogin
+			rec.LastStatusCode = opts.TriggerStatus
+			rec.LastFailureKind = opts.FailureKind
+			rec.LastRedirectHost = opts.RedirectHost
 			rec.LastError = "credential requires manual import in Credentials settings"
 			m.records[sp.ID] = rec
 		}
 		recs := m.sortedRecordsLocked()
 		m.mu.Unlock()
 		_ = m.vault.SaveRecords(recs)
-		return SecretPayload{}, errors.New("credential requires manual import")
+		ev.Method = ProviderManual
+		ev.Outcome = "pending_login"
+		ev.Error = "credential requires manual import"
+		return SecretPayload{}, ev, true, errors.New("credential requires manual import")
 	}
+
+	// Determine silent vs interactive strategy.
+	trySilent := sp.Recover.ShouldTrySilent()
+	if opts.SilentOverride != nil {
+		trySilent = *opts.SilentOverride
+	} else if opts.ForceInteractive {
+		// Explicit manual login opens the window directly unless silent was requested.
+		trySilent = false
+	}
+	allowInteractive := opts.ForceInteractive ||
+		ev.Trigger == TriggerManualRefresh ||
+		ev.Trigger == TriggerUserLogin ||
+		ev.Trigger == TriggerMCP ||
+		sp.Recover.AllowsPromptOnAuto()
+	if opts.AllowInteractive != nil {
+		allowInteractive = *opts.AllowInteractive
+	}
+
+	methodName := sp.Provider
+	if sp.Provider == ProviderWebView && trySilent {
+		methodName = "silent_webview"
+	}
+	ev.Method = methodName
 
 	handlers := m.handlers
 	timeout := m.InteractiveTimeout
@@ -954,51 +1270,78 @@ func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, 
 	cooldown := m.Cooldown
 	acquireCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	acquireCtx = WithSilentMode(acquireCtx, trySilent, allowInteractive, sp.Recover.EffectiveSilentTimeout())
 
 	infl := &inflightAuth{
 		done:      make(chan struct{}),
 		cancel:    cancel,
 		provider:  sp.Provider,
-		startedAt: time.Now(),
+		method:    methodName,
+		startedAt: started,
 	}
 	m.inFlight[sp.ID] = infl
 	if rec, ok := m.records[sp.ID]; ok {
 		rec.Status = StatusAuthenticating
-		rec.LastStatusCode = triggerStatus
+		rec.LastStatusCode = opts.TriggerStatus
+		if opts.FailureKind != "" {
+			rec.LastFailureKind = opts.FailureKind
+		}
+		if opts.RedirectHost != "" {
+			rec.LastRedirectHost = opts.RedirectHost
+		}
 		rec.LastError = ""
 		m.records[sp.ID] = rec
 	}
 	m.revision++
 	onStartChange := m.handlers.OnChange
+	onStartDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
-	if onStartChange != nil {
-		onStartChange(sp.ID)
-	}
+	m.emitChange(onStartChange, onStartDetail, ChangeEvent{
+		CredID:       sp.ID,
+		Source:       "status",
+		Trigger:      ev.Trigger,
+		SourcePlugin: opts.SourcePlugin,
+		Ready:        false,
+	})
 
 	payload, err := dispatchProvider(acquireCtx, sp, handlers)
+	ev.DurationMs = time.Since(started).Milliseconds()
+	if payload.Provider != "" {
+		ev.Method = payload.Provider
+		if trySilent && payload.Provider == ProviderWebView {
+			ev.Method = "silent_webview"
+		}
+	}
+
 	if err == nil {
-		_, saveErr := m.SaveSecret(sp.ID, payload)
+		src := opts.Source
+		if src == "" {
+			src = "ui_login"
+		}
+		_, saveErr := m.saveSecretWithSource(sp.ID, payload, src, ev.Trigger, opts.SourcePlugin)
 		if saveErr != nil {
 			err = saveErr
 		} else {
 			m.mu.Lock()
 			delete(m.inFlight, sp.ID)
 			infl.payload = payload
+			infl.method = ev.Method
 			infl.err = nil
 			close(infl.done)
-			onChange := m.handlers.OnChange
 			m.mu.Unlock()
-			if onChange != nil {
-				onChange(sp.ID)
-			}
-			return payload, nil
+			ev.Outcome = "recovered"
+			return payload, ev, true, nil
 		}
 	}
 
 	m.mu.Lock()
-	cancelled := infl.cancelledByUser || errors.Is(err, context.Canceled) || errors.Is(acquireCtx.Err(), context.Canceled)
-	if cancelled {
+	cancelledByAPI := infl.cancelledByUser || (errors.Is(err, context.Canceled) && !errors.Is(err, ErrUserCancelled)) || errors.Is(acquireCtx.Err(), context.Canceled)
+	cancelledByUser := errors.Is(err, ErrUserCancelled) || isLegacyUserCancelErr(err)
+	silentFailed := errors.Is(err, ErrSilentRefreshFailed)
+
+	switch {
+	case cancelledByAPI:
 		if !errors.Is(err, context.Canceled) {
 			err = fmt.Errorf("cred: cancelled: %w", context.Canceled)
 		}
@@ -1011,9 +1354,62 @@ func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, 
 			rec.LastError = ""
 			m.records[sp.ID] = rec
 		}
-	} else {
-		if cooldown > 0 {
-			m.cooldownUntil[sp.ID] = time.Now().Add(cooldown)
+		ev.Outcome = "cancelled"
+		ev.Error = RedactText(err.Error())
+
+	case cancelledByUser:
+		n := m.cancelCount[sp.ID] + 1
+		m.cancelCount[sp.ID] = n
+		baseDur, maxDur := sp.Recover.EffectiveBackoffBounds(true, cooldown)
+		backoff := expBackoff(baseDur, maxDur, n)
+		until := time.Now().Add(backoff)
+		m.cooldownUntil[sp.ID] = until
+		if rec, ok := m.records[sp.ID]; ok {
+			rec.Status = StatusPendingLogin
+			rec.LastStatusCode = opts.TriggerStatus
+			if opts.FailureKind != "" {
+				rec.LastFailureKind = opts.FailureKind
+			}
+			if opts.RedirectHost != "" {
+				rec.LastRedirectHost = opts.RedirectHost
+			}
+			rec.CancelCount = n
+			rec.BackoffUntil = until.UnixMilli()
+			rec.LastError = RedactText(err.Error())
+			m.records[sp.ID] = rec
+		}
+		ev.Outcome = "cancelled"
+		ev.Error = RedactText(err.Error())
+
+	case silentFailed:
+		baseDur, maxDur := sp.Recover.EffectiveBackoffBounds(false, max(cooldown, 60*time.Second))
+		until := time.Now().Add(min(baseDur, maxDur))
+		m.cooldownUntil[sp.ID] = until
+		if rec, ok := m.records[sp.ID]; ok {
+			rec.Status = StatusPendingLogin
+			rec.LastStatusCode = opts.TriggerStatus
+			if opts.FailureKind != "" {
+				rec.LastFailureKind = opts.FailureKind
+			}
+			if opts.RedirectHost != "" {
+				rec.LastRedirectHost = opts.RedirectHost
+			}
+			rec.BackoffUntil = until.UnixMilli()
+			rec.LastError = RedactText(err.Error())
+			m.records[sp.ID] = rec
+		}
+		ev.Outcome = "pending_login"
+		ev.Error = RedactText(err.Error())
+
+	default:
+		baseDur, maxDur := sp.Recover.EffectiveBackoffBounds(false, cooldown)
+		if baseDur > 0 {
+			until := time.Now().Add(min(baseDur, maxDur))
+			m.cooldownUntil[sp.ID] = until
+			if rec, ok := m.records[sp.ID]; ok {
+				rec.BackoffUntil = until.UnixMilli()
+				m.records[sp.ID] = rec
+			}
 		}
 		if rec, ok := m.records[sp.ID]; ok {
 			if rec.HasSecret {
@@ -1021,25 +1417,68 @@ func (m *Manager) Acquire(ctx context.Context, rawSpec Spec, triggerStatus int, 
 			} else {
 				rec.Status = StatusError
 			}
-			rec.LastStatusCode = triggerStatus
-			rec.LastError = err.Error()
+			rec.LastStatusCode = opts.TriggerStatus
+			if opts.FailureKind != "" {
+				rec.LastFailureKind = opts.FailureKind
+			}
+			if opts.RedirectHost != "" {
+				rec.LastRedirectHost = opts.RedirectHost
+			}
+			rec.LastError = RedactText(err.Error())
 			m.records[sp.ID] = rec
 		}
+		ev.Outcome = "failed"
+		ev.Error = RedactText(err.Error())
 	}
+
 	recs := m.sortedRecordsLocked()
 	m.revision++
 	delete(m.inFlight, sp.ID)
 	infl.payload = payload
+	infl.method = ev.Method
 	infl.err = err
 	close(infl.done)
 	onChange := m.handlers.OnChange
+	onDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
 	_ = m.vault.SaveRecords(recs)
-	if onChange != nil {
-		onChange(sp.ID)
+	m.emitChange(onChange, onDetail, ChangeEvent{
+		CredID:       sp.ID,
+		Source:       "status",
+		Trigger:      ev.Trigger,
+		SourcePlugin: opts.SourcePlugin,
+		Ready:        false,
+	})
+	return payload, ev, true, err
+}
+
+func isLegacyUserCancelErr(err error) bool {
+	if err == nil {
+		return false
 	}
-	return payload, err
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "user cancelled") || strings.Contains(msg, "用户取消")
+}
+
+func expBackoff(base, maxDur time.Duration, attempt int) time.Duration {
+	if base <= 0 {
+		return 0
+	}
+	if attempt < 1 {
+		attempt = 1
+	}
+	d := base
+	for i := 1; i < attempt && d < maxDur; i++ {
+		if d > maxDur/2 {
+			return maxDur
+		}
+		d *= 2
+	}
+	if maxDur > 0 && d > maxDur {
+		return maxDur
+	}
+	return d
 }
 
 func dispatchProvider(ctx context.Context, sp Spec, h LoginHandlers) (SecretPayload, error) {
@@ -1117,13 +1556,32 @@ func (m *Manager) WrapClient(base *http.Client, specs []Spec, onAcquired func(Sp
 	for i, s := range specs {
 		specsCopy[i] = s.Normalized()
 	}
-	clone.Transport = &AuthTransport{
+	transport := &AuthTransport{
 		Base:               baseRT,
 		Manager:            m,
 		Specs:              specsCopy,
 		AttemptTimeout:     attemptTimeout,
 		InteractiveTimeout: interTimeout,
 		OnAcquired:         onAcquired,
+	}
+	clone.Transport = transport
+	prevCheckRedirect := clone.CheckRedirect
+	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// When an SSO 3xx redirect was already intercepted by AuthTransport and
+		// recovery was deferred/failed (e.g. pending_login or backoff), stop
+		// http.Client from following Location onto the external SSO login page.
+		if req != nil && req.Response != nil && len(via) > 0 {
+			if _, match := transport.matchAuthFailure(via[len(via)-1].URL, req.Response); match.Matched && match.Kind == FailureSSORedirect {
+				return http.ErrUseLastResponse
+			}
+		}
+		if prevCheckRedirect != nil {
+			return prevCheckRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
 	}
 	return &clone
 }
@@ -1158,14 +1616,48 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	req1, cancel1 := t.prepareAttempt(req, req.Context(), bodyBuf, canReplayBody)
+	attemptStart := time.Now()
 	resp, err := baseRT.RoundTrip(req1)
 	if err != nil {
 		cancel1()
+		// Network failures (timeout, DNS, TLS, reset) MUST NOT mark a valid
+		// credential as expired; record a redacted network event and return.
+		if sp, ok := t.matchingSpec(req.URL.String()); ok {
+			t.Manager.recordEvent(AuthEvent{
+				Timestamp:   attemptStart.UnixMilli(),
+				CredID:      sp.ID,
+				Trigger:     TriggerFromContext(req.Context()),
+				OriginURL:   req.URL.String(),
+				FailureKind: FailureNetwork,
+				DurationMs:  time.Since(attemptStart).Milliseconds(),
+				Outcome:     "network_error",
+				Error:       err.Error(),
+			})
+		}
 		return nil, err
 	}
 
-	matchedSpec, ok := t.matchAuthFailure(req.URL.String(), resp.StatusCode)
-	if !ok || !canReplayBody {
+	matchedSpec, invMatch := t.matchAuthFailure(req.URL, resp)
+	if !invMatch.Matched || !canReplayBody {
+		resp.Body = &cancelOnCloseReadCloser{ReadCloser: resp.Body, cancel: cancel1}
+		return resp, nil
+	}
+
+	maxReplays := matchedSpec.Recover.EffectiveMaxReplays()
+	if maxReplays <= 0 {
+		t.Manager.recordEvent(AuthEvent{
+			Timestamp:     attemptStart.UnixMilli(),
+			CredID:        matchedSpec.ID,
+			Trigger:       TriggerFromContext(req.Context()),
+			OriginURL:     req.URL.String(),
+			HTTPStatus:    invMatch.StatusCode,
+			FailureKind:   invMatch.Kind,
+			FailureDetail: invMatch.Detail,
+			RedirectHost:  invMatch.RedirectHost,
+			DurationMs:    time.Since(attemptStart).Milliseconds(),
+			Outcome:       "failed",
+			Error:         "replay disabled by recover policy",
+		})
 		resp.Body = &cancelOnCloseReadCloser{ReadCloser: resp.Body, cancel: cancel1}
 		return resp, nil
 	}
@@ -1181,9 +1673,22 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		interTimeout = defaultInteractiveTimeout
 	}
 	acquireCtx, acquireCancel := context.WithTimeout(context.WithoutCancel(req.Context()), interTimeout)
-	payload, acqErr := t.Manager.Acquire(acquireCtx, matchedSpec, resp.StatusCode, false)
+	acqOpts := AcquireOptions{
+		Trigger:       TriggerFromContext(req.Context()),
+		Source:        "roundtrip_recover",
+		SourcePlugin:  firstNonEmpty(SourcePluginFromContext(req.Context()), matchedSpec.SourcePlugin),
+		OriginURL:     req.URL.String(),
+		TriggerStatus: invMatch.StatusCode,
+		FailureKind:   invMatch.Kind,
+		FailureDetail: invMatch.Detail,
+		RedirectHost:  invMatch.RedirectHost,
+	}
+	payload, ev, shouldRecord, acqErr := t.Manager.acquireInternal(acquireCtx, matchedSpec, acqOpts)
 	acquireCancel()
 	if acqErr != nil {
+		if shouldRecord {
+			t.Manager.recordEvent(ev)
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(errBody))
 		return resp, nil
 	}
@@ -1192,15 +1697,49 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		t.OnAcquired(matchedSpec, payload)
 	}
 
-	// Retry original request EXACTLY ONCE with newly acquired credentials.
-	req2, cancel2 := t.prepareAttempt(req, context.WithoutCancel(req.Context()), bodyBuf, canReplayBody)
-	resp2, err2 := baseRT.RoundTrip(req2)
-	if err2 != nil {
-		cancel2()
-		return nil, err2
+	// Replay original request with newly acquired credentials (bounded by maxReplays).
+	var resp2 *http.Response
+	var err2 error
+	for attempt := 0; attempt < maxReplays; attempt++ {
+		req2, cancel2 := t.prepareAttempt(req, context.WithoutCancel(req.Context()), bodyBuf, canReplayBody)
+		resp2, err2 = baseRT.RoundTrip(req2)
+		if err2 != nil {
+			cancel2()
+			okFlag := false
+			ev.ReplayOK = &okFlag
+			ev.Error = err2.Error()
+			if shouldRecord {
+				t.Manager.recordEvent(ev)
+			}
+			return nil, err2
+		}
+		replayCheck := matchedSpec.MatchInvalidation(req.URL, resp2)
+		ev.ReplayStatus = resp2.StatusCode
+		if !replayCheck.Matched {
+			okFlag := true
+			ev.ReplayOK = &okFlag
+			if shouldRecord {
+				t.Manager.recordEvent(ev)
+			}
+			resp2.Body = &cancelOnCloseReadCloser{ReadCloser: resp2.Body, cancel: cancel2}
+			return resp2, nil
+		}
+		if attempt+1 < maxReplays {
+			_ = resp2.Body.Close()
+			cancel2()
+			continue
+		}
+		okFlag := false
+		ev.ReplayOK = &okFlag
+		ev.Outcome = "failed"
+		ev.Error = "replayed request still failed auth: " + replayCheck.Detail
+		if shouldRecord {
+			t.Manager.recordEvent(ev)
+		}
+		resp2.Body = &cancelOnCloseReadCloser{ReadCloser: resp2.Body, cancel: cancel2}
+		return resp2, nil
 	}
-	resp2.Body = &cancelOnCloseReadCloser{ReadCloser: resp2.Body, cancel: cancel2}
-	return resp2, nil
+	return resp2, err2
 }
 
 func (t *AuthTransport) prepareAttempt(orig *http.Request, parentCtx context.Context, bodyBuf []byte, canReplay bool) (*http.Request, context.CancelFunc) {
@@ -1223,7 +1762,7 @@ func (t *AuthTransport) prepareAttempt(orig *http.Request, parentCtx context.Con
 	return r, cancel
 }
 
-func (t *AuthTransport) matchAuthFailure(rawURL string, statusCode int) (Spec, bool) {
+func (t *AuthTransport) matchingSpec(rawURL string) (Spec, bool) {
 	t.Manager.mu.RLock()
 	defer t.Manager.mu.RUnlock()
 	for _, raw := range t.Specs {
@@ -1231,11 +1770,33 @@ func (t *AuthTransport) matchAuthFailure(rawURL string, statusCode int) (Spec, b
 		if rec, ok := t.Manager.records[sp.ID]; ok {
 			sp = rec.Spec
 		}
-		if sp.MatchesURL(rawURL) && sp.ShouldRefreshStatus(statusCode) {
+		if sp.MatchesURL(rawURL) {
 			return sp, true
 		}
 	}
 	return Spec{}, false
+}
+
+func (t *AuthTransport) matchAuthFailure(reqURL *url.URL, resp *http.Response) (Spec, InvalidationMatch) {
+	if reqURL == nil || resp == nil {
+		return Spec{}, InvalidationMatch{}
+	}
+	rawURL := reqURL.String()
+	t.Manager.mu.RLock()
+	defer t.Manager.mu.RUnlock()
+	for _, raw := range t.Specs {
+		sp := raw.Normalized()
+		if rec, ok := t.Manager.records[sp.ID]; ok {
+			sp = rec.Spec
+		}
+		if !sp.MatchesURL(rawURL) {
+			continue
+		}
+		if m := sp.MatchInvalidation(reqURL, resp); m.Matched {
+			return sp, m
+		}
+	}
+	return Spec{}, InvalidationMatch{}
 }
 
 type cancelOnCloseReadCloser struct {
@@ -1295,7 +1856,7 @@ func syncRecordSummary(r *Record, p SecretPayload, hasSec bool) {
 }
 
 func specsEqual(a, b Spec) bool {
-	if a.ID != b.ID || a.Name != b.Name || a.Type != b.Type || a.Origin != b.Origin ||
+	if a.ID != b.ID || a.Name != b.Name || a.Account != b.Account || a.Type != b.Type || a.Origin != b.Origin ||
 		a.Provider != b.Provider || a.LoginURL != b.LoginURL || a.CookieKey != b.CookieKey ||
 		a.HeaderName != b.HeaderName || a.HeaderPrefix != b.HeaderPrefix || a.CDPURL != b.CDPURL ||
 		a.SourcePlugin != b.SourcePlugin {
@@ -1304,6 +1865,31 @@ func specsEqual(a, b Spec) bool {
 	if !slices.Equal(a.RefreshOn, b.RefreshOn) || !slices.Equal(a.Cookies, b.Cookies) ||
 		!slices.Equal(a.effectiveDomains(), b.effectiveDomains()) {
 		return false
+	}
+	if len(a.Invalidate) != len(b.Invalidate) {
+		return false
+	}
+	for i := range a.Invalidate {
+		ra, rb := a.Invalidate[i], b.Invalidate[i]
+		if !slices.Equal(ra.Status, rb.Status) || !slices.Equal(ra.RedirectHosts, rb.RedirectHosts) ||
+			ra.RedirectURLIncludes != rb.RedirectURLIncludes || !slices.Equal(ra.ContentTypes, rb.ContentTypes) ||
+			ra.BodyContains != rb.BodyContains || ra.JSONPath != rb.JSONPath ||
+			!slices.Equal(ra.JSONCodes, rb.JSONCodes) || ra.JSONFieldMissing != rb.JSONFieldMissing {
+			return false
+		}
+	}
+	if (a.Recover == nil) != (b.Recover == nil) {
+		return false
+	}
+	if a.Recover != nil && b.Recover != nil {
+		if a.Recover.Replay != b.Recover.Replay || a.Recover.MaxReplays != b.Recover.MaxReplays ||
+			a.Recover.SilentTimeoutMs != b.Recover.SilentTimeoutMs ||
+			a.Recover.BackoffInitialSec != b.Recover.BackoffInitialSec ||
+			a.Recover.BackoffMaxSec != b.Recover.BackoffMaxSec ||
+			!boolPtrEqual(a.Recover.Silent, b.Recover.Silent) ||
+			!boolPtrEqual(a.Recover.PromptOnAuto, b.Recover.PromptOnAuto) {
+			return false
+		}
 	}
 	if (a.Ready == nil) != (b.Ready == nil) {
 		return false
@@ -1316,4 +1902,14 @@ func specsEqual(a, b Spec) bool {
 		}
 	}
 	return true
+}
+
+func boolPtrEqual(a, b *bool) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
 }

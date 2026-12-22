@@ -106,7 +106,10 @@ func (a *app) credLoginHandlers() cred.LoginHandlers {
 		WebView: a.openWebViewLogin,
 		Browser: a.openBrowserLogin,
 		OnChange: func(id string) {
-			a.onCredentialUpdated(id)
+			a.onCredentialChanged(cred.ChangeEvent{CredID: id, Source: "ui_login", Ready: true})
+		},
+		OnChangeDetail: func(ev cred.ChangeEvent) {
+			a.onCredentialChanged(ev)
 		},
 	}
 }
@@ -132,6 +135,11 @@ func (a *app) syncDeclaredCredentials() {
 }
 
 func (a *app) onCredentialUpdated(credID string) {
+	a.onCredentialChanged(cred.ChangeEvent{CredID: credID, Source: "ui_login", Ready: true})
+}
+
+func (a *app) onCredentialChanged(ev cred.ChangeEvent) {
+	credID := ev.CredID
 	if credID == "" {
 		return
 	}
@@ -153,6 +161,10 @@ func (a *app) onCredentialUpdated(credID string) {
 			a.redrawFlyouts()
 			return
 		}
+		// When recovery happened inside a component's own active RoundTrip replay
+		// or JS await login(), sync its cookies without re-triggering Refresh()
+		// on that same component (avoiding double fetch / reload loops).
+		skipSelfRefresh := (ev.Source == "roundtrip_recover" || ev.Source == "js_login") && ev.SourcePlugin != ""
 		for _, sc := range a.store.Scripts() {
 			if sc.IsTable() {
 				continue
@@ -172,7 +184,9 @@ func (a *app) onCredentialUpdated(credID string) {
 				if matched {
 					if inst, ok := a.barInsts[sc.ID]; ok && inst != nil {
 						inst.SyncCredentials()
-						inst.Refresh()
+						if !skipSelfRefresh || sc.ID != ev.SourcePlugin {
+							inst.Refresh()
+						}
 					}
 				}
 				continue
@@ -183,8 +197,10 @@ func (a *app) onCredentialUpdated(credID string) {
 			}
 			for _, cs := range meta.Credentials {
 				if cs.ID == credID {
-					a.forced[sc.ID] = true
-					a.invalidate(sc.ID)
+					if !skipSelfRefresh || sc.ID != ev.SourcePlugin {
+						a.forced[sc.ID] = true
+						a.invalidate(sc.ID)
+					}
 					break
 				}
 			}
@@ -219,7 +235,8 @@ func (a *app) openWebViewLogin(ctx context.Context, sp cred.Spec) (cred.SecretPa
 		return cred.SecretPayload{}, errors.New(tr("无效的登录地址（仅支持 http/https）"))
 	}
 
-	sess := mygo.NewSession("cred-" + sp.ID)
+	sess := mygo.NewSession(sp.SessionKey())
+	trySilent, allowInteractive, silentTimeout := cred.SilentModeFromContext(ctx)
 
 	type outcome struct {
 		payload cred.SecretPayload
@@ -237,6 +254,7 @@ func (a *app) openWebViewLogin(ctx context.Context, sp cred.Spec) (cred.SecretPa
 	curURL := loginURL
 	curTitle := ""
 	var w *mygo.Window
+	shown := false
 
 	collectOriginCookies := func() []cred.StoredCookie {
 		list, err := sess.Cookies.List(mygo.CookieFilter{})
@@ -266,13 +284,15 @@ func (a *app) openWebViewLogin(ctx context.Context, sp cred.Spec) (cred.SecretPa
 				all = append(all, sc)
 			}
 		}
-		return sp.SelectCookies(all, false)
+		filterDomain := sp.Origin != "" || len(sp.Domains) > 0 || len(sp.AllowedDomains) > 0
+		return sp.SelectCookies(all, filterDomain)
 	}
 
 	checkReady := func() {
 		mu.Lock()
 		u, ttl := curURL, curTitle
 		win := w
+		wasShown := shown
 		mu.Unlock()
 
 		cookies := collectOriginCookies()
@@ -285,10 +305,14 @@ func (a *app) openWebViewLogin(ctx context.Context, sp cred.Spec) (cred.SecretPa
 		if !ready {
 			return
 		}
+		prov := cred.ProviderWebView
+		if trySilent && !wasShown {
+			prov = "silent_webview"
+		}
 		finish(cred.SecretPayload{
 			Type:      cred.TypeCookie,
 			Cookies:   cookies,
-			Provider:  cred.ProviderWebView,
+			Provider:  prov,
 			UpdatedAt: time.Now().UnixMilli(),
 		}, nil)
 		if win != nil {
@@ -356,21 +380,60 @@ func (a *app) openWebViewLogin(ctx context.Context, sp cred.Spec) (cred.SecretPa
 			})
 		}
 		win.OnClose(func(_ *mygo.CloseEvent) {
-			finish(cred.SecretPayload{}, errors.New(tr("用户取消了登录窗口")))
+			finish(cred.SecretPayload{}, fmt.Errorf("%w: %s", cred.ErrUserCancelled, tr("用户取消了登录窗口")))
 		})
-		win.Show()
-		win.Focus()
+		if !trySilent {
+			mu.Lock()
+			shown = true
+			mu.Unlock()
+			win.Show()
+			win.Focus()
+		}
 		close(created)
 	})
 	<-created
 
-	ticker := time.NewTicker(500 * time.Millisecond)
+	ticker := time.NewTicker(350 * time.Millisecond)
 	defer ticker.Stop()
+
+	var silentTimer *time.Timer
+	var silentC <-chan time.Time
+	if trySilent {
+		silentTimer = time.NewTimer(silentTimeout)
+		defer silentTimer.Stop()
+		silentC = silentTimer.C
+	}
 
 	for {
 		select {
 		case out := <-resCh:
 			return out.payload, out.err
+		case <-silentC:
+			silentC = nil
+			checkReady()
+			select {
+			case out := <-resCh:
+				return out.payload, out.err
+			default:
+			}
+			mu.Lock()
+			win := w
+			mu.Unlock()
+			if !allowInteractive {
+				if win != nil {
+					a.post(func() { win.Close() })
+				}
+				return cred.SecretPayload{}, cred.ErrSilentRefreshFailed
+			}
+			if win != nil {
+				mu.Lock()
+				shown = true
+				mu.Unlock()
+				a.post(func() {
+					win.Show()
+					win.Focus()
+				})
+			}
 		case <-ticker.C:
 			checkReady()
 		case <-ctx.Done():
@@ -582,6 +645,8 @@ func (a *app) credStatusBadge(p palette, st string) (string, s.Color) {
 		return tr("已就绪"), p.down
 	case cred.StatusAuthenticating:
 		return tr("登录中…"), p.accent
+	case cred.StatusPendingLogin:
+		return tr("待用户登录"), p.warn
 	case cred.StatusExpired:
 		return tr("已过期"), p.warn
 	case cred.StatusError:

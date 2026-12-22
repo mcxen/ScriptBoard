@@ -42,12 +42,15 @@ func credTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"id":             str("credential id (lowercase letters, digits, hyphens, dots, underscores)"),
 				"name":           str("optional display name"),
+				"account":        str("optional user/account label for isolated WebView sessions"),
 				"type":           str("credential type: cookie (default), bearer, token, basic, or header"),
 				"origin":         str("authorized origin URL, e.g. https://token-hub.alibaba-inc.com"),
 				"provider":       str("auth provider: webview (default), browser, manual, ego, or cdp"),
 				"loginUrl":       str("optional sign-in URL (supports {callbackUrl} & {state} placeholders for browser)"),
 				"ready":          map[string]any{"type": "object", "description": "optional readiness condition: {urlIncludes, hasCookies, titleIncludes}"},
 				"refreshOn":      map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "HTTP status codes triggering refresh (default [401, 403])"},
+				"invalidate":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "declarative invalidation rules: [{status, redirectHosts, redirectUrlIncludes, contentTypes, bodyContains, jsonPath, jsonCodes, jsonFieldMissing}]"},
+				"recover":        map[string]any{"type": "object", "description": "recovery policy: {replay:'once'|'none', maxReplays, silent:bool, silentTimeoutMs, promptOnAuto:bool, backoffInitialSec, backoffMaxSec}"},
 				"headerName":     str("header name for type=token/header (default Authorization)"),
 				"headerPrefix":   str("optional header prefix (e.g. 'Bearer ')"),
 				"cdpUrl":         str("optional Chromium CDP HTTP endpoint (default http://127.0.0.1:9222)"),
@@ -104,6 +107,21 @@ func credTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"id": str("optional credential id; omit to cancel all active credential reads/logins"),
 			}),
+		},
+		{
+			Name:        "cred_history",
+			Description: "Return recent redacted authentication events (origin URL without sensitive query params, HTTP status, SSO redirect host, silent/interactive method, duration, and replay result). Never exposes cookies or tokens.",
+			InputSchema: obj(map[string]any{
+				"id":    str("optional credential id; omit for recent events across all credentials"),
+				"limit": intProp("max number of events to return (default 20, max 200)"),
+			}),
+		},
+		{
+			Name:        "cred_explain",
+			Description: "Diagnose a credential's current auth state: why login dropped or is pending, whether auto/silent refresh is active or backed off, last successful auth timestamp, and recommended next action.",
+			InputSchema: obj(map[string]any{
+				"id": str("credential id"),
+			}, "id"),
 		},
 	}
 }
@@ -360,6 +378,43 @@ func (s Server) callCredCtx(reqCtx context.Context, name string, a map[string]an
 			"count":     count,
 		}, "", "  ")
 		return string(b), true, nil
+
+	case "cred_history":
+		mgr, err := s.openCredManager()
+		if err != nil {
+			return "", true, err
+		}
+		limit := 20
+		if n, ok := a["limit"].(float64); ok && int(n) > 0 {
+			limit = int(n)
+		}
+		id := strings.TrimSpace(str("id"))
+		events := mgr.History(id, limit)
+		if events == nil {
+			events = []cred.AuthEvent{}
+		}
+		b, _ := json.MarshalIndent(map[string]any{
+			"id":     id,
+			"count":  len(events),
+			"events": events,
+		}, "", "  ")
+		return string(b), true, nil
+
+	case "cred_explain":
+		id := strings.TrimSpace(str("id"))
+		if id == "" {
+			return "", true, errors.New("id 不能为空")
+		}
+		mgr, err := s.openCredManager()
+		if err != nil {
+			return "", true, err
+		}
+		exp, ok := mgr.Explain(id)
+		if !ok {
+			return "", true, fmt.Errorf("没有凭据 %q", id)
+		}
+		b, _ := json.MarshalIndent(exp, "", "  ")
+		return string(b), true, nil
 	}
 	return "", false, nil
 }
@@ -380,12 +435,81 @@ func parseCredSpecArgs(a map[string]any) (cred.Spec, error) {
 	sp := cred.Spec{
 		ID:         str("id"),
 		Name:       str("name"),
+		Account:    str("account"),
 		Type:       str("type"),
 		Origin:     str("origin"),
 		Provider:   str("provider"),
 		LoginURL:   str("loginUrl"),
 		HeaderName: str("headerName"),
 		CDPURL:     str("cdpUrl"),
+	}
+	if rawInv, ok := a["invalidate"].([]any); ok {
+		for _, item := range rawInv {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			var rule cred.InvalidateRule
+			if rawSt, ok := m["status"].([]any); ok {
+				for _, sc := range rawSt {
+					switch n := sc.(type) {
+					case float64:
+						rule.Status = append(rule.Status, int(n))
+					case string:
+						if code, err := strconv.Atoi(strings.TrimSpace(n)); err == nil {
+							rule.Status = append(rule.Status, code)
+						}
+					}
+				}
+			}
+			rule.RedirectHosts = toStringSlice(m["redirectHosts"])
+			if rh, ok := m["redirectHost"].(string); ok && strings.TrimSpace(rh) != "" {
+				rule.RedirectHosts = append(rule.RedirectHosts, strings.TrimSpace(rh))
+			}
+			if v, ok := m["redirectUrlIncludes"].(string); ok {
+				rule.RedirectURLIncludes = strings.TrimSpace(v)
+			}
+			rule.ContentTypes = toStringSlice(m["contentTypes"])
+			if ct, ok := m["contentType"].(string); ok && strings.TrimSpace(ct) != "" {
+				rule.ContentTypes = append(rule.ContentTypes, strings.TrimSpace(ct))
+			}
+			if v, ok := m["bodyContains"].(string); ok {
+				rule.BodyContains = strings.TrimSpace(v)
+			}
+			if v, ok := m["jsonPath"].(string); ok {
+				rule.JSONPath = strings.TrimSpace(v)
+			}
+			rule.JSONCodes = toStringSlice(m["jsonCodes"])
+			if v, ok := m["jsonFieldMissing"].(string); ok {
+				rule.JSONFieldMissing = strings.TrimSpace(v)
+			}
+			sp.Invalidate = append(sp.Invalidate, rule)
+		}
+	}
+	if rawRec, ok := a["recover"].(map[string]any); ok {
+		rec := &cred.RecoverPolicy{}
+		if v, ok := rawRec["replay"].(string); ok {
+			rec.Replay = strings.TrimSpace(v)
+		}
+		if v, ok := rawRec["maxReplays"].(float64); ok {
+			rec.MaxReplays = int(v)
+		}
+		if v, ok := rawRec["silent"].(bool); ok {
+			rec.Silent = &v
+		}
+		if v, ok := rawRec["silentTimeoutMs"].(float64); ok {
+			rec.SilentTimeoutMs = int(v)
+		}
+		if v, ok := rawRec["promptOnAuto"].(bool); ok {
+			rec.PromptOnAuto = &v
+		}
+		if v, ok := rawRec["backoffInitialSec"].(float64); ok {
+			rec.BackoffInitialSec = int(v)
+		}
+		if v, ok := rawRec["backoffMaxSec"].(float64); ok {
+			rec.BackoffMaxSec = int(v)
+		}
+		sp.Recover = rec
 	}
 	if hp, ok := a["headerPrefix"].(string); ok {
 		sp.HeaderPrefix = hp

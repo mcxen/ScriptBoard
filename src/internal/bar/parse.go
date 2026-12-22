@@ -118,23 +118,49 @@ type xmlCredentials struct {
 }
 
 type xmlCredential struct {
-	ID                string `xml:"id,attr"`
-	Name              string `xml:"name,attr"`
-	Type              string `xml:"type,attr"`
-	Origin            string `xml:"origin,attr"`
-	Provider          string `xml:"provider,attr"`
-	LoginURL          string `xml:"login-url,attr"`
-	ReadyURLIncludes  string `xml:"ready-url-includes,attr"`
-	ReadyCookies      string `xml:"ready-cookies,attr"`
-	ReadyTitleInclude string `xml:"ready-title-includes,attr"`
-	RefreshOn         string `xml:"refresh-on,attr"`
-	Cookies           string `xml:"cookies,attr"`
-	CookieKey         string `xml:"cookie-key,attr"`
-	HeaderName        string `xml:"header-name,attr"`
-	HeaderPrefix      string `xml:"header-prefix,attr"`
-	CDPURL            string `xml:"cdp-url,attr"`
-	Domains           string `xml:"domains,attr"`
-	AllowedDomains    string `xml:"allowed-domains,attr"`
+	ID                string          `xml:"id,attr"`
+	Name              string          `xml:"name,attr"`
+	Account           string          `xml:"account,attr"`
+	Type              string          `xml:"type,attr"`
+	Origin            string          `xml:"origin,attr"`
+	Provider          string          `xml:"provider,attr"`
+	LoginURL          string          `xml:"login-url,attr"`
+	ReadyURLIncludes  string          `xml:"ready-url-includes,attr"`
+	ReadyCookies      string          `xml:"ready-cookies,attr"`
+	ReadyTitleInclude string          `xml:"ready-title-includes,attr"`
+	RefreshOn         string          `xml:"refresh-on,attr"`
+	Cookies           string          `xml:"cookies,attr"`
+	CookieKey         string          `xml:"cookie-key,attr"`
+	HeaderName        string          `xml:"header-name,attr"`
+	HeaderPrefix      string          `xml:"header-prefix,attr"`
+	CDPURL            string          `xml:"cdp-url,attr"`
+	Domains           string          `xml:"domains,attr"`
+	AllowedDomains    string          `xml:"allowed-domains,attr"`
+	Invalidates       []xmlInvalidate `xml:"invalidate"`
+	Recover           *xmlRecover     `xml:"recover"`
+}
+
+type xmlInvalidate struct {
+	Status              string `xml:"status,attr"`
+	RedirectHost        string `xml:"redirect-host,attr"`
+	RedirectHosts       string `xml:"redirect-hosts,attr"`
+	RedirectURLIncludes string `xml:"redirect-url-includes,attr"`
+	ContentType         string `xml:"content-type,attr"`
+	BodyContains        string `xml:"body-contains,attr"`
+	JSONPath            string `xml:"json-path,attr"`
+	JSONCodes           string `xml:"json-codes,attr"`
+	JSONCode            string `xml:"json-code,attr"`
+	JSONFieldMissing    string `xml:"json-field-missing,attr"`
+}
+
+type xmlRecover struct {
+	Replay         string `xml:"replay,attr"`
+	MaxReplays     string `xml:"max-replays,attr"`
+	Silent         string `xml:"silent,attr"`
+	SilentTimeout  string `xml:"silent-timeout,attr"`
+	PromptOnAuto   string `xml:"prompt-on-auto,attr"`
+	BackoffInitial string `xml:"backoff-initial,attr"`
+	BackoffMax     string `xml:"backoff-max,attr"`
 }
 
 type xmlInputs struct {
@@ -244,6 +270,7 @@ func Parse(source string) (Spec, error) {
 			cs := cred.Spec{
 				ID:           strings.TrimSpace(xc.ID),
 				Name:         strings.TrimSpace(xc.Name),
+				Account:      strings.TrimSpace(xc.Account),
 				Type:         strings.TrimSpace(xc.Type),
 				Origin:       strings.TrimSpace(xc.Origin),
 				Provider:     strings.TrimSpace(xc.Provider),
@@ -253,6 +280,62 @@ func Parse(source string) (Spec, error) {
 				HeaderPrefix: xc.HeaderPrefix,
 				CDPURL:       strings.TrimSpace(xc.CDPURL),
 				SourcePlugin: spec.ID,
+			}
+			for _, xi := range xc.Invalidates {
+				var rule cred.InvalidateRule
+				for _, part := range strings.Split(xi.Status, ",") {
+					if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && n >= 100 && n <= 599 {
+						rule.Status = append(rule.Status, n)
+					}
+				}
+				for _, raw := range []string{xi.RedirectHost, xi.RedirectHosts} {
+					for _, h := range strings.Split(raw, ",") {
+						if h = strings.TrimSpace(h); h != "" {
+							rule.RedirectHosts = append(rule.RedirectHosts, h)
+						}
+					}
+				}
+				rule.RedirectURLIncludes = strings.TrimSpace(xi.RedirectURLIncludes)
+				for _, ct := range strings.Split(xi.ContentType, ",") {
+					if ct = strings.TrimSpace(ct); ct != "" {
+						rule.ContentTypes = append(rule.ContentTypes, ct)
+					}
+				}
+				rule.BodyContains = strings.TrimSpace(xi.BodyContains)
+				rule.JSONPath = strings.TrimSpace(xi.JSONPath)
+				for _, raw := range []string{xi.JSONCodes, xi.JSONCode} {
+					for _, jc := range strings.Split(raw, ",") {
+						if jc = strings.TrimSpace(jc); jc != "" {
+							rule.JSONCodes = append(rule.JSONCodes, jc)
+						}
+					}
+				}
+				rule.JSONFieldMissing = strings.TrimSpace(xi.JSONFieldMissing)
+				cs.Invalidate = append(cs.Invalidate, rule)
+			}
+			if xc.Recover != nil {
+				rec := &cred.RecoverPolicy{
+					Replay: strings.TrimSpace(xc.Recover.Replay),
+				}
+				if n, err := strconv.Atoi(strings.TrimSpace(xc.Recover.MaxReplays)); err == nil && n > 0 {
+					rec.MaxReplays = n
+				}
+				if b, ok := parseOptionalBool(xc.Recover.Silent); ok {
+					rec.Silent = &b
+				}
+				if b, ok := parseOptionalBool(xc.Recover.PromptOnAuto); ok {
+					rec.PromptOnAuto = &b
+				}
+				if d, ok := parseOptionalDuration(xc.Recover.SilentTimeout); ok {
+					rec.SilentTimeoutMs = int(d.Milliseconds())
+				}
+				if d, ok := parseOptionalDuration(xc.Recover.BackoffInitial); ok {
+					rec.BackoffInitialSec = int(d.Seconds())
+				}
+				if d, ok := parseOptionalDuration(xc.Recover.BackoffMax); ok {
+					rec.BackoffMaxSec = int(d.Seconds())
+				}
+				cs.Recover = rec
 			}
 			if xc.ReadyURLIncludes != "" || xc.ReadyCookies != "" || xc.ReadyTitleInclude != "" {
 				rc := &cred.ReadyCondition{
@@ -338,6 +421,31 @@ func Parse(source string) (Spec, error) {
 		}
 	}
 	return spec, nil
+}
+
+func parseOptionalBool(raw string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true", "1", "yes":
+		return true, true
+	case "false", "0", "no":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func parseOptionalDuration(raw string) (time.Duration, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, false
+	}
+	if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return d, true
+	}
+	if secs, err := strconv.Atoi(s); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second, true
+	}
+	return 0, false
 }
 
 func parsePlatforms(raw string) ([]string, error) {

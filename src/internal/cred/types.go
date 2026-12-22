@@ -31,6 +31,7 @@ const (
 	StatusReady          = "ready"
 	StatusExpired        = "expired"
 	StatusAuthenticating = "authenticating"
+	StatusPendingLogin   = "pending_login"
 	StatusError          = "error"
 )
 
@@ -84,22 +85,25 @@ func (rc *ReadyCondition) Satisfied(currentURL, title string, cookies []StoredCo
 // Spec declares a credential requirement attached to a JS script, .bar component,
 // or user-defined credential entry.
 type Spec struct {
-	ID             string          `json:"id"`
-	Name           string          `json:"name,omitempty"`
-	Type           string          `json:"type"`                     // cookie | bearer | token | basic | header
-	Origin         string          `json:"origin,omitempty"`         // https://host[:port] (optional for manual/template usage)
-	Provider       string          `json:"provider,omitempty"`       // webview | browser | manual | ego | cdp
-	LoginURL       string          `json:"loginUrl,omitempty"`       // interactive sign-in URL
-	Ready          *ReadyCondition `json:"ready,omitempty"`          // completion criteria
-	RefreshOn      []int           `json:"refreshOn,omitempty"`      // HTTP status codes triggering refresh (default [401, 403])
-	Cookies        []string        `json:"cookies,omitempty"`        // optional cookie names developer picks (empty keeps all)
-	CookieKey      string          `json:"cookieKey,omitempty"`      // optional cookie name to map into HeaderName
-	HeaderName     string          `json:"headerName,omitempty"`     // header name for type=token|header or CookieKey
-	HeaderPrefix   string          `json:"headerPrefix,omitempty"`   // prefix before token/cookie value (e.g. "Bearer ")
-	CDPURL         string          `json:"cdpUrl,omitempty"`         // optional CDP HTTP endpoint (default http://127.0.0.1:9222)
-	Domains        []string        `json:"domains,omitempty"`        // extra domains for URL/CDP matching
-	AllowedDomains []string        `json:"allowedDomains,omitempty"` // legacy alias of Domains
-	SourcePlugin   string          `json:"sourcePlugin,omitempty"`   // plugin or .bar ID that declared it
+	ID             string           `json:"id"`
+	Name           string           `json:"name,omitempty"`
+	Account        string           `json:"account,omitempty"`        // optional user/profile label for session isolation
+	Type           string           `json:"type"`                     // cookie | bearer | token | basic | header
+	Origin         string           `json:"origin,omitempty"`         // https://host[:port] (optional for manual/template usage)
+	Provider       string           `json:"provider,omitempty"`       // webview | browser | manual | ego | cdp
+	LoginURL       string           `json:"loginUrl,omitempty"`       // interactive sign-in URL
+	Ready          *ReadyCondition  `json:"ready,omitempty"`          // completion criteria
+	RefreshOn      []int            `json:"refreshOn,omitempty"`      // legacy HTTP status codes triggering refresh (default [401, 403])
+	Invalidate     []InvalidateRule `json:"invalidate,omitempty"`     // declarative invalidation rules (status, 302 redirect-host, HTML login, JSON code)
+	Recover        *RecoverPolicy   `json:"recover,omitempty"`        // replay, silent refresh, and backoff policy
+	Cookies        []string         `json:"cookies,omitempty"`        // optional cookie names developer picks (empty keeps all)
+	CookieKey      string           `json:"cookieKey,omitempty"`      // optional cookie name to map into HeaderName
+	HeaderName     string           `json:"headerName,omitempty"`     // header name for type=token|header or CookieKey
+	HeaderPrefix   string           `json:"headerPrefix,omitempty"`   // prefix before token/cookie value (e.g. "Bearer ")
+	CDPURL         string           `json:"cdpUrl,omitempty"`         // optional CDP HTTP endpoint (default http://127.0.0.1:9222)
+	Domains        []string         `json:"domains,omitempty"`        // extra domains for URL/CDP matching
+	AllowedDomains []string         `json:"allowedDomains,omitempty"` // legacy alias of Domains
+	SourcePlugin   string           `json:"sourcePlugin,omitempty"`   // plugin or .bar ID that declared it
 }
 
 // StoredCookie holds one authorized HTTP cookie extracted from login or import.
@@ -131,55 +135,70 @@ type SecretPayload struct {
 // Record holds non-secret metadata persisted in credentials.json and returned
 // to UI views and read-only MCP endpoints.
 type Record struct {
-	Spec           Spec     `json:"spec"`
-	Status         string   `json:"status"`
-	HasSecret      bool     `json:"hasSecret"`
-	StorageBackend string   `json:"storageBackend"`
-	LastProvider   string   `json:"lastProvider,omitempty"`
-	UpdatedAt      int64    `json:"updatedAt,omitempty"`
-	CookieCount    int      `json:"cookieCount,omitempty"`
-	CookieNames    []string `json:"cookieNames,omitempty"`
-	TokenPreview   string   `json:"tokenPreview,omitempty"`
-	LastError      string   `json:"lastError,omitempty"`
-	LastStatusCode int      `json:"lastStatusCode,omitempty"`
+	Spec             Spec     `json:"spec"`
+	Status           string   `json:"status"`
+	HasSecret        bool     `json:"hasSecret"`
+	StorageBackend   string   `json:"storageBackend"`
+	LastProvider     string   `json:"lastProvider,omitempty"`
+	UpdatedAt        int64    `json:"updatedAt,omitempty"`
+	LastSuccessAt    int64    `json:"lastSuccessAt,omitempty"`
+	CookieCount      int      `json:"cookieCount,omitempty"`
+	CookieNames      []string `json:"cookieNames,omitempty"`
+	TokenPreview     string   `json:"tokenPreview,omitempty"`
+	LastError        string   `json:"lastError,omitempty"`
+	LastStatusCode   int      `json:"lastStatusCode,omitempty"`
+	LastFailureKind  string   `json:"lastFailureKind,omitempty"`
+	LastRedirectHost string   `json:"lastRedirectHost,omitempty"`
+	BackoffUntil     int64    `json:"backoffUntil,omitempty"`
+	CancelCount      int      `json:"cancelCount,omitempty"`
 }
 
 // Status is the redacted runtime status summary.
 type Status struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name,omitempty"`
-	Type        string   `json:"type"`
-	Origin      string   `json:"origin"`
-	Provider    string   `json:"provider"`
-	Status      string   `json:"status"`
-	HasSecret   bool     `json:"hasSecret"`
-	CookieCount int      `json:"cookieCount,omitempty"`
-	CookieNames []string `json:"cookieNames,omitempty"`
-	UpdatedAt   int64    `json:"updatedAt,omitempty"`
-	LastError   string   `json:"lastError,omitempty"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name,omitempty"`
+	Account          string   `json:"account,omitempty"`
+	Type             string   `json:"type"`
+	Origin           string   `json:"origin"`
+	Provider         string   `json:"provider"`
+	Status           string   `json:"status"`
+	HasSecret        bool     `json:"hasSecret"`
+	CookieCount      int      `json:"cookieCount,omitempty"`
+	CookieNames      []string `json:"cookieNames,omitempty"`
+	UpdatedAt        int64    `json:"updatedAt,omitempty"`
+	LastSuccessAt    int64    `json:"lastSuccessAt,omitempty"`
+	LastError        string   `json:"lastError,omitempty"`
+	LastFailureKind  string   `json:"lastFailureKind,omitempty"`
+	LastRedirectHost string   `json:"lastRedirectHost,omitempty"`
+	BackoffUntil     int64    `json:"backoffUntil,omitempty"`
 }
 
 // RuntimeData is the complete developer-facing runtime object passed into
 // script ctx.credentials[id] and .bar $metrix.credentials.get(id), letting
 // plugin authors read whichever cookie or token fields they need directly.
 type RuntimeData struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name,omitempty"`
-	Type         string            `json:"type"`
-	Origin       string            `json:"origin,omitempty"`
-	Provider     string            `json:"provider"`
-	Status       string            `json:"status"`
-	HasSecret    bool              `json:"hasSecret"`
-	CookieCount  int               `json:"cookieCount,omitempty"`
-	CookieNames  []string          `json:"cookieNames,omitempty"`
-	Cookies      map[string]string `json:"cookies,omitempty"`
-	CookieHeader string            `json:"cookieHeader,omitempty"`
-	Token        string            `json:"token,omitempty"`
-	Username     string            `json:"username,omitempty"`
-	HeaderName   string            `json:"headerName,omitempty"`
-	HeaderValue  string            `json:"headerValue,omitempty"`
-	UpdatedAt    int64             `json:"updatedAt,omitempty"`
-	LastError    string            `json:"lastError,omitempty"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name,omitempty"`
+	Account          string            `json:"account,omitempty"`
+	Type             string            `json:"type"`
+	Origin           string            `json:"origin,omitempty"`
+	Provider         string            `json:"provider"`
+	Status           string            `json:"status"`
+	HasSecret        bool              `json:"hasSecret"`
+	CookieCount      int               `json:"cookieCount,omitempty"`
+	CookieNames      []string          `json:"cookieNames,omitempty"`
+	Cookies          map[string]string `json:"cookies,omitempty"`
+	CookieHeader     string            `json:"cookieHeader,omitempty"`
+	Token            string            `json:"token,omitempty"`
+	Username         string            `json:"username,omitempty"`
+	HeaderName       string            `json:"headerName,omitempty"`
+	HeaderValue      string            `json:"headerValue,omitempty"`
+	UpdatedAt        int64             `json:"updatedAt,omitempty"`
+	LastSuccessAt    int64             `json:"lastSuccessAt,omitempty"`
+	LastError        string            `json:"lastError,omitempty"`
+	LastFailureKind  string            `json:"lastFailureKind,omitempty"`
+	LastRedirectHost string            `json:"lastRedirectHost,omitempty"`
+	BackoffUntil     int64             `json:"backoffUntil,omitempty"`
 }
 
 // Normalized returns a copy of s with canonical defaults and trimmed fields.
@@ -187,6 +206,7 @@ func (s Spec) Normalized() Spec {
 	out := s
 	out.ID = strings.TrimSpace(out.ID)
 	out.Name = strings.TrimSpace(out.Name)
+	out.Account = strings.TrimSpace(out.Account)
 	out.Type = strings.ToLower(strings.TrimSpace(out.Type))
 	if out.Type == "" {
 		out.Type = TypeCookie
@@ -205,8 +225,32 @@ func (s Spec) Normalized() Spec {
 	out.CDPURL = strings.TrimRight(strings.TrimSpace(out.CDPURL), "/")
 	out.SourcePlugin = strings.TrimSpace(out.SourcePlugin)
 
+	if len(out.Invalidate) > 0 {
+		rules := make([]InvalidateRule, 0, len(out.Invalidate))
+		for _, r := range out.Invalidate {
+			if nr, ok := normalizeInvalidateRule(r); ok {
+				rules = append(rules, nr)
+			}
+		}
+		out.Invalidate = rules
+	}
+	out.Recover = normalizeRecoverPolicy(out.Recover)
+
 	if len(out.RefreshOn) == 0 {
-		out.RefreshOn = []int{401, 403}
+		// Mirror pure-status rules from Invalidate when present so legacy callers
+		// (and UI forms) see the configured status codes seamlessly.
+		for _, r := range out.Invalidate {
+			if len(r.Status) > 0 && len(r.RedirectHosts) == 0 && r.RedirectURLIncludes == "" && len(r.ContentTypes) == 0 && r.JSONPath == "" && r.JSONFieldMissing == "" {
+				for _, code := range r.Status {
+					if !slices.Contains(out.RefreshOn, code) {
+						out.RefreshOn = append(out.RefreshOn, code)
+					}
+				}
+			}
+		}
+		if len(out.RefreshOn) == 0 {
+			out.RefreshOn = []int{401, 403}
+		}
 	} else {
 		cp := make([]int, 0, len(out.RefreshOn))
 		for _, code := range out.RefreshOn {
@@ -316,6 +360,16 @@ func (s Spec) ShouldRefreshStatus(statusCode int) bool {
 	return slices.Contains(codes, statusCode)
 }
 
+// SessionKey returns an isolated WebView session identifier scoped to this
+// credential's site and optional account.
+func (s Spec) SessionKey() string {
+	s = s.Normalized()
+	if s.Account != "" {
+		return "cred-" + s.ID + "-" + s.Account
+	}
+	return "cred-" + s.ID
+}
+
 // EffectiveLoginURL returns LoginURL when set, otherwise Origin.
 func (s Spec) EffectiveLoginURL() string {
 	if strings.TrimSpace(s.LoginURL) != "" {
@@ -387,6 +441,7 @@ func (s Spec) SelectCookies(in []StoredCookie, filterDomain bool) []StoredCookie
 	}
 
 	var out []StoredCookie
+	index := make(map[string]int, len(in))
 	for _, c := range in {
 		c.Name = strings.TrimSpace(c.Name)
 		if c.Name == "" {
@@ -408,9 +463,27 @@ func (s Spec) SelectCookies(in []StoredCookie, filterDomain bool) []StoredCookie
 			c.Path = "/"
 		}
 		c.Domain = dom
-		out = append(out, c)
+		// Deduplicate strictly by (Domain, Path, Name) so same-name cookies on
+		// distinct domains or paths never overwrite each other.
+		key := c.Domain + "\x00" + c.Path + "\x00" + c.Name
+		if pos, exists := index[key]; exists {
+			out[pos] = c
+		} else {
+			index[key] = len(out)
+			out = append(out, c)
+		}
 	}
 	return out
+}
+
+// CookiesForURL filters cookies strictly to those matching rawURL's host, path,
+// scheme (Secure), and expiry. It never leaks cookies from unrelated domains.
+func CookiesForURL(cookies []StoredCookie, rawURL string) []StoredCookie {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	return matchingCookiesForURL(cookies, u.Hostname(), u.Path, strings.EqualFold(u.Scheme, "https"), "")
 }
 
 // CookieMap builds a name -> value map and canonical Cookie header string.
@@ -511,16 +584,21 @@ func RedactToken(tok string) string {
 // ToStatus builds a non-secret Status summary from r.
 func (r Record) ToStatus() Status {
 	return Status{
-		ID:          r.Spec.ID,
-		Name:        r.Spec.Name,
-		Type:        r.Spec.Type,
-		Origin:      r.Spec.Origin,
-		Provider:    r.Spec.Provider,
-		Status:      r.Status,
-		HasSecret:   r.HasSecret,
-		CookieCount: r.CookieCount,
-		CookieNames: append([]string(nil), r.CookieNames...),
-		UpdatedAt:   r.UpdatedAt,
-		LastError:   r.LastError,
+		ID:               r.Spec.ID,
+		Name:             r.Spec.Name,
+		Account:          r.Spec.Account,
+		Type:             r.Spec.Type,
+		Origin:           r.Spec.Origin,
+		Provider:         r.Spec.Provider,
+		Status:           r.Status,
+		HasSecret:        r.HasSecret,
+		CookieCount:      r.CookieCount,
+		CookieNames:      append([]string(nil), r.CookieNames...),
+		UpdatedAt:        r.UpdatedAt,
+		LastSuccessAt:    r.LastSuccessAt,
+		LastError:        r.LastError,
+		LastFailureKind:  r.LastFailureKind,
+		LastRedirectHost: r.LastRedirectHost,
+		BackoffUntil:     r.BackoffUntil,
 	}
 }
