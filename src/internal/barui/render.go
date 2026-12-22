@@ -11,7 +11,6 @@ import (
 
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
@@ -282,6 +281,7 @@ type renderState struct {
 	rawColor  bool
 	scrollSeq *int
 	imgSeq    *int
+	chartSeq  *int
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -341,6 +341,8 @@ type RenderOptions struct {
 	OnActionArg   func(actionID string, arg any)
 	FieldFocus    *FieldFocus
 	ScrollState   func(key string) *ui.ScrollState
+	ChartState    func(key string) *ChartState
+	Lang          string
 	ImageClient   *http.Client
 	ImageCacheDir string
 	Offline       bool
@@ -475,7 +477,7 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 		cardAttrs = append(cardAttrs, mygostyle.Height(prefH))
 	}
 	cardEl := ui.Themed(barUITheme(th)).Style(cardAttrs...)
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
@@ -534,7 +536,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)
@@ -602,7 +604,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		renderTable(n, th, opts, st)
 		return
 	case "Chart":
-		renderChart(n, th, st)
+		renderChart(n, th, opts, st)
 		return
 	case "WorldMap":
 		renderWorldMap(n, th, opts, st)
@@ -646,7 +648,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
-	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq}
+	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq, chartSeq: st.chartSeq}
 
 	for keySpec, aid := range n.Shortcuts {
 		aid := aid
@@ -1371,6 +1373,123 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 	}
 
 	baseTh := st.themeFor(th)
+	disabled := propBool(props, "disabled", false)
+	variantRaw, _ := PropString(props, "variant")
+	if variantRaw == "" {
+		variantRaw, _ = PropString(props, "style")
+	}
+	variant := strings.ToLower(strings.TrimSpace(variantRaw))
+	isText := variant == "text" || variant == "plain" || variant == "minimal" || variant == "ghost" || variant == "inline" || variant == "underline"
+	isUnderline := variant == "underline"
+
+	if isText {
+		fontSize := float32(11)
+		if fs, ok := PropFloat(props, "fontSize"); ok && fs >= 9 && fs <= 18 {
+			fontSize = fs
+		}
+		gap := float32(10)
+		if g, ok := PropFloat(props, "gap"); ok && g >= 0 {
+			gap = g
+		}
+		sep, _ := PropString(props, "separator")
+		showIndicator := propBool(props, "indicator", true)
+		activeCol := st.pal.Text
+		if tone, ok := PropString(props, "color"); ok && tone != "" {
+			activeCol = th.Resolve(tone, colortheme.RoleAccent, st.pal, st.rawColor, activeCol)
+		} else if tone, ok := PropString(props, "tone"); ok && tone != "" {
+			activeCol = th.Resolve(tone, colortheme.RoleAccent, st.pal, st.rawColor, activeCol)
+		}
+		indicatorCol := activeCol
+		if ic, ok := PropString(props, "indicatorColor"); ok && ic != "" {
+			indicatorCol = th.Resolve(ic, colortheme.RoleAccent, st.pal, st.rawColor, indicatorCol)
+		}
+
+		rowAttrs := []mygostyle.Attr{
+			mygostyle.Align(mygostyle.Center),
+			mygostyle.Gap(gap),
+			mygostyle.NoShrink(true),
+		}
+		if propBool(props, "fillWidth", false) {
+			rowAttrs = append(rowAttrs, mygostyle.Width(mygostyle.Fill))
+		}
+		if isUnderline {
+			rowAttrs = append(rowAttrs, mygostyle.BorderWidth(0, 0, 1, 0), mygostyle.BorderColor(st.pal.Border))
+		}
+		if disabled {
+			rowAttrs = append(rowAttrs, mygostyle.Opacity(0.5))
+		}
+
+		row := applySizeProps(ui.Row().Style(rowAttrs...), props)
+		row.Children(func() {
+			for idx, it := range items {
+				it := it
+				if idx > 0 && sep != "" {
+					ui.Text(sep).Style(
+						mygostyle.FontSize(fontSize-0.5),
+						mygostyle.TextColor(baseTh.TextFaint),
+						mygostyle.NoWrap(true),
+					)
+				}
+				active := it.val == curVal
+				btnAttrs := []mygostyle.Attr{
+					mygostyle.Align(mygostyle.Center),
+					mygostyle.Justify(mygostyle.Center),
+					mygostyle.Gap(2.5),
+					mygostyle.Padding(2, 1),
+					mygostyle.NoShrink(true),
+				}
+				if !disabled {
+					btnAttrs = append(btnAttrs, mygostyle.Cursor(mygostyle.CursorPointer))
+				}
+				if propBool(props, "fillWidth", false) {
+					btnAttrs = append(btnAttrs, mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0))
+				}
+				fg := st.pal.TextMuted
+				fw := mygostyle.FontWeight(400)
+				if active {
+					fg = activeCol
+					fw = mygostyle.FontWeight(600)
+				}
+				txtAttrs := []mygostyle.Attr{
+					mygostyle.FontSize(fontSize),
+					fw,
+					mygostyle.FontFeatures("tnum"),
+					mygostyle.TextColor(fg),
+					mygostyle.SingleLine(true),
+					mygostyle.Ellipsis("…"),
+				}
+				if !active && !disabled {
+					txtAttrs = append(txtAttrs, mygostyle.Hover(mygostyle.TextColor(st.pal.Text)))
+				}
+				btn := ui.Column().Key(fmt.Sprintf("seg-text-%d-%s", idx, it.val)).Style(btnAttrs...).Children(func() {
+					ui.Text(it.lbl).Style(txtAttrs...)
+					if showIndicator {
+						barCol := mygostyle.Transparent
+						if active {
+							barCol = indicatorCol
+						}
+						ui.Box().Style(
+							mygostyle.Width(mygostyle.Fill),
+							mygostyle.Height(1.5),
+							mygostyle.Radius(1),
+							mygostyle.Background(barCol),
+						)
+					}
+				})
+				if !active && !disabled {
+					btn.OnClick(func() {
+						if n.OnChangeID != "" {
+							opts.fireActionArg(n.OnChangeID, it.val)
+						} else if n.OnClickID != "" {
+							opts.fireActionArg(n.OnClickID, it.val)
+						}
+					})
+				}
+			}
+		})
+		return
+	}
+
 	trayAttrs := []mygostyle.Attr{mygostyle.Padding(2), mygostyle.Radius(9), mygostyle.Gap(2), mygostyle.Background(baseTh.SurfaceSubtle)}
 	if !baseTh.Vibrancy {
 		trayAttrs = append(trayAttrs, mygostyle.BorderWidth(1), mygostyle.BorderColor(st.pal.Border))
@@ -1401,7 +1520,7 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 			btn := ui.Row().Key(fmt.Sprintf("seg-%d-%s", idx, it.val)).Style(btnAttrs...).Children(func() {
 				ui.Text(it.lbl).Style(mygostyle.FontSize(11), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
 			})
-			if !active && !propBool(props, "disabled", false) {
+			if !active && !disabled {
 				btn.OnClick(func() {
 					if n.OnChangeID != "" {
 						opts.fireActionArg(n.OnChangeID, it.val)
@@ -1601,169 +1720,6 @@ func renderListRow(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			opts.fireAction(n.OnClickID)
 		})
 	}
-}
-
-func renderChart(n *bar.Node, th Theme, st renderState) {
-	props := n.Props
-	baseTh := st.themeFor(th)
-	h := float32(40)
-	if v, ok := PropFloat(props, "height"); ok && v > 0 {
-		h = v
-	}
-	chartModel := controlmodel.ParseChart(props)
-	kind := chartModel.Type
-
-	type chartSeries struct {
-		col      mygostyle.Color
-		fillFrom float32
-		fillTo   float32
-		hasFill  bool
-		pts      []controlmodel.ChartPoint
-		dashed   bool
-	}
-	var allSeries []chartSeries
-	for _, source := range chartModel.Series {
-		col := baseTh.Accent
-		if source.Color != "" {
-			col = th.Resolve(source.Color, colortheme.RoleAccent, st.pal, st.rawColor, col)
-		}
-		cs := chartSeries{
-			col:      col,
-			pts:      source.Points,
-			dashed:   source.Dashed,
-			fillFrom: float32(source.FillFrom),
-			fillTo:   float32(source.FillTo),
-			hasFill:  source.FillFrom > 0 || source.FillTo > 0 || kind == "area" || kind == "sparkline",
-		}
-		allSeries = append(allSeries, cs)
-	}
-
-	strokeW := float32(2)
-	if swv, ok := PropFloat(props, "strokeWidth"); ok && swv > 0 {
-		strokeW = swv
-	}
-	curveKind := chart.CurveLinear
-	if cv, ok := PropString(props, "curve"); ok && cv == "monotone" || kind == "sparkline" {
-		curveKind = chart.CurveMonotone
-	}
-
-	boxAttrs := []mygostyle.Attr{mygostyle.Height(h)}
-	if propBool(props, "fillWidth", true) {
-		boxAttrs = append(boxAttrs, mygostyle.Width(mygostyle.Fill))
-	}
-	box := applySizeProps(ui.Box().Style(boxAttrs...), props)
-
-	if len(allSeries) == 0 {
-		return
-	}
-
-	xMin, xMax := math.Inf(1), math.Inf(-1)
-	for _, s := range allSeries {
-		for _, pt := range s.pts {
-			xMin = math.Min(xMin, pt.X)
-			xMax = math.Max(xMax, pt.X)
-		}
-	}
-	yMin, yMax, hasYRange := chartModel.ValueRange()
-	if !hasYRange {
-		yMin, yMax = 0, 1
-	}
-	hasRef := chartModel.ReferenceLine != nil
-	refVal := 0.0
-	refCol := baseTh.Warning.Alpha(0.65)
-	if hasRef {
-		refVal = chartModel.ReferenceLine.Value
-		if chartModel.ReferenceLine.Color != "" {
-			refCol = th.Resolve(chartModel.ReferenceLine.Color, colortheme.RoleAccent, st.pal, st.rawColor, refCol).Alpha(0.75)
-		}
-	}
-
-	if chartModel.XDomain.Set {
-		xMin, xMax = chartModel.XDomain.Min, chartModel.XDomain.Max
-	}
-	if !chartModel.YDomain.Set && kind == "bar" && yMin > 0 {
-		yMin = 0
-	}
-	xSpan := xMax - xMin
-	if xSpan <= 0 {
-		xSpan = 1
-	}
-	ySpan := yMax - yMin
-	if ySpan <= 0 {
-		yMin -= 1
-		yMax += 1
-		ySpan = 2
-	} else if !chartModel.YDomain.Set {
-		pad := ySpan * 0.14
-		if kind != "bar" {
-			yMin -= pad
-		}
-		yMax += pad
-		ySpan = yMax - yMin
-	}
-
-	if chartModel.XDomain.Set || chartModel.YDomain.Set {
-		box.Style(mygostyle.Overflow(mygostyle.Clip))
-	}
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 1 || r.H <= 1 {
-			return
-		}
-		if hasRef && refVal >= yMin && refVal <= yMax {
-			ry := chart.Y(r, float32((refVal-yMin)/ySpan))
-			refPath := (&ui.Path{}).MoveTo(r.X, ry).LineTo(r.X+r.W, ry).Dash(0, 4, 4)
-			p.StrokePath(refPath, 1, refCol)
-		}
-		if kind == "bar" {
-			s := allSeries[0]
-			nPts := len(s.pts)
-			if nPts == 0 {
-				return
-			}
-			slotW := r.W / float32(nPts)
-			barW := clampF(slotW*0.64, 3, 28)
-			for i, pt := range s.pts {
-				norm := clampF(float32((pt.Y-yMin)/ySpan), 0.04, 1)
-				bh := r.H * norm
-				bx := r.X + float32(i)*slotW + (slotW-barW)/2
-				by := r.Y + r.H - bh
-				col := s.col
-				if i == nPts-1 {
-					col = col.Mix(mygostyle.Hex("#FFFFFF"), 0.12)
-				}
-				p.Fill(ui.Rect{X: bx, Y: by, W: barW, H: bh}, col, clampF(barW/3, 2, 5))
-			}
-			return
-		}
-
-		for _, s := range allSeries {
-			if len(s.pts) < 2 {
-				continue
-			}
-			xs := make([]float32, len(s.pts))
-			ys := make([]float32, len(s.pts))
-			for i, pt := range s.pts {
-				xs[i] = float32((pt.X - xMin) / xSpan)
-				ys[i] = float32((pt.Y - yMin) / ySpan)
-			}
-			if s.hasFill {
-				p.FillPathGradient(chart.Area(r, xs, nil, ys, curveKind), ui.LinearGradient{
-					From: s.col.Alpha(s.fillFrom), To: s.col.Alpha(s.fillTo), Angle: 180,
-				})
-			}
-			path := chart.Line(r, xs, ys, curveKind)
-			if s.dashed {
-				path.Dash(0, 4, 4)
-			}
-			p.StrokePath(path, strokeW, s.col)
-			if kind == "sparkline" {
-				lx := chart.X(r, xs[len(xs)-1])
-				ly := chart.Y(r, ys[len(ys)-1])
-				p.Fill(ui.Rect{X: lx - 3.5, Y: ly - 3.5, W: 7, H: 7}, s.col.Alpha(0.28), 3.5)
-				p.Fill(ui.Rect{X: lx - 2, Y: ly - 2, W: 4, H: 4}, s.col, 2)
-			}
-		}
-	})
 }
 
 func paintLED(pt *ui.Painter, cx, cy, dotR float32, col mygostyle.Color, intensity, whiteMix float32) {

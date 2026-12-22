@@ -11,6 +11,8 @@ import (
 
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/engine"
+
+	"scriptboard/src/internal/controlmodel"
 )
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
@@ -64,16 +66,18 @@ type MenuItemSpec struct {
 
 // Node is one virtual DOM node produced by h(type, props, ...children).
 type Node struct {
-	Type          string            `json:"type"`
-	Props         map[string]any    `json:"props,omitempty"`
-	Text          string            `json:"text,omitempty"`
-	Children      []*Node           `json:"children,omitempty"`
-	OnClickID     string            `json:"onClickID,omitempty"`
-	OnChangeID    string            `json:"onChangeID,omitempty"`
-	OnSubmitID    string            `json:"onSubmitID,omitempty"`
-	OnSortID      string            `json:"onSortID,omitempty"`
-	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
-	passwordValue string
+	Type             string            `json:"type"`
+	Props            map[string]any    `json:"props,omitempty"`
+	Text             string            `json:"text,omitempty"`
+	Children         []*Node           `json:"children,omitempty"`
+	ChartTooltips    map[string]*Node  `json:"chartTooltips,omitempty"`
+	OnClickID        string            `json:"onClickID,omitempty"`
+	OnChangeID       string            `json:"onChangeID,omitempty"`
+	OnSubmitID       string            `json:"onSubmitID,omitempty"`
+	OnSortID         string            `json:"onSortID,omitempty"`
+	OnSeriesChangeID string            `json:"onSeriesChangeID,omitempty"`
+	Shortcuts        map[string]string `json:"shortcuts,omitempty"`
+	passwordValue    string
 }
 
 func (node *Node) InputValue() string {
@@ -208,7 +212,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick", "onChange", "onSelect", "onRowClick", "onSubmit", "onSort", "shortcuts":
+				case "onClick", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
 					continue
 				}
 				if clean := sanitizeProp(pv); clean != nil {
@@ -217,7 +221,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			}
 			if !asBool(pm["disabled"], false) {
 				n.OnClickID, _ = ac.register(pm["onClick"])
-				for _, event := range []string{"onChange", "onSelect", "onRowClick"} {
+				for _, event := range []string{"onChange", "onSelect", "onPointClick", "onRowClick"} {
 					if id, ok := ac.register(pm[event]); ok {
 						n.OnChangeID = id
 						break
@@ -225,6 +229,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				}
 				n.OnSubmitID, _ = ac.register(pm["onSubmit"])
 				n.OnSortID, _ = ac.register(pm["onSort"])
+				n.OnSeriesChangeID, _ = ac.register(pm["onSeriesChange"])
 				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
 					n.Shortcuts = make(map[string]string)
 					for _, key := range slices.Sorted(maps.Keys(shortcuts)) {
@@ -233,6 +238,9 @@ func parseNode(raw any, ac *actionCollector) *Node {
 						}
 					}
 				}
+			}
+			if typ == "Chart" {
+				extractChartTooltipNodes(pm, ac, n)
 			}
 			if typ == "Input" && (props["type"] == "password" || props["password"] == true) {
 				n.passwordValue = asString(props["value"])
@@ -254,6 +262,87 @@ func parseNode(raw any, ac *actionCollector) *Node {
 		return n
 	default:
 		return nil
+	}
+}
+
+func isVDOMNodeMap(raw any) (map[string]any, bool) {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	t, okT := m["type"].(string)
+	if !okT || strings.TrimSpace(t) == "" {
+		return nil, false
+	}
+	if _, hasProps := m["props"]; hasProps {
+		return m, true
+	}
+	if _, hasChildren := m["children"]; hasChildren {
+		return m, true
+	}
+	return nil, false
+}
+
+func extractChartTooltipNodes(pm map[string]any, ac *actionCollector, n *Node) {
+	put := func(key string, raw any) {
+		m, ok := isVDOMNodeMap(raw)
+		if !ok {
+			return
+		}
+		if parsed := parseNode(m, ac); parsed != nil {
+			if n.ChartTooltips == nil {
+				n.ChartTooltips = make(map[string]*Node)
+			}
+			n.ChartTooltips[key] = parsed
+		}
+	}
+	switch tn := pm["tooltipNodes"].(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(tn)) {
+			put(k, tn[k])
+		}
+	case []any:
+		for i, item := range tn {
+			put(strconv.Itoa(i), item)
+		}
+	}
+	if tips, ok := pm["tooltips"].([]any); ok {
+		for i, item := range tips {
+			put(strconv.Itoa(i), item)
+		}
+	}
+	if rawSeries, ok := pm["series"].([]any); ok {
+		for sIdx, raw := range rawSeries {
+			sm, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			pts, _ := sm["points"].([]any)
+			if len(pts) == 0 {
+				pts, _ = sm["values"].([]any)
+			}
+			for pIdx, rawPt := range pts {
+				ptm, ok := rawPt.(map[string]any)
+				if !ok {
+					continue
+				}
+				if tip, exists := ptm["tooltip"]; exists {
+					put(fmt.Sprintf("%d:%d", sIdx, pIdx), tip)
+				} else if detail, exists := ptm["detail"]; exists {
+					put(fmt.Sprintf("%d:%d", sIdx, pIdx), detail)
+				}
+			}
+			switch stn := sm["tooltipNodes"].(type) {
+			case []any:
+				for pIdx, item := range stn {
+					put(fmt.Sprintf("%d:%d", sIdx, pIdx), item)
+				}
+			case map[string]any:
+				for _, k := range slices.Sorted(maps.Keys(stn)) {
+					put(fmt.Sprintf("%d:%s", sIdx, k), stn[k])
+				}
+			}
+		}
 	}
 }
 
@@ -432,6 +521,33 @@ func (action ActionInfo) ValidateArg(arg any) error {
 		} else {
 			valid = isText && slices.ContainsFunc(table.Rows, func(row TableRow) bool { return row.ID == text })
 		}
+	case "Chart":
+		ch := controlmodel.ParseChart(node.Props)
+		if action.Event == "series" {
+			if isText {
+				valid = slices.ContainsFunc(ch.Series, func(sr controlmodel.ChartSeries) bool {
+					return sr.ID == text || sr.Name == text
+				})
+				if !valid {
+					if idx, err := strconv.Atoi(text); err == nil && idx >= 0 && idx < len(ch.Series) {
+						valid = true
+					}
+				}
+			} else if num, ok := toFloat64(arg); ok {
+				idx := int(num)
+				valid = idx >= 0 && idx < len(ch.Series)
+			} else {
+				valid = false
+			}
+		} else {
+			if num, ok := toFloat64(arg); ok {
+				valid = num >= 0
+			} else if _, isObj := arg.(map[string]any); isObj {
+				valid = true
+			} else {
+				valid = isText
+			}
+		}
 	}
 	if !valid {
 		return fmt.Errorf("invalid actionArg for %s", action.Type)
@@ -480,6 +596,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		add(n.OnChangeID, "change", ".onChange")
 		add(n.OnSubmitID, "submit", ".onSubmit")
 		add(n.OnSortID, "sort", ".onSort")
+		add(n.OnSeriesChangeID, "series", ".onSeriesChange")
 		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
 			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
 		}
@@ -540,6 +657,21 @@ func CollectTexts(n *Node) []string {
 	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider":
 		if label := asString(n.Props["label"]); label != "" {
 			out = append(out, label)
+		}
+	case "Chart":
+		ch := controlmodel.ParseChart(n.Props)
+		for _, sr := range ch.Series {
+			if s := strings.TrimSpace(sr.Name); s != "" {
+				out = append(out, s)
+			}
+		}
+		if start, end := ch.AxisStartEnd(ch.ResolveActiveSeries(ch.ActiveSeries)); start != "" || end != "" {
+			if start != "" {
+				out = append(out, start)
+			}
+			if end != "" && end != start {
+				out = append(out, end)
+			}
 		}
 	case "Segmented", "Select":
 		if opts, ok := n.Props["options"].([]any); ok {

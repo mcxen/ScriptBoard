@@ -210,7 +210,8 @@ return {
 
 - `Progress` 接受 `value` / `max` 或 `percent`。可设置 `segments`、`color`、`toColor` 和 `ariaLabel`。总量未知时用 `indeterminate: true` 显示动态指示。
 - `Table` 通过 `sortKey`、`sortDesc` 和 `selected` 显示排序和选中状态。处理 `onSort` 时由脚本更新行顺序。设置 `height` 或 `maxHeight` 后，表头固定，`scrollKey` 或 `key` 用于记住每页的滚动位置。
-- `Chart` 接受数值数组或 `{x, y}` 点数组。用 `xDomain`、`yDomain` 指定坐标范围，用 `referenceLine` 设置参考线。
+- `Segmented` 支持 `variant: "filled"`（默认胶囊底框）、`variant: "text"`（细文字型，无整块灰底，默认紧凑宽度、选中项加粗配 1.5px 细下划线）与 `variant: "underline"`（底轨细线标签页），可用 `$ui.textSegmented({ value, options, onChange })` 直接创建。
+- `Chart` / `$ui.trendChart` 原生支持首尾日期（`labels` / `xLabels` / 点位 `label`）、纵向网格（`grid: "vertical" | "horizontal" | "both" | false`）、末端点（`endDot: true`）、悬停准星与点击浮层（`interactive: true`，`tooltips` 数组、点位 `tooltip` 或 `renderTooltip(ctx)` 自定义结构化明细 / VDOM 节点）、图例点击切换序列（`legend: "auto" | true | false`，`seriesMode: "switch" | "focus" | "toggle"`）与趋势摘要头（`type: "trend"` 或 `summary: true`，默认显示选中序列名称、累计值与日均，无需脚本手工拼接辅助说明）。参考模板 `usage-trend`。
 
 ---
 

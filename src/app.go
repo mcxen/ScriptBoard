@@ -260,6 +260,7 @@ type app struct {
 	barInputDrafts        map[string]map[string]string
 	inputDrafts           map[string]*inputDraft
 	barFieldFocus         map[string]*barui.FieldFocus
+	barChartStates        map[string]*barui.ChartState
 	barCookieOpen         bool
 	barCookieOwner        string
 	barCookieURL          string

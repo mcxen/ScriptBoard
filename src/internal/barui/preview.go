@@ -261,7 +261,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 		if depth > a.MaxDepth {
 			a.MaxDepth = depth
 		}
-		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID} {
+		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID, n.OnSeriesChangeID} {
 			if id != "" && !actionsSeen[id] {
 				actionsSeen[id] = true
 				a.ActionCount++
@@ -274,8 +274,13 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 				tinyFontWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("fontSize %.1f on Text %q is below 10px readability floor", fs, n.Text))
 			}
-		case "Ring", "Progress", "Chart":
+		case "Ring", "Progress":
 			a.HasVisualization = true
+		case "Chart":
+			a.HasVisualization = true
+			if n.OnChangeID != "" || n.OnSeriesChangeID != "" || propBool(n.Props, "interactive", false) {
+				a.HasInteractive = true
+			}
 		case "Table":
 			a.HasVisualization = true
 			a.HasInteractive = a.HasInteractive || n.OnSortID != "" || n.OnChangeID != ""

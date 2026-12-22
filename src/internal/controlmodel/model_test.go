@@ -104,3 +104,62 @@ func TestChartNormalizesSeriesDomainsAndRange(t *testing.T) {
 		t.Fatalf("value range = %v,%v,%v", lo, hi, ok)
 	}
 }
+
+func TestChartTrendDefaultsStatsLabelsAndTooltips(t *testing.T) {
+	ch := ParseChart(map[string]any{
+		"type":        "trend",
+		"labels":      []any{"12-01", "12-02", "12-03"},
+		"valuePrefix": "$",
+		"decimals":    float64(2),
+		"series": []any{
+			map[string]any{
+				"id":     "all",
+				"name":   "全部",
+				"points": []any{float64(3.0), float64(6.0), float64(9.0)},
+			},
+			map[string]any{
+				"id":   "claude",
+				"name": "Claude",
+				"points": []any{
+					map[string]any{"y": float64(2.0), "tooltip": map[string]any{
+						"title": "12-01",
+						"value": "$2.00",
+						"items": []any{
+							map[string]any{"label": "Opus", "value": "$1.50", "share": "75%", "color": "accent"},
+							map[string]any{"label": "Sonnet", "value": float64(0.5), "share": "25%", "color": "success"},
+						},
+					}},
+					map[string]any{"y": float64(4.0)},
+					map[string]any{"y": float64(6.0)},
+				},
+			},
+		},
+	})
+	if ch.EffectiveKind() != "area" {
+		t.Fatalf("EffectiveKind = %q, want area", ch.EffectiveKind())
+	}
+	if !ch.Grid.Vertical || !ch.EndDot.Show || !ch.Summary.Show || !ch.Legend.Show || ch.Legend.Mode != "switch" {
+		t.Fatalf("unexpected trend defaults: grid=%+v endDot=%+v summary=%+v legend=%+v", ch.Grid, ch.EndDot, ch.Summary, ch.Legend)
+	}
+	start, end := ch.AxisStartEnd(0)
+	if start != "12-01" || end != "12-03" {
+		t.Fatalf("AxisStartEnd = (%q, %q), want (12-01, 12-03)", start, end)
+	}
+	total, avg, count := ch.SeriesStats(0)
+	if count != 3 || total != 18 || avg != 6 {
+		t.Fatalf("SeriesStats(0) = (%v, %v, %d), want (18, 6, 3)", total, avg, count)
+	}
+	if got := ch.FormatValue(total); got != "$18.00" {
+		t.Fatalf("FormatValue(18) = %q, want $18.00", got)
+	}
+	if idx := ch.ResolveActiveSeries("claude"); idx != 1 {
+		t.Fatalf("ResolveActiveSeries(claude) = %d, want 1", idx)
+	}
+	if idx := ch.ResolveActiveSeries("Claude"); idx != 1 {
+		t.Fatalf("ResolveActiveSeries(Claude) = %d, want 1", idx)
+	}
+	tip := ch.Series[1].Points[0].Tooltip
+	if tip == nil || len(tip.Items) != 2 || tip.Items[0].Share != "75%" || !tip.Items[1].HasRaw || tip.Items[1].RawValue != 0.5 {
+		t.Fatalf("parsed tooltip = %+v", tip)
+	}
+}

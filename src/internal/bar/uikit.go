@@ -36,6 +36,102 @@ const barUIKitJS = `(function () {
     return out;
   }
 
+  function isVDOMNode(v) {
+    return !!(v && typeof v === "object" && !Array.isArray(v) && typeof v.type === "string" && (v.props !== undefined || v.children !== undefined));
+  }
+
+  function expandChartTooltips(props) {
+    if (!props || typeof props !== "object") return props;
+    var fn = typeof props.renderTooltip === "function" ? props.renderTooltip : (typeof props.tooltipContent === "function" ? props.tooltipContent : null);
+    if (!fn) return props;
+    var rawSeries = Array.isArray(props.series) ? props.series : [];
+    if (rawSeries.length === 0) return props;
+    var labels = Array.isArray(props.labels) ? props.labels : (Array.isArray(props.dates) ? props.dates : []);
+    var cloned = Object.assign({}, props);
+    var tooltipNodes = Object.assign({}, props.tooltipNodes && typeof props.tooltipNodes === "object" ? props.tooltipNodes : {});
+    var newSeries = [];
+    var evalCount = 0;
+    var maxEvals = 500;
+
+    function ptVal(rawPt, idx) {
+      if (rawPt && typeof rawPt === "object") {
+        var x = rawPt.x != null ? Number(rawPt.x) : idx;
+        var y = rawPt.y != null ? Number(rawPt.y) : Number(rawPt.value);
+        var lbl = rawPt.label != null ? String(rawPt.label) : (rawPt.date != null ? String(rawPt.date) : (labels[idx] != null ? String(labels[idx]) : ""));
+        return { x: x, y: y, label: lbl, raw: rawPt };
+      }
+      return { x: idx, y: Number(rawPt), label: labels[idx] != null ? String(labels[idx]) : "", raw: { x: idx, y: Number(rawPt) } };
+    }
+
+    for (var sIdx = 0; sIdx < rawSeries.length; sIdx++) {
+      var src = rawSeries[sIdx];
+      if (!src || typeof src !== "object") {
+        newSeries.push(src);
+        continue;
+      }
+      var pts = Array.isArray(src.points) ? src.points : (Array.isArray(src.values) ? src.values : []);
+      var nextPts = [];
+      for (var pIdx = 0; pIdx < pts.length; pIdx++) {
+        var pv = ptVal(pts[pIdx], pIdx);
+        var nextPt = (pts[pIdx] && typeof pts[pIdx] === "object") ? Object.assign({}, pts[pIdx]) : { x: pv.x, y: pv.y };
+        if (evalCount < maxEvals) {
+          evalCount++;
+          var allAtIdx = [];
+          for (var j = 0; j < rawSeries.length; j++) {
+            var sj = rawSeries[j];
+            if (!sj || typeof sj !== "object") continue;
+            var jPts = Array.isArray(sj.points) ? sj.points : (Array.isArray(sj.values) ? sj.values : []);
+            if (pIdx < jPts.length) {
+              var jv = ptVal(jPts[pIdx], pIdx);
+              allAtIdx.push({
+                index: j,
+                id: sj.id != null ? String(sj.id) : String(sj.name || j),
+                name: String(sj.name || ""),
+                color: sj.color || "",
+                x: jv.x,
+                y: jv.y,
+                value: jv.y,
+                label: jv.label,
+                point: jv.raw
+              });
+            }
+          }
+          try {
+            var out = fn({
+              index: pIdx,
+              x: pv.x,
+              y: pv.y,
+              value: pv.y,
+              label: pv.label,
+              date: pv.label,
+              point: pv.raw,
+              seriesIndex: sIdx,
+              seriesId: src.id != null ? String(src.id) : String(src.name || sIdx),
+              seriesName: String(src.name || ""),
+              seriesColor: src.color || "",
+              allSeries: allAtIdx
+            });
+            if (isVDOMNode(out)) {
+              tooltipNodes[sIdx + ":" + pIdx] = out;
+            } else if (out !== null && out !== undefined) {
+              nextPt.tooltip = out;
+            }
+          } catch (e) {}
+        }
+        nextPts.push(nextPt);
+      }
+      var sCopy = Object.assign({}, src, { points: nextPts });
+      newSeries.push(sCopy);
+    }
+    cloned.series = newSeries;
+    if (Object.keys(tooltipNodes).length > 0) {
+      cloned.tooltipNodes = tooltipNodes;
+    }
+    delete cloned.renderTooltip;
+    delete cloned.tooltipContent;
+    return cloned;
+  }
+
   function h(type, props) {
     var children = [];
     for (var i = 2; i < arguments.length; i++) {
@@ -46,9 +142,13 @@ const barUIKitJS = `(function () {
         children.push(arg);
       }
     }
+    var resolvedProps = props || {};
+    if (type === "Chart") {
+      resolvedProps = expandChartTooltips(resolvedProps);
+    }
     return {
       type: type,
-      props: props || {},
+      props: resolvedProps,
       children: children
     };
   }
@@ -1039,6 +1139,33 @@ const barUIKitJS = `(function () {
     }, opts || {}), kids);
   }
 
+  function segmented(opts) {
+    return h("Segmented", Object.assign({}, opts || {}));
+  }
+
+  function textSegmented(opts) {
+    return h("Segmented", Object.assign({ variant: "text", fillWidth: false }, opts || {}));
+  }
+
+  function chart(opts) {
+    return h("Chart", Object.assign({}, opts || {}));
+  }
+
+  function trendChart(opts) {
+    opts = opts || {};
+    return h("Chart", Object.assign({
+      type: "trend",
+      height: 104,
+      curve: "monotone",
+      strokeWidth: 2,
+      grid: "vertical",
+      endDot: true,
+      summary: true,
+      legend: "auto",
+      interactive: true
+    }, opts));
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -1049,6 +1176,10 @@ const barUIKitJS = `(function () {
     checkbox: function (props) { return h("Checkbox", props); },
     slider: function (props) { return h("Slider", props); },
     table: function (props) { return h("Table", props); },
+    segmented: segmented,
+    textSegmented: textSegmented,
+    chart: chart,
+    trendChart: trendChart,
     card: card,
     section: section,
     header: header,

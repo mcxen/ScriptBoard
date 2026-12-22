@@ -39,6 +39,7 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 	opts := barui.RenderOptions{
 		KeyPrefix:     prefix,
 		PageKey:       barui.NodePageKey(node),
+		Lang:          a.set.Lang,
 		LoadingText:   tr("加载中…"),
 		IconLookup:    icon,
 		OnActionArg:   action,
@@ -48,6 +49,16 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 	}
 	if prefix != "" {
 		opts.ScrollState = func(key string) *ui.ScrollState { return a.scrollState(prefix + ":" + key) }
+		opts.ChartState = func(key string) *barui.ChartState {
+			full := prefix + ":" + key
+			if a.barChartStates == nil {
+				a.barChartStates = map[string]*barui.ChartState{}
+			}
+			if a.barChartStates[full] == nil {
+				a.barChartStates[full] = barui.NewChartState()
+			}
+			return a.barChartStates[full]
+		}
 		if a.barFieldFocus == nil {
 			a.barFieldFocus = map[string]*barui.FieldFocus{}
 		}

@@ -1526,4 +1526,146 @@ var builtinTemplates = []Template{
   ]]></script>
 </bar>`,
 	},
+	{
+		ID:               "usage-trend",
+		Name:             "AI Spend Trend",
+		Style:            "Paper & Ink Interactive Trend",
+		Category:         "developer",
+		Icon:             "trending-up",
+		Description:      "Interactive multi-source trend panel with text-style Segmented range switcher, automatic cumulative total & daily average header, vertical grid, end dot, clickable legend series switching, and custom per-day breakdown popover.",
+		RecommendedWidth: 320,
+		Tags:             []string{"trend", "chart", "popover", "legend", "segmented", "glass"},
+		Features:         []string{"material=\"glass\"", "$ui.topBar", "$ui.textSegmented", "$ui.trendChart", "Chart(trend)", "clickable legend", "custom click popover"},
+		DesignNotes:      "Uses zero nested boxes: lightweight text Segmented sits inline beside the section title, $ui.trendChart renders active series name + cumulative total + daily average automatically, legend clicks switch series without a dropdown, and clicking any day opens a custom source breakdown popover.",
+		Source: `<bar protocol-version="0"
+     version="1.0.0"
+     id="usage-trend"
+     title="AI Spend Trend"
+     category="developer"
+     icon="trending-up"
+     description="Interactive multi-source spend trend with text Segmented switcher, clickable legend, automatic total and daily average, and custom per-day breakdown popover."
+     refresh="5m"
+     material="glass">
+  <script><![CDATA[
+    let windowKey = $metrix.storage.get("window") || "14D";
+
+    const DAYS = [
+      { date: "12-01", claude: 2.40, openai: 1.35, gemini: 0.55 },
+      { date: "12-02", claude: 2.85, openai: 1.60, gemini: 0.70 },
+      { date: "12-03", claude: 3.10, openai: 1.45, gemini: 0.65 },
+      { date: "12-04", claude: 2.20, openai: 1.90, gemini: 0.80 },
+      { date: "12-05", claude: 3.45, openai: 2.10, gemini: 0.90 },
+      { date: "12-06", claude: 1.80, openai: 1.15, gemini: 0.45 },
+      { date: "12-07", claude: 1.95, openai: 1.25, gemini: 0.50 },
+      { date: "12-08", claude: 3.60, openai: 2.05, gemini: 0.85 },
+      { date: "12-09", claude: 3.90, openai: 2.30, gemini: 0.95 },
+      { date: "12-10", claude: 3.40, openai: 1.85, gemini: 1.10 },
+      { date: "12-11", claude: 4.15, openai: 2.25, gemini: 1.05 },
+      { date: "12-12", claude: 3.70, openai: 2.40, gemini: 1.20 },
+      { date: "12-13", claude: 2.60, openai: 1.50, gemini: 0.75 },
+      { date: "12-14", claude: 2.95, openai: 1.75, gemini: 0.85 },
+      { date: "12-15", claude: 4.30, openai: 2.55, gemini: 1.15 },
+      { date: "12-16", claude: 4.65, openai: 2.70, gemini: 1.30 },
+      { date: "12-17", claude: 3.85, openai: 2.20, gemini: 1.05 },
+      { date: "12-18", claude: 4.90, openai: 2.85, gemini: 1.40 },
+      { date: "12-19", claude: 4.40, openai: 2.50, gemini: 1.25 },
+      { date: "12-20", claude: 3.25, openai: 1.95, gemini: 0.95 },
+      { date: "12-21", claude: 3.80, openai: 2.35, gemini: 1.15 },
+      { date: "12-22", claude: 4.55, openai: 2.65, gemini: 1.35 }
+    ];
+
+    function sliceDays(key) {
+      const count = key === "7D" ? 7 : (key === "30D" ? DAYS.length : 14);
+      return DAYS.slice(DAYS.length - count);
+    }
+
+    export default {
+      render(env) {
+        const en = env && env.lang === "en";
+        const rows = sliceDays(windowKey);
+        const latest = rows[rows.length - 1];
+        const todayTotal = latest.claude + latest.openai + latest.gemini;
+        const labels = rows.map(d => d.date);
+
+        const series = [
+          { id: "all", name: en ? "All" : "全部", color: "accent", points: rows.map((d, i) => ({ x: i, y: +(d.claude + d.openai + d.gemini).toFixed(2) })) },
+          { id: "claude", name: "Claude", color: "success", points: rows.map((d, i) => ({ x: i, y: d.claude })) },
+          { id: "openai", name: "OpenAI", color: "warning", points: rows.map((d, i) => ({ x: i, y: d.openai })) },
+          { id: "gemini", name: "Gemini", color: "purple", points: rows.map((d, i) => ({ x: i, y: d.gemini })) }
+        ];
+
+        return {
+          tray: {
+            title: "$" + todayTotal.toFixed(1),
+            icon: "lucide:trending-up",
+            tooltip: (en ? "Today $" : "今日 $") + todayTotal.toFixed(2)
+          },
+          panel: h("Column", {
+            preferredWidth: 320,
+            padding: [10, 16, 16, 16],
+            gap: 12,
+            safeArea: true
+          },
+            $ui.topBar({
+              icon: "trending-up",
+              title: en ? "AI Usage" : "AI 消耗趋势",
+              subtitle: latest.date
+            }),
+            $ui.hero({
+              value: "$" + todayTotal.toFixed(2),
+              fontSize: 40,
+              letterSpacing: -1.6,
+              label: en ? "Today total" : "今日合计",
+              secondary: en ? "Click chart for breakdown" : "点击曲线查看当日来源明细"
+            }),
+            $ui.divider(),
+            h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
+              h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted", singleLine: true }, en ? "Daily Trend" : "每日趋势"),
+              h("Spacer"),
+              $ui.textSegmented({
+                key: "range",
+                value: windowKey,
+                options: [
+                  { value: "7D", label: "7D" },
+                  { value: "14D", label: "14D" },
+                  { value: "30D", label: "30D" }
+                ],
+                onChange: v => {
+                  windowKey = String(v || "14D");
+                  $metrix.storage.set("window", windowKey);
+                  $metrix.invalidate();
+                }
+              })
+            ),
+            $ui.trendChart({
+              key: "spend-trend",
+              height: 108,
+              labels: labels,
+              valuePrefix: "$",
+              decimals: 2,
+              series: series,
+              renderTooltip: ({ index, label }) => {
+                const d = rows[index];
+                if (!d) return null;
+                const sum = d.claude + d.openai + d.gemini;
+                const pct = v => (sum > 0 ? Math.round((v / sum) * 100) + "%" : "0%");
+                return {
+                  title: label,
+                  value: "$" + sum.toFixed(2),
+                  items: [
+                    { label: "Claude", value: "$" + d.claude.toFixed(2), share: pct(d.claude), color: "success" },
+                    { label: "OpenAI", value: "$" + d.openai.toFixed(2), share: pct(d.openai), color: "warning" },
+                    { label: "Gemini", value: "$" + d.gemini.toFixed(2), share: pct(d.gemini), color: "purple" }
+                  ],
+                  footer: en ? "Tap legend below to focus one source" : "点击下方图例可切换单个来源趋势"
+                };
+              }
+            })
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>`,
+	},
 }
