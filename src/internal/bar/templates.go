@@ -836,18 +836,24 @@ var builtinTemplates = []Template{
      material="glass">
   <script><![CDATA[
     const CITIES = [
-      { id: "beijing",      code: "BJ",  name: "北京",   region: "中国",     tz: "UTC+8",  offsetMin: 480,  lat: 39.90,  lon: 116.41 },
-      { id: "tokyo",        code: "TYO", name: "东京",   region: "日本",     tz: "UTC+9",  offsetMin: 540,  lat: 35.68,  lon: 139.69 },
-      { id: "singapore",    code: "SGP", name: "新加坡", region: "新加坡",   tz: "UTC+8",  offsetMin: 480,  lat: 1.35,   lon: 103.82 },
-      { id: "dubai",        code: "DXB", name: "迪拜",   region: "阿联酋",   tz: "UTC+4",  offsetMin: 240,  lat: 25.20,  lon: 55.27 },
-      { id: "london",       code: "LDN", name: "伦敦",   region: "英国",     tz: "UTC+0",  offsetMin: 0,    lat: 51.51,  lon: -0.13 },
-      { id: "paris",        code: "PAR", name: "巴黎",   region: "法国",     tz: "UTC+1",  offsetMin: 60,   lat: 48.86,  lon: 2.35 },
-      { id: "newyork",      code: "NYC", name: "纽约",   region: "美国",     tz: "UTC-5",  offsetMin: -300, lat: 40.71,  lon: -74.01 },
-      { id: "sanfrancisco", code: "SFO", name: "旧金山", region: "美国",     tz: "UTC-8",  offsetMin: -480, lat: 37.77,  lon: -122.42 },
-      { id: "sydney",       code: "SYD", name: "悉尼",   region: "澳大利亚", tz: "UTC+11", offsetMin: 660,  lat: -33.87, lon: 151.21 }
+      { id: "beijing",      code: "BJ",  name: "北京",   enName: "Beijing",       region: "中国",     enRegion: "China",     tz: "UTC+8",  offsetMin: 480,  lat: 39.90,  lon: 116.41 },
+      { id: "tokyo",        code: "TYO", name: "东京",   enName: "Tokyo",         region: "日本",     enRegion: "Japan",     tz: "UTC+9",  offsetMin: 540,  lat: 35.68,  lon: 139.69 },
+      { id: "singapore",    code: "SGP", name: "新加坡", enName: "Singapore",     region: "新加坡",   enRegion: "Singapore", tz: "UTC+8",  offsetMin: 480,  lat: 1.35,   lon: 103.82 },
+      { id: "dubai",        code: "DXB", name: "迪拜",   enName: "Dubai",         region: "阿联酋",   enRegion: "UAE",       tz: "UTC+4",  offsetMin: 240,  lat: 25.20,  lon: 55.27 },
+      { id: "london",       code: "LDN", name: "伦敦",   enName: "London",        region: "英国",     enRegion: "UK",        tz: "UTC+0",  offsetMin: 0,    lat: 51.51,  lon: -0.13 },
+      { id: "paris",        code: "PAR", name: "巴黎",   enName: "Paris",         region: "法国",     enRegion: "France",    tz: "UTC+1",  offsetMin: 60,   lat: 48.86,  lon: 2.35 },
+      { id: "newyork",      code: "NYC", name: "纽约",   enName: "New York",      region: "美国",     enRegion: "USA",       tz: "UTC-5",  offsetMin: -300, lat: 40.71,  lon: -74.01 },
+      { id: "sanfrancisco", code: "SFO", name: "旧金山", enName: "San Francisco", region: "美国",     enRegion: "USA",       tz: "UTC-8",  offsetMin: -480, lat: 37.77,  lon: -122.42 },
+      { id: "sydney",       code: "SYD", name: "悉尼",   enName: "Sydney",        region: "澳大利亚", enRegion: "Australia", tz: "UTC+11", offsetMin: 660,  lat: -33.87, lon: 151.21 }
     ];
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let enMode = false;
+    function t(zh, en) { return enMode ? en : zh; }
+    function cityName(c) { return enMode ? c.enName : c.name; }
+    function cityRegion(c) { return enMode ? c.enRegion : c.region; }
 
     const nav = $ui.createNav("list");
     let pinnedId = "beijing";
@@ -884,16 +890,16 @@ var builtinTemplates = []Template{
     }
 
     function formatDayPhase(hour) {
-      if (hour >= 6 && hour < 9)   return { label: "清晨", icon: "sun",  color: "warning" };
-      if (hour >= 9 && hour < 17)  return { label: "白天", icon: "sun",  color: "warning" };
-      if (hour >= 17 && hour < 20) return { label: "黄昏", icon: "sun",  color: "warning" };
-      return { label: "夜晚", icon: "moon", color: "accent" };
+      if (hour >= 6 && hour < 9)   return { label: t("清晨", "Dawn"),    icon: "sun",  color: "warning" };
+      if (hour >= 9 && hour < 17)  return { label: t("白天", "Daytime"), icon: "sun",  color: "warning" };
+      if (hour >= 17 && hour < 20) return { label: t("黄昏", "Dusk"),    icon: "sun",  color: "warning" };
+      return { label: t("夜晚", "Night"), icon: "moon", color: "accent" };
     }
 
     function formatDiffHours(city, nowMs) {
       const localOffsetMin = -new Date(nowMs).getTimezoneOffset();
       const diffMin = city.offsetMin - localOffsetMin;
-      if (diffMin === 0) return "本地";
+      if (diffMin === 0) return t("本地", "Local");
       const sign = diffMin > 0 ? "+" : "-";
       const absH = Math.abs(diffMin) / 60;
       const hStr = Math.floor(absH) === absH ? String(absH) : absH.toFixed(1);
@@ -920,7 +926,8 @@ var builtinTemplates = []Template{
       async scheduled() {
         $metrix.invalidate();
       },
-      render() {
+      render(env) {
+        enMode = !!(env && env.lang && env.lang !== "zh");
         const nowMs = Date.now();
         const pinned = cityById(pinnedId);
         const pinnedD = cityDate(pinned, nowMs);
@@ -948,13 +955,13 @@ var builtinTemplates = []Template{
           tray: {
             title: pinned.code + " " + formatClock(pinnedD, false),
             icon: "lucide:globe",
-            tooltip: pinned.name + " " + formatClock(pinnedD, false) + " (" + pinned.tz + ")",
+            tooltip: cityName(pinned) + " " + formatClock(pinnedD, false) + " (" + pinned.tz + ")",
             menu: [
-              { label: use12h ? "切换为 24 小时制" : "切换为 12 小时制", onClick: toggle12h },
-              { label: mapStyle === "dots" ? "切换为矢量轮廓地图" : "切换为点阵世界地图", onClick: toggleMapStyle },
+              { label: use12h ? t("切换为 24 小时制", "Switch to 24-hour") : t("切换为 12 小时制", "Switch to 12-hour"), onClick: toggle12h },
+              { label: mapStyle === "dots" ? t("切换为矢量轮廓地图", "Switch to Vector Map") : t("切换为点阵世界地图", "Switch to Dot Map"), onClick: toggleMapStyle },
               { separator: true },
               ...CITIES.slice(0, 5).map(c => ({
-                label: (c.id === pinnedId ? "✓ " : "") + c.name + "  " + formatClock(cityDate(c, nowMs), false),
+                label: (c.id === pinnedId ? "✓ " : "") + cityName(c) + "  " + formatClock(cityDate(c, nowMs), false),
                 onClick: () => setPinned(c.id)
               }))
             ]
@@ -963,7 +970,7 @@ var builtinTemplates = []Template{
             list: () => h("Column", { fillWidth: true, gap: 10 },
               h("Row", { fillWidth: true, alignItems: "center", gap: 6, height: 26 },
                 h("Icon", { name: "globe", fontSize: 13, textColor: "textMuted" }),
-                h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, "世界时钟"),
+                h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, t("世界时钟", "World Clock")),
                 h("Text", { fontSize: 12, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, "UTC " + pad2(utcD.getUTCHours()) + ":" + pad2(utcD.getUTCMinutes())),
                 h("Spacer"),
                 h("Row", {
@@ -973,7 +980,7 @@ var builtinTemplates = []Template{
                   radius: 6,
                   hover: { background: "surfaceHover" },
                   pressed: { background: "surfacePressed" },
-                  tooltip: "切换 12/24 小时制",
+                  tooltip: t("切换 12/24 小时制", "Toggle 12/24-hour format"),
                   onClick: toggle12h
                 }, h("Text", { fontSize: 11.5, fontWeight: 500, fontFeatures: "tnum", textColor: "textMuted" }, use12h ? "12h" : "24h"))
               ),
@@ -984,13 +991,13 @@ var builtinTemplates = []Template{
                     const d = cityDate(c, nowMs);
                     const phase = formatDayPhase(d.getUTCHours());
                     const diff = formatDiffHours(c, nowMs);
-                    const sub = c.region + " · " + c.tz + " · " + diff;
+                    const sub = cityRegion(c) + " · " + c.tz + " · " + diff;
                     return $ui.navRow({
                       key: c.id,
                       icon: phase.icon,
                       iconPlain: true,
                       iconColor: phase.color,
-                      title: c.name,
+                      title: cityName(c),
                       subtitle: sub,
                       value: formatClock(d, false),
                       active: c.id === pinnedId,
@@ -1006,38 +1013,40 @@ var builtinTemplates = []Template{
               const d = cityDate(city, nowMs);
               const phase = formatDayPhase(d.getUTCHours());
               const diff = formatDiffHours(city, nowMs);
-              const dateStr = (d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日 " + WEEKDAYS[d.getUTCDay()];
+              const dateStr = enMode
+                ? (WEEKDAYS_EN[d.getUTCDay()] + ", " + MONTHS_EN[d.getUTCMonth()] + " " + d.getUTCDate())
+                : ((d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日 " + WEEKDAYS[d.getUTCDay()]);
               const isPinned = city.id === pinnedId;
 
               const copyTime = () => {
-                $metrix.copy(city.name + " " + dateStr + " " + formatClock(d, false) + " (" + city.tz + ")");
+                $metrix.copy(cityName(city) + " " + dateStr + " " + formatClock(d, false) + " (" + city.tz + ")");
                 copied = true;
                 $metrix.invalidate();
                 setTimeout(() => { copied = false; $metrix.invalidate(); }, 1400);
               };
 
               return {
-                title: city.name,
-                subtitle: city.region,
-                backLabel: "返回",
+                title: cityName(city),
+                subtitle: cityRegion(city),
+                backLabel: t("返回", "Back"),
                 actions: [
                   $ui.iconButton({
                     icon: "layers",
                     color: mapStyle === "vector" ? "accent" : "textMuted",
-                    tooltip: mapStyle === "dots" ? "切换为矢量轮廓地图" : "切换为点阵世界地图",
+                    tooltip: mapStyle === "dots" ? t("切换为矢量轮廓地图", "Switch to Vector Map") : t("切换为点阵世界地图", "Switch to Dot Map"),
                     onClick: toggleMapStyle
                   }),
                   $ui.iconButton({
                     icon: "pin",
                     color: isPinned ? "accent" : "textMuted",
                     background: isPinned ? "accentSurface" : "",
-                    tooltip: isPinned ? "当前菜单栏主时钟" : "设为菜单栏主时钟",
+                    tooltip: isPinned ? t("当前菜单栏主时钟", "Pinned to Menu Bar") : t("设为菜单栏主时钟", "Pin to Menu Bar"),
                     onClick: () => setPinned(city.id)
                   }),
                   $ui.iconButton({
                     icon: "copy",
                     status: copied ? "ok" : "",
-                    tooltip: "复制当地时间",
+                    tooltip: t("复制当地时间", "Copy Local Time"),
                     onClick: copyTime
                   })
                 ],
@@ -1053,9 +1062,9 @@ var builtinTemplates = []Template{
                     iconColor: phase.color,
                     iconSize: 40,
                     metrics: [
-                      { icon: "clock", value: diff, tooltip: "相对本地时差" },
-                      { icon: "compass", value: formatLat(city), tooltip: "纬度" },
-                      { icon: "map-pin", value: formatLon(city), tooltip: "经度" }
+                      { icon: "clock", value: diff, tooltip: t("相对本地时差", "Offset from local time") },
+                      { icon: "compass", value: formatLat(city), tooltip: t("纬度", "Latitude") },
+                      { icon: "map-pin", value: formatLon(city), tooltip: t("经度", "Longitude") }
                     ]
                   }),
                   $ui.divider(),
@@ -1071,13 +1080,13 @@ var builtinTemplates = []Template{
                       id: c.id,
                       lat: c.lat,
                       lon: c.lon,
-                      label: c.name,
+                      label: cityName(c),
                       active: c.id === city.id,
                       pulse: c.id === city.id
                     })),
                     onSelect: (id) => { copied = false; nav.replace("map", { id }); }
                   }),
-                  h("Text", { fontSize: 11, textColor: "textFaint", singleLine: true }, "点击地图城市切换 · Esc 返回")
+                  h("Text", { fontSize: 11, textColor: "textFaint", singleLine: true }, t("点击地图城市切换 · Esc 返回", "Click a city on the map · Esc to go back"))
                 ]
               };
             }
@@ -1254,12 +1263,14 @@ var builtinTemplates = []Template{
       $metrix.invalidate();
     }
 
-    function permitRow(zh, en, val, emphasize) {
+    function permitRow(zh, enLabel, val, emphasize, enMode) {
       return h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
-        h("Column", { shrink: 0, gap: 0 },
-          h("Text", { fontSize: 10.5, fontWeight: 600, textColor: "text", singleLine: true }, zh),
-          h("Text", { fontSize: 10, fontFamily: "mono", textColor: "textMuted", singleLine: true }, en)
-        ),
+        enMode
+          ? h("Text", { fontSize: 10.5, fontFamily: "mono", textColor: "textMuted", singleLine: true, shrink: 0 }, enLabel)
+          : h("Column", { shrink: 0, gap: 0 },
+              h("Text", { fontSize: 10.5, fontWeight: 600, textColor: "text", singleLine: true }, zh),
+              h("Text", { fontSize: 10, fontFamily: "mono", textColor: "textMuted", singleLine: true }, enLabel)
+            ),
         h("Spacer"),
         h("Text", {
           fontSize: emphasize ? 13 : 11,
@@ -1312,6 +1323,8 @@ var builtinTemplates = []Template{
         await refreshWiFi();
       },
       render(env) {
+        const enMode = !!(env && env.lang && env.lang !== "zh");
+        const t = (zh, en) => enMode ? en : zh;
         const info = getInfo(env);
         const bars = signalBars(info.rssi);
         const plainText = buildPlainText(info);
@@ -1323,16 +1336,16 @@ var builtinTemplates = []Template{
             icon: "lucide:wifi",
             tooltip: info.ssid + " · " + info.ip + " (" + info.rssi + " dBm)",
             menu: [
-              { label: "刷新当前 Wi-Fi 信息", onClick: () => refreshWiFi() },
-              { label: "复制纯文本档案", onClick: () => { $metrix.copy(plainText); copied = true; $metrix.invalidate(); } },
-              { label: qrMode === "text" ? "切换为标准连网二维码" : "切换为纯文本二维码", onClick: toggleQrMode }
+              { label: t("刷新当前 Wi-Fi 信息", "Refresh Wi-Fi Info"), onClick: () => refreshWiFi() },
+              { label: t("复制纯文本档案", "Copy Plain Text"), onClick: () => { $metrix.copy(plainText); copied = true; $metrix.invalidate(); } },
+              { label: qrMode === "text" ? t("切换为标准连网二维码", "Switch to Wi-Fi Join QR") : t("切换为纯文本二维码", "Switch to Plain-Text QR"), onClick: toggleQrMode }
             ]
           },
           panel: $ui.navStack(nav, {
             card: () => h("Column", { fillWidth: true, gap: 8 },
               h("Row", { fillWidth: true, alignItems: "center", gap: 4, height: 24 },
                 h("Icon", { name: "wifi", fontSize: 13, textColor: "textMuted" }),
-                h("Text", { fontSize: 12.5, fontWeight: 600, textColor: "text", singleLine: true }, "Wi-Fi 通行证"),
+                h("Text", { fontSize: 12.5, fontWeight: 600, textColor: "text", singleLine: true }, t("Wi-Fi 通行证", "Wi-Fi Entry Permit")),
                 h("Spacer"),
                 h("Row", {
                   alignItems: "center",
@@ -1341,25 +1354,25 @@ var builtinTemplates = []Template{
                   radius: 5,
                   hover: { background: "surfaceHover" },
                   pressed: { background: "surfacePressed" },
-                  tooltip: "切换二维码内容：纯文本信息 / 标准 Wi-Fi 连网码",
+                  tooltip: t("切换二维码内容：纯文本信息 / 标准 Wi-Fi 连网码", "Toggle QR payload: Plain text / Standard Wi-Fi join"),
                   onClick: toggleQrMode
                 }, h("Text", { fontSize: 10.5, fontFamily: "mono", fontWeight: 600, textColor: "textMuted", singleLine: true }, qrMode === "text" ? "TEXT QR" : "WIFI QR")),
                 $ui.iconButton({
                   icon: copied ? "check" : "copy",
                   color: copied ? "success" : "textMuted",
-                  tooltip: "复制纯文本 Wi-Fi 信息",
+                  tooltip: t("复制纯文本 Wi-Fi 信息", "Copy Wi-Fi plain text"),
                   onClick: () => { $metrix.copy(plainText); copied = true; $metrix.invalidate(); }
                 }),
                 $ui.iconButton({
                   icon: "refresh-cw",
                   color: "textMuted",
-                  tooltip: "重新探测本机 Wi-Fi",
+                  tooltip: t("重新探测本机 Wi-Fi", "Re-scan local Wi-Fi"),
                   onClick: () => refreshWiFi()
                 }),
                 $ui.iconButton({
                   icon: "settings",
                   color: "textMuted",
-                  tooltip: "查看纯文本与自定义设置",
+                  tooltip: t("查看纯文本与自定义设置", "Plain text & settings"),
                   onClick: () => {
                     draftSsid = customSsid;
                     draftPass = guestPass;
@@ -1396,11 +1409,11 @@ var builtinTemplates = []Template{
                     h("Spacer")
                   ),
                   h("Column", { fillWidth: true, gap: 5, padding: [2, 0, 4, 0] },
-                    permitRow("網路名稱", "Network SSID:", info.ssid, true),
-                    permitRow("局域網址", "Local IP:", info.ip, true),
-                    permitRow("頻段信道", "Band · Ch:", info.channel, false),
-                    permitRow("信號加密", "Signal · Sec:", info.rssi + " dBm · " + shortSecurity(info.security), false),
-                    permitRow("租約效期", "Valid Until:", info.leaseEnd, false)
+                    permitRow("網路名稱", "Network SSID:", info.ssid, true, enMode),
+                    permitRow("局域網址", "Local IP:", info.ip, true, enMode),
+                    permitRow("頻段信道", "Band · Ch:", info.channel, false, enMode),
+                    permitRow("信號加密", "Signal · Sec:", info.rssi + " dBm · " + shortSecurity(info.security), false, enMode),
+                    permitRow("租約效期", "Valid Until:", info.leaseEnd, false, enMode)
                   ),
                   h("Row", { fillWidth: true, padding: [0, 0, 0, 0] },
                     h("Spacer"),
@@ -1456,20 +1469,20 @@ var builtinTemplates = []Template{
             ),
 
             detail: () => ({
-              title: "二维码纯文本与设置",
-              subtitle: qrMode === "text" ? "纯文本模式" : "连网模式",
-              backLabel: "返回",
+              title: t("二维码纯文本与设置", "QR Payload & Settings"),
+              subtitle: qrMode === "text" ? t("纯文本模式", "Plain-text mode") : t("连网模式", "Wi-Fi join mode"),
+              backLabel: t("返回", "Back"),
               actions: [
                 $ui.iconButton({
                   icon: copied ? "check" : "copy",
                   color: copied ? "success" : "textMuted",
-                  tooltip: "复制当前二维码文本",
+                  tooltip: t("复制当前二维码文本", "Copy QR payload"),
                   onClick: () => { $metrix.copy(qrPayload); copied = true; $metrix.invalidate(); }
                 })
               ],
               body: [
                 h("Column", { fillWidth: true, gap: 6 },
-                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, "扫码将获得的纯文本内容"),
+                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, t("扫码将获得的纯文本内容", "Text encoded in QR code")),
                   h("Box", {
                     fillWidth: true,
                     background: "surfaceSubtle",
@@ -1483,22 +1496,22 @@ var builtinTemplates = []Template{
                 ),
                 $ui.divider(),
                 h("Column", { fillWidth: true, gap: 6 },
-                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, "自定义 SSID（留空则自动读取本机）"),
+                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, t("自定义 SSID（留空则自动读取本机）", "Custom SSID (blank = auto-detect)")),
                   h("Input", {
                     value: draftSsid,
                     placeholder: info.ssid,
                     onChange: (v) => { draftSsid = String(v || ""); }
                   }),
-                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, "访客连网密码（仅存本地，用于 WIFI QR 模式）"),
+                  h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, t("访客连网密码（仅存本地，用于 WIFI QR 模式）", "Guest password (local only, for WIFI QR)")),
                   h("Input", {
                     value: draftPass,
-                    placeholder: "可选，不读取系统钥匙串",
+                    placeholder: t("可选，不读取系统钥匙串", "Optional, keychain is never read"),
                     onChange: (v) => { draftPass = String(v || ""); }
                   }),
                   h("Row", { fillWidth: true, gap: 8, padding: [4, 0, 0, 0] },
                     h("Button", {
                       grow: 1,
-                      label: "保存设置",
+                      label: t("保存设置", "Save"),
                       onClick: () => {
                         customSsid = draftSsid.trim();
                         guestPass = draftPass;
@@ -1508,7 +1521,7 @@ var builtinTemplates = []Template{
                       }
                     }),
                     h("Button", {
-                      label: "切换码制",
+                      label: t("切换码制", "Toggle QR"),
                       onClick: toggleQrMode
                     })
                   )
@@ -1581,7 +1594,7 @@ var builtinTemplates = []Template{
 
     export default {
       render(env) {
-        const en = env && env.lang === "en";
+        const en = !!(env && env.lang && env.lang !== "zh");
         const rows = sliceDays(windowKey);
         const latest = rows[rows.length - 1];
         const todayTotal = latest.claude + latest.openai + latest.gemini;

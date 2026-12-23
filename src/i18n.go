@@ -84,7 +84,7 @@ func systemLang() string {
 			return l
 		}
 	}
-	return langZH
+	return langEN
 }
 
 func textTable(l string) map[string]string {

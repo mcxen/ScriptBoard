@@ -178,7 +178,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
     let lastLang = "zh";
     let lastOffline = false;
 
-    function isEN() { return lastLang === "en" || lastLang === "ja" || lastLang === "ru"; }
+    function isEN() { return !!lastLang && lastLang !== "zh"; }
     function tr(zh, en) { return isEN() ? en : zh; }
 
     function todayKey() {

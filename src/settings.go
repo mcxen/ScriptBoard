@@ -42,6 +42,67 @@ func settingsTabByKey(key string) settingsTabItem {
 	return settingsTabs[0]
 }
 
+// applyLangChoice switches the active language at runtime, clears stale
+// results, and refreshes all windows, menu bar items, and running .bar instances.
+func (a *app) applyLangChoice(choice string) {
+	a.set.Lang = choice
+	switch choice {
+	case langZH:
+		a.langIdx = 1
+	case langEN:
+		a.langIdx = 2
+	case langJA:
+		a.langIdx = 3
+	case langRU:
+		a.langIdx = 4
+	default:
+		a.langIdx = 0
+	}
+	setLang(choice)
+	if a.set.UpdateSource == updateSourceAuto {
+		applyUpdateSource(updateSourceAuto)
+	}
+	a.invalidateForLang()
+	a.persistSettings()
+	a.syncMonitorOffline()
+	cur := curLang()
+	for _, inst := range a.barInsts {
+		if inst != nil {
+			inst.SetLang(cur)
+		}
+	}
+	if a.barDraftInst != nil {
+		a.barDraftInst.SetLang(cur)
+	}
+	a.syncMenuBar()
+	if a.appTray != nil {
+		a.appTray.SetToolTip(appName())
+	}
+	if a.win != nil {
+		a.win.SetTitle(appName())
+	}
+	if a.settingsWin != nil {
+		a.settingsWin.SetTitle(tr("设置"))
+		a.settingsWin.Update(func() {})
+	}
+	for id, w := range a.detailWins {
+		if w != nil {
+			if sc, ok := a.store.Script(id); ok {
+				w.SetTitle(a.scriptDisplayName(sc))
+			}
+			w.Update(func() {})
+		}
+	}
+	for id, w := range a.desktopWins {
+		if w != nil {
+			if sc, ok := a.store.Script(id); ok {
+				w.SetTitle(a.scriptDisplayName(sc))
+			}
+			w.Update(func() {})
+		}
+	}
+}
+
 // settings is the settings page: a left list of tabs beside the active tab's
 // groups of rows (or a horizontal tab strip on phones). On desktop the fused
 // traffic-light top bar already renders "设置", so only compact shows an
@@ -219,22 +280,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					pick = dropdown
 				}
 				pick(&a.langIdx, func() {
-					a.set.Lang = []string{"", langZH, langEN, langJA, langRU}[a.langIdx]
-					setLang(a.set.Lang)
-					if a.set.UpdateSource == updateSourceAuto {
-						applyUpdateSource(updateSourceAuto)
-					}
-					for _, inst := range a.barInsts {
-						inst.SetLang(curLang())
-					}
-					a.syncBarMenuBar()
-					a.saveSettings()
-					if a.win != nil {
-						a.win.SetTitle(appName())
-					}
-					if a.settingsWin != nil {
-						a.settingsWin.SetTitle(tr("设置"))
-					}
+					a.applyLangChoice([]string{"", langZH, langEN, langJA, langRU}[a.langIdx])
 				}, tr("自动"), "中文", "English", "日本語", "Русский")
 			}},
 			row{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {

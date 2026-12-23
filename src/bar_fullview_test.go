@@ -51,8 +51,9 @@ func TestRhythmFlyoutHeight(t *testing.T) {
 func TestRhythmBuiltinUpgrade(t *testing.T) {
 	board := newTestApp(t)
 	script, _ := board.store.Script("sb-rhythm")
-	previous := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.1"`, `version="1.1.0"`, 1)
+	previous := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.2"`, `version="1.1.0"`, 1)
 	previous = strings.Replace(previous, "        preferredHeight: 387,\n        dynamicHeight: true,\n", "", 1)
+	previous = strings.Replace(previous, `lang = !env || !env.lang || env.lang === "zh" ? "zh" : "en";`, `lang = env && env.lang === "en" ? "en" : "zh";`, 1)
 	for _, source := range []string{previous, strings.Replace(previous, "Daily rhythm", "My rhythm", 1)} {
 		script.Source = source
 		script.Name = "My Rhythm"

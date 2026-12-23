@@ -1030,6 +1030,15 @@ func (a *app) invalidateAll() {
 	a.bump()
 }
 
+// invalidateForLang drops cached in-memory results without retaining the old
+// language's output in a.shown, so switching languages never keeps stale text.
+func (a *app) invalidateForLang() {
+	a.shown = map[string]engine.Result{}
+	a.runs = map[string]*runState{}
+	a.bump()
+	a.bumpBar()
+}
+
 // execute compiles sc, fetches its sources and renders it with the values
 // of its dimensions. It does not touch the UI, so it may run on any goroutine.
 func (a *app) execute(sc store.Script, vals map[string]float64) (engine.Result, error) {
@@ -1443,9 +1452,11 @@ func refreshBuiltin(id, source string) bool {
 var previousBuiltins = map[string][]string{
 	"bing": {
 		"8b15d573b9f83915094be3f183a400e7da01c1e6b86d0d7ffca34f38df97b362",
+		"bf7b04afa6e6fb29cc8eb09465eef0cbe5b1745f869a620bef48e2525691ba84",
 	},
 	"gold-kv": {
 		"865b9be09016f6a43aab052d86af0fee41a7acf519d69bf7abdb6480ed697a2c",
+		"92959b191307ed3967f47288532e4c11c59bebf2be7793dc4ee89b970cbdce66",
 	},
 	"ai-claude": {
 		"01d43a22fa4a5468002ae210e564ca9478e71d3b0c30b904e5e26323ef7dcc3e",
@@ -1483,12 +1494,14 @@ var previousBuiltins = map[string][]string{
 		"bc34812902296c0800b6c995d7695447a1f3fc7dfc4150030fc4928837c53526",
 		"d5822e515716e7897db2c56f25fb739e8e2ec8f75a7a7e2eed60af8e104eb7c7",
 		"f680c5fe268f5fefd8f75094611dbfceedeb557302800fc8446327ab480abb0e",
+		"6b3d14d325c5eee9cafabce0b30c2c99675244e6627576bd0c3a3fe7e7031baa",
 	},
 	"weight": {
 		"0f43a5ce93da26669fb0c5b462257d093695fa31d9558afb9a2ad7062d3617af",
 		"2dddafbc1938f5294f9d73c207ed5ff7e16c1f81d13a67687601809d162f8944",
 		"4cc49d899f15ab6c805525f5d4330ca0524ce51cd828ff8fff65eb35f165e99e",
 		"e8d2bcaa0e5f41badc0fe7b8f0f230df2bd5a090547fecd157a26f05f3e90578",
+		"3cd15b23eeeec673fd5ca9b78cab4337f80eaf6cf7e644fb6898f07147fb620d",
 	},
 	"fxcny": {
 		"4889b8f502a3c31454a19124dd67d08662d4dab0b87081ed03de9543270d384e",
@@ -1502,12 +1515,14 @@ var previousBuiltins = map[string][]string{
 		"e1c51dfb3ea10b04344eafd0327876f56b5f0465e9d581a3db9849c06e1a6907",
 		"ec33aecef15f8e5f418b0411b88ee65fcb17ab076386fa89c34aab3c0b727938",
 		"e6a7d2ebec9c4ce885d2558d18e96e5834f6cfee6a32504d93b9841ff420e050",
+		"2bceaa99adcbf55fe59d52942be5a327ee906c876b2019966226c7ed91d15db9",
 	},
 	"weather": {
 		"0098ead3b6349df77d9ddb91495179ff02d1b07a6a460c9d25d3d484e355b56a",
 		"61d32c7ea19e34e37492597deaabcc9e3e8701ea86240f0344fec04966abb30c",
 		"bb2691362cba6f5a58efe1b72ec03fdf0b1a5c70037d33c1b689b98cfb2c2471",
 		"df88f52041b64e51c335b67c86de9818178d13c4acde824ce6b799dc5b1abd84",
+		"9c6e27652d48ed658e16f54a312db4bed5e5fd77d52c3476d3c80bf5413e500a",
 	},
 	"aqi": {
 		"8577e85043f4d9529b62ecb2abe1a28ec4de9d213a8afe77e4912ae671f84289",
@@ -1517,15 +1532,30 @@ var previousBuiltins = map[string][]string{
 		"26b36f771479fdc59daadff7c70cdb6d86a10cc17ce935569cf4b51563d60e16",
 		"8a04a645d916fe443f0b450518db27a4fcbeec5324122bae51da2c97cf117f6e",
 		"abe59a2b07c31ef986f3af058828b88865afc623fcafb003519a3ccdaba5ec4d",
+		"3628005b1dea6bef99fae799b93556a9fb5b4986f6864506e2e919fa8fe58653",
 	},
 	"cnwx": {
 		"a2a145f8e9f4c9e4bbfe5c60b7366640e17b25c8cbadee83d8e5de28d37dac34",
 		"d46fda97fcf2256357d352919bfbeb555b1f3e3a6fee491ddb4f169fe7bc53ee",
 	},
 	"hs300": {
-		"30482a41f0ffca6f1becda31e97abd690ea0bc290ea0bc2963910c5370218ae0be6b9adb",
 		"30482a41f0ffca6f1becda31e97abd690ea0bc2963910c5370218ae0be6b9adb",
 		"d87f8755bd9cb8a05dcfc91a7c300b18f4c43e4641da24e4e83e316742d9c50d",
+	},
+	"aqi-neon": {
+		"b2b06c747f4e0ebeeb556e54683501fade18c713ef72c8ef9537eb86b9115af1",
+	},
+	"cal": {
+		"ba3aec5acad14d0f9051df8b316aa219ee9227654635f08899eabbd7c23d25ee",
+	},
+	"ip-dashboard": {
+		"3c78b224b2c2796d5cb9fbf82594d317db93798023a462259c4cfa026b099e74",
+	},
+	"world-clock": {
+		"f5e9f94c21057311d3d286230f8348e9cf67faa8e5825a96c41e3f7330ef6714",
+	},
+	"year-countdown": {
+		"c699aa30e1cb477fbf451e3682540a576121375c7ca0d924c6e0a49935e10200",
 	},
 }
 

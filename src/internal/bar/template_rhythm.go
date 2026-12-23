@@ -9,7 +9,7 @@ func init() {
 // page owns a full-window statistics view with curves, a month calendar and a
 // daily log.
 const BuiltinRhythmBar = `<bar protocol-version="0"
-     version="1.1.1"
+     version="1.1.2"
      id="sb-rhythm"
      title="节律"
      category="life"
@@ -1390,7 +1390,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         $metrix.invalidate();
       },
       render(env) {
-        lang = env && env.lang === "en" ? "en" : "zh";
+        lang = !env || !env.lang || env.lang === "zh" ? "zh" : "en";
         themeName = env && env.theme === "light" ? "light" : "dark";
         pal = paletteFor(themeName);
         const c = config(env);

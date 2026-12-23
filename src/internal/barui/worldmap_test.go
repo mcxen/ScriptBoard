@@ -45,6 +45,7 @@ func TestNavStackAndWorldMapDrillDown(t *testing.T) {
 		DataDir: t.TempDir(),
 		Offline: true,
 		Theme:   "dark",
+		Lang:    "zh",
 	})
 	if err != nil {
 		t.Fatalf("NewInstance: %v", err)

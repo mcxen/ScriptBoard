@@ -6,6 +6,12 @@ package main
 var enText = map[string]string{
 	"仅菜单栏":   "Menu bar only",
 	"此设备不支持": "Unavailable on this device",
+	"豆瓣每日海报": "Douban Daily Poster",
+	"豆瓣每日电影海报：点击菜单栏查看电影封面、豆瓣评分与简介，支持在高分 Top250、冷门有趣佳片与热门口碑间随机推荐并自由切换海报。": "Daily Douban movie poster card with cover artwork, rating, synopsis, and quick switching across Top 250, hidden gems, and trending picks.",
+	"世界时钟 · 地图": "World Clock · Map",
+	"极简毛玻璃多级交互世界时钟：点击任意城市进入二级世界地图页（Natural Earth 1:110m 点阵/轮廓双风格、实时昼夜晨昏线与坐标定位），支持返回与 Esc 回退。": "Minimal glass world clock with a drill-down world map (dot/vector styles, live day-night terminator, and coordinates) with Back and Esc navigation.",
+	"Wi-Fi 通行证": "Wi-Fi Entry Permit",
+	"入境通行证风格的本机 Wi-Fi 信息卡：锯齿邮票边、防伪等高线底纹、中英双语网络档案与可扫码纯文本二维码。": "Passport-stamp style local Wi-Fi card with serrated edges, guilloche contours, network telemetry, and an offline scannable QR code.",
 
 	"线性":          "Line",
 	"双色":          "Two-tone",

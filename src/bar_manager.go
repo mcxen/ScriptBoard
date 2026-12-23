@@ -56,20 +56,27 @@ func (a *app) ensureBuiltinBars() error {
 				sc.Origin = store.OriginBuiltin
 				changed = true
 			}
-			// Auto-upgrade unmodified shipped sb-ping to latest v1.2.0 ($metrix.command.resolve support).
-			if sc.ID == "sb-ping" && sc.Origin == store.OriginBuiltin && !strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`) {
+			// Auto-upgrade unmodified shipped sb-ping to latest v1.2.0 ($metrix.command.resolve and i18n support).
+			const pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
+			pingDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
+			if sc.ID == "sb-ping" && sc.Origin == store.OriginBuiltin &&
+				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || pingDigest == pingPreI18nDigest) {
 				sc.Source = d.src
 				sc.Name = spec.Title
 				changed = true
 			}
 			if sc.ID == "sb-rhythm" && sc.Origin == store.OriginBuiltin {
-				const rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
+				const (
+					rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
+					rhythm111Digest = "6e091f957338b1e0d4518644a25ff4775010b4134242a3ee7fddb22bd0a2c415"
+				)
+				rhythmDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 				switch {
 				case strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`):
 					sc.Source = d.src
 					sc.Name = spec.Title
 					changed = true
-				case fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source))) == rhythm110Digest:
+				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest:
 					sc.Source = d.src
 					changed = true
 				}

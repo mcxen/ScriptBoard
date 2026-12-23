@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.50
+
+### 简体中文
+
+- 修复切换为俄语 / 日语或其它非中文语言时界面与组件残留中文的问题：补充未修改旧版内置脚本（13 个 JS 内置组件与 `sb-ping`、`sb-rhythm`）的自动升级指纹（保留用户修改副本）；切换语言时清空旧内存结果缓存并同步刷新菜单栏、托盘提示及所有已打开窗口标题。
+- 统一非中文语言的英文兜底策略：无系统语言信息时默认回退英文；修复 `sb-rhythm`、`usage-trend`、`world-clock-map`、`wifi-permit`、`douban-daily-poster` 在非 `zh` 语言下的中文硬编码与元数据缺失。
+- 新增多语言 CI 门禁测试，确保运行时切换语言、内置组件与模板在非中文环境下零 CJK 残留，并修复 Linux 下 `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` 因未匹配边框高度导致的 CI 失败。
+
+### English
+
+- Fixed stale Chinese text appearing in widgets and UI after switching to Russian, Japanese, or other non-Chinese languages: added auto-upgrade fingerprints for unmodified pre-i18n built-ins (13 JS scripts plus `sb-ping` and `sb-rhythm`, preserving user edits); switching languages now clears cached in-memory results and refreshes menu bar items, tray tooltips, and all open window titles.
+- Standardized English fallback across non-Chinese locales: `systemLang()` now falls back to English when no locale is detected, and fixed hardcoded Chinese / missing metadata translations in `sb-rhythm`, `usage-trend`, `world-clock-map`, `wifi-permit`, and `douban-daily-poster`.
+- Added strict CI regression tests preventing CJK leakage in non-Chinese runtime switches, built-in `.bar` components, and templates, and fixed the Linux CI failure in `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` caused by a bordered vs. frameless height mismatch.
+
+### 日本語
+
+- ロシア語・日本語など中国語以外の言語へ切り替えた際に中国語が残る問題を修正しました。未編集の旧内蔵コンポーネント（JS 13 種と `sb-ping`・`sb-rhythm`）の自動更新フィンガープリントを追加（編集済みは保持）し、言語切替時に旧キャッシュを破棄してメニューバー・トレイ・開いている全ウィンドウタイトルを同期更新します。
+- 非中国語時の英語フォールバックを統一しました。システム言語が取得できない場合は英語を既定とし、`sb-rhythm`・`usage-trend`・`world-clock-map`・`wifi-permit`・`douban-daily-poster` の中国語ハードコードとメタデータ翻訳漏れを修正しました。
+- 言語切替および内蔵 `.bar` / テンプレートでの CJK 混入を検出する CI 回帰テストを追加し、Linux でボーダー有無の高さ不一致により失敗していた `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` を修正しました。
+
+### Русский
+
+- Исправлено отображение оставшегося китайского текста после переключения на русский, японский и другие некитайские языки: добавлены отпечатки автообновления для неизменённых старых встроенных компонентов (13 JS-скриптов, а также `sb-ping` и `sb-rhythm` с сохранением пользовательских правок); при смене языка очищается кэш результатов в памяти и обновляются меню-бар, подсказка трея и заголовки всех открытых окон.
+- Унифицирован переход на английский язык для неподдерживаемых локалей: `systemLang()` теперь использует английский по умолчанию, исправлен жёстко заданный китайский текст и недостающие переводы метаданных в `sb-rhythm`, `usage-trend`, `world-clock-map`, `wifi-permit` и `douban-daily-poster`.
+- Добавлены строгие CI-тесты, исключающие появление CJK в некитайских режимах, и исправлен сбой Linux CI в `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` из-за несовпадения высоты окна с рамкой и без неё.
+
 ## 0.1.49
 
 ### 简体中文

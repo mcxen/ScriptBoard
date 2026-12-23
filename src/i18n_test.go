@@ -1,12 +1,18 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/engine"
 )
 
 var cjk = regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
@@ -510,5 +516,250 @@ func TestLocaleParsingAndEnglishFallback(t *testing.T) {
 	}
 	if got := trMsg("工作表是空的"); got != "Лист пуст" {
 		t.Errorf("trMsg in ru = %q", got)
+	}
+}
+
+func checkBarSnapshotNoCJK(t *testing.T, label string, snap bar.Snapshot) {
+	t.Helper()
+	check := func(field, s string) {
+		if cjk.MatchString(s) {
+			t.Errorf("%s (%s): unexpected CJK text %q", label, field, s)
+		}
+	}
+	if snap.Tray != nil {
+		check("tray.title", snap.Tray.Title)
+		check("tray.tooltip", snap.Tray.Tooltip)
+		for i, mi := range snap.Tray.Menu {
+			if !mi.Separator {
+				check(fmt.Sprintf("tray.menu[%d].label", i), mi.Label)
+			}
+		}
+	}
+	for _, part := range []struct {
+		name string
+		node *bar.Node
+	}{
+		{"panel", snap.Panel},
+		{"card", snap.Card},
+		{"detail", snap.Detail},
+	} {
+		if part.node == nil {
+			continue
+		}
+		for _, txt := range bar.CollectTexts(part.node) {
+			check(part.name, txt)
+		}
+	}
+}
+
+func TestRuntimeLanguageSwitchClearsStaleChinese(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	a.set.Lang = langZH
+	setLang(langZH)
+
+	tt := ui.NewTester(a.view, 1100, 760)
+	settle(tt)
+
+	// Seed a stale Chinese result into a.shown and ensure bar instances start in zh.
+	if a.shown == nil {
+		a.shown = map[string]engine.Result{}
+	}
+	for _, sc := range a.store.Scripts() {
+		if sc.IsBar() {
+			continue
+		}
+		a.shown[runKey(sc.ID, nil, nil)] = engine.Result{Title: "旧中文标题", Big: "旧中文值", Sub: "旧中文说明"}
+		break
+	}
+	for _, id := range []string{"sb-ping", "sb-rhythm"} {
+		sc, ok := a.store.Script(id)
+		if !ok {
+			t.Fatalf("missing builtin bar %s", id)
+		}
+		inst, _, err := a.ensureBarInstance(sc)
+		if err != nil {
+			t.Fatalf("ensureBarInstance(%s): %v", id, err)
+		}
+		if !inst.WaitIdle(3 * time.Second) {
+			t.Fatalf("%s did not settle in zh", id)
+		}
+	}
+
+	// Switching to ru and en must drop stale Chinese immediately and render zero CJK.
+	for _, tc := range []struct {
+		name  string
+		apply func()
+		check func(*ui.Tester, string)
+	}{
+		{
+			name:  "zh->ru",
+			apply: func() { a.applyLangChoice(langRU) },
+			check: func(tt *ui.Tester, page string) { onlyRussian(t, tt, page) },
+		},
+		{
+			name:  "ru->en",
+			apply: func() { a.applyLangChoice(langEN) },
+			check: func(tt *ui.Tester, page string) { onlyEnglish(t, tt, page) },
+		},
+		{
+			name: "en->fr(fallback)",
+			apply: func() {
+				lang.Store("fr")
+				langSig.Set("fr")
+				a.invalidateForLang()
+				for _, inst := range a.barInsts {
+					if inst != nil {
+						inst.SetLang("fr")
+					}
+				}
+			},
+			check: func(tt *ui.Tester, page string) { onlyEnglish(t, tt, page) },
+		},
+	} {
+		tc.apply()
+		if len(a.shown) != 0 {
+			t.Fatalf("%s: expected a.shown to be cleared, got %d entries", tc.name, len(a.shown))
+		}
+		settle(tt)
+		tc.check(tt, tc.name+":home")
+		for _, id := range []string{"sb-ping", "sb-rhythm"} {
+			inst := a.barInsts[id]
+			if inst == nil {
+				t.Fatalf("%s: bar instance %s missing", tc.name, id)
+			}
+			if !inst.WaitIdle(3 * time.Second) {
+				t.Fatalf("%s: bar instance %s did not settle", tc.name, id)
+			}
+			checkBarSnapshotNoCJK(t, tc.name+":"+id, inst.Snapshot())
+		}
+	}
+}
+
+func TestNonChineseBarBuiltinsAndTemplatesNeverShowCJK(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+
+	type barCase struct {
+		name string
+		src  string
+	}
+	cases := []barCase{
+		{"builtin:ping", bar.BuiltinPingBar},
+		{"builtin:weather", bar.BuiltinWeatherBar},
+		{"builtin:rhythm", bar.BuiltinRhythmBar},
+		{"builtin:mirror", bar.BuiltinMirrorBar},
+	}
+	for _, tpl := range bar.Templates() {
+		if tpl.Source == "" {
+			continue
+		}
+		cases = append(cases, barCase{"template:" + tpl.ID, tpl.Source})
+	}
+
+	// Non-CJK languages (en, ru, and unknown fallback "fr") must have zero CJK
+	// in translated metadata, tray labels/tooltips/menus, and rendered nodes.
+	for _, l := range []string{langEN, langRU, "fr"} {
+		lang.Store(l)
+		langSig.Set(l)
+		for _, bc := range cases {
+			sp, snap, _, err := bar.CheckRender(bc.src, l)
+			if err != nil {
+				t.Errorf("%s (%s): CheckRender failed: %v", bc.name, l, err)
+				continue
+			}
+			if title := trMeta(sp.Title); cjk.MatchString(title) {
+				t.Errorf("%s (%s): CJK in trMeta(title): %q (raw %q)", bc.name, l, title, sp.Title)
+			}
+			if desc := trMeta(sp.Description); cjk.MatchString(desc) {
+				t.Errorf("%s (%s): CJK in trMeta(description): %q (raw %q)", bc.name, l, desc, sp.Description)
+			}
+			checkBarSnapshotNoCJK(t, bc.name+" ("+l+")", snap)
+		}
+	}
+
+	// Japanese must still compile and render without errors (Kanji is valid in ja).
+	setLang(langJA)
+	for _, bc := range cases {
+		if _, _, _, err := bar.CheckRender(bc.src, langJA); err != nil {
+			t.Errorf("%s (ja): CheckRender failed: %v", bc.name, err)
+		}
+	}
+}
+
+func TestPreI18nBuiltinsAutoUpgrade(t *testing.T) {
+	// Every previousBuiltins fingerprint must be a valid unique 64-char SHA-256 hex digest.
+	for id, digests := range previousBuiltins {
+		seen := map[string]bool{}
+		for _, d := range digests {
+			if len(d) != 64 {
+				t.Errorf("previousBuiltins[%q] has invalid digest length %d: %q", id, len(d), d)
+				continue
+			}
+			if _, err := hex.DecodeString(d); err != nil {
+				t.Errorf("previousBuiltins[%q] has non-hex digest %q: %v", id, d, err)
+			}
+			if seen[d] {
+				t.Errorf("previousBuiltins[%q] has duplicate digest %q", id, d)
+			}
+			seen[d] = true
+		}
+	}
+
+	// All 13 built-in JS scripts shipped before 0f5ab8c must carry upgrade fingerprints.
+	for _, id := range []string{
+		"aqi-neon", "bing", "btc", "cal", "fx", "gold-kv", "goldk",
+		"hs300", "ip-dashboard", "weather", "weight", "world-clock", "year-countdown",
+	} {
+		if len(previousBuiltins[id]) == 0 {
+			t.Errorf("previousBuiltins missing pre-i18n fingerprints for %q", id)
+		}
+	}
+
+	// refreshBuiltin accepts a registered digest and rejects a user-edited copy.
+	const testID = "test-pre-i18n"
+	oldSrc := "/* shipped before i18n */"
+	editedSrc := "/* user customized */"
+	oldSum := sha256.Sum256([]byte(oldSrc))
+	previousBuiltins[testID] = []string{hex.EncodeToString(oldSum[:])}
+	t.Cleanup(func() { delete(previousBuiltins, testID) })
+	if !refreshBuiltin(testID, oldSrc) {
+		t.Errorf("refreshBuiltin returned false for matching previousBuiltins digest")
+	}
+	if refreshBuiltin(testID, editedSrc) {
+		t.Errorf("refreshBuiltin returned true for user-edited script")
+	}
+
+	// ensureBuiltinBars upgrades legacy sb-ping without $metrix.command.resolve
+	// and leaves a customized sb-ping untouched.
+	a := newTestApp(t)
+	sc, ok := a.store.Script("sb-ping")
+	if !ok {
+		t.Fatal("missing sb-ping")
+	}
+	legacyPing := strings.ReplaceAll(bar.BuiltinPingBar, "$metrix.command.resolve", "null")
+	sc.Source = legacyPing
+	if err := a.store.SaveScript(sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltinBars(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := a.store.Script("sb-ping")
+	if got.Source != bar.BuiltinPingBar {
+		t.Errorf("legacy sb-ping was not auto-upgraded")
+	}
+
+	customPing := strings.Replace(bar.BuiltinPingBar, "Ping Monitor", "My Ping", 1)
+	sc.Source = customPing
+	if err := a.store.SaveScript(sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltinBars(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = a.store.Script("sb-ping")
+	if got.Source != customPing {
+		t.Errorf("customized sb-ping should not be overwritten")
 	}
 }

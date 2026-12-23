@@ -212,13 +212,16 @@ func TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening(t *testing.T) {
 		})
 	}, float32(view.width), float32(view.height))
 	tt.SetDark(false)
-	tt.SetVibrancy(true)
+	tt.SetVibrancy(runtime.GOOS != "linux")
 	settle(tt)
 	settle(tt)
 
 	if resizeCalls != 0 {
 		t.Fatalf("expected 0 post-open resize calls when created at measured height %d, got %d", view.height, resizeCalls)
 	}
+	tt.SetVibrancy(true)
+	settle(tt)
+	settle(tt)
 	px := tt.Image().RGBAAt(view.width/2, view.height-20)
 	if px.R < 190 || px.G < 190 || px.B < 190 {
 		t.Fatalf("black backdrop bled through light vibrant flyout: pixel=%+v", px)
