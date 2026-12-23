@@ -329,10 +329,7 @@ func (a *app) closeFloatingBar() {
 }
 
 func (a *app) showMain() {
-	if a.win != nil {
-		a.win.Show()
-		a.win.Focus()
-	}
+	a.showWindow()
 }
 
 // floatingBarView builds the translucent desktop status capsule UI.

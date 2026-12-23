@@ -26,8 +26,11 @@ func (placement BarPlacement) ClickMode(menu *engine.MenuBar) string {
 	case "menu", "panel", "open":
 		return placement.MenuBarMode
 	}
-	if menu != nil && menu.Click == "open" {
-		return "open"
+	if menu != nil {
+		switch menu.Click {
+		case "panel", "open":
+			return menu.Click
+		}
 	}
 	return "menu"
 }

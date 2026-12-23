@@ -344,6 +344,7 @@ func trayPanelWindowOptions(pos mygo.Point, panelW, panelH int, vib mygo.Vibranc
 		DisableFullScreen: true,
 		AlwaysOnTop:       true,
 		SkipTaskbar:       true,
+		Hidden:            runtime.GOOS == "darwin",
 		Content:           content,
 	}
 }
@@ -414,5 +415,9 @@ func (a *app) openTrayPanelWindowWithBackdrop(id string, t *mygo.Tray, pref stri
 		}
 	})
 	win.SetPosition(pos.X, pos.Y)
+	if runtime.GOOS == "darwin" {
+		win.SetVisibleOnAllWorkspaces(true)
+		win.OnReadyToShow(win.Show)
+	}
 	return win
 }

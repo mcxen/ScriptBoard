@@ -82,7 +82,7 @@ func (a *app) importText(text string) error {
 func (a *app) importScript(text, origin, communityID string) error {
 	fromHome := a.router.Path() == "/"
 	if bar.IsBarSource(text) {
-		sc, err := a.importBarComponent(text, origin, communityID, fromHome)
+		sc, err := a.importBarComponent(text, origin, communityID, isMobile())
 		if err != nil {
 			return err
 		}
@@ -110,7 +110,17 @@ func (a *app) importScript(text, origin, communityID string) error {
 	}
 	sc.ID = fmt.Sprintf("import-%d", a.now().UnixNano())
 	sc.Origin, sc.CommunityID = origin, communityID
-	if err := a.store.SaveScript(sc); err != nil {
+	resolved := a.specOf(sc)
+	sc.Home = !resolved.MenuOnly
+	if resolved.MenuOnly && !isMobile() && a.supported(sc) {
+		settings := a.set
+		settings.SetPlacement(sc.ID, false, store.BarPlacement{Enabled: true, MenuBar: true})
+		if err := a.store.SaveComponent(sc, &settings); err != nil {
+			return err
+		}
+		a.set = settings
+		a.syncMenuBar()
+	} else if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
 	if sc.Home && a.supportsCard(sc) {
@@ -123,7 +133,10 @@ func (a *app) importScript(text, origin, communityID string) error {
 	} else {
 		a.status = tr("已导入")
 	}
-	if a.compact || strings.HasPrefix(a.router.Path(), "/edit") {
+	if resolved.MenuOnly && !strings.HasPrefix(a.router.Path(), "/edit") && a.supported(sc) {
+		a.selectBarComponent(sc.ID)
+		a.router.Push("/bar/" + sc.ID)
+	} else if a.compact || strings.HasPrefix(a.router.Path(), "/edit") {
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
 	}

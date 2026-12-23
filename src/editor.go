@@ -103,14 +103,14 @@ func (a *app) newScript() {
 	a.afterOpenTable()
 }
 
-// duplicateDraft saves a copy of the draft as a new script, on the home page,
-// and opens it: a copy of the weather with another place is one edit away.
+// duplicateDraft saves a copy of the draft as a new component, keeping its Home
+// visibility, and opens it: a copy of the weather with another place is one edit away.
 func (a *app) duplicateDraft() {
 	sc := store.Script{
 		ID:     fmt.Sprintf("script-%d", a.now().UnixNano()),
 		Name:   a.draft.Name + " " + tr("副本"),
 		Source: a.draft.Source,
-		Home:   a.supportsCard(a.draft),
+		Home:   a.draft.Home && a.supportsCard(a.draft),
 		// A copy is the user's own, whatever it was copied from.
 		Origin: store.OriginUser,
 		Kind:   a.draft.Kind,

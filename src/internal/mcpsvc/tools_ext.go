@@ -123,7 +123,7 @@ func extraTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"id":            str("optional widget id (defaults to <bar id=\"...\">)"),
 				"source":        str("the .bar XML document"),
-				"home":          boolProp("show as a card on the home page"),
+				"home":          boolProp("show as a card on the home page (default false)"),
 				"enabled":       boolProp("pin in menu bar (default true)"),
 				"paused":        boolProp("pause or resume the component without losing saved positions"),
 				"mode":          str("panel (default), menu or open"),

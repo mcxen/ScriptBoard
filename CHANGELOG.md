@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.49
+
+### 简体中文
+
+- 优化菜单栏组件默认显示位置：桌面端从首页或文件选择器导入 `.bar` 组件、`menuOnly: true` 脚本时不再强制添加到首页（移动端无系统菜单栏仍默认显示在首页）；重导已有 `.bar` 和复制组件时会保留原有的首页显示设置。
+- 关闭主窗口改为隐藏到最小应用托盘图标，不再最小化停留在 Dock/任务栏；macOS 下同步隐藏 Dock 图标，点击托盘图标可随时恢复主窗口或退出，移除最后一个菜单栏组件也不会强行拉起主窗口。
+- 从菜单栏查看组件详情（`.bar` 托盘菜单、脚本 `open` 动作与 `click: "open"` 模式、以及面板内 `$metrix.openDetail()`）改为打开独立详情窗口，不再强制唤醒主窗口；同时尊重脚本声明的 `click: "panel"`，并为 macOS 非锚定托盘面板补齐跨桌面显示与隐藏启动支持。
+
+### English
+
+- Refined default placement for menu bar components: importing `.bar` components or `menuOnly: true` scripts on desktop no longer forces them onto Home (mobile still falls back to Home when no system menu bar is available). Re-importing an existing `.bar` component and duplicating components now preserve their existing Home setting.
+- Closing the main window now hides it to a minimal app tray icon instead of minimizing it to the Dock/taskbar. On macOS the Dock icon hides while dismissed and returns when reopened; removing the last menu bar widget no longer forces the main window open.
+- Viewing component details from the menu bar (`.bar` tray menu, script `open` action / `click: "open"` mode, and `$metrix.openDetail()` from a tray or floating-bar panel) now opens a standalone detail window without raising the hidden main window. Also honors declared `click: "panel"` and enables cross-Space display with hidden launch for non-anchored macOS tray panels.
+
+### 日本語
+
+- メニューバーコンポーネントの既定表示位置を改善し、デスクトップで `.bar` や `menuOnly: true` スクリプトをインポートしてもホームへ強制追加しないようにしました（システムメニューバーのないモバイルでは従来どおりホームに表示）。再インポートや複製時も元のホーム表示設定を保持します。
+- メインウィンドウを閉じると Dock / タスクバーに最小化せず、最小限のアプリアイコンとしてトレイに格納するようにしました。macOS では格納中に Dock アイコンも非表示になり、トレイからいつでも復元・終了できます。最後のメニューバー項目を外してもメインウィンドウを強制表示しません。
+- メニューバーからの詳細表示（`.bar` トレイメニュー、スクリプトの `open` アクション / `click: "open"` モード、パネル内の `$metrix.openDetail()`）を独立した詳細ウィンドウで開くようにし、非表示のメインウィンドウを起こさないようにしました。`click: "panel"` の指定も反映し、macOS の非アンカー型トレイパネルの全ワークスペース表示・非表示起動にも対応しました。
+
+### Русский
+
+- Улучшено размещение компонентов строки меню по умолчанию: импорт `.bar` и скриптов `menuOnly: true` на компьютере больше не добавляет их принудительно на главную (на мобильных устройствах без системного трея они по-прежнему попадают на главную). Повторный импорт и дублирование сохраняют текущую настройку показа на главной.
+- Закрытие главного окна теперь сворачивает приложение в минимальную иконку в трее вместо минимизации в Dock / панель задач. На macOS иконка в Dock скрывается и возвращается при повторном открытии окна; удаление последнего виджета из строки меню больше не открывает главное окно принудительно.
+- Открытие подробностей из строки меню (меню трея `.bar`, действие `open` и режим `click: "open"` у скриптов, а также `$metrix.openDetail()` из панели) теперь запускает отдельное окно деталей без показа скрытого главного окна. Также учитывается `click: "panel"`, а для неприкреплённых панелей трея на macOS добавлена поддержка отображения на всех рабочих столах и скрытого запуска.
+
 ## 0.1.48
 
 ### 简体中文

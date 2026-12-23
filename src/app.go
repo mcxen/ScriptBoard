@@ -56,6 +56,10 @@ type app struct {
 	// what each shows, so that an unchanged icon is not drawn again.
 	bars   map[string]*mygo.Tray
 	barSig map[string]string
+	// appTray is the minimal app tray icon kept while the main window is closed/hidden.
+	appTray *mygo.Tray
+	// mainHidden tracks whether the main window is dismissed to background tray mode.
+	mainHidden bool
 	// quitting is set once the app quits, so that the window really closes.
 	quitting bool
 	// live is the state of the cards whose sources are asked for again (live_app.go).
@@ -65,9 +69,15 @@ type app struct {
 	shown map[string]engine.Result
 	// settingsWin is the settings window, while it is open (settings_window.go).
 	settingsWin *mygo.Window
+	// detailWins holds standalone component detail windows opened from the menu bar
+	// so viewing details never forces the main window open.
+	detailWins map[string]*mygo.Window
 	// openSettingsHook, when non-nil in tests, intercepts opening the separate
 	// settings window so tests can assert desktop clicks do not route in-window.
 	openSettingsHook func()
+	// openDetailHook, when non-nil in tests, intercepts opening a standalone
+	// detail window from menu bar actions.
+	openDetailHook func(id string)
 	router           *ui.Router
 	store            *store.Store
 	dataDir          string // the folder of data.json; plugins and icons live under it
@@ -374,6 +384,7 @@ func newApp(dir string, offline bool) (*app, error) {
 		inputDrafts:       map[string]*inputDraft{},
 		desktopWins:       map[string]*mygo.Window{},
 		desktopWinSig:     map[string]string{},
+		detailWins:        map[string]*mygo.Window{},
 	}
 	a.floatingBarFlyoutID = ui.NewSignal("")
 	a.dataDir = filepath.Dir(st.Path())
@@ -602,6 +613,7 @@ func (a *app) syncAppearanceState(updateNative bool) {
 			f.Update(func() {})
 		}
 	}
+	a.redrawDetailWindows()
 	a.redrawDesktopWidgets()
 }
 
@@ -1273,6 +1285,7 @@ func (a *app) persistSettings() {
 	if a.settingsWin != nil {
 		a.settingsWin.Update(func() {})
 	}
+	a.redrawDetailWindows()
 }
 
 // saveSettings writes the working copy and drops every run, since the

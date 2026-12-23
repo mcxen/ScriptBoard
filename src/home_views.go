@@ -1007,6 +1007,7 @@ func (a *app) cleanupDeletedScript(id string) {
 		return
 	}
 	a.set.RemoveComponent(id)
+	a.closeDetailWindow(id)
 	a.closeDesktopWidget(id)
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
 		a.floatingBarFlyout.Close()

@@ -137,6 +137,9 @@ func TestTrayPanelWindowOptionsNonActivating(t *testing.T) {
 	if opts.Width != 300 || opts.Height != 320 || opts.X != 100 || opts.Y != 40 {
 		t.Fatalf("unexpected bounds: %dx%d at (%d,%d)", opts.Width, opts.Height, opts.X, opts.Y)
 	}
+	if wantHidden := runtime.GOOS == "darwin"; opts.Hidden != wantHidden {
+		t.Fatalf("opts.Hidden = %v, want %v", opts.Hidden, wantHidden)
+	}
 
 	solidOpts := trayPanelWindowOptions(mygo.Point{X: 10, Y: 20}, 300, 320, mygo.VibrancyNone, nil)
 	if solidOpts.Transparent {

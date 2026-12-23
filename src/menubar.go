@@ -82,9 +82,6 @@ func (a *app) setMenuBarOn(id string, on bool) {
 	pl := a.scriptDockPlacement(id)
 	pl.MenuBar = on
 	a.setBarPlacement(id, pl)
-	if !a.menuBarActive() {
-		a.showWindow()
-	}
 }
 
 // addToMenuBar puts a card in the menu bar, if it is not there. The choice is
@@ -223,9 +220,9 @@ func (a *app) showInBar(sc store.Script, st *runState) {
 			}
 		})
 	case click == "open":
-		// A click opens the card; the menu is on a right click.
+		// A click opens the component's standalone detail view without forcing the main window open.
 		id := sc.ID
-		t.OnClick(func() { a.openCard(id) })
+		t.OnClick(func() { a.openTrayDetail(id) })
 		t.OnRightClick(func() {
 			if card, run, ok := a.menuBarCard(id); ok {
 				t.SetMenu(a.menuBarMenu(card, run))
@@ -521,7 +518,7 @@ func (a *app) menuActionWithState(sc store.Script, st *runState, action string) 
 			a.syncMenuBar()
 		}
 	case "open":
-		return func(*mygo.MenuItem, *mygo.Window) { a.openCard(sc.ID) }
+		return func(*mygo.MenuItem, *mygo.Window) { a.openTrayDetail(sc.ID) }
 	case "window":
 		return func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }
 	case "settings":
@@ -580,9 +577,93 @@ func safeURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-// showWindow brings the window back: out of the Dock or the taskbar, where
-// closing it put it, or from where the menu bar's item hid it.
+// setActivationPolicy switches the macOS Dock visibility: replaceable in tests.
+var setActivationPolicy = func(p mygo.ActivationPolicy) { mygo.App.SetActivationPolicy(p) }
+
+// syncDockVisibility hides the macOS Dock icon while the main UI is dismissed
+// to tray mode and restores it when the main window returns.
+func (a *app) syncDockVisibility() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	if a.mainHidden {
+		setActivationPolicy(mygo.ActivationPolicyAccessory)
+	} else {
+		setActivationPolicy(mygo.ActivationPolicyRegular)
+	}
+}
+
+// syncAppTray keeps a minimal icon-only app tray icon while the main window is
+// closed/hidden, so the user can always reopen the main window or quit even
+// when no widgets are pinned to the menu bar.
+func (a *app) syncAppTray() {
+	if isMobile() || a.win == nil {
+		return
+	}
+	if !a.mainHidden || a.quitting {
+		a.destroyAppTray()
+		return
+	}
+	if a.appTray != nil {
+		return
+	}
+	t, err := mygo.NewTray(mygo.TrayOptions{
+		ID:             "scriptboard-app",
+		Icon:           menuBarIcon(),
+		IconIsTemplate: true,
+		ToolTip:        appName(),
+	})
+	if err != nil {
+		log.Printf("app tray: %v", err)
+		return
+	}
+	if runtime.GOOS == "linux" {
+		t.SetMenu(a.appTrayMenu())
+	} else {
+		t.OnClick(func() { a.showWindow() })
+		t.OnRightClick(func() {
+			t.SetMenu(a.appTrayMenu())
+			defer t.SetMenu(nil)
+			t.PopUpMenu()
+		})
+	}
+	a.appTray = t
+}
+
+func (a *app) destroyAppTray() {
+	if a.appTray != nil {
+		a.appTray.Destroy()
+		a.appTray = nil
+	}
+}
+
+func (a *app) appTrayMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: appName(), Disabled: true},
+		mygo.Separator(),
+		{Label: tr("显示主窗口"), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
+		{Label: tr("设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
+		mygo.Separator(),
+		{Label: tr("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { quitApp() }},
+	})
+}
+
+// hideMainWindow dismisses the main UI to tray mode (hiding the window instead
+// of minimizing it, hiding the macOS Dock icon, and keeping a minimal tray icon).
+func (a *app) hideMainWindow() {
+	a.mainHidden = true
+	if a.win != nil {
+		a.win.Hide()
+	}
+	a.syncAppTray()
+	a.syncDockVisibility()
+}
+
+// showWindow brings the main window back from hidden tray mode or the Dock/taskbar.
 func (a *app) showWindow() {
+	a.mainHidden = false
+	a.syncDockVisibility()
+	a.syncAppTray()
 	if a.win == nil {
 		return
 	}
@@ -594,26 +675,33 @@ func (a *app) showWindow() {
 	a.win.Focus()
 }
 
-// keepRunning makes closing the main window minimize it, so that the app keeps
-// running, with its menu bar items and its cards' runs. Only a quit ends it: the
-// menu's Quit, Cmd-Q, the Quit of the menu bar items or of the settings, which
-// all go through OnBeforeQuit.
+// keepRunning dismisses the main window to a minimal tray icon on close so the
+// app keeps running in the background with its menu bar items. Only an explicit
+// Quit ends the process.
 func (a *app) keepRunning(w *mygo.Window) {
-	w.OnClose(func(e *mygo.CloseEvent) { a.onMainClose(e, w.Minimize) })
+	w.OnClose(func(e *mygo.CloseEvent) { a.onMainClose(e, a.hideMainWindow) })
+	mygo.App.OnWindowAllClosed(func() {})
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows && !a.quitting {
+			a.showWindow()
+		}
+	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.destroyAppTray()
+		a.closeDetailWindows()
 		a.closeBarInstances()
 	})
 }
 
-// onMainClose is what closing the main window does: the close is cancelled and
-// the window minimized, unless the app is quitting, when the window closes.
-func (a *app) onMainClose(e *mygo.CloseEvent, minimize func()) {
+// onMainClose cancels closing the main window and dismisses it to tray mode,
+// unless the app is quitting, when the window closes.
+func (a *app) onMainClose(e *mygo.CloseEvent, hide func()) {
 	if a.quitting {
 		return
 	}
 	e.PreventDefault()
-	minimize()
+	hide()
 }
 
 // quitApp ends the app: a variable, so that a test can stand in for it.

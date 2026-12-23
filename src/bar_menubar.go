@@ -218,7 +218,7 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 	} else {
 		id := sc.ID
 		if mode == "open" {
-			t.OnClick(func() { a.openCard(id) })
+			t.OnClick(func() { a.openTrayDetail(id) })
 		} else {
 			t.OnClick(func() { a.toggleBarFlyout(id, t) })
 		}
@@ -292,7 +292,7 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 		&mygo.MenuItem{
 			Label: tr("打开组件详情"),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.openCard(id)
+				a.openTrayDetail(id)
 			},
 		},
 		&mygo.MenuItem{

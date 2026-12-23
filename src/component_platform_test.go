@@ -176,3 +176,75 @@ func TestCommunityUnsupportedDetailIsReadOnly(t *testing.T) {
 		t.Fatal("incompatible ZIP import succeeded")
 	}
 }
+
+func TestMenubarImportAndDuplicateDoNotForceHomeOnDesktop(t *testing.T) {
+	t.Cleanup(func() { caps.SetOS("") })
+	caps.SetOS(caps.MacOS)
+	host := newTestApp(t)
+	t.Cleanup(host.closeBarInstances)
+
+	host.set.HomeViews = append(host.set.HomeViews, store.HomeView{
+		ID:      "custom-focus",
+		Name:    "Focus",
+		Scripts: []string{"weather"},
+	})
+	host.set.ActiveHomeView = "custom-focus"
+	host.persistSettings()
+
+	barSrc := strings.Replace(menuOnlySource, `menu-only="true"`, "", 1)
+	if err := host.importText(barSrc); err != nil {
+		t.Fatalf("importText .bar from Home: %v", err)
+	}
+	sc, ok := host.store.Script("quick-tool")
+	if !ok {
+		t.Fatal("expected imported .bar in store")
+	}
+	if sc.Home || onHome(host, sc.ID) || !host.componentInMenuBar(sc) {
+		t.Fatalf("desktop .bar import from Home: home=%v onHome=%v inMenuBar=%v", sc.Home, onHome(host, sc.ID), host.componentInMenuBar(sc))
+	}
+	if v := host.activeHomeView(); v != nil && slices.Contains(v.Scripts, sc.ID) {
+		t.Fatalf("desktop .bar import polluted active custom view: %v", v.Scripts)
+	}
+
+	// Re-importing an existing .bar preserves its Home=false choice even if home=true is passed.
+	reimported, err := host.importBarComponent(barSrc, store.OriginUser, "", true)
+	if err != nil || reimported.Home {
+		t.Fatalf("reimport flipped Home: home=%v err=%v", reimported.Home, err)
+	}
+
+	// Duplicating a menubar-only .bar preserves Home=false instead of forcing it onto Home.
+	host.openEditor(sc.ID)
+	host.duplicateDraft()
+	if host.draft.ID == sc.ID || host.draft.Home || onHome(host, host.draft.ID) {
+		t.Fatalf("duplicate of non-Home .bar appeared on Home: %+v", host.draft)
+	}
+
+	// Importing a menuOnly JS script keeps it off Home and pins it in the menu bar.
+	host.router.Replace("/")
+	menuOnlyJS := `export function meta(){return {name:"Tray Only", menubar:true, menuOnly:true}}` + simpleRender
+	if err := host.importText(menuOnlyJS); err != nil {
+		t.Fatalf("importText menuOnly JS: %v", err)
+	}
+	jsSc, ok := host.store.Script(host.editorID)
+	if !ok {
+		t.Fatal("expected imported menuOnly JS in store")
+	}
+	if jsSc.Home || onHome(host, jsSc.ID) || !host.componentInMenuBar(jsSc) {
+		t.Fatalf("menuOnly JS import: home=%v onHome=%v inMenuBar=%v", jsSc.Home, onHome(host, jsSc.ID), host.componentInMenuBar(jsSc))
+	}
+	if host.router.Path() != "/bar/"+jsSc.ID {
+		t.Fatalf("menuOnly JS route = %q, want /bar/%s", host.router.Path(), jsSc.ID)
+	}
+
+	// On mobile (no system menu bar), importing a card-capable .bar still lands on Home.
+	caps.SetOS(caps.IOS)
+	mobileHost := newTestApp(t)
+	t.Cleanup(mobileHost.closeBarInstances)
+	mobileBar, err := mobileHost.importBarSource(barSrc)
+	if err != nil {
+		t.Fatalf("mobile importBarSource: %v", err)
+	}
+	if !mobileBar.Home || !onHome(mobileHost, mobileBar.ID) || mobileHost.componentInMenuBar(mobileBar) {
+		t.Fatalf("mobile .bar import: home=%v onHome=%v inMenuBar=%v", mobileBar.Home, onHome(mobileHost, mobileBar.ID), mobileHost.componentInMenuBar(mobileBar))
+	}
+}

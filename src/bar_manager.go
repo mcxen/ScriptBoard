@@ -321,9 +321,14 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		},
 		OnDetail: func() {
 			a.post(func() {
-				if _, ok := a.store.Script(id); ok {
-					a.router.Push("/full/" + id)
+				if _, ok := a.store.Script(id); !ok {
+					return
 				}
+				if a.mainHidden || a.barFlyouts[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id) {
+					a.openTrayDetail(id)
+					return
+				}
+				a.router.Push("/full/" + id)
 			})
 		},
 	})
@@ -347,6 +352,9 @@ func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
 		a.finishRefresh(id, errMsg == "", errMsg)
 	}
 	if w := a.desktopWins[id]; w != nil {
+		w.Update(func() {})
+	}
+	if w := a.detailWins[id]; w != nil {
 		w.Update(func() {})
 	}
 }
@@ -442,7 +450,7 @@ func (a *app) refreshAfterCookieChange(id string) {
 }
 
 func (a *app) importBarSource(raw string) (store.Script, error) {
-	return a.importBarComponent(raw, store.OriginUser, "", false)
+	return a.importBarComponent(raw, store.OriginUser, "", isMobile())
 }
 
 func (a *app) importBarComponent(raw, origin, communityID string, home bool) (store.Script, error) {
@@ -459,9 +467,11 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 		return store.Script{}, fmt.Errorf("invalid .bar id %q", sp.ID)
 	}
 	sc.ID, sc.Name, sc.Kind = sp.ID, sp.Title, store.KindBar
+	matched := false
 	if existing, exists := a.store.Script(sp.ID); exists {
 		if existing.IsBar() && a.canDelete(existing) && existing.CommunityID == sc.CommunityID {
 			sc = existing
+			matched = true
 			if old, err := bar.Parse(existing.Source); sc.Name == "" || err == nil && sc.Name == old.Title {
 				sc.Name = sp.Title
 			}
@@ -475,7 +485,9 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 		}
 	}
 	sc.Source = raw
-	sc.Home = sc.Home || home && a.supportsCard(sc)
+	if !matched {
+		sc.Home = home && a.supportsCard(sc)
+	}
 	if err := a.saveBarScript(sc, sp); err != nil {
 		return store.Script{}, err
 	}
@@ -591,7 +603,7 @@ func (a *app) openBarFileDialog() {
 				}
 				return
 			}
-			sc, impErr := a.importBarComponent(string(data), store.OriginUser, "", fromHome)
+			sc, impErr := a.importBarComponent(string(data), store.OriginUser, "", isMobile())
 			if impErr != nil {
 				msg := fmt.Sprintf("%s (%s): %v", tr("导入失败"), filepath.Base(paths[0]), impErr)
 				a.barImportErr = msg
@@ -600,14 +612,16 @@ func (a *app) openBarFileDialog() {
 				}
 				return
 			}
-			if fromHome && a.supportsCard(sc) {
+			if sc.Home && a.supportsCard(sc) {
 				a.syncScriptToActiveCustomView(sc.ID)
+			}
+			if fromHome {
 				a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
 			}
 			a.barImportErr = ""
 			a.barImportOpen = false
 			a.barImportText = ""
-			if strings.HasPrefix(a.router.Path(), "/edit") {
+			if strings.HasPrefix(a.router.Path(), "/edit") || !a.supported(sc) {
 				a.openEditor(sc.ID)
 				a.editorRouteID = sc.ID
 				a.router.Push("/edit/" + sc.ID)
@@ -642,6 +656,7 @@ func (a *app) hasBackgroundSurface(sc store.Script) bool {
 	}
 	pl := a.placementFor(sc)
 	return pl.Enabled && (pl.MenuBar || a.isDesktopWidgetEnabled(sc.ID) || a.barFlyouts[sc.ID] != nil ||
+		a.detailWins[sc.ID] != nil ||
 		a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == sc.ID)
 }
 
@@ -707,6 +722,7 @@ func (a *app) closeBarInstances() {
 	a.closeHeadless()
 	a.closeCommunitySandbox()
 	a.closeFloatingBar()
+	a.closeDetailWindows()
 	a.closeDesktopWidgets()
 	for id, f := range a.barFlyouts {
 		f.Close()

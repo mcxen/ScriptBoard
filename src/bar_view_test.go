@@ -171,6 +171,9 @@ func TestBarImportAndInputsAndHomeCard(t *testing.T) {
 	if !ok || !sc.IsBar() || sc.Kind != store.KindBar {
 		t.Fatalf("expected stored KindBar script, got %+v ok=%v", sc, ok)
 	}
+	if sc.Home != isMobile() {
+		t.Fatalf("imported .bar from Home: sc.Home = %v, want %v", sc.Home, isMobile())
+	}
 	a.setBarInput("custom-ping", "host", "127.0.0.1")
 
 	// Enable on Home to verify home card rendering

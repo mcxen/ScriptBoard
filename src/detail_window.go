@@ -1,0 +1,216 @@
+package main
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/engine"
+)
+
+const (
+	detailWindowWidth  = 860
+	detailWindowHeight = 640
+)
+
+// openTrayDetail shows a component's detail view from a menu bar or tray action
+// without raising or opening the main app window.
+func (a *app) openTrayDetail(id string) {
+	if f, ok := a.barFlyouts[id]; ok && f != nil {
+		f.Close()
+	}
+	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
+		a.floatingBarFlyout.Close()
+	}
+	if a.openDetailHook != nil {
+		a.openDetailHook(id)
+		return
+	}
+	if isMobile() || a.win == nil {
+		a.router.Push("/full/" + id)
+		return
+	}
+	a.openDetailWindow(id)
+}
+
+func (a *app) openDetailWindow(id string) {
+	if a.detailWins == nil {
+		a.detailWins = map[string]*mygo.Window{}
+	}
+	if w, ok := a.detailWins[id]; ok && w != nil {
+		if w.IsMinimized() {
+			w.Restore()
+		}
+		w.Show()
+		w.Focus()
+		return
+	}
+	sc, ok := a.store.Script(id)
+	if !ok {
+		return
+	}
+	w := mygo.NewWindow(framedOptions(mygo.WindowOptions{
+		Title:     a.scriptDisplayName(sc),
+		Width:     detailWindowWidth,
+		Height:    detailWindowHeight,
+		MinWidth:  420,
+		MinHeight: 320,
+		Vibrancy:  mygo.VibrancySidebar,
+		Content:   ui.View(func() { a.detailWindowView(id) }),
+	}))
+	a.detailWins[id] = w
+	a.post(func() {})
+	w.OnClosed(func() {
+		if a.detailWins[id] == w {
+			delete(a.detailWins, id)
+			a.post(func() {})
+		}
+	})
+}
+
+func (a *app) closeDetailWindow(id string) {
+	if w, ok := a.detailWins[id]; ok {
+		delete(a.detailWins, id)
+		if w != nil {
+			w.Close()
+		}
+	}
+}
+
+func (a *app) closeDetailWindows() {
+	for id, w := range a.detailWins {
+		delete(a.detailWins, id)
+		if w != nil {
+			w.Close()
+		}
+	}
+}
+
+func (a *app) redrawDetailWindows() {
+	for _, w := range a.detailWins {
+		if w != nil {
+			w.Update(func() {})
+		}
+	}
+}
+
+func (a *app) detailWindowView(id string) {
+	a.ensureRev()
+	applySkin()
+	ui.Effect(func() {
+		_ = skinSig.Get()
+		_ = themeModeSig.Get()
+		applySkin()
+	})
+	w := a.detailWins[id]
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
+	root.OverlayShortcut(0, ui.KeyEscape, func() {
+		if w != nil {
+			w.Close()
+		}
+	})
+	if ownControls {
+		root.OverlayShortcut(ui.Ctrl, ui.KeyQ, func() {
+			quitApp()
+		})
+	}
+	root.Children(func() {
+		c := ui.Current()
+		ui.Dynamic(func() {
+			a.trackUI()
+			winW := float32(detailWindowWidth)
+			winH := float32(detailWindowHeight)
+			if c != nil {
+				if sz := c.Size().Get(); sz.Width > 0 {
+					winW, winH = sz.Width, sz.Height
+				}
+			}
+			p := pal()
+			sc, ok := a.store.Script(id)
+			if !ok {
+				skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))).Children(func() {
+					empty("layout-grid", tr("没有这个脚本"), "")
+				})
+				return
+			}
+			title := a.scriptDisplayName(sc)
+			icName := "layout-grid"
+			if sc.IsBar() {
+				if sp, err := a.barSpecOf(sc); err == nil {
+					icName = barIconName(sp.Icon)
+				}
+			} else if meta, err := a.metaOf(sc); err == nil && meta.Icon != "" {
+				icName = meta.Icon
+			}
+
+			skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))).Children(func() {
+				bar := skinTitleBar(ui.Row().Style(s.Width(s.Fill), s.Height(titleRow), s.Align(s.Center)).DragWindow())
+				bar.Children(func() {
+					if !ownControls {
+						ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
+					}
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 14, 0, 10), s.Gap(8)).Children(func() {
+						widgetIcon(icName, 14, p.muted).Style(s.NoShrink(true))
+						ui.Text(title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Spacer()
+						if sc.IsBar() {
+							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+								a.refreshBar(id)
+							})
+						} else {
+							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+								a.refreshScript(sc)
+							})
+						}
+						toolbarIconBtn("detwin-main:"+id, "maximize-2", tr("在主窗口打开"), false, false).OnClick(func() {
+							if w != nil {
+								w.Close()
+							}
+							a.openCard(id)
+						})
+					})
+					if ownControls {
+						a.windowButtons(w)
+					}
+				})
+
+				if sc.IsBar() {
+					ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						a.barFullDetailView(id, false)
+					})
+					return
+				}
+
+				meta, metaErr := a.metaOf(sc)
+				_, vals := a.viewOf(sc.ID, meta.Dims)
+				st := &runState{err: metaErr}
+				if metaErr == nil {
+					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
+					a.watchLive(sc.ID, meta)
+				}
+				bodyW := max(winW-48, 260)
+				chartH := clampF(winH-260, 260, 480)
+				comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
+				compSpec := engine.WidgetSpec{}
+				if comp != nil {
+					compSpec = comp.Spec()
+				}
+				_, hasPB := progressBarOf(viewRes)
+				plot := !hasPB && compSpec.Capabilities.Plot
+				if !plot {
+					chartH = 300
+				}
+				scroll := ui.ScrollView().Key(fmt.Sprintf("detwin-scroll:%s", id)).TrackScroll(a.scrollState("detwin:full:" + id)).
+					Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+				scroll.Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(16, 24, 24, 24), s.Gap(gapSection)).Children(func() {
+						a.fullViewBody(sc, meta, st, bodyW, chartH, false)
+					})
+				})
+				a.handleFullViewChartKeys(root, sc, st)
+			})
+		})
+	})
+}
