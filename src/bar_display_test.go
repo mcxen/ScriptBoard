@@ -206,9 +206,10 @@ func TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening(t *testing.T) {
 	// and must paint a light frosted surface veil over a pure black backdrop.
 	resizeCalls := 0
 	view.resize = panelHeightUpdater(view.height, func(int) { resizeCalls++ })
+	vib := ui.NewSignal(runtime.GOOS != "linux")
 	tt := ui.NewTester(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0))).Children(func() {
-			host.barFlyoutView(sc.ID, view, ui.NewSignal(true))
+			host.barFlyoutView(sc.ID, view, vib)
 		})
 	}, float32(view.width), float32(view.height))
 	tt.SetDark(false)
@@ -219,6 +220,7 @@ func TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening(t *testing.T) {
 	if resizeCalls != 0 {
 		t.Fatalf("expected 0 post-open resize calls when created at measured height %d, got %d", view.height, resizeCalls)
 	}
+	vib.Set(true)
 	tt.SetVibrancy(true)
 	settle(tt)
 	settle(tt)
@@ -226,4 +228,49 @@ func TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening(t *testing.T) {
 	if px.R < 190 || px.G < 190 || px.B < 190 {
 		t.Fatalf("black backdrop bled through light vibrant flyout: pixel=%+v", px)
 	}
+
+	// Verify the non-vibrant (Linux) measurement path in an isolated host so
+	// two live testers do not ping-pong inst.SetAppearance on the same instance.
+	t.Run("non-vibrant", func(t *testing.T) {
+		nvHost := newTestApp(t)
+		nvHost.ensureRev()
+		t.Cleanup(nvHost.closeBarInstances)
+		nvSC, err := nvHost.importBarSource(src)
+		if err != nil {
+			t.Fatalf("importBarSource: %v", err)
+		}
+		nvInst, nvSP, err := nvHost.ensureBarInstance(nvSC)
+		if err != nil {
+			t.Fatalf("ensureBarInstance: %v", err)
+		}
+		if !nvInst.WaitIdle(3 * time.Second) {
+			t.Fatal("instance did not settle")
+		}
+		snap := nvInst.Snapshot()
+		nonVibTheme := barui.ThemeFor(false, false)
+		nonVibOpts := nvHost.barRenderOptions("", snap.Panel, nil)
+		nonVibOpts.Width = 312
+		nonVibOpts.Material = nvSP.Material
+		nonVibOpts.Frameless = false
+		nonVibOpts.Offline = true
+		nonVibOpts.ImageClient = nil
+		applyBarSpecBackdrop(&nonVibOpts, nvInst)
+		nonVibH := barui.MeasurePanelHeight(snap, nonVibTheme, nonVibOpts)
+		if nonVibH <= 0 {
+			t.Fatalf("non-vibrant MeasurePanelHeight = %d, want > 0", nonVibH)
+		}
+		nonVibView := barViewport{width: 312, height: nonVibH}
+		nonVibResizes := 0
+		nonVibView.resize = panelHeightUpdater(nonVibH, func(int) { nonVibResizes++ })
+		nonVibTT := ui.NewTester(func() {
+			nvHost.barFlyoutView(nvSC.ID, nonVibView, ui.NewSignal(false))
+		}, float32(nonVibView.width), float32(nonVibView.height))
+		nonVibTT.SetDark(false)
+		nonVibTT.SetVibrancy(false)
+		settle(nonVibTT)
+		settle(nonVibTT)
+		if nonVibResizes != 0 {
+			t.Fatalf("expected 0 post-open resize calls for non-vibrant height %d, got %d", nonVibH, nonVibResizes)
+		}
+	})
 }

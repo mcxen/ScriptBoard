@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.51
+
+### 简体中文
+
+- 彻底修复 Linux CI 上 `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` 的失败：移除测试中硬编码覆盖 `tt.SetVibrancy(...)` 的 `ui.NewSignal(true)`，并在独立宿主中验证 non-vibrant（Linux）测量路径同样保持零二次 resize。
+
+### English
+
+- Fixed the remaining Linux CI failure in `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening`: replaced the hardcoded `ui.NewSignal(true)` `vibOverride` that bypassed `tt.SetVibrancy(...)`, and added an isolated subtest verifying the non-vibrant (Linux) measurement path also settles with zero post-open resizes.
+
+### 日本語
+
+- Linux CI の `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening` の失敗を完全に修正しました。`tt.SetVibrancy(...)` を上書きしていた固定の `ui.NewSignal(true)` を解消し、非 vibrant（Linux）経路でも開いた後のリサイズが 0 回になることを独立サブテストで検証するようにしました。
+
+### Русский
+
+- Полностью исправлен сбой Linux CI в `TestBarFlyoutViewportMeasuresDynamicHeightBeforeOpening`: убран жёстко заданный `ui.NewSignal(true)`, который перекрывал `tt.SetVibrancy(...)`, и добавлен изолированный подтест, подтверждающий отсутствие повторного изменения размера в режиме без vibrancy (Linux).
+
 ## 0.1.50
 
 ### 简体中文
