@@ -21,6 +21,7 @@ import (
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/cmdrun"
+	"scriptboard/src/internal/fabric"
 	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/spec"
@@ -442,10 +443,29 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		if panelSize.Stable && panelSize.Height <= 0 {
 			warnings = append(warnings, "stableSize is set without preferredHeight. The menu bar defaults to 512 DIP within the height bounds.")
 		}
+		var dataFabricInfo map[string]any
+		if rep, ferr := fabric.CheckSource(sp.ID, source, true); ferr == nil && rep.HasData {
+			dataFabricInfo = map[string]any{
+				"enabled":         true,
+				"id":              rep.ID,
+				"version":         rep.Version,
+				"refs":            rep.Refs,
+				"missingHandlers": rep.MissingHandlers,
+				"warnings":        rep.Warnings,
+				"decl":            rep.Decl,
+			}
+			warnings = append(warnings, rep.Warnings...)
+		} else if ferr != nil {
+			dataFabricInfo = map[string]any{"enabled": false, "error": ferr.Error()}
+			warnings = append(warnings, "SB Data Fabric data() error: "+ferr.Error())
+		} else {
+			dataFabricInfo = map[string]any{"enabled": false}
+		}
 		payload := map[string]any{
 			"availability": barAvailability(spec.Resolve(spec.BarMeta(sp))),
 			"ok":           true,
 			"spec":         sp,
+			"dataFabric":   dataFabricInfo,
 			"warnings":     warnings,
 			"trayIcon":     trayIconInfo,
 			"panelSize":    panelSize,

@@ -76,7 +76,7 @@ func TestMCPFabricControlPlaneTools(t *testing.T) {
 		t.Fatalf("fabric_adapter_list: err=%v out=%s", err, adList)
 	}
 
-	// ReadOnly blocks pipeline_delete and fabric_adapter_delete.
+	// ReadOnly blocks pipeline_delete, fabric_adapter_delete, fabric_config_set, fabric_component_expose.
 	ro = true
 	if _, err := srv.call("pipeline_delete", json.RawMessage(`{"id":"test-filter"}`)); err == nil {
 		t.Fatalf("expected ReadOnly to block pipeline_delete")
@@ -84,7 +84,38 @@ func TestMCPFabricControlPlaneTools(t *testing.T) {
 	if _, err := srv.call("fabric_adapter_delete", json.RawMessage(`{"id":"filter-endpoint"}`)); err == nil {
 		t.Fatalf("expected ReadOnly to block fabric_adapter_delete")
 	}
+	if _, err := srv.call("fabric_config_set", json.RawMessage(`{"enabled":true}`)); err == nil {
+		t.Fatalf("expected ReadOnly to block fabric_config_set")
+	}
+	if _, err := srv.call("fabric_component_expose", json.RawMessage(`{"component":"privacy","operation":"filter"}`)); err == nil {
+		t.Fatalf("expected ReadOnly to block fabric_component_expose")
+	}
 	ro = false
+
+	// 5. fabric_guide + fabric_config_set + fabric_config_get (scoped keys & gateway config).
+	guideOut, err := srv.call("fabric_guide", nil)
+	if err != nil || !strings.Contains(guideOut, "fabric_component_expose") {
+		t.Fatalf("fabric_guide failed: err=%v out=%s", err, guideOut)
+	}
+	cfgSetOut, err := srv.call("fabric_config_set", json.RawMessage(`{
+		"enabled": true,
+		"lan": false,
+		"generateKey": true,
+		"upsertKey": {
+			"id": "home-assistant",
+			"name": "Home Assistant",
+			"scopes": ["data:read", "pipeline:run"],
+			"allowOps": ["open-slum.*"]
+		}
+	}`))
+	if err != nil || !strings.Contains(cfgSetOut, `"generatedKey": "sbfk-`) || !strings.Contains(cfgSetOut, `"generatedScopedKey": "sbfk-`) {
+		t.Fatalf("fabric_config_set failed: err=%v out=%s", err, cfgSetOut)
+	}
+	cfgGetOut, err := srv.call("fabric_config_get", nil)
+	if err != nil || !strings.Contains(cfgGetOut, `"home-assistant"`) || !strings.Contains(cfgGetOut, `"open-slum.*"`) {
+		t.Fatalf("fabric_config_get failed: err=%v out=%s", err, cfgGetOut)
+	}
+
 	if _, err := srv.call("fabric_adapter_delete", json.RawMessage(`{"id":"filter-endpoint"}`)); err != nil {
 		t.Fatalf("fabric_adapter_delete: %v", err)
 	}

@@ -495,6 +495,13 @@ func (a *app) reloadFromMCP() {
 		_ = a.credMgr.Reload()
 		a.syncDeclaredCredentials()
 	}
+	if previousSettings.Fabric.Enabled != a.set.Fabric.Enabled ||
+		previousSettings.Fabric.Port != a.set.Fabric.Port ||
+		previousSettings.Fabric.LAN != a.set.Fabric.LAN ||
+		previousSettings.Fabric.Key != a.set.Fabric.Key ||
+		len(previousSettings.Fabric.Adapters) != len(a.set.Fabric.Adapters) {
+		a.applyGateway()
+	}
 	if a.editorID != "" && !a.draftHasLocalEdits() {
 		if sc, ok := a.store.Script(a.editorID); ok {
 			a.draft = sc

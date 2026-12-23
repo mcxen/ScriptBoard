@@ -110,11 +110,155 @@ func storeInspectCache(key string, entry inspectedEntry) {
 	inspectCache[key] = entry
 }
 
+func installHeadlessBarShims(rt *moejs.Runtime) {
+	noop := rt.Function("noop", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		return moejs.Undefined(), nil
+	})
+	nullFn := rt.Function("nullFn", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		return moejs.Null(), nil
+	})
+	navStub := map[string]any{
+		"current": rt.Function("current", 0, func(r *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			return rt.FromGo(map[string]any{"route": "overview", "params": map[string]any{}})
+		}),
+		"push":  noop,
+		"pop":   noop,
+		"reset": noop,
+	}
+	_ = rt.SetGlobal("h", rt.Function("h", 2, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		return moejs.Null(), nil
+	}))
+	_ = rt.SetGlobal("$ui", map[string]any{
+		"createNav": rt.Function("createNav", 1, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+			return rt.FromGo(navStub)
+		}),
+		"topBar":     nullFn,
+		"divider":    nullFn,
+		"empty":      nullFn,
+		"skeleton":   nullFn,
+		"staleError": nullFn,
+		"iconButton": nullFn,
+		"navStack":   nullFn,
+		"hero":       nullFn,
+		"card":       nullFn,
+		"statGrid":   nullFn,
+		"rangeRow":   nullFn,
+	})
+	_ = rt.SetGlobal("$metrix", map[string]any{
+		"storage": map[string]any{
+			"get":    nullFn,
+			"set":    noop,
+			"remove": noop,
+			"clear":  noop,
+			"keys": rt.Function("keys", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+				return rt.FromGo([]any{})
+			}),
+		},
+		"cookies": map[string]any{
+			"get":   nullFn,
+			"set":   noop,
+			"clear": noop,
+			"list": rt.Function("list", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+				return rt.FromGo([]any{})
+			}),
+		},
+		"invalidate": noop,
+		"openURL":    noop,
+		"openDetail": noop,
+		"copy":       noop,
+		"log":        noop,
+		"notify":     noop,
+	})
+}
+
+// CheckReport summarizes SB Data Fabric validation of a .js or .bar source.
+type CheckReport struct {
+	HasData           bool             `json:"hasData"`
+	HasUI             bool             `json:"hasUI"`
+	ID                string           `json:"id,omitempty"`
+	Version           string           `json:"version,omitempty"`
+	Decl              *DataDecl        `json:"decl,omitempty"`
+	Refs              []string         `json:"refs,omitempty"`
+	MissingHandlers   []string         `json:"missingHandlers,omitempty"`
+	Warnings          []string         `json:"warnings,omitempty"`
+}
+
+// CheckSource validates a .js or .bar component's data() declaration and
+// verifies that every declared operation has an exported callable handler.
+func CheckSource(fallbackID, source string, isBar bool) (CheckReport, error) {
+	var (
+		decl      *DataDecl
+		hasUI     bool
+		scriptSrc string
+		err       error
+	)
+	if isBar {
+		var sp bar.Spec
+		decl, sp, err = InspectBar(source)
+		if err != nil {
+			return CheckReport{}, err
+		}
+		hasUI = true
+		scriptSrc = sp.Script
+	} else {
+		decl, hasUI, err = InspectJS(fallbackID, source)
+		if err != nil {
+			return CheckReport{}, err
+		}
+		scriptSrc = source
+	}
+	if decl == nil {
+		return CheckReport{HasData: false, HasUI: hasUI}, nil
+	}
+
+	mod, err := moejs.Compile(decl.ID+".check.js", scriptSrc)
+	if err != nil {
+		return CheckReport{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), jsInspectTimeout)
+	defer cancel()
+	rt := moejs.NewRuntime(moejs.Options{MemoryLimit: jsPureMemLimit})
+	if isBar {
+		installHeadlessBarShims(rt)
+	}
+	_ = rt.SetGlobal("log", rt.Function("log", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
+		return moejs.Undefined(), nil
+	}))
+	stop := context.AfterFunc(ctx, func() { rt.Interrupt(context.Cause(ctx)) })
+	defer stop()
+	if err := rt.Load(mod); err != nil {
+		return CheckReport{}, err
+	}
+
+	rep := CheckReport{
+		HasData: true,
+		HasUI:   hasUI,
+		ID:      decl.ID,
+		Version: decl.Version,
+		Decl:    decl,
+	}
+	for opName, opSpec := range decl.Operations {
+		rep.Refs = append(rep.Refs, CanonicalRef(decl.ID, opName, decl.Version))
+		if _, _, fnErr := resolveOperationFunc(rt, mod, opName); fnErr != nil {
+			rep.MissingHandlers = append(rep.MissingHandlers, opName)
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("operation %q is declared in data() but no callable function %q is exported", opName, opName))
+		}
+		if opSpec.OutputSchema == "" {
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("operation %q should declare outputSchema (e.g. %s.%s.v1)", opName, decl.ID, opName))
+		}
+		if opSpec.Kind == KindSource && (opSpec.Cache == nil || opSpec.Cache.TTLSeconds <= 0) {
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("source operation %q has no cache.ttlSeconds; consider setting a TTL cache to smooth upstream load", opName))
+		}
+	}
+	return rep, nil
+}
+
 func readDataDeclFromModule(mod *moejs.Module, fallbackID string, extraCreds []cred.Spec, extraPerms []string) (*DataDecl, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), jsInspectTimeout)
 	defer cancel()
 
 	rt := moejs.NewRuntime(moejs.Options{MemoryLimit: jsPureMemLimit})
+	installHeadlessBarShims(rt)
 	_ = rt.SetGlobal("log", rt.Function("log", 0, func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
 		return moejs.Undefined(), nil
 	}))
@@ -243,6 +387,9 @@ func InvokeJS(ctx context.Context, req JSInvokeRequest) (any, error) {
 		memLimit = jsPureMemLimit
 	}
 	rt := moejs.NewRuntime(moejs.Options{MemoryLimit: memLimit})
+	if req.IsBar {
+		installHeadlessBarShims(rt)
+	}
 
 	var logs []string
 	var logMu sync.Mutex

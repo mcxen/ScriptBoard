@@ -1,6 +1,6 @@
-<bar protocol-version="0" version="1.0.0" id="open-slum"
+<bar protocol-version="0" version="1.1.0" id="open-slum"
      title="Open SLUM 监控" category="network" icon="activity"
-     description="查看 Open SLUM 公开探测结果，区分已验证、受保护与异常域名。点击分组查看近 4 小时状态，支持关注分组和故障恢复提醒。第三方组件，数据来自 open-slum.org。"
+     description="查看 Open SLUM 公开探测结果，区分已验证、受保护与异常域名；同时作为 SB Data Fabric 示范组件，将原始 HTML 网页规范化为 /v1/data/open-slum/snapshot 与异常过滤 /v1/data/open-slum/issues，可桥接为内网 JSON / SSE 实时状态流。"
      homepage="https://open-slum.org/" refresh="10m" material="glass">
   <permissions>
     <network origin="https://open-slum.org" />
@@ -20,7 +20,7 @@
   <script><![CDATA[
     const HOME = "https://open-slum.org/";
     const CACHE = "slum-v1";
-    const nav = $ui.createNav("overview");
+    const nav = typeof $ui !== "undefined" && $ui && typeof $ui.createNav === "function" ? $ui.createNav("overview") : null;
     const states = {
       UP: ["已验证", "Verified", "success"],
       PROTECTED: ["受保护", "Protected", "accent"],
@@ -30,13 +30,13 @@
       COLLECTING: ["采集中", "Collecting", "textFaint"],
       UNKNOWN: ["未知", "Unknown", "textFaint"]
     };
-    let snapshot = null;
+    let currentSnapshot = null;
     let loading = false;
     let failure = "";
     let alertError = false;
     try {
       const saved = JSON.parse($metrix.storage.get(CACHE) || "null");
-      if (saved && saved.time && Array.isArray(saved.groups) && saved.groups.length) snapshot = saved;
+      if (saved && saved.time && Array.isArray(saved.groups) && saved.groups.length) currentSnapshot = saved;
     } catch (_) {}
 
     function state(value) {
@@ -134,9 +134,9 @@
         } });
         if (!response.ok) throw new Error("HTTP " + response.status);
         const next = parsePage(await response.text());
-        const previous = snapshot;
+        const previous = currentSnapshot;
         if (previous && next.time < previous.time) throw new Error("SLUM timestamp");
-        snapshot = next;
+        currentSnapshot = next;
         failure = "";
         if (!previous || next.time !== previous.time) {
           try { $metrix.storage.set(CACHE, JSON.stringify(next)); } catch (_) {}
@@ -167,12 +167,98 @@
       return pad(date.getMonth() + 1) + "/" + pad(date.getDate()) + "  " + pad(date.getHours()) + ":" + pad(date.getMinutes());
     }
 
+    function summarizeSnapshot(parsed, groupsFilter) {
+      const matched = selected(parsed, { groups: groupsFilter || "" });
+      const domains = matched.reduce((all, group) => all.concat(group.domains), []);
+      const reachableCount = domains.filter(reachable).length;
+      const issueCount = domains.filter(incident).length;
+      return {
+        source: HOME,
+        time: parsed.time,
+        updatedAt: new Date(parsed.time).toISOString(),
+        stale: stale(parsed),
+        totalGroups: matched.length,
+        totalDomains: domains.length,
+        reachableCount,
+        issueCount,
+        groups: matched
+      };
+    }
+
+    // --- SB Data Fabric 声明与操作（一份解析逻辑同时服务菜单栏 UI 与 /v1/data 网关）---
+    export function data() {
+      return {
+        id: "open-slum",
+        version: "1.1.0",
+        description: "将 Open SLUM 原始 HTML 监控网页规范化为结构化站点状态与异常告警流",
+        operations: {
+          snapshot: {
+            kind: "source",
+            description: "抓取 open-slum.org 原始 HTML 并规范化为各分组与域名状态（支持 groups 过滤）",
+            outputSchema: "slum.status.v1",
+            cache: { ttlSeconds: 600 }
+          },
+          issues: {
+            kind: "transform",
+            description: "纯函数：从 slum.status.v1 中提取 DOWN / TIMEOUT / DEGRADED 异常域名清单",
+            inputSchema: "slum.status.v1",
+            outputSchema: "slum.issues.v1"
+          }
+        }
+      };
+    }
+
+    export async function snapshot(input, context) {
+      const url = (input && input.url) || HOME;
+      const groupsFilter = (input && input.groups) || (context && context.vars && context.vars.groups) || "";
+      const response = await fetch(url, {
+        headers: {
+          Accept: "text/html",
+          "User-Agent": "Mozilla/5.0 (compatible; ScriptBoard/1.0; +https://github.com/mcxen/ScriptBoard)"
+        }
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const parsed = parsePage(await response.text());
+      return summarizeSnapshot(parsed, groupsFilter);
+    }
+
+    export function issues(input) {
+      const src = input && Array.isArray(input.groups) ? input : { time: 0, groups: [] };
+      const groupsFilter = (input && input.groupsFilter) || "";
+      const matched = selected(src, { groups: groupsFilter });
+      const items = [];
+      let totalChecked = 0;
+      for (const group of matched) {
+        const list = Array.isArray(group.domains) ? group.domains : [];
+        for (const domain of list) {
+          totalChecked++;
+          if (incident(domain)) {
+            items.push({
+              groupId: group.id,
+              groupName: group.name,
+              domain: domain.name,
+              status: domain.status,
+              history: Array.isArray(domain.history) ? domain.history : []
+            });
+          }
+        }
+      }
+      return {
+        time: src.time || 0,
+        updatedAt: src.time ? new Date(src.time).toISOString() : "",
+        totalChecked,
+        issueCount: items.length,
+        hasIssues: items.length > 0,
+        issues: items
+      };
+    }
+
     export default {
       scheduled: refresh,
       render(env) {
         const en = env.lang === "en";
         const tr = (zh, english) => en ? english : zh;
-        const groups = snapshot ? selected(snapshot, env.inputs) : [];
+        const groups = currentSnapshot ? selected(currentSnapshot, env.inputs) : [];
         const domains = groups.reduce((all, group) => all.concat(group.domains), []);
         const count = domains.filter(reachable).length;
         const issues = domains.filter(incident).length;
@@ -180,12 +266,12 @@
         const problem = env.offline ? tr("离线模式", "Offline") :
           failure === "SLUM HTML" ? tr("站点数据不完整", "Incomplete status page") :
           failure === "SLUM timestamp" ? tr("来源时间早于缓存", "Older source timestamp") :
-          failure || (snapshot && stale(snapshot) ? tr("来源超过 30 分钟未更新", "Source over 30 min old") : "");
+          failure || (currentSnapshot && stale(currentSnapshot) ? tr("来源超过 30 分钟未更新", "Source over 30 min old") : "");
         const tray = env.inputs.tray === "issues" ? String(issues) : ratio;
         const refreshNow = () => refresh(env);
-        const warning = problem && snapshot ? $ui.staleError(tr("旧数据 · ", "Stale · ") + problem) : null;
+        const warning = problem && currentSnapshot ? $ui.staleError(tr("旧数据 · ", "Stale · ") + problem) : null;
         const note = tr("受保护表示可达，内容未经验证。", "Protected sites respond, but content is unverified.");
-        const time = snapshot ? timestamp(snapshot.time) : "";
+        const time = currentSnapshot ? timestamp(currentSnapshot.time) : "";
         const summary = tr("可达域名", "Reachable") + " " + ratio + "  ·  " + tr("异常 ", "Issues ") + issues;
 
         function groupRow(group) {
@@ -213,8 +299,8 @@
           });
           if (!domains.length) {
             return { header, body: [
-              snapshot ? $ui.empty({ title: tr("没有匹配的分组", "No matching groups"),
-                subtitle: snapshot.groups.map(group => group.id).join(", ") }) :
+              currentSnapshot ? $ui.empty({ title: tr("没有匹配的分组", "No matching groups"),
+                subtitle: currentSnapshot.groups.map(group => group.id).join(", ") }) :
               problem ? $ui.empty({ title: tr("暂无监控数据", "No monitoring data"), subtitle: problem }) : $ui.skeleton("hero")
             ] };
           }

@@ -356,7 +356,8 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",
 		"cmd_save", "cmd_delete", "cmd_run", "cmd_history_clear", "cmd_style_set",
 		"cred_save", "cred_import", "cred_delete", "cred_sync_cdp", "cred_login", "cred_cancel",
-		"pipeline_save", "pipeline_delete", "fabric_adapter_save", "fabric_adapter_delete":
+		"pipeline_save", "pipeline_delete", "fabric_adapter_save", "fabric_adapter_delete",
+		"fabric_config_set", "fabric_component_expose":
 		if s.readOnly() {
 			return "", fmt.Errorf("MCP 服务器现在是只读的，不能执行 %s", name)
 		}
@@ -456,12 +457,20 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 	case "plugin_guide":
 		return Guide(), nil
 	case "script_check":
-		meta, err := plugins.CheckSource("check.js", str("source"))
+		src := str("source")
+		meta, err := plugins.CheckSource("check.js", src)
 		if err != nil {
 			return "", err
 		}
 		out, _ := json.MarshalIndent(meta, "", "  ")
-		return "脚本可以运行\n" + string(out) + "\n" + contractReport(meta) + sourceReport(meta) + iconReport(meta, dataDir) + chartReport(str("source")) + menubarReport(meta, str("source")), nil
+		fabricNote := ""
+		if rep, ferr := fabric.CheckSource("check", src, false); ferr == nil && rep.HasData {
+			fabricNote = fmt.Sprintf("数据工厂能力：%s（%s）\n", rep.ID, strings.Join(rep.Refs, ", "))
+			for _, w := range rep.Warnings {
+				fabricNote += "警告：" + w + "\n"
+			}
+		}
+		return "脚本可以运行\n" + string(out) + "\n" + fabricNote + contractReport(meta) + sourceReport(meta) + iconReport(meta, dataDir) + chartReport(src) + menubarReport(meta, src), nil
 	case "icon_catalog":
 		if str("library") == "kubai" || strings.HasPrefix(str("query"), "kubai:") {
 			return kubaiCatalog(a)

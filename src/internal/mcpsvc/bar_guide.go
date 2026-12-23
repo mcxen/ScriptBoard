@@ -327,4 +327,10 @@ Compatible cards can be pinned directly onto the desktop as a frameless, rounded
 - **Inspect & Manage Live Windows**:
   - §desktop_widget_list(onlyPinned?, id?)§ — list desktop pin states, geometry, materials (§"paper"§, §"vibrancy"§, §"glass"§), and live window bounds.
   - §desktop_widget_set(id, enabled?, width?, height?, x?, y?, resetPosition?, alwaysOnTop?, panel?, allWorkspaces?, clickThrough?, material?, opacity?, locked?, display?)§ — pin, unpin, resize, reposition, switch material/opacity, toggle click-through HUD or non-activating panel mode in real time.
+
+---
+
+## 9. SB Data Fabric (Dual UI + Data/Bridge Component)
+
+Any §.bar§ component can simultaneously act as a **SB Data Fabric** provider by exporting §data()§ and named operation functions (§source§, §transform§, §router§, §sink§, §adapter§) inside §<script>§ (see §docs/examples/open-slum.bar§). Call §fabric_guide§ for the complete contract, §fabric_check§ (or §bar_check§, which reports §dataFabric§) to validate and dry-run operations with §mockFetch§, and §fabric_component_expose§ to wire a saved component into a Pipeline and/or local/LAN JSON, polled-SSE, or media-stream bridge in one step.
 `
