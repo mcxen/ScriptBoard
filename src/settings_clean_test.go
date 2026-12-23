@@ -27,6 +27,7 @@ func TestSettingsHaveNoDeadOrRepeatedRows(t *testing.T) {
 		{"外观", []string{"外观", "风格", "明暗", "语言", "内容宽度"}},
 		{"数据", []string{"数据", "离线模式", "本地缓存"}},
 		{"数据源", []string{"数据源", "允许 exec 协议", "curl 数据源"}},
+		{"数据网关", []string{"数据网关", "开启数据网关"}},
 		{"MCP 服务器", []string{"MCP 服务器", "开启 MCP 服务器"}},
 		{"社区", []string{"社区", "社区地址"}},
 		{"关于", []string{"关于", "数据文件", "插件目录", "更新", "检查更新"}},

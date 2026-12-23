@@ -21,6 +21,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/fabric"
 	"scriptboard/src/internal/iconcat"
 	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/notify"
@@ -91,6 +92,8 @@ type Server struct {
 	// CredManager returns the app's live Keychain-backed credential manager
 	// when running inside the desktop app.
 	CredManager func() *cred.Manager
+	// FabricService optionally provides the app's live SB Data Fabric service.
+	FabricService func() *fabric.Service
 }
 
 func (s Server) readOnly() bool { return s.ReadOnly != nil && s.ReadOnly() }
@@ -352,7 +355,8 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear", "bar_inputs_set", "menubar_action", "component_notify",
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",
 		"cmd_save", "cmd_delete", "cmd_run", "cmd_history_clear", "cmd_style_set",
-		"cred_save", "cred_import", "cred_delete", "cred_sync_cdp", "cred_login", "cred_cancel":
+		"cred_save", "cred_import", "cred_delete", "cred_sync_cdp", "cred_login", "cred_cancel",
+		"pipeline_save", "pipeline_delete", "fabric_adapter_save", "fabric_adapter_delete":
 		if s.readOnly() {
 			return "", fmt.Errorf("MCP 服务器现在是只读的，不能执行 %s", name)
 		}

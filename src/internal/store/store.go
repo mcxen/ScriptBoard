@@ -149,6 +149,8 @@ type Settings struct {
 	Token    string `json:"token"`
 	// MCP is the Model Context Protocol server the app runs for assistants.
 	MCP MCPSettings `json:"mcp"`
+	// Fabric is the local SB Data Fabric & Routing Gateway (/v1/data, /v1/pipelines, /v1/chat/completions).
+	Fabric FabricSettings `json:"fabric,omitempty"`
 	// Usage holds the key and the budgets of each AI usage provider, by ID.
 	Usage map[string]UsageConfig `json:"usage"`
 	// CardSizes is the size of each home card that is not the default: 0
@@ -320,6 +322,58 @@ func (m MCPSettings) PortOrDefault() int {
 		return DefaultMCPPort
 	}
 	return m.Port
+}
+
+// DefaultFabricPort is the default TCP port of SB Data Fabric (shared with the
+// local gateway when MCP uses the default port).
+const DefaultFabricPort = DefaultMCPPort
+
+// FabricAPIKey grants scoped access to specific Data Fabric components,
+// operations, and pipelines.
+type FabricAPIKey struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name,omitempty"`
+	Key        string   `json:"key"`
+	Scopes     []string `json:"scopes,omitempty"`   // data:read, data:write, pipeline:run, openai:chat, *
+	AllowOps   []string `json:"allowOps,omitempty"` // e.g. ["token-hub-usage.*", "ai-model-gateway", "*"]
+	AllowWrite bool     `json:"allowWrite,omitempty"`
+}
+
+// FabricAdapterMount declares one pluggable protocol adapter / bridge mounted
+// onto the SB Data Fabric gateway (for example: protocol="http-json",
+// "stream-proxy", or "openai"). Adapter-specific settings stay inside Config
+// so core gateway settings remain completely domain-agnostic.
+type FabricAdapterMount struct {
+	ID       string         `json:"id"`
+	Protocol string         `json:"protocol"`           // e.g. "http-json", "stream-proxy", "openai"
+	Enabled  bool           `json:"enabled"`            // whether routes are active
+	Prefix   string         `json:"prefix,omitempty"`   // route prefix, e.g. "/v1/endpoints/mijia" or "/v1/streams/cam"
+	Pipeline string         `json:"pipeline,omitempty"` // target pipeline ID (optional)
+	Network  string         `json:"network,omitempty"`  // "loopback" (default) or "lan" (private RFC1918 LAN only)
+	Auth     string         `json:"auth,omitempty"`     // "key" (default) or "none" (explicit opt-in for local/LAN bridges)
+	Config   map[string]any `json:"config,omitempty"`   // adapter-specific configuration
+}
+
+// FabricSettings configures the local SB Data Fabric & Routing Gateway.
+// It listens on 127.0.0.1 by default and requires explicit API keys.
+type FabricSettings struct {
+	Enabled        bool                 `json:"enabled"`
+	Key            string               `json:"key,omitempty"`            // primary data-plane key (sbfk-...)
+	Keys           []FabricAPIKey       `json:"keys,omitempty"`           // additional scoped API keys
+	Port           int                  `json:"port,omitempty"`           // 0 shares DefaultFabricPort (47831)
+	LAN            bool                 `json:"lan,omitempty"`            // false = 127.0.0.1 only
+	AllowWrite     bool                 `json:"allowWrite,omitempty"`     // allow write/sink operations on primary key
+	PublicURL      string               `json:"publicURL,omitempty"`      // optional external URL for copyable snippets
+	MaxConcurrency int                  `json:"maxConcurrency,omitempty"` // 0 defaults to 16
+	Adapters       []FabricAdapterMount `json:"adapters,omitempty"`       // pluggable protocol adapter mounts
+}
+
+// PortOrDefault returns the TCP port the Data Fabric gateway listens on.
+func (f FabricSettings) PortOrDefault() int {
+	if f.Port == 0 {
+		return DefaultFabricPort
+	}
+	return f.Port
 }
 
 type file struct {

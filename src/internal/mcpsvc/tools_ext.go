@@ -148,6 +148,7 @@ func extraTools() []Tool {
 	base = append(base, feedTools()...)
 	base = append(base, commandTools()...)
 	base = append(base, credTools()...)
+	base = append(base, fabricTools()...)
 	return base
 }
 
@@ -907,6 +908,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		return out, true, err
 	}
 	if out, handled, err := s.callCredCtx(ctx, name, a); handled {
+		return out, true, err
+	}
+	if out, handled, err := s.callFabricCtx(ctx, name, a); handled {
 		return out, true, err
 	}
 	return "", false, nil

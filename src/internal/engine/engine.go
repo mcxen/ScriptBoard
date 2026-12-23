@@ -937,7 +937,27 @@ func CompileLang(name, source, lang string) (*Script, error) {
 	var meta Meta
 	arg, _ := json.Marshal(map[string]string{"lang": lang})
 	if _, err := s.invoke(context.Background(), "meta", string(arg), &meta); err != nil {
-		return nil, fmt.Errorf("meta(): %w", err)
+		// Support data-only SB Data Fabric components that export data() without UI meta().
+		if _, dataHookErr := mod.Hook("data"); dataHookErr == nil {
+			var decl struct {
+				ID          string      `json:"id"`
+				Version     string      `json:"version"`
+				Description string      `json:"description"`
+				Credentials []cred.Spec `json:"credentials"`
+			}
+			if _, derr := s.invoke(context.Background(), "data", "{}", &decl); derr == nil && strings.TrimSpace(decl.ID) != "" {
+				meta = Meta{
+					Name:        decl.ID,
+					Version:     decl.Version,
+					Description: decl.Description,
+					Credentials: decl.Credentials,
+				}
+				err = nil
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("meta(): %w", err)
+		}
 	}
 	s.Meta = meta
 	if cacheable {
@@ -954,6 +974,12 @@ func CompileLang(name, source, lang string) (*Script, error) {
 // HasRender reports whether the script exports render.
 func (s *Script) HasRender() bool {
 	_, err := s.mod.Hook("render")
+	return err == nil
+}
+
+// HasData reports whether the script exports a SB Data Fabric data() declaration.
+func (s *Script) HasData() bool {
+	_, err := s.mod.Hook("data")
 	return err == nil
 }
 

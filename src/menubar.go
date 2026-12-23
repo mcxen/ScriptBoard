@@ -688,6 +688,8 @@ func (a *app) keepRunning(w *mygo.Window) {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.mcp.stop()
+		a.fabricSrv.stop()
 		a.destroyAppTray()
 		a.closeDetailWindows()
 		a.closeBarInstances()

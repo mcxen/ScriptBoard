@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -21,7 +20,6 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
-	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/mcpsvc"
 	"scriptboard/src/internal/notify"
 	"scriptboard/src/internal/store"
@@ -57,50 +55,9 @@ func (r *mcpRunner) status(m store.MCPSettings) string {
 }
 
 // apply makes the server match the settings: stopped when off, else
-// listening.
+// listening (sharing the unified gateway with SB Data Fabric when on the same port).
 func (a *app) applyMCP() {
-	r := &a.mcp
-	r.stop()
-	m := a.store.Settings().MCP
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.err = ""
-	if !m.Enabled {
-		return
-	}
-	if m.Key == "" {
-		r.err = tr("还没有密钥")
-		return
-	}
-	port := strconv.Itoa(m.PortOrDefault())
-	host := "127.0.0.1"
-	if m.LAN {
-		host = ""
-	}
-	ln, err := net.Listen("tcp", net.JoinHostPort(host, port))
-	if err != nil {
-		r.err = err.Error()
-		return
-	}
-	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcpsvc.Server{
-		DataDir:             a.dataDir,
-		ReadOnly:            func() bool { return a.store.Settings().MCP.ReadOnly },
-		Displays:            a.mcpDisplays,
-		MenuBarSnapshot:     a.mcpMenuBarSnapshot,
-		LiveBar:             a.mcpLiveBar,
-		NotifyComponent:     a.mcpNotifyComponent,
-		DesktopWidgetStatus: a.desktopWidgetStatusMap,
-		CredManager:         func() *cred.Manager { return a.credMgr },
-		OnChange:            func() { a.post(a.reloadFromMCP) },
-	}.HTTPHandler(m.Key))
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("scriptboard: mcp: %v", err)
-		}
-	}()
-	r.srv, r.port = srv, port
+	a.applyGateway()
 }
 
 func (r *mcpRunner) stop() {

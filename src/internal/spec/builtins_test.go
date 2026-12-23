@@ -60,6 +60,7 @@ func TestBuiltinNeedsMatchTheirUse(t *testing.T) {
 		"gold-kv": true, "aqi-neon": true,
 		"year-countdown": false, "world-clock": false,
 		"ip-dashboard": true,
+		"token-hub-usage": true,
 	}
 	for _, b := range engine.Builtins() {
 		s, err := engine.Compile(b.ID+".js", b.Source)

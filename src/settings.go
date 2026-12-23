@@ -28,6 +28,7 @@ var settingsTabs = []settingsTabItem{
 	{key: "appearance", icon: "sun", label: "外观"},
 	{key: "data", icon: "file-spreadsheet", label: "数据"},
 	{key: "feeds", icon: "globe", label: "数据源"},
+	{key: "fabric", icon: "server", label: "数据网关"},
 	{key: "mcp", icon: "bot", label: "MCP 服务器"},
 	{key: "community", icon: "users", label: "社区"},
 	{key: "about", icon: "info", label: "关于"},
@@ -349,6 +350,9 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				})
 			}},
 		)
+
+	case "fabric":
+		a.fabricGroups(compact, groupTitled)
 
 	case "mcp":
 		a.mcpGroups(compact, groupTitled)

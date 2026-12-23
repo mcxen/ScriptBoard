@@ -32,6 +32,7 @@ import (
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/fabric"
 	"scriptboard/src/internal/feed"
 	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
@@ -214,6 +215,12 @@ type app struct {
 	mcpPort   string
 	mcpPublic string
 	mcpNote   string
+
+	// SB Data Fabric local data plane & routing gateway.
+	fabricSvc  *fabric.Service
+	fabricSrv  fabricRunner
+	fabricPort string
+	fabricNote string
 
 	// Data sources: the samples of each source, the runner that takes them and
 	// the form that adds a source.

@@ -76,14 +76,14 @@ func PluginDir(dataDir string) string { return filepath.Join(dataDir, "plugins")
 func IconDir(dataDir string) string { return filepath.Join(dataDir, "icons") }
 
 // CheckSource compiles a script and reads its meta. A script that does not
-// compile, or does not export meta() and render(), is refused.
+// compile, or exports neither render() nor SB Data Fabric data(), is refused.
 func CheckSource(name, source string) (engine.Meta, error) {
 	s, err := engine.Compile(name, source)
 	if err != nil {
 		return engine.Meta{}, err
 	}
-	if !s.HasRender() {
-		return engine.Meta{}, errors.New("脚本需要导出 render(ctx)")
+	if !s.HasRender() && !s.HasData() {
+		return engine.Meta{}, errors.New("脚本需要导出 render(ctx) 或 data()")
 	}
 	return s.Meta, nil
 }

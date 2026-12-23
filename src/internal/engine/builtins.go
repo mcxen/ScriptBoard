@@ -19,13 +19,14 @@ type Builtin struct {
 }
 
 var optionalBuiltins = map[string]bool{
-	"world-clock":    true,
-	"year-countdown": true,
-	"bing":           true,
-	"aqi-neon":       true,
-	"gold-kv":        true,
-	"hs300":          true,
-	"btc":            true,
+	"world-clock":     true,
+	"year-countdown":  true,
+	"bing":            true,
+	"aqi-neon":        true,
+	"gold-kv":         true,
+	"hs300":           true,
+	"btc":             true,
+	"token-hub-usage": true,
 }
 
 // Builtins returns the scripts bundled with the app, in a fixed order.
@@ -34,7 +35,7 @@ func Builtins() []Builtin {
 		"weight", "cal", "world-clock", "year-countdown",
 		"fx", "bing", "weather", "aqi-neon",
 		"gold-kv", "goldk", "hs300", "btc",
-		"ip-dashboard",
+		"ip-dashboard", "token-hub-usage",
 	}
 	out := make([]Builtin, 0, len(order))
 	for _, id := range order {
