@@ -1,0 +1,118 @@
+<bar protocol-version="0"
+     version="1.0.0"
+     id="rail-demo"
+     title="扫街美食榜"
+     category="productivity"
+     icon="compass"
+     description="CategoryRail + CardRail 分类栏与内容区双向联动示例（虚构城市美食榜单）。"
+     surfaces="panel,detail"
+     detail-layout="full"
+     material="glass">
+  <script><![CDATA[
+    let picked = "";
+
+    const art = (c1, c2, shape) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220">` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>` +
+      `<rect width="320" height="220" fill="url(#g)"/>` +
+      `<circle cx="268" cy="44" r="56" fill="#fff" fill-opacity="0.14"/>` +
+      `<circle cx="52" cy="192" r="72" fill="#000" fill-opacity="0.14"/>` +
+      `${shape}</svg>`
+    );
+
+    const bowl = `<path d="M96 122h128a56 56 0 0 1-128 0Z" fill="#fff" fill-opacity="0.86"/><path d="M126 98c0-14 14-14 14-28M160 94c0-14 14-14 14-28M194 98c0-14 14-14 14-28" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" stroke-opacity="0.72"/>`;
+    const street = `<rect x="44" y="102" width="52" height="84" rx="8" fill="#fff" fill-opacity="0.22"/><rect x="110" y="76" width="68" height="110" rx="8" fill="#fff" fill-opacity="0.32"/><rect x="192" y="92" width="84" height="94" rx="8" fill="#fff" fill-opacity="0.24"/><circle cx="144" cy="116" r="14" fill="#fff" fill-opacity="0.75"/>`;
+    const flame = `<path d="M160 54c24 28 38 48 38 74a38 38 0 1 1-76 0c0-22 14-42 38-74Z" fill="#fff" fill-opacity="0.82"/><circle cx="160" cy="138" r="16" fill="#000" fill-opacity="0.16"/>`;
+    const cup = `<rect x="108" y="88" width="90" height="72" rx="14" fill="#fff" fill-opacity="0.85"/><path d="M198 104h18a16 16 0 0 1 0 32h-18" stroke="#fff" stroke-width="8" fill="none" stroke-opacity="0.8"/>`;
+
+    const CATEGORIES = [
+      { id: "city", label: "全城", subtitle: "2026" },
+      { id: "square", label: "扫街广场", badge: "热", badgeTone: "warning" },
+      { id: "champion", label: "状元榜", subtitle: "心选好店", group: "精选榜单" },
+      { id: "must-eat", label: "必吃美食", badge: "新", badgeTone: "success", group: "精选榜单" },
+      { id: "must-visit", label: "必去街区", group: "精选榜单" },
+      { id: "late-night", label: "夜宵江湖", subtitle: "22点后", group: "此刻宜享" },
+      { id: "coffee", label: "口碑茶咖", group: "此刻宜享" }
+    ];
+
+    const LOCAL_DISHES = [
+      { id: "d1", rank: "01", title: "阿婆砂锅煲仔饭", subtitle: "粤式煲仔 · 4.9分", meta: "4.6万人收藏 · ¥58/人", badge: "老字号", badgeTone: "warning", thumb: art("#C85A32", "#E89B4C", bowl) },
+      { id: "d2", rank: "02", title: "椒麻鱼头老馆", subtitle: "川湘江湖菜 · 4.8分", meta: "3.9万人收藏 · ¥112/人", thumb: art("#B63E3E", "#DF7A57", flame) },
+      { id: "d3", rank: "03", title: "巷口现炸糖油粑粑", subtitle: "传统小吃 · 4.9分", meta: "3.1万人收藏 · ¥18/人", thumb: art("#C97B2E", "#E6B655", bowl) },
+      { id: "d4", rank: "04", title: "明火炭烤生蚝档", subtitle: "海鲜烧烤 · 4.7分", meta: "2.7万人收藏 · ¥96/人", thumb: art("#2E5C7E", "#5A92A8", flame) },
+      { id: "d5", rank: "05", title: "清汤牛肉手工面", subtitle: "西北面馆 · 4.8分", meta: "2.4万人收藏 · ¥34/人", thumb: art("#8C5430", "#C88A56", bowl) },
+      { id: "d6", rank: "06", title: "南门手工鲜肉馄饨", subtitle: "早餐必吃 · 4.8分", meta: "1.9万人收藏 · ¥22/人", thumb: art("#457463", "#7BA895", bowl) }
+    ];
+
+    const HOT_STREETS = [
+      { id: "s1", rank: "TOP 1", title: "东门烟火老街", subtitle: "百米骑楼 · 夜市直通凌晨", footer: "86家上榜 · 人均¥62", badge: "人气飙升", src: art("#23537A", "#4C8DAE", street) },
+      { id: "s2", rank: "TOP 2", title: "河畔灯火美食巷", subtitle: "临水宵夜 · 本地人聚集", footer: "64家上榜 · 人均¥88", src: art("#5B4B8A", "#9B7EBD", street) },
+      { id: "s3", rank: "TOP 3", title: "西仓创意咖啡里", subtitle: "独立烘焙 · 工业风院落", footer: "52家上榜 · 人均¥46", src: art("#3D6E5C", "#78A994", cup) },
+      { id: "s4", rank: "TOP 4", title: "南湖早茶骑楼群", subtitle: "广式点心 · 手推车茶楼", footer: "41家上榜 · 人均¥78", src: art("#9A5B32", "#D4955E", bowl) }
+    ];
+
+    const RIGHT_NOW = [
+      { id: "o1", overlayTitle: "96%", overlaySubtitle: "本地食客复购", title: "炭炉牛杂老铺", tags: ["老字号", "排队王", "暖胃"], badge: "此刻排队少", src: art("#9E3B33", "#D97B48", flame) },
+      { id: "o2", overlayTitle: "94%", overlaySubtitle: "回头客推荐", title: "松茸土鸡菌汤锅", tags: ["鲜掉眉", "聚餐首选"], src: art("#3F6D5B", "#78A88F", bowl) },
+      { id: "o3", overlayTitle: "92%", overlaySubtitle: "深夜打卡率", title: "铁板炒粉大排档", tags: ["烟火气", "人均35"], src: art("#2C4870", "#5C7EA8", street) },
+      { id: "o4", overlayTitle: "90%", overlaySubtitle: "甜品控好评", title: "现烤开心果巴斯克", tags: ["下午茶", "出片"], src: art("#7C4E6F", "#BA82A8", cup) }
+    ];
+
+    const MUST_EAT = [
+      { id: "m1", rank: "01", title: "老陈记蟹黄拌面", subtitle: "本帮面馆 · 4.9分", meta: "2.8万人收藏 · ¥68/人", thumb: art("#C46A2B", "#E6A650", bowl) },
+      { id: "m2", rank: "02", title: "桂花酒酿小圆子", subtitle: "古法甜品 · 4.8分", meta: "2.2万人收藏 · ¥24/人", thumb: art("#8E5978", "#C88EAE", cup) },
+      { id: "m3", rank: "03", title: "现切潮汕吊龙火锅", subtitle: "牛肉火锅 · 4.9分", meta: "3.5万人收藏 · ¥125/人", thumb: art("#A83D3B", "#D87368", flame) },
+      { id: "m4", rank: "04", title: "黑松露烤鸭小馆", subtitle: "创意融合 · 4.7分", meta: "1.6万人收藏 · ¥148/人", thumb: art("#525866", "#8B93A6", bowl) }
+    ];
+
+    const SPOTS = [
+      { id: "v1", title: "钟楼古城墙步道", subtitle: "黄昏漫步 · 顺路吃遍鼓楼", footer: "距美食街 320m", badge: "日落推荐", src: art("#324E7B", "#6B8EBF", street) },
+      { id: "v2", title: "滨江美术馆栈道", subtitle: "看展 + 沿江手冲咖啡", footer: "距咖啡里 180m", src: art("#2E6B6B", "#65A6A6", street) },
+      { id: "v3", title: "梧桐旧厂文创园", subtitle: "复古市集 · 周末限定摊位", footer: "距老街 500m", src: art("#7B5238", "#BA8863", street) }
+    ];
+
+    const LATE_NIGHT = [
+      { id: "n1", overlayTitle: "02:00", overlaySubtitle: "凌晨仍热火朝天", title: "东北泥炉炭烤", tags: ["炭火现烤", "微醺"], src: art("#6B2D38", "#B8534B", flame) },
+      { id: "n2", overlayTitle: "95%", overlaySubtitle: "宵夜好评率", title: "现熬潮汕砂锅粥", tags: ["生滚海鲜", "暖胃"], src: art("#2B4C65", "#5683A1", bowl) },
+      { id: "n3", overlayTitle: "91%", overlaySubtitle: "好友聚会首选", title: "精酿小酒馆 Taproom", tags: ["16款生啤", "驻唱"], src: art("#3B3F6E", "#6F74B2", cup) }
+    ];
+
+    const COFFEE = [
+      { id: "c1", title: "山野烘焙实验室", subtitle: "浅烘耶加雪菲 · 每日现烘", footer: "4.9分 · ¥36/杯", badge: "烘焙冠军", src: art("#5C4332", "#9A745A", cup) },
+      { id: "c2", title: "青苔宋式点茶馆", subtitle: "手打抹茶 · 窗边庭院", footer: "4.8分 · ¥52/人", src: art("#3A5F4B", "#6E9E82", cup) },
+      { id: "c3", title: "阁楼书店咖啡", subtitle: "安静办公 · 肉桂卷现烤", footer: "4.8分 · ¥38/人", src: art("#48556B", "#7E8FA8", cup) }
+    ];
+
+    const onPick = id => { picked = id; $metrix.invalidate(); };
+
+    export default {
+      render() {
+        return {
+          tray: { title: "扫街榜", icon: "lucide:compass" },
+          panel: h("Column", { preferredWidth: 300, padding: [10, 16, 16, 16], gap: 10 },
+            $ui.topBar({ icon: "compass", title: "扫街美食榜", badge: "2026", badgeTone: "warning" }),
+            $ui.divider(),
+            $ui.list(LOCAL_DISHES.slice(0, 3), { density: "compact", dividers: true }),
+            h("Button", { variant: "primary", fillWidth: true, onClick: () => $metrix.openDetail() }, "打开完整扫街榜")
+          ),
+          detail: $ui.categoryRail({
+            key: "street-food-rail",
+            accentColor: "warning",
+            railWidth: 138,
+            collapseWidth: 640,
+            categories: CATEGORIES,
+            sections: [
+              { id: "city", title: "当地特色菜", subtitle: picked ? `当前选中：${picked}` : "本地食客年度票选 · 横滑查看更多", badge: "2026 必吃", content: $ui.cardRail(LOCAL_DISHES, { key: "r-local", variant: "rank", rows: 3, selected: picked, onSelect: onPick }) },
+              { id: "square", title: "热门聚集地", subtitle: "高人气烟火街区与夜市动线", badge: "全城热榜", content: $ui.cardRail(HOT_STREETS, { key: "r-street", variant: "image", aspectRatio: "16:10", selected: picked, onSelect: onPick }) },
+              { id: "champion", title: "此刻宜享", subtitle: "本地人高复购口碑小店", badge: "状元心选", content: $ui.cardRail(RIGHT_NOW, { key: "r-now", variant: "overlay", aspectRatio: "4:3", selected: picked, onSelect: onPick }) },
+              { id: "must-eat", title: "烟火必吃榜", subtitle: "街头老字号与隐藏口碑馆", content: $ui.cardRail(MUST_EAT, { key: "r-must", variant: "rank", rows: 2, selected: picked, onSelect: onPick }) },
+              { id: "must-visit", title: "城市漫游地", subtitle: "逛吃两不误的步行地标", content: $ui.cardRail(SPOTS, { key: "r-spot", variant: "image", aspectRatio: "16:10", selected: picked, onSelect: onPick }) },
+              { id: "late-night", title: "夜宵江湖", subtitle: "22:00 后依旧热火朝天", content: $ui.cardRail(LATE_NIGHT, { key: "r-night", variant: "overlay", aspectRatio: "4:3", selected: picked, onSelect: onPick }) },
+              { id: "coffee", title: "口碑茶咖", subtitle: "独立烘焙与午后慢时光", content: $ui.cardRail(COFFEE, { key: "r-coffee", variant: "image", aspectRatio: "16:10", selected: picked, onSelect: onPick }) }
+            ]
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>

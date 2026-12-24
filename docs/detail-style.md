@@ -61,6 +61,8 @@ Detail 渲染层与主应用 Paper & Ink 视觉体系（`src/skin.go`）统一�
 
 **响应式断点默认值**：
 - `Split` 折叠宽度：`680` DIP（手机宽度 `390` 自动折叠为单栏）
+- `CategoryRail` 侧栏默认宽度：`136` DIP（`88..280`），折叠宽度：`640` DIP（`< 640` 自动折叠为顶部横向分类胶囊条）
+- `CardRail` 下一张露出提示宽度（`peek`）：`28` DIP（`0..120`），卡宽范围 `100..520` DIP
 - `Gallery` 网格最小列宽：`160` DIP（指定 `columns` 时允许降到 `112` DIP 后自动减列，窄屏不溢出）
 - `CardGrid` 最小列宽：`200` DIP（窄屏自动折叠为单列）
 
@@ -112,6 +114,8 @@ Detail 渲染层与主应用 Paper & Ink 视觉体系（`src/skin.go`）统一�
 | `List` | `$ui.list(items, props)` | `key`, `items: [{ id?, title, subtitle?, description?, icon?, thumb?, dot?, trailing?/value?, meta?, badge?, badgeTone?, chevron?, active?, disabled? }]`, `density`(`compact\|standard\|comfortable`), `dividers`(true), `bordered`(false), `selected`, `chevron`, `thumbSize`, `thumbAspect`(`1:1`), `emptyTitle`, `emptyIcon`, `auth` | `onSelect(id)` | 平台负责行高、分割线、hover/pressed/选中高亮与窄屏省略；空数组自动渲染 `EmptyState` |
 | `CollectionView` | `$ui.collectionView(opts)` | `key`, `title`, `subtitle`, `showCount`(true), `view`(`grid\|list`), `defaultView`(`grid`), `views`, `items`, `selected`, `defaultSelected`, `grid: { columns, minColumnWidth, aspectRatio, gap, radius, fit, lightbox, showCaption, card }`, `list: { density, dividers, bordered, thumbSize, thumbAspect, chevron }`, `height`/`maxHeight`/`fillHeight`/`scrollable`, `loading`, `emptyTitle` | `onViewChange(view)`, `onSelect(id)` | 同一份数据或两个子视图在网格/列表之间一键切换；内置分段切换栏，切换时保持滚动位置与选中状态（详见第 3.2.1 节） |
 | `CardGrid` | `$ui.cardGrid(items, props)` | `key`, `items: [{ id?, title, subtitle?, value?, unit?, delta?, deltaTone?, badge?, icon?, thumb?, description?, footer?, tone?, disabled? }]` 或自定义 `children`, `columns`(`1..6`), `minColumnWidth`(200), `gap`(`none\|xs\|sm\|md\|lg` 或数值), `variant`(`card\|subtle\|outlined`), `radius`(12), `selected` | `onSelect(id)` | 按容器宽度自动计算列数并在窄屏折叠，等宽对齐无溢出 |
+| `CategoryRail` | `$ui.categoryRail(opts)` | `key`, `categories: [str \| { id, label, badge?, badgeTone?, subtitle?, icon?, group?, disabled? }]`, `sections: [{ id, title, subtitle?, badge?, badgeTone?, content? }]`, `activeCategory`/`selected`/`value`, `defaultCategory`/`defaultSelected`, `layout`(`full\|split\|centered`, 默认 `full`), `railWidth`(136, `88..280`), `collapseWidth`(640, `360..1200`), `accentColor`(`accent`), `scrollSpy`(true), `defaultCollapsedGroups`, `sectionGap`(20) | `onSelect(categoryId)` | 左侧分类栏 + 右侧分段内容区双向联动：点左定位右、滚右高亮左（scroll-spy）、支持分组折叠，窄屏（`< collapseWidth`）自动折叠为顶部横向滚动胶囊条；选中态可平台托管或组件受控 |
+| `CardRail` | `$ui.cardRail` / `$ui.hScroll` | `key`, `variant`(`image\|rank\|overlay`), `items: [{ id?, title, subtitle?, footer?, meta?, src?/thumb?/image?, rank?, badge?, badgeTone?, trailing?/value?, overlayTitle?/percent?, overlaySubtitle?, tags?: string[], active?, disabled? }]` 或自定义 `children`, `cardWidth`(`100..520`), `peek`(28, `0..120`), `gap`(`none\|xs\|sm\|md\|lg` 或数值), `aspectRatio`(`4:3`), `rows`(`1..5`, `rank` 堆叠行数), `radius`(12), `selected`, `auth` | `onSelect(id)` | 横向滚动卡片行，自动按容器宽度计算卡宽并在右侧露出下一张一角（`peek`）提示可滑；支持排行榜卡（`rank`）、图片卡（`image`）与叠字百分比卡（`overlay`）三种变体 |
 | `Column` / `Row` / `Box` | `h(...)` / `$ui.card` | `gap`, `padding`, `fillWidth`, `fillHeight`, `maxWidth`, `wrap`, `alignItems`, `justify`, `background`, `radius`, `borderWidth`, `borderColor` | `onClick()` | 窄屏多列容器请设置 `wrap: true` 与子项 `minWidth` |
 | `Scroll` | `h("Scroll", ...)` | `key`, `fillWidth`, `fillHeight` | — | 按 `key` 保持滚动位置；`Split` 左右两栏建议各自包裹 `Scroll` |
 | `Divider` / `Spacer` | `$ui.divider()` / `$ui.spacer()` | `color` (`Divider`) | — | `1px` 语义分割线 / 弹性占位 |
@@ -179,7 +183,50 @@ $ui.collectionView({
 })
 ```
 
-#### 3.2.2 常用布局节点示例片段
+#### 3.2.2 `CategoryRail` + `CardRail` 分类栏联动布局
+
+`CategoryRail` 抽象了类似榜单/目录页的「左侧分类导航栏 + 右侧分段内容区」双向联动模式：
+
+- **双向联动机制**：
+  - **点击定位**：点击左侧分类项（或窄屏顶部胶囊），平台根据各分段实测高度计算目标纵向偏移量，调用内容区 `ScrollState.ScrollTo` 定位到对应段，并在滚动动画期间短暂加锁，避免 scroll-spy 闪回中间分段。
+  - **滚动联动（scroll-spy）**：通过响应式 `ui.Effect` 订阅右侧 `ScrollState.Y()` 与各分段尺寸，内容区滚动越过阈值（`DetailRailSpyThreshold = 36` DIP，或在触底时自动落到末尾段）即自动切换左侧高亮并确保高亮项在分类栏内可见。
+- **平台托管 vs 组件受控**：省略 `activeCategory` 时由平台自动托管选中态（按 `key` 持久化），无需脚本维护选中状态；显式传入 `activeCategory` + `onSelect` 时可由组件受控管理。
+- **窄屏折叠**：视口宽度 `< collapseWidth`（默认 `640` DIP）时，左侧竖排栏自动折叠为顶部可横向滚动的分类胶囊条，仍保留点击定位与 scroll-spy 双向联动，不发生横向溢出。
+- **横向卡片行（`CardRail` / `$ui.hScroll`）**：内置三种常用卡片变体，并自动按容器宽度与 `peek`（默认 `28` DIP）计算卡宽，让下一张露出一角提示可横向滑动：
+  - `variant: "rank"`：排行榜卡，支持 `rows: 1..5` 将多条排名（`01`/`02`/`03` 角标 + 缩略图 + 名称 + 评分/收藏数）堆叠为单列卡片。
+  - `variant: "image"`：图片卡（封面图 + 可选角标 + 名称 + 副标题 + 脚注/入选数）。
+  - `variant: "overlay"`：叠字图卡（封面图 + 深色渐变蒙层 + 叠加大字指标/百分比与小字说明 + 名称 + 标签行 `tags`）。
+
+```js
+$ui.categoryRail({
+  key: "food-guide",
+  accentColor: "warning",
+  categories: [
+    { id: "city", label: "全城", subtitle: "2026" },
+    { id: "square", label: "扫街广场", badge: "热", badgeTone: "warning" },
+    { id: "top", label: "状元榜", subtitle: "心选好店", group: "精选榜单" }
+  ],
+  sections: [
+    {
+      id: "city",
+      title: "当地特色菜",
+      content: $ui.cardRail(rankItems, { variant: "rank", rows: 3, onSelect })
+    },
+    {
+      id: "square",
+      title: "热门聚集地",
+      content: $ui.cardRail(streetItems, { variant: "image", aspectRatio: "16:10", onSelect })
+    },
+    {
+      id: "top",
+      title: "此刻宜享",
+      content: $ui.cardRail(statItems, { variant: "overlay", aspectRatio: "4:3", onSelect })
+    }
+  ]
+})
+```
+
+#### 3.2.3 常用布局节点示例片段
 
 ```js
 // 1. 响应式图片网格（自动断点列数 + 16:9 裁剪 + 灯箱 + 加载/失败占位）
@@ -256,4 +303,4 @@ options: [
 | `bar_detail_snapshot` | 读取已保存或运行中组件的当前 Detail 快照（含 VDOM 树、可见文本、`detailActions`、`surfaces`、`validation`） | `id`, `lang`, `theme`, `includeTree` |
 | `bar_preview` | 也支持 `surface: "detail"`（与 `panel` / `card` 统一入口） | `surface: "panel" \| "card" \| "detail"` |
 
-参考可运行示例：[detail-controls-demo.bar](examples/detail-controls-demo.bar) · [anime-trending.bar](examples/anime-trending.bar)（`CollectionView` 网格/列表切换 + `List` + `CardGrid` + `KeyValue`）
+参考可运行示例：[detail-controls-demo.bar](examples/detail-controls-demo.bar) · [anime-trending.bar](examples/anime-trending.bar)（`CollectionView` 网格/列表切换 + `List` + `CardGrid` + `KeyValue`） · [rail-demo.bar](examples/rail-demo.bar)（`CategoryRail` 分类栏双向联动 + `CardRail` 三种横向卡片变体）

@@ -1012,6 +1012,11 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 					addErr("invalid_prop_type", path, n.Type, "CategoryRail scrollSpy must be a boolean")
 				}
 			}
+			if rawCG, exists := props["defaultCollapsedGroups"]; exists && rawCG != nil {
+				if _, ok := rawCG.([]any); !ok {
+					addErr("invalid_prop_type", path, n.Type, "CategoryRail defaultCollapsedGroups must be an array of group names")
+				}
+			}
 
 		case "CardRail":
 			hasItems := props["items"] != nil

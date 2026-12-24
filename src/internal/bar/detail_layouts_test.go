@@ -26,12 +26,18 @@ func TestDetailLayoutSchemaCatalogIncludesNewNodes(t *testing.T) {
 	for _, s := range schemas {
 		byType[s.Type] = s
 	}
-	for _, typ := range []string{"Gallery", "List", "CollectionView", "CardGrid", "KeyValue", "EmptyState", "Skeleton"} {
+	for _, typ := range []string{"Gallery", "List", "CollectionView", "CardGrid", "CategoryRail", "CardRail", "KeyValue", "EmptyState", "Skeleton"} {
 		if _, exists := byType[typ]; !exists {
 			t.Fatalf("DetailNodeSchemas missing node %q", typ)
 		}
 		if !IsKnownNodeType(typ) {
 			t.Fatalf("IsKnownNodeType(%q) = false", typ)
+		}
+	}
+	bp, _ := tokens["breakpoints"].(map[string]float32)
+	for _, wantBP := range []string{"railWidth", "railCollapse", "cardRailPeek"} {
+		if _, ok := bp[wantBP]; !ok {
+			t.Fatalf("breakpoints token missing %q: %+v", wantBP, bp)
 		}
 	}
 
@@ -183,6 +189,62 @@ func TestDetailLayoutValidationRejectsInvalidParams(t *testing.T) {
 			t.Fatalf("expected >= 10 errors, got %d: %+v", len(res.Errors), res.Errors)
 		}
 	})
+
+	t.Run("CategoryRail and CardRail invalid params", func(t *testing.T) {
+		root := &Node{
+			Type: "CategoryRail",
+			Props: map[string]any{
+				"categories": []any{
+					map[string]any{"id": "a", "label": "A"},
+					map[string]any{"id": "a", "label": "Dup"},
+					map[string]any{"id": "off", "label": "Off", "disabled": true},
+				},
+				"sections": []any{
+					map[string]any{"id": "a", "title": "Sec A"},
+					map[string]any{"id": "ghost", "title": "Ghost"},
+				},
+				"activeCategory":         "nonexistent",
+				"defaultCategory":        "off",
+				"layout":                 "masonry",
+				"railWidth":              int64(40),
+				"collapseWidth":          int64(200),
+				"sectionGap":             "giant",
+				"scrollSpy":              "yes",
+				"defaultCollapsedGroups": "not-an-array",
+			},
+			Children: []*Node{
+				{
+					Type: "CardRail",
+					Props: map[string]any{
+						"variant":     "carousel",
+						"cardWidth":   int64(40),
+						"peek":        int64(200),
+						"gap":         "xl",
+						"aspectRatio": "bad",
+						"rows":        int64(9),
+						"radius":      int64(80),
+						"selected":    "missing-card",
+						"items": []any{
+							map[string]any{"id": "x", "title": "X"},
+							map[string]any{"id": "x", "title": "Dup X"},
+						},
+					},
+				},
+			},
+		}
+		res := ValidateNodeTree(root, "detail")
+		if res.OK {
+			t.Fatal("expected CategoryRail + CardRail validation errors")
+		}
+		for _, want := range []string{"invalid_rail_category", "invalid_enum_value", "invalid_prop_enum", "invalid_prop_range", "invalid_prop_type", "invalid_card_item"} {
+			if !hasErrCode(res, want) {
+				t.Fatalf("expected error code %q, got %+v", want, res.Errors)
+			}
+		}
+		if len(res.Warnings) < 3 {
+			t.Fatalf("expected warnings for disabled defaultCategory, unmatched section, and unknown CardRail selected id, got %+v", res.Warnings)
+		}
+	})
 }
 
 func TestDetailLayoutRuntimeActionsAndArgValidation(t *testing.T) {
@@ -328,5 +390,121 @@ func TestAnimeTrendingExampleValidatesCleanly(t *testing.T) {
 	val := ValidateDetailTree(sp, snap)
 	if !val.OK {
 		t.Fatalf("anime-trending.bar detail validation failed: %+v", val.Errors)
+	}
+}
+
+func TestCategoryRailAndCardRailRuntimeAndRailDemoExample(t *testing.T) {
+	src := `<bar id="rail-rt" title="Rail RT" surfaces="panel,detail" detail-layout="full">
+  <script><![CDATA[
+    let active = "food";
+    let picked = "";
+    export default {
+      render() {
+        return {
+          panel: h("Text", {}, active + ":" + picked),
+          detail: $ui.categoryRail({
+            key: "main-rail",
+            activeCategory: active,
+            onSelect: id => { active = id; $metrix.invalidate(); },
+            categories: [
+              { id: "food", label: "Food" },
+              { id: "drink", label: "Drink" },
+              { id: "locked", label: "Locked", disabled: true }
+            ],
+            sections: [
+              {
+                id: "food",
+                title: "Food",
+                content: $ui.cardRail([
+                  { id: "f1", rank: "01", title: "Noodles" },
+                  { id: "f2", rank: "02", title: "Disabled Dish", disabled: true }
+                ], { key: "food-cards", variant: "rank", onSelect: id => { picked = id; $metrix.invalidate(); } })
+              },
+              {
+                id: "drink",
+                title: "Drink",
+                content: $ui.cardRail([{ id: "d1", title: "Tea", overlayTitle: "95%", overlaySubtitle: "Repeat", tags: ["Hot"] }], { key: "drink-cards", variant: "overlay" })
+              }
+            ]
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+
+	sp, _, err := CompileCheck(src)
+	if err != nil {
+		t.Fatalf("CompileCheck: %v", err)
+	}
+	inst, err := NewInstance(sp, Options{Offline: true, Theme: "dark", Lang: "zh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("WaitIdle timed out")
+	}
+	snap := inst.Snapshot()
+	if val := ValidateDetailTree(sp, snap); !val.OK {
+		t.Fatalf("ValidateDetailTree errors: %+v", val.Errors)
+	}
+
+	var railAct, cardAct ActionInfo
+	for _, a := range CollectActions(snap) {
+		if a.Key == "main-rail" && a.Event == "change" {
+			railAct = a
+		}
+		if a.Key == "food-cards" && a.Event == "change" {
+			cardAct = a
+		}
+	}
+	if railAct.ID == "" || cardAct.ID == "" {
+		t.Fatalf("expected CategoryRail and CardRail actions, got %+v", CollectActions(snap))
+	}
+	if err := railAct.ValidateArg("drink"); err != nil {
+		t.Fatalf("valid category rejected: %v", err)
+	}
+	if err := railAct.ValidateArg("locked"); err == nil {
+		t.Fatal("expected disabled category to be rejected")
+	}
+	if err := railAct.ValidateArg("unknown"); err == nil {
+		t.Fatal("expected unknown category to be rejected")
+	}
+	if err := cardAct.ValidateArg("f1"); err != nil {
+		t.Fatalf("valid card rejected: %v", err)
+	}
+	if err := cardAct.ValidateArg("f2"); err == nil {
+		t.Fatal("expected disabled card to be rejected")
+	}
+
+	snap, ok := inst.InvokeActionSyncWithArg(railAct.ID, "drink", 3*time.Second)
+	if !ok || strings.Join(CollectTexts(snap.Panel), "") != "drink:" {
+		t.Fatalf("after rail select: ok=%v panel=%q", ok, strings.Join(CollectTexts(snap.Panel), ""))
+	}
+
+	// Verify docs/examples/rail-demo.bar compiles and validates cleanly.
+	demoRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "examples", "rail-demo.bar"))
+	if err != nil {
+		t.Fatalf("read rail-demo.bar: %v", err)
+	}
+	demoSp, _, err := CompileCheck(string(demoRaw))
+	if err != nil {
+		t.Fatalf("CompileCheck rail-demo.bar: %v", err)
+	}
+	demoInst, err := NewInstance(demoSp, Options{Offline: true, Theme: "dark", Lang: "zh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer demoInst.Close()
+	if !demoInst.WaitIdle(3 * time.Second) {
+		t.Fatal("rail-demo WaitIdle timed out")
+	}
+	demoSnap := demoInst.Snapshot()
+	if demoSnap.Error != "" {
+		t.Fatalf("rail-demo runtime error: %s", demoSnap.Error)
+	}
+	if val := ValidateDetailTree(demoSp, demoSnap); !val.OK {
+		t.Fatalf("rail-demo ValidateDetailTree failed: %+v", val.Errors)
 	}
 }

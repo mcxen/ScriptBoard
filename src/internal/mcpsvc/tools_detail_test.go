@@ -30,7 +30,7 @@ func TestMCPBarDetailSchemaAndValidateLayouts(t *testing.T) {
 	for _, n := range schemaResp.Nodes {
 		seen[n.Type] = true
 	}
-	for _, want := range []string{"Gallery", "List", "CollectionView", "CardGrid", "KeyValue", "EmptyState", "Skeleton"} {
+	for _, want := range []string{"Gallery", "List", "CollectionView", "CardGrid", "CategoryRail", "CardRail", "KeyValue", "EmptyState", "Skeleton"} {
 		if !seen[want] {
 			t.Fatalf("bar_detail_schema missing %q", want)
 		}
@@ -155,5 +155,59 @@ func TestMCPBarDetailSchemaAndValidateLayouts(t *testing.T) {
 	}
 	if !strings.Contains(prevRaw, `"darkPath"`) {
 		t.Fatalf("expected darkPath in preview output: %s", prevRaw)
+	}
+
+	// 5. CategoryRail + CardRail schema query, validation & narrow preview.
+	crRaw, _, err := srv.callBarDetail("bar_detail_schema", map[string]any{
+		"nodeType":      "CategoryRail",
+		"includeTokens": false,
+	})
+	if err != nil || !strings.Contains(crRaw, `"scrollSpy"`) {
+		t.Fatalf("CategoryRail schema query unexpected: err=%v raw=%s", err, crRaw)
+	}
+	railSrc := `<bar id="mcp-rail-ok" title="MCP Rail" surfaces="panel,detail" detail-layout="full">
+  <script><![CDATA[
+    let active = "a";
+    export default {
+      render() {
+        return {
+          panel: h("Text", {}, active),
+          detail: $ui.categoryRail({
+            key: "mcp-rail",
+            activeCategory: active,
+            onSelect: id => { active = id; $metrix.invalidate(); },
+            categories: [
+              { id: "a", label: "Cat A", subtitle: "2026" },
+              { id: "b", label: "Cat B", badge: "Hot", group: "More" }
+            ],
+            sections: [
+              { id: "a", title: "Section A", content: $ui.cardRail([{ id: "1", rank: "01", title: "Rank 1" }], { variant: "rank", rows: 1 }) },
+              { id: "b", title: "Section B", content: $ui.cardRail([{ id: "2", title: "Overlay 1", overlayTitle: "95%", overlaySubtitle: "Score", tags: ["Top"] }], { variant: "overlay" }) }
+            ]
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	railValRaw, _, err := srv.callBarDetail("bar_detail_validate", map[string]any{
+		"source": railSrc,
+		"strict": true,
+	})
+	if err != nil || !strings.Contains(railValRaw, `"ok": true`) {
+		t.Fatalf("expected valid CategoryRail to pass strict validation, err=%v raw=%s", err, railValRaw)
+	}
+	railPrevRaw, _, err := srv.callBarDetail("bar_detail_preview", map[string]any{
+		"source":    railSrc,
+		"theme":     "light",
+		"viewport":  "narrow",
+		"offline":   true,
+		"outputDir": t.TempDir(),
+		"steps": []any{
+			map[string]any{"key": "mcp-rail", "event": "change", "actionArg": "b"},
+		},
+	})
+	if err != nil || !strings.Contains(railPrevRaw, `"lightPath"`) {
+		t.Fatalf("expected narrow CategoryRail preview to succeed, err=%v raw=%s", err, railPrevRaw)
 	}
 }

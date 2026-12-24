@@ -32,6 +32,17 @@ const (
 	DetailBackBarHeight      float32 = 36
 	DetailBackBarPadX        float32 = 12
 
+	// CategoryRail & CardRail tokens (DIP)
+	DetailRailWidth          float32 = 136
+	DetailRailMinWidth       float32 = 88
+	DetailRailMaxWidth       float32 = 280
+	DetailRailCollapseWidth  float32 = 640
+	DetailRailSectionGap     float32 = 20
+	DetailRailSpyThreshold   float32 = 36
+	DetailCardRailPeek       float32 = 28
+	DetailCardRailMinWidth   float32 = 100
+	DetailCardRailMaxWidth   float32 = 520
+
 	// Typography hierarchy (DIP)
 	DetailFontPageTitle    float32 = 22
 	DetailFontSectionTitle float32 = 15

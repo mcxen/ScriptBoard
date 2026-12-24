@@ -52,7 +52,7 @@ func (a *app) openDetailWindow(id string) {
 		return
 	}
 	winW, winH := detailWindowWidth, detailWindowHeight
-	if _, _, layout := a.barDetailInfo(sc); layout == "split" {
+	if _, _, layout := a.barDetailInfo(sc); layout == "split" || layout == "full" {
 		winW, winH = 980, 680
 	}
 	w := mygo.NewWindow(framedOptions(mygo.WindowOptions{

@@ -638,6 +638,12 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "CardGrid":
 		renderCardGrid(n, th, opts, st)
 		return
+	case "CategoryRail":
+		renderCategoryRail(n, th, opts, st)
+		return
+	case "CardRail":
+		renderCardRail(n, th, opts, st)
+		return
 	case "KeyValue":
 		renderKeyValue(n, th, opts, st)
 		return

@@ -59,9 +59,12 @@ func DetailSizing(snap bar.Snapshot, sp bar.Spec) DetailSize {
 		}
 	}
 	if layout == "" && snap.Detail != nil {
-		if snap.Detail.Type == "Split" {
+		switch snap.Detail.Type {
+		case "Split":
 			layout = "split"
-		} else {
+		case "CategoryRail":
+			layout = "full"
+		default:
 			layout = "centered"
 		}
 	}
@@ -74,6 +77,10 @@ func DetailSizing(snap bar.Snapshot, sp bar.Spec) DetailSize {
 		ds.Height = DefaultSplitDetailHeight
 		ds.MaxWidth = 0
 	case "full":
+		if snap.Detail != nil && snap.Detail.Type == "CategoryRail" {
+			ds.Width = DefaultSplitDetailWidth
+			ds.Height = DefaultSplitDetailHeight
+		}
 		ds.MaxWidth = 0
 	}
 
@@ -146,15 +153,21 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 				authMissingWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("%s requests auth=\"component\" without declaring <permissions><network origin=\"...\"/></permissions>", n.Type))
 			}
-		case "List", "CollectionView", "CardGrid":
+		case "List", "CollectionView", "CardGrid", "CardRail":
 			a.TextCount++
 			if n.Type == "CollectionView" || n.OnChangeID != "" || n.OnViewChangeID != "" {
 				a.HasInteractive = true
+			}
+			if n.Type == "CardRail" {
+				a.HasVisualization = true
 			}
 			if nodeUsesAuth(n.Props) && len(sp.Permissions) == 0 && !authMissingWarned {
 				authMissingWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("%s requests auth=\"component\" without declaring <permissions><network origin=\"...\"/></permissions>", n.Type))
 			}
+		case "CategoryRail":
+			a.TextCount++
+			a.HasInteractive = true
 		case "Chart":
 			a.HasVisualization = true
 			if n.OnChangeID != "" || n.OnSeriesChangeID != "" || propBool(n.Props, "interactive", false) {

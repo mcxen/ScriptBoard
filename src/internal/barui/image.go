@@ -840,7 +840,7 @@ func PreloadImagesWithOptions(ctx context.Context, root *bar.Node, opts RenderOp
 					}
 				}
 			}
-		case "List", "CollectionView", "CardGrid":
+		case "List", "CollectionView", "CardGrid", "CardRail":
 			if items, ok := n.Props["items"].([]any); ok {
 				for _, raw := range items {
 					if it, ok := raw.(map[string]any); ok {
