@@ -196,13 +196,56 @@
             kind: "source",
             description: "抓取 open-slum.org 原始 HTML 并规范化为各分组与域名状态（支持 groups 过滤）",
             outputSchema: "slum.status.v1",
-            cache: { ttlSeconds: 600 }
+            cache: { ttlSeconds: 600 },
+            inspect: {
+              defaultView: "items",
+              metrics: [
+                { label: "可达域名", path: "reachableCount", format: "number", tone: "success" },
+                { label: "异常域名", path: "issueCount", format: "number", tone: "danger" },
+                { label: "分组数", path: "totalGroups", format: "number" },
+                { label: "总域名", path: "totalDomains", format: "number" }
+              ],
+              items: {
+                path: "groups",
+                title: "name",
+                subtitle: "id",
+                badge: "status",
+                value: "domains.length",
+                toneMap: {
+                  UP: "success",
+                  PROTECTED: "accent",
+                  DEGRADED: "warning",
+                  DOWN: "danger",
+                  TIMEOUT: "danger"
+                }
+              },
+              filterFields: ["name", "id", "status"]
+            }
           },
           issues: {
             kind: "transform",
             description: "纯函数：从 slum.status.v1 中提取 DOWN / TIMEOUT / DEGRADED 异常域名清单",
             inputSchema: "slum.status.v1",
-            outputSchema: "slum.issues.v1"
+            outputSchema: "slum.issues.v1",
+            inspect: {
+              defaultView: "items",
+              metrics: [
+                { label: "异常数", path: "issueCount", format: "number", tone: "danger" },
+                { label: "已检查", path: "totalChecked", format: "number" }
+              ],
+              items: {
+                path: "issues",
+                title: "domain",
+                subtitle: "groupName",
+                badge: "status",
+                toneMap: {
+                  DEGRADED: "warning",
+                  DOWN: "danger",
+                  TIMEOUT: "danger"
+                }
+              },
+              filterFields: ["domain", "groupName", "status"]
+            }
           }
         }
       };

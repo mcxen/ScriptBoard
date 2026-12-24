@@ -22,6 +22,9 @@ const (
 	KindSink      = "sink"
 	KindAdapter   = "adapter"
 
+	ModeDataOnly = "data-only"
+	ModeHybrid   = "hybrid"
+
 	SideEffectRead  = "read"
 	SideEffectWrite = "write"
 
@@ -53,6 +56,45 @@ func (c *CachePolicy) TTL() time.Duration {
 	return time.Duration(c.TTLSeconds) * time.Second
 }
 
+// InspectMetric projects one scalar metric from an operation's output payload
+// into the host's Data Fabric middle-stage KPI bar.
+type InspectMetric struct {
+	Label  string `json:"label"`
+	Path   string `json:"path"`
+	Format string `json:"format,omitempty"` // number | percent | relative | bytes | text
+	Unit   string `json:"unit,omitempty"`
+	Tone   string `json:"tone,omitempty"` // default | success | warning | danger | accent
+}
+
+// InspectColumn defines one column in the Data Fabric table view.
+type InspectColumn struct {
+	Label string `json:"label"`
+	Path  string `json:"path"`
+}
+
+// InspectItems projects an array field inside an operation's output payload
+// into filterable list rows and table rows without requiring component UI code.
+type InspectItems struct {
+	Path     string            `json:"path"`
+	Title    string            `json:"title,omitempty"`
+	Subtitle string            `json:"subtitle,omitempty"`
+	Badge    string            `json:"badge,omitempty"`
+	Value    string            `json:"value,omitempty"`
+	Meta     string            `json:"meta,omitempty"`
+	ToneMap  map[string]string `json:"toneMap,omitempty"`
+	Columns  []InspectColumn   `json:"columns,omitempty"`
+}
+
+// InspectSpec lets any data-capable component declaratively customize how its
+// cached/live output is summarized and filtered in ScriptBoard's Data Fabric
+// stage, without writing any UI rendering code.
+type InspectSpec struct {
+	DefaultView  string          `json:"defaultView,omitempty"` // items | table | json
+	Metrics      []InspectMetric `json:"metrics,omitempty"`
+	Items        *InspectItems   `json:"items,omitempty"`
+	FilterFields []string        `json:"filterFields,omitempty"`
+}
+
 // OperationSpec describes one data operation exported by a component.
 type OperationSpec struct {
 	Kind           string       `json:"kind"`
@@ -66,6 +108,7 @@ type OperationSpec struct {
 	SideEffect     string       `json:"sideEffect,omitempty"`
 	Credentials    []string     `json:"credentials,omitempty"`
 	Permissions    []string     `json:"permissions,omitempty"`
+	Inspect        *InspectSpec `json:"inspect,omitempty"`
 }
 
 // IsWrite reports whether the operation performs external side effects / writes
@@ -107,10 +150,23 @@ func (o OperationSpec) Timeout() time.Duration {
 type DataDecl struct {
 	ID          string                   `json:"id"`
 	Version     string                   `json:"version,omitempty"`
+	Mode        string                   `json:"mode,omitempty"` // "" | "data-only" | "hybrid"
 	Description string                   `json:"description,omitempty"`
 	Credentials []cred.Spec              `json:"credentials,omitempty"`
 	Permissions []string                 `json:"permissions,omitempty"`
 	Operations  map[string]OperationSpec `json:"operations"`
+}
+
+// IsDataOnly reports whether a component operates purely as a Data Fabric
+// component with no visual card/menubar surface.
+func (d *DataDecl) IsDataOnly(hasUI bool) bool {
+	if d == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(d.Mode), ModeDataOnly) {
+		return true
+	}
+	return !hasUI
 }
 
 // MajorVersion returns the canonical major version tag (e.g. "v1" for "1.0.0").
@@ -231,12 +287,14 @@ type OperationSummary struct {
 	Streaming      bool         `json:"streaming,omitempty"`
 	Write          bool         `json:"write,omitempty"`
 	TimeoutSeconds int          `json:"timeoutSeconds,omitempty"`
+	Inspect        *InspectSpec `json:"inspect,omitempty"`
 }
 
 // ComponentSummary describes one discoverable component in GET /v1/data.
 type ComponentSummary struct {
 	ID          string             `json:"id"`
 	Version     string             `json:"version"`
+	Mode        string             `json:"mode,omitempty"`
 	Source      string             `json:"source"` // builtin | script | bar | plugin
 	HasUI       bool               `json:"hasUI"`
 	Description string             `json:"description,omitempty"`

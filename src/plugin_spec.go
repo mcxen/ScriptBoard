@@ -36,10 +36,16 @@ func (a *app) supported(sc store.Script) bool {
 }
 
 func (a *app) supportsCard(sc store.Script) bool {
+	if _, _, dataOnly := a.scriptDataCap(sc); dataOnly {
+		return false
+	}
 	return a.specOf(sc).SupportsCard(caps.OS())
 }
 
 func (a *app) supportsDesktopWidget(sc store.Script) bool {
+	if _, _, dataOnly := a.scriptDataCap(sc); dataOnly {
+		return false
+	}
 	return a.specOf(sc).SupportsDesktopWidget(caps.OS())
 }
 

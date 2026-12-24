@@ -24,9 +24,10 @@ type DataCache struct {
 	store *cache.Store
 	now   func() time.Time
 
-	mu       sync.Mutex
-	mem      map[string]cachedValue
-	inflight map[string]*inflightCall
+	mu            sync.Mutex
+	mem           map[string]cachedValue
+	clearedPrefix map[string]time.Time
+	inflight      map[string]*inflightCall
 }
 
 type cachedValue struct {
@@ -40,10 +41,11 @@ func NewDataCache(st *cache.Store, now func() time.Time) *DataCache {
 		now = time.Now
 	}
 	return &DataCache{
-		store:    st,
-		now:      now,
-		mem:      map[string]cachedValue{},
-		inflight: map[string]*inflightCall{},
+		store:         st,
+		now:           now,
+		mem:           map[string]cachedValue{},
+		clearedPrefix: map[string]time.Time{},
+		inflight:      map[string]*inflightCall{},
 	}
 }
 
@@ -75,7 +77,7 @@ func (c *DataCache) Get(key string, ttl time.Duration) (any, time.Time, bool) {
 		return nil, time.Time{}, false
 	}
 	entry, ok := c.store.Get(key)
-	if !ok || now.Sub(entry.At) >= ttl {
+	if !ok || c.isCleared(key, entry.At) || now.Sub(entry.At) >= ttl {
 		return nil, entry.At, false
 	}
 	var decoded any
@@ -109,6 +111,100 @@ func (c *DataCache) Put(key string, data any, at time.Time) {
 			_ = c.store.Put(key, raw, at)
 		}
 	}
+}
+
+// Peek returns a cached value even when stale (TTL expired), without invoking
+// any upstream handler. Returns ok=false when no entry exists.
+func (c *DataCache) Peek(key string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	if c == nil {
+		return nil, time.Time{}, false, false
+	}
+	now := c.now()
+	c.mu.Lock()
+	if e, hit := c.mem[key]; hit {
+		c.mu.Unlock()
+		isStale := ttl > 0 && now.Sub(e.FetchedAt) >= ttl
+		return deepCloneJSON(e.Data), e.FetchedAt, isStale, true
+	}
+	c.mu.Unlock()
+
+	if c.store == nil {
+		return nil, time.Time{}, false, false
+	}
+	entry, hit := c.store.Get(key)
+	if !hit || c.isCleared(key, entry.At) {
+		return nil, time.Time{}, false, false
+	}
+	var decoded any
+	if err := json.Unmarshal(entry.Body, &decoded); err != nil {
+		return nil, time.Time{}, false, false
+	}
+	c.mu.Lock()
+	c.mem[key] = cachedValue{Data: decoded, FetchedAt: entry.At}
+	c.mu.Unlock()
+	isStale := ttl > 0 && now.Sub(entry.At) >= ttl
+	return deepCloneJSON(decoded), entry.At, isStale, true
+}
+
+// LatestByPrefix returns the most recently stored in-memory cached entry whose
+// key begins with prefix (e.g. "fabric:open-slum:snapshot:").
+func (c *DataCache) LatestByPrefix(prefix string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	if c == nil || prefix == "" {
+		return nil, time.Time{}, false, false
+	}
+	now := c.now()
+	c.mu.Lock()
+	var best cachedValue
+	var found bool
+	for k, e := range c.mem {
+		if !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		if !found || e.FetchedAt.After(best.FetchedAt) {
+			best = e
+			found = true
+		}
+	}
+	c.mu.Unlock()
+	if !found {
+		return nil, time.Time{}, false, false
+	}
+	isStale := ttl > 0 && now.Sub(best.FetchedAt) >= ttl
+	return deepCloneJSON(best.Data), best.FetchedAt, isStale, true
+}
+
+// DeletePrefix removes all in-memory cache entries matching prefix, marks the
+// prefix as cleared so older persisted disk entries are ignored, and returns
+// how many entries were cleared.
+func (c *DataCache) DeletePrefix(prefix string) int {
+	if c == nil || prefix == "" {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.clearedPrefix == nil {
+		c.clearedPrefix = map[string]time.Time{}
+	}
+	c.clearedPrefix[prefix] = c.now()
+	removed := 0
+	for k := range c.mem {
+		if strings.HasPrefix(k, prefix) {
+			delete(c.mem, k)
+			removed++
+		}
+	}
+	return removed
+}
+
+func (c *DataCache) isCleared(key string, at time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for prefix, clearedAt := range c.clearedPrefix {
+		if strings.HasPrefix(key, prefix) && !at.After(clearedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 // Do executes fn with TTL caching and single-flight deduplication.

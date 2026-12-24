@@ -140,6 +140,27 @@ func (a *app) view() {
 		root.OverlayShortcut(ui.Cmd, ui.KeyComma, func() {
 			a.goTo(settingsNavItem.path)
 		})
+		// Cmd+1 / Cmd+2 toggles between Visual Preview and Data Fabric mode in /bar.
+		root.OverlayShortcut(ui.Cmd, ui.Key1, func() {
+			path := a.router.Path()
+			if path == "/bar" || strings.HasPrefix(path, "/bar/") {
+				if sc, ok := a.store.Script(a.barSelectedID); ok {
+					if decl, hasUI, _ := a.scriptDataCap(sc); decl != nil && hasUI {
+						a.setBarStageMode(sc.ID, 0)
+					}
+				}
+			}
+		})
+		root.OverlayShortcut(ui.Cmd, ui.Key2, func() {
+			path := a.router.Path()
+			if path == "/bar" || strings.HasPrefix(path, "/bar/") {
+				if sc, ok := a.store.Script(a.barSelectedID); ok {
+					if decl, _, _ := a.scriptDataCap(sc); decl != nil {
+						a.setBarStageMode(sc.ID, 1)
+					}
+				}
+			}
+		})
 	}
 	// Closing the window only minimizes it, and Windows and Linux have no menu
 	// with a Quit: Ctrl+Q quits there, as Cmd-Q does on a Mac.

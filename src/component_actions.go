@@ -56,6 +56,14 @@ func (a *app) setComponentInMenuBar(sc store.Script, on bool) {
 // and the menu manager use it so that "is it on, and where" is readable without
 // opening the component.
 func (a *app) componentStatus(sc store.Script) (label string, live bool) {
+	if decl, _, isDataOnly := a.scriptDataCap(sc); isDataOnly && decl != nil {
+		compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
+		opName := a.activeFabricOp(sc, decl)
+		if _, m, ok := a.findAdapterMount(compID, opName); ok && m.Enabled {
+			return tr("已桥接暴露"), true
+		}
+		return tr("纯数据组件"), a.store.Settings().Fabric.Enabled
+	}
 	pl := a.placementFor(sc)
 	var places []string
 	if sc.IsBar() && !pl.Enabled {
@@ -117,16 +125,19 @@ func (a *app) menuBarSwitch(on *bool, sc store.Script, key string, onChange func
 // builder keeps the wording and the order the same everywhere, so a user who
 // learnt it on one page finds it on the next.
 func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
+	_, _, isDataOnly := a.scriptDataCap(sc)
 	paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
 		close()
 		a.router.Push("/edit/" + sc.ID)
 		a.bump()
 	})
-	paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
-		close()
-		a.router.Push("/full/" + sc.ID)
-		a.bump()
-	})
+	if !isDataOnly {
+		paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
+			close()
+			a.router.Push("/full/" + sc.ID)
+			a.bump()
+		})
+	}
 	if a.supportsCard(sc) {
 		homeLbl := tr("显示在总览")
 		if sc.Home {
@@ -139,7 +150,7 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		})
 	}
 
-	if !isMobile() && a.supported(sc) {
+	if !isDataOnly && !isMobile() && a.supported(sc) {
 		inBar := a.componentInMenuBar(sc)
 		barLbl := tr("在菜单栏显示")
 		if inBar {

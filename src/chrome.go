@@ -2,6 +2,7 @@ package main
 
 import (
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -232,13 +233,22 @@ func (a *app) editorTopBarActions(p palette) {
 				a.bump()
 			})
 		default:
+			decl, _, isDataOnly := a.scriptDataCap(a.draft)
 			toolbarIconBtn("tb-run:"+a.draft.ID, "play", tr("运行"), false, false).OnClick(func() {
+				if isDataOnly && decl != nil {
+					compID := firstNonEmpty(strings.TrimSpace(decl.ID), a.draft.ID)
+					opName := a.activeFabricOp(a.draft, decl)
+					a.invokeFabricOpAsync(a.draft, compID, opName, true)
+					return
+				}
 				a.invalidate(draftKey)
 			})
-			if _, saved := a.store.Script(a.draft.ID); saved {
-				toolbarIconBtn("tb-full:"+a.draft.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
-					a.router.Push("/full/" + a.draft.ID)
-				})
+			if !isDataOnly {
+				if _, saved := a.store.Script(a.draft.ID); saved {
+					toolbarIconBtn("tb-full:"+a.draft.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
+						a.router.Push("/full/" + a.draft.ID)
+					})
+				}
 			}
 			toolbarIconBtn("tb-dup:"+a.draft.ID, "copy", tr("复制"), false, false).OnClick(func() {
 				a.duplicateDraft()
@@ -262,7 +272,9 @@ func (a *app) editorTopBarActions(p palette) {
 					a.bump()
 				})
 			}
-			a.topBarResetBtn(p, a.draft)
+			if !isDataOnly {
+				a.topBarResetBtn(p, a.draft)
+			}
 			a.editorTopBarDeleteBtn(p)
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
 			paperToolbarBtn(tr("保存"), true).OnClick(func() {

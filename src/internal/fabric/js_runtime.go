@@ -30,6 +30,7 @@ const (
 type inspectedEntry struct {
 	decl  *DataDecl
 	hasUI bool
+	spec  bar.Spec
 	err   error
 }
 
@@ -77,27 +78,34 @@ func InspectJS(fallbackID, source string) (*DataDecl, bool, error) {
 // InspectBar checks whether a .bar XML component's <script> exports a data()
 // function (either named `export function data()` or `export default { data() {} }`).
 func InspectBar(source string) (*DataDecl, bar.Spec, error) {
-	sp, err := bar.Parse(source)
-	if err != nil {
-		return nil, bar.Spec{}, err
+	if strings.TrimSpace(source) == "" {
+		return nil, bar.Spec{}, nil
 	}
-	if strings.TrimSpace(sp.Script) == "" {
-		return nil, sp, nil
-	}
-	key := sourceDigest("bar", sp.ID, sp.Script)
+	rawKey := sourceDigest("bar-raw", "", source)
 	inspectCacheMu.RLock()
-	if cached, ok := inspectCache[key]; ok {
+	if cached, ok := inspectCache[rawKey]; ok {
 		inspectCacheMu.RUnlock()
-		return cloneDataDecl(cached.decl), sp, cached.err
+		return cloneDataDecl(cached.decl), cached.spec, cached.err
 	}
 	inspectCacheMu.RUnlock()
 
+	sp, err := bar.Parse(source)
+	if err != nil {
+		storeInspectCache(rawKey, inspectedEntry{err: err})
+		return nil, bar.Spec{}, err
+	}
+	if strings.TrimSpace(sp.Script) == "" {
+		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: sp})
+		return nil, sp, nil
+	}
+
 	mod, err := moejs.Compile(sp.ID+".bar.js", sp.Script)
 	if err != nil {
+		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: sp, err: err})
 		return nil, sp, err
 	}
 	decl, err := readDataDeclFromModule(mod, sp.ID, sp.Credentials, sp.Permissions)
-	storeInspectCache(key, inspectedEntry{decl: cloneDataDecl(decl), hasUI: true, err: err})
+	storeInspectCache(rawKey, inspectedEntry{decl: cloneDataDecl(decl), hasUI: true, spec: sp, err: err})
 	return decl, sp, err
 }
 

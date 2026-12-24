@@ -53,11 +53,31 @@ type Service struct {
 	traces       *TraceStore
 	health       *HealthTracker
 
-	mu       sync.RWMutex
-	builtins map[string]nativeComponent
-	adapters map[string]ProtocolAdapter
-	slots    chan struct{}
-	slotCap  int
+	mu          sync.RWMutex
+	builtins    map[string]nativeComponent
+	adapters    map[string]ProtocolAdapter
+	lastResults map[string]OperationSnapshot
+	slots       chan struct{}
+	slotCap     int
+}
+
+// OperationSnapshot holds the latest cached or executed payload for one
+// component.operation so host UI views can inspect cached data without making
+// unsolicited upstream requests.
+type OperationSnapshot struct {
+	Component string        `json:"component"`
+	Operation string        `json:"operation"`
+	Version   string        `json:"version,omitempty"`
+	Ref       string        `json:"ref,omitempty"`
+	Schema    string        `json:"schema,omitempty"`
+	Data      any           `json:"data,omitempty"`
+	FetchedAt time.Time     `json:"fetchedAt,omitempty"`
+	TTL       time.Duration `json:"ttl,omitempty"`
+	Cached    bool          `json:"cached"`
+	Stale     bool          `json:"stale"`
+	LatencyMs int64         `json:"latencyMs,omitempty"`
+	TraceID   string        `json:"traceId,omitempty"`
+	Error     *FabricError  `json:"error,omitempty"`
 }
 
 // NewService constructs a ready-to-use SB Data Fabric service.
@@ -81,6 +101,7 @@ func NewService(opts Options) *Service {
 		traces:       NewTraceStore(opts.DataDir),
 		health:       NewHealthTracker(),
 		adapters:     map[string]ProtocolAdapter{},
+		lastResults:  map[string]OperationSnapshot{},
 		slotCap:      16,
 		slots:        make(chan struct{}, 16),
 	}
@@ -429,16 +450,19 @@ func (s *Service) Catalog(principal *Principal) CatalogData {
 				Streaming:      spec.Streaming,
 				Write:          spec.IsWrite(),
 				TimeoutSeconds: int(spec.Timeout().Seconds()),
+				Inspect:        spec.Inspect,
 			})
 		}
 		if len(ops) == 0 {
 			continue
 		}
+		hasUI := c.hasUI && !strings.EqualFold(strings.TrimSpace(c.decl.Mode), ModeDataOnly)
 		summaries = append(summaries, ComponentSummary{
 			ID:          id,
 			Version:     c.decl.Version,
+			Mode:        c.decl.Mode,
 			Source:      c.source,
-			HasUI:       c.hasUI,
+			HasUI:       hasUI,
 			Description: c.decl.Description,
 			Operations:  ops,
 		})
@@ -617,12 +641,164 @@ func (s *Service) Invoke(ctx context.Context, component, operation string, input
 	if runErr != nil {
 		fe := toFabricError(runErr, component, opName, "")
 		env.Error = fe
+		s.rememberOperationResult(OperationSnapshot{
+			Component: component,
+			Operation: opName,
+			Version:   comp.decl.Version,
+			Ref:       env.Meta.Ref,
+			Schema:    opSpec.OutputSchema,
+			FetchedAt: fetchedAt,
+			TTL:       ttl,
+			Cached:    cached,
+			LatencyMs: env.Meta.LatencyMs,
+			TraceID:   traceID,
+			Error:     fe,
+		})
 		s.recordDataTrace(opts, traceID, env.Meta.Ref, start, cached, fe)
 		return env, fe
 	}
 	env.Data = data
+	s.rememberOperationResult(OperationSnapshot{
+		Component: component,
+		Operation: opName,
+		Version:   comp.decl.Version,
+		Ref:       env.Meta.Ref,
+		Schema:    opSpec.OutputSchema,
+		Data:      deepCloneJSON(data),
+		FetchedAt: fetchedAt,
+		TTL:       ttl,
+		Cached:    cached,
+		LatencyMs: env.Meta.LatencyMs,
+		TraceID:   traceID,
+	})
 	s.recordDataTrace(opts, traceID, env.Meta.Ref, start, cached, nil)
 	return env, nil
+}
+
+func (s *Service) rememberOperationResult(snap OperationSnapshot) {
+	if s == nil {
+		return
+	}
+	key := snap.Component + "." + snap.Operation
+	s.mu.Lock()
+	if s.lastResults == nil {
+		s.lastResults = map[string]OperationSnapshot{}
+	}
+	if len(s.lastResults) >= 256 {
+		s.lastResults = map[string]OperationSnapshot{}
+	}
+	s.lastResults[key] = snap
+	s.mu.Unlock()
+}
+
+// PeekOperation returns the latest cached or recently executed snapshot for
+// component.operation without making any upstream network call.
+func (s *Service) PeekOperation(component, operation string) (OperationSnapshot, bool) {
+	if s == nil || component == "" || operation == "" {
+		return OperationSnapshot{}, false
+	}
+	opName, _ := SplitOperationVersion(operation)
+	comps := s.discoverComponents()
+	comp, ok := comps[component]
+	var (
+		version string
+		ttl     time.Duration
+		schema  string
+		ref     string
+	)
+	if ok {
+		version = comp.decl.Version
+		ref = CanonicalRef(component, opName, version)
+		if opSpec, hasOp := comp.decl.Operations[opName]; hasOp {
+			ttl = opSpec.Cache.TTL()
+			schema = opSpec.OutputSchema
+		}
+	}
+
+	s.mu.RLock()
+	last, hasLast := s.lastResults[component+"."+opName]
+	s.mu.RUnlock()
+	if hasLast {
+		cp := last
+		cp.Data = deepCloneJSON(last.Data)
+		if cp.TTL == 0 && ttl > 0 {
+			cp.TTL = ttl
+		}
+		if cp.TTL > 0 && !cp.FetchedAt.IsZero() {
+			cp.Stale = s.now().Sub(cp.FetchedAt) >= cp.TTL
+		}
+		return cp, true
+	}
+
+	if s.dataCache != nil {
+		prefix := "fabric:" + component + ":" + opName + ":"
+		if data, at, stale, hit := s.dataCache.LatestByPrefix(prefix, ttl); hit {
+			return OperationSnapshot{
+				Component: component,
+				Operation: opName,
+				Version:   version,
+				Ref:       ref,
+				Schema:    schema,
+				Data:      data,
+				FetchedAt: at,
+				TTL:       ttl,
+				Cached:    true,
+				Stale:     stale,
+			}, true
+		}
+		if version != "" {
+			defaultKey := BuildKey(component, opName, version, map[string]any{"input": nil, "params": map[string]any(nil)})
+			if data, at, stale, hit := s.dataCache.Peek(defaultKey, ttl); hit {
+				return OperationSnapshot{
+					Component: component,
+					Operation: opName,
+					Version:   version,
+					Ref:       ref,
+					Schema:    schema,
+					Data:      data,
+					FetchedAt: at,
+					TTL:       ttl,
+					Cached:    true,
+					Stale:     stale,
+				}, true
+			}
+		}
+	}
+	return OperationSnapshot{}, false
+}
+
+// ClearOperationCache removes cached results and in-memory last results for
+// component.operation (or all operations of component when operation is empty).
+func (s *Service) ClearOperationCache(component, operation string) int {
+	if s == nil || component == "" {
+		return 0
+	}
+	removed := 0
+	prefix := "fabric:" + component + ":"
+	if operation != "" {
+		opName, _ := SplitOperationVersion(operation)
+		prefix += opName + ":"
+	}
+	if s.dataCache != nil {
+		removed += s.dataCache.DeletePrefix(prefix)
+	}
+	s.mu.Lock()
+	for k := range s.lastResults {
+		if operation == "" {
+			if strings.HasPrefix(k, component+".") {
+				delete(s.lastResults, k)
+				removed++
+			}
+		} else {
+			opName, _ := SplitOperationVersion(operation)
+			if k == component+"."+opName {
+				delete(s.lastResults, k)
+				removed++
+			}
+		}
+	}
+	s.mu.Unlock()
+	return removed
 }
 
 func (s *Service) recordDataTrace(opts InvokeOptions, traceID, target string, start time.Time, cached bool, fe *FabricError) {

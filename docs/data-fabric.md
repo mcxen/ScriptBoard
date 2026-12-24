@@ -50,4 +50,6 @@ Each mounted bridge/adapter declares its own isolated security boundary:
   - **指定区域持久化缓存（Named Cache Zones）**：支持按业务域将抓取与归一化后的结果缓存至 ScriptBoard 指定存储区域（如 `<dataDir>/fabric-zones/<zone>/`，支持自定义容量、TTL 与淘汰策略），既供 UI 瞬时渲染也供下游网关毫秒级响应。
   - **网页数据平滑与增量合并（Partial Caching & Incremental Smoothing）**：针对高延迟、翻页多或偶发抖动的复杂网页/论坛接口（例如监控论坛帖子与评论区），支持「热点字段短 TTL + 历史评论区长缓存 / 增量分页合并 / Stale-While-Revalidate 后台静默刷新」，平滑上游波动并显著降低响应延迟。
   - **分区预热与后台调度（Zone Pre-warming & Background Refresh）**：结合定时拉取与变更检测，在无请求时后台平滑更新缓存区，下游读取直接命中本地加速层。
+- [ ] **原生 WebView 数据取数源（WebView XHR / DOM Extractor Source）**
+  - 在现有 `cred.Manager` 静默 WebView 续期能力基础上，将原生 WebView（`WKWebView` / `WebView2`）抽象为按需唤醒的 `webview` 数据源，支持拦截 SPA 页面 XHR/Fetch 原始 JSON 或执行受限 `evaluate()` 抽取渲染后 DOM，结果直接写入 Named Cache Zone，实现「直连快路径 + WebView 破防层 + 平滑缓存区」三层协同。
 

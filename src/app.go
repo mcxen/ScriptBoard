@@ -217,10 +217,18 @@ type app struct {
 	mcpNote   string
 
 	// SB Data Fabric local data plane & routing gateway.
-	fabricSvc  *fabric.Service
-	fabricSrv  fabricRunner
-	fabricPort string
-	fabricNote string
+	fabricSvc           *fabric.Service
+	fabricSrv           fabricRunner
+	fabricPort          string
+	fabricNote          string
+	barStageMode        map[string]int    // per component ID: 0 = visual preview, 1 = data fabric
+	fabricStageOp       map[string]string // per component ID: active inspected operation
+	fabricStageView     map[string]int    // per component ID: 0 = items, 1 = table, 2 = json
+	fabricStageFilter   map[string]string // per component ID: local cached entry filter query
+	fabricStageExpanded map[string]int    // per component ID: expanded item index (-1 none)
+	fabricStageBusy     map[string]bool   // per component.op: async invoke running
+	fabricCapCache      map[string]fabricCapEntry
+	editorPreviewData   bool              // in /edit/{id} for dual components: false=visual, true=data
 
 	// Data sources: the samples of each source, the runner that takes them and
 	// the form that adds a source.
@@ -740,9 +748,39 @@ func (a *app) metaOf(sc store.Script) (engine.Meta, error) {
 	}
 	e := metaEntry{lang: lang, source: sc.Source}
 	if s, err := engine.CompileLang(sc.Name, sc.Source, lang); err != nil {
-		e.err = err
+		if decl, hasUI, derr := fabric.InspectJS(sc.ID, sc.Source); derr == nil && decl != nil && decl.IsDataOnly(hasUI) {
+			name := firstNonEmpty(sc.Name, decl.ID)
+			m := engine.Meta{
+				Name:        name,
+				Description: decl.Description,
+				Version:     firstNonEmpty(decl.Version, "1.0.0"),
+				Icon:        "server",
+				Category:    "network",
+				Platforms:   []string{caps.Desktop, caps.Mobile},
+				Credentials: decl.Credentials,
+			}
+			e.meta = m
+			e.resolved = spec.Resolve(m)
+		} else {
+			e.err = err
+		}
 	} else {
-		e.meta = s.Meta
+		m := s.Meta
+		if decl, hasUI, derr := fabric.InspectJS(sc.ID, sc.Source); derr == nil && decl != nil && decl.IsDataOnly(hasUI) {
+			if m.Icon == "" {
+				m.Icon = "server"
+			}
+			if m.Description == "" {
+				m.Description = decl.Description
+			}
+			if m.Version == "" {
+				m.Version = firstNonEmpty(decl.Version, "1.0.0")
+			}
+			if len(m.Credentials) == 0 {
+				m.Credentials = decl.Credentials
+			}
+		}
+		e.meta = m
 		e.resolved = spec.Resolve(e.meta)
 	}
 	a.metas[sc.ID] = e

@@ -77,6 +77,11 @@ func (a *app) openEditor(id string) {
 	a.visual.advOpen = false
 	a.barDetailTab = 0
 	a.editorMoreOpen = false
+	a.editorPreviewData = false
+	if _, _, dataOnly := a.scriptDataCap(sc); dataOnly {
+		a.editMode = 1
+		a.editorPreviewData = true
+	}
 	a.resetCookieEditor(id)
 	a.loadBound(&a.draft)
 	a.afterOpenTable()
@@ -285,6 +290,10 @@ func (a *app) filteredComponents() []store.Script {
 			if !sc.IsBar() {
 				continue
 			}
+		case 4:
+			if decl, _, _ := a.scriptDataCap(sc); decl == nil {
+				continue
+			}
 		}
 		if q != "" {
 			hay := strings.ToLower(sc.Name + " " + tr(sc.Name) + " " + sc.ID)
@@ -343,7 +352,7 @@ func (a *app) componentListPage(compact bool) {
 						}
 					}
 					if a.width < 1120 {
-						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
 					}
 				})
 			})
@@ -482,22 +491,30 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 			ui.Text(sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-				if sc.Home && a.supportsCard(sc) {
-					chip(tr("首页"), p.down, p.down.Alpha(0.11))
-				}
-				if sc.IsBar() {
-					chip(".bar", p.accent, p.accentSoft)
-					if a.componentInMenuBar(sc) {
-						chip(tr("菜单栏"), p.accent, p.accentSoft)
+				decl, hasUI, isDataOnly := a.scriptDataCap(sc)
+				if isDataOnly {
+					chip(tr("纯数据"), p.accent, p.accentSoft)
+				} else {
+					if sc.Home && a.supportsCard(sc) {
+						chip(tr("首页"), p.down, p.down.Alpha(0.11))
 					}
-				} else if meta.Menubar && !isMobile() && a.supported(sc) {
-					fg, bg := p.muted, p.chip
-					if a.menuBarOn(sc.ID) {
-						fg, bg = p.accent, p.accentSoft
+					if sc.IsBar() {
+						chip(".bar", p.accent, p.accentSoft)
+						if a.componentInMenuBar(sc) {
+							chip(tr("菜单栏"), p.accent, p.accentSoft)
+						}
+					} else if meta.Menubar && !isMobile() && a.supported(sc) {
+						fg, bg := p.muted, p.chip
+						if a.menuBarOn(sc.ID) {
+							fg, bg = p.accent, p.accentSoft
+						}
+						chip(tr("菜单栏"), fg, bg)
+					} else if sc.IsTable() {
+						chip(tr("数据表"), p.muted, p.chip)
 					}
-					chip(tr("菜单栏"), fg, bg)
-				} else if sc.IsTable() {
-					chip(tr("数据表"), p.muted, p.chip)
+					if decl != nil && hasUI {
+						chip(tr("数据接口"), p.muted, p.chip)
+					}
 				}
 			})
 		})
@@ -562,6 +579,12 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 					a.router.Push("/bar/" + sc.ID)
 				})
 			}
+			if decl, _, _ := a.scriptDataCap(sc); decl != nil {
+				item(tr("在数据工厂中打开"), false, func() {
+					a.setBarStageMode(sc.ID, 1)
+					a.router.Push("/bar/" + sc.ID)
+				})
+			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
 			item(tr("复制"), false, func() {
 				a.openEditor(sc.ID)
@@ -594,16 +617,18 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 // workspace for a single script, data table, or .bar component.
 func (a *app) componentDetailPage(compact bool) {
 	type detailShellKey struct {
-		skin         string
-		mode         string
-		lang         string
-		compact      bool
-		id           string
-		isBar        bool
-		isTable      bool
-		editMode     int
-		barDetailTab int
-		editTab      int
+		skin              string
+		mode              string
+		lang              string
+		compact           bool
+		id                string
+		isBar             bool
+		isTable           bool
+		isDataOnly        bool
+		editMode          int
+		barDetailTab      int
+		editTab           int
+		editorPreviewData bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() detailShellKey {
@@ -613,17 +638,20 @@ func (a *app) componentDetailPage(compact bool) {
 				a.width, a.height = sz.Width, sz.Height
 			}
 		}
+		_, _, isDataOnly := a.scriptDataCap(a.draft)
 		return detailShellKey{
-			skin:         skinSig.Get(),
-			mode:         themeModeSig.Get(),
-			lang:         langSig.Get(),
-			compact:      compact,
-			id:           a.draft.ID,
-			isBar:        a.draft.IsBar(),
-			isTable:      a.draft.IsTable(),
-			editMode:     a.editMode,
-			barDetailTab: a.barDetailTab,
-			editTab:      a.editTab,
+			skin:              skinSig.Get(),
+			mode:              themeModeSig.Get(),
+			lang:              langSig.Get(),
+			compact:           compact,
+			id:                a.draft.ID,
+			isBar:             a.draft.IsBar(),
+			isTable:           a.draft.IsTable(),
+			isDataOnly:        isDataOnly,
+			editMode:          a.editMode,
+			barDetailTab:      a.barDetailTab,
+			editTab:           a.editTab,
+			editorPreviewData: a.editorPreviewData,
 		}
 	}, func(k detailShellKey) {
 		a.componentDetailShell(k.compact)
@@ -746,6 +774,36 @@ func (a *app) componentDetailShell(compact bool) {
 		codeRows := max(26, int((a.height-195)/17))
 		if compact {
 			codeRows = 16
+		}
+		if decl, _, isDataOnly := a.scriptDataCap(a.draft); isDataOnly && decl != nil {
+			if useTopBar {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					sectionTitle(tr("纯数据组件"))
+					chip(fmt.Sprintf(tr("%d 个操作"), len(decl.Operations)), p.accent, p.accentSoft)
+					ui.Spacer()
+					btn(tr("在工作台打开")).OnClick(func() {
+						a.setBarStageMode(a.draft.ID, 1)
+						a.router.Push("/bar/" + a.draft.ID)
+					})
+				})
+			} else {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+					sectionTitle(tr("纯数据组件"))
+					if a.draftDirty() {
+						chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
+					}
+					ui.Spacer()
+					a.editorTopBarActions(p)
+				})
+			}
+			a.transferPanel()
+			field(tr("名称"), "", func() {
+				textInput(&a.draft.Name, tr("组件名称")).Key("edit-data-name:" + a.draft.ID)
+			})
+			field(tr("源码"), tr("ES 模块：导出 data() 与操作函数；可选声明 inspect 定制缓存指标与条目筛选"), func() {
+				textArea(&a.draft.Source, "", codeRows).Key("edit-data-src:"+a.draft.ID).Style(s.Font("monospace"), s.FontSize(fsSmall))
+			})
+			return
 		}
 		draftMeta, draftMetaErr := a.metaOf(a.draft)
 		if useTopBar {
@@ -955,6 +1013,35 @@ func (a *app) componentDetailShell(compact bool) {
 	}
 
 	renderPreviewStageSplit := func() {
+		decl, hasUI, isDataOnly := a.scriptDataCap(a.draft)
+		if isDataOnly && decl != nil {
+			ui.Dynamic(func() {
+				a.trackUI()
+				a.fabricDataStage(pal(), a.draft, decl, false)
+			})
+			return
+		}
+		if decl != nil && hasUI {
+			pvIdx := 0
+			if a.editorPreviewData {
+				pvIdx = 1
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(tr("调试视图")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted))
+				ui.Spacer()
+				paperSegmented(&pvIdx, func() {
+					a.editorPreviewData = pvIdx == 1
+					a.bump()
+				}, tr("视觉预览"), tr("数据工厂"))
+			})
+			if a.editorPreviewData {
+				ui.Dynamic(func() {
+					a.trackUI()
+					a.fabricDataStage(pal(), a.draft, decl, false)
+				})
+				return
+			}
+		}
 		if a.draft.IsBar() {
 			ui.Dynamic(func() {
 				a.trackBarUI()

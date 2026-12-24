@@ -556,7 +556,7 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 			Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
 		if a.width >= 1120 {
 			topBarDivider(p)
-			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar")
+			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
 		}
 		ui.Spacer()
 	})
@@ -578,6 +578,11 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 				a.panel, a.transferText, a.transferErr = "import", "", ""
 				a.bump()
 			}
+		})
+		toolbarIconBtn("edit-top-new-data", "server", tr("新建纯数据组件"), false, false).OnClick(func() {
+			a.newDataComponent()
+			a.bump()
+			a.router.Push("/edit/" + a.editorID)
 		})
 		toolbarIconBtn("edit-top-import", "download", tr("导入脚本"), false, a.panel == "import").OnClick(func() {
 			if a.panel == "import" {
@@ -624,7 +629,7 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 func (a *app) topBarBarScene(p palette, _ string) {
 	var selected *store.Script
 	if a.barSelectedID == "" {
-		if all := a.menuManageScripts(); len(all) > 0 {
+		if all := a.workbenchScripts(); len(all) > 0 {
 			a.barSelectedID = all[0].ID
 		}
 	}
@@ -637,9 +642,12 @@ func (a *app) topBarBarScene(p palette, _ string) {
 		ui.Text(tr("菜单管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if selected != nil {
 			sc := *selected
+			_, _, isDataOnly := a.scriptDataCap(sc)
 			ui.Text("·").Style(style.FontSize(12.5), style.TextColor(p.faint), style.NoShrink(true))
 			ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
-			if sc.IsBar() {
+			if isDataOnly {
+				chip(tr("纯数据"), p.accent, p.accentSoft)
+			} else if sc.IsBar() {
 				pl := a.barPlacement(sc.ID)
 				lbl := tr("已停用")
 				if pl.Enabled {
@@ -666,43 +674,68 @@ func (a *app) topBarBarScene(p palette, _ string) {
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		if selected != nil {
 			sc := *selected
-			a.barThemeSwitcher(p)
-			topBarDivider(p)
-			if sc.IsBar() {
-				if isMac() {
-					toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
-						a.refreshBar(sc.ID)
-					})
-				} else {
-					a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-						a.refreshBar(sc.ID)
-					})
-				}
-				if a.supportsCard(sc) {
-					homeTip := tr("显示在总览")
-					if sc.Home {
-						homeTip = tr("从总览移除")
-					}
-					toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
-						a.toggleScriptHome(sc)
-						a.bump()
-					})
-				}
-			} else {
-				if isMac() {
-					toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
-						a.refreshScript(sc)
-						a.syncMenuBar()
-					})
-				} else {
-					a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-						a.refreshScript(sc)
-						a.syncMenuBar()
-					})
-				}
-				toolbarIconBtn("bar-top-full:"+sc.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
-					a.router.Push("/full/" + sc.ID)
+			decl, hasUI, isDataOnly := a.scriptDataCap(sc)
+			stageMode := a.effectiveBarStageMode(sc)
+			inDataMode := stageMode == 1 && decl != nil
+
+			// Dual-capability components get a crisp [ 预览 | 数据 ] switcher in the top bar.
+			if hasUI && decl != nil {
+				m := stageMode
+				paperSegmented(&m, func() {
+					a.setBarStageMode(sc.ID, m)
+				}, tr("预览"), tr("数据"))
+				topBarDivider(p)
+			}
+
+			if inDataMode {
+				compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
+				opName := a.activeFabricOp(sc, decl)
+				busy := a.isFabricOpBusy(compID, opName)
+				toolbarIconBtn("bar-top-data-run:"+sc.ID, "play", tr("立即运行（绕过缓存）"), false, busy).OnClick(func() {
+					a.invokeFabricOpAsync(sc, compID, opName, true)
 				})
+				toolbarIconBtn("bar-top-data-ref:"+sc.ID, "refresh-cw", tr("读取或刷新数据"), false, false).OnClick(func() {
+					a.invokeFabricOpAsync(sc, compID, opName, false)
+				})
+			} else if !isDataOnly {
+				a.barThemeSwitcher(p)
+				topBarDivider(p)
+				if sc.IsBar() {
+					if isMac() {
+						toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
+							a.refreshBar(sc.ID)
+						})
+					} else {
+						a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+							a.refreshBar(sc.ID)
+						})
+					}
+					if a.supportsCard(sc) {
+						homeTip := tr("显示在总览")
+						if sc.Home {
+							homeTip = tr("从总览移除")
+						}
+						toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
+							a.toggleScriptHome(sc)
+							a.bump()
+						})
+					}
+				} else {
+					if isMac() {
+						toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
+							a.refreshScript(sc)
+							a.syncMenuBar()
+						})
+					} else {
+						a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+							a.refreshScript(sc)
+							a.syncMenuBar()
+						})
+					}
+					toolbarIconBtn("bar-top-full:"+sc.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
+						a.router.Push("/full/" + sc.ID)
+					})
+				}
 			}
 			toolbarIconBtn("bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {
 				a.router.Push("/edit/" + sc.ID)

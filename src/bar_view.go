@@ -57,10 +57,12 @@ func (a *app) barView(compact bool) {
 		compact    bool
 		selectedID string
 		isBar      bool
+		isDataOnly bool
+		stageMode  int
 		empty      bool
 	}
 	resolveSelection := func() ([]store.Script, *store.Script) {
-		all := a.menuManageScripts()
+		all := a.workbenchScripts()
 		if a.barSelectedID == "" && len(all) > 0 {
 			a.barSelectedID = all[0].ID
 		}
@@ -92,6 +94,9 @@ func (a *app) barView(compact bool) {
 					hay += " " + strings.ToLower(sp.Title+" "+sp.Category+" "+sp.Description)
 				}
 			}
+			if decl, _, _ := a.scriptDataCap(sc); decl != nil {
+				hay += " " + strings.ToLower(decl.ID+" "+decl.Description)
+			}
 			if strings.Contains(hay, q) {
 				filtered = append(filtered, sc)
 			}
@@ -112,6 +117,8 @@ func (a *app) barView(compact bool) {
 		if selected != nil {
 			k.selectedID = selected.ID
 			k.isBar = selected.IsBar()
+			_, _, k.isDataOnly = a.scriptDataCap(*selected)
+			k.stageMode = a.effectiveBarStageMode(*selected)
 		}
 		return k
 	}, func(k barShellKey) {
@@ -119,6 +126,10 @@ func (a *app) barView(compact bool) {
 		renderSelected := func(isCompact bool) {
 			_, selected := resolveSelection()
 			if selected == nil {
+				return
+			}
+			if decl, _, isDataOnly := a.scriptDataCap(*selected); isDataOnly && decl != nil {
+				a.dataOnlyWorkspace(p, *selected, decl, isCompact)
 				return
 			}
 			if selected.IsBar() {
@@ -238,9 +249,11 @@ func (a *app) barRail(p palette, filtered []store.Script, total int, compact boo
 }
 
 func (a *app) barRailListBody(p palette, filtered []store.Script) {
-	var bars, scripts []store.Script
+	var bars, scripts, dataComps []store.Script
 	for _, sc := range filtered {
-		if sc.IsBar() {
+		if _, _, isDataOnly := a.scriptDataCap(sc); isDataOnly {
+			dataComps = append(dataComps, sc)
+		} else if sc.IsBar() {
 			bars = append(bars, sc)
 		} else {
 			scripts = append(scripts, sc)
@@ -335,12 +348,13 @@ func (a *app) barRailListBody(p palette, filtered []store.Script) {
 	}
 	renderGroup("bar", tr(".bar 组件"), bars)
 	renderGroup("script", tr("脚本菜单"), scripts)
+	renderGroup("data", tr("数据组件"), dataComps)
 	if len(filtered) == 0 {
 		ui.Text(tr("没有匹配的组件")).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.Padding(8))
 	}
 	// Say why a script the user wrote is not here, instead of leaving them
 	// to wonder where it went.
-	ui.Text(tr("脚本需在 meta() 里声明 menubar: true 才会出现在这里")).
+	ui.Text(tr("脚本需在 meta() 里声明 menubar: true 或导出 data() 才会出现在这里")).
 		Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.Padding(10, 8, 4, 8), s.LineHeight(1.4))
 }
 
@@ -491,11 +505,19 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 			})
 	}
 
-	// Workspace body: Preview stage + Right inspector
+	decl, hasUI, _ := a.scriptDataCap(sc)
+	stageMode := a.effectiveBarStageMode(sc)
+	inDataMode := stageMode == 1 && decl != nil
+
+	// Workspace body: Preview stage (or Data Fabric stage) + Contextual right inspector.
 	previewStage := func() {
 		curSC, ok := a.store.Script(sc.ID)
 		if !ok {
 			curSC = sc
+		}
+		if inDataMode {
+			a.fabricDataStage(p, curSC, decl, compact)
+			return
 		}
 		curSp, _, curSnap, _ := a.barSnapshotForTheme(curSC, a.barPreviewTheme)
 		curPl := a.barPlacement(curSC.ID)
@@ -506,15 +528,38 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		curSub := strings.Join([]string{".bar", "v" + curVer, originLabel(a.originOf(curSC))}, " · ")
 		a.barPreviewStageWithMeta(p, curSC, curSp, curSnap, curPl, curSub, compact)
 	}
+	renderInspector := func() {
+		if inDataMode {
+			ui.Dynamic(func() {
+				a.trackUI()
+				a.fabricDataInspector(pal(), sc, decl)
+			})
+			return
+		}
+		a.barInspectorSections(sc.ID, false)
+		if decl != nil {
+			ui.Dynamic(func() {
+				a.trackUI()
+				a.fabricQuickBridgeSummary(pal(), sc, decl)
+			})
+		}
+	}
 
 	if compact {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
+			if hasUI && decl != nil {
+				m := stageMode
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					paperSegmented(&m, func() { a.setBarStageMode(sc.ID, m) }, tr("预览"), tr("数据"))
+					ui.Spacer()
+				})
+			}
 			ui.Dynamic(func() {
 				a.trackBarComponentUI(sc.ID)
 				_ = a.ensureRev().Get()
 				previewStage()
 			})
-			a.barInspectorSections(sc.ID, false)
+			renderInspector()
 		})
 		return
 	}
@@ -534,7 +579,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 		}, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:"+sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
-					a.barInspectorSections(sc.ID, false)
+					renderInspector()
 				})
 			})
 		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -1949,8 +1994,16 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 			})
 	}
 
+	decl, hasUI, _ := a.scriptDataCap(sc)
+	stageMode := a.effectiveBarStageMode(sc)
+	inDataMode := stageMode == 1 && decl != nil
+
 	previewStage := func() {
 		curSC, meta, _, _, _, st, _, _, _, subtitle := resolveScriptState()
+		if inDataMode {
+			a.fabricDataStage(p, curSC, decl, compact)
+			return
+		}
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(tr("预览")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 			if !compact && subtitle != "" {
@@ -1978,14 +2031,37 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 			a.renderScriptMenuCard(curSC, st, meta, th, false)
 		})
 	}
+	renderInspector := func() {
+		if inDataMode {
+			ui.Dynamic(func() {
+				a.trackUI()
+				a.fabricDataInspector(pal(), sc, decl)
+			})
+			return
+		}
+		a.scriptMenuInspectorSplit(p, sc.ID)
+		if decl != nil {
+			ui.Dynamic(func() {
+				a.trackUI()
+				a.fabricQuickBridgeSummary(pal(), sc, decl)
+			})
+		}
+	}
 
 	if compact {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(16)).Children(func() {
+			if hasUI && decl != nil {
+				m := stageMode
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					paperSegmented(&m, func() { a.setBarStageMode(sc.ID, m) }, tr("预览"), tr("数据"))
+					ui.Spacer()
+				})
+			}
 			ui.Dynamic(func() {
 				a.trackBarUI()
 				previewStage()
 			})
-			a.scriptMenuInspectorSplit(p, sc.ID)
+			renderInspector()
 		})
 		return
 	}
@@ -2004,7 +2080,7 @@ func (a *app) scriptMenuWorkspace(p palette, sc store.Script, compact bool) {
 		}, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("bar:inspector:"+sc.ID)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(0, 0, 16, 14)).Children(func() {
-					a.scriptMenuInspectorSplit(p, sc.ID)
+					renderInspector()
 				})
 			})
 		}).Reset(68).Style(s.Width(s.Fill), s.Height(s.Fill))

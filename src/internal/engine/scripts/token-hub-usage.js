@@ -32,12 +32,44 @@ export function data() {
         outputSchema: "tokenhub.quota.v1",
         cache: { ttlSeconds: 30 },
         credentials: ["token-hub"],
+        inspect: {
+          defaultView: "items",
+          metrics: [
+            { label: "Remaining", path: "remaining", format: "number", tone: "success" },
+            { label: "Used", path: "used", format: "number" },
+            { label: "Total", path: "total", format: "number" },
+            { label: "Left", path: "remainingRatio", format: "percent", tone: "accent" },
+          ],
+          items: {
+            path: "models",
+            title: "id",
+            value: "used",
+            meta: "limit",
+          },
+          filterFields: ["id"],
+        },
       },
       normalize: {
         kind: "transform",
         description: "将 TokenHub 原始额度转换为统一 ai.quota.v1 结构",
         inputSchema: "tokenhub.quota.v1",
         outputSchema: "ai.quota.v1",
+        inspect: {
+          defaultView: "items",
+          metrics: [
+            { label: "Remaining", path: "remaining", format: "number", tone: "success" },
+            { label: "Used", path: "used", format: "number" },
+            { label: "Total", path: "total", format: "number" },
+            { label: "Left", path: "remainingRatio", format: "percent", tone: "accent" },
+          ],
+          items: {
+            path: "models",
+            title: "id",
+            value: "used",
+            meta: "limit",
+          },
+          filterFields: ["id"],
+        },
       },
     },
   };
