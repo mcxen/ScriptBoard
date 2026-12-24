@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.5
+
+### 简体中文
+
+- **分类栏布局**：Detail 新增 CategoryRail 分类栏（左侧窄栏分类、徽标、副标题、可折叠分组）与 CardRail 横向卡片行（排名卡、图片卡、百分比覆盖卡、下一张探出），点击分类滚动到对应区块，滚动内容自动同步左栏高亮，窄屏自动折叠为顶部条；含 rail-demo 示例组件，MCP schema 同步更新。
+
+### English
+
+- **Category rail layout**: Detail gains CategoryRail (narrow left category rail with badges, subtitles and collapsible groups) and CardRail horizontal card rows (rank cards, image cards, percentage-overlay cards, peek-next); clicking a category scrolls to its section and scrolling content syncs the rail highlight, collapsing to a top strip on narrow screens. Includes the rail-demo example and updated MCP schema.
+
+### 日本語
+
+- **カテゴリレールレイアウト**: Detail に CategoryRail（左の細いカテゴリ欄、バッジ、サブタイトル、折りたたみグループ）と CardRail 横カード行（順位カード、画像カード、割合オーバーレイ、次のカードの覗き見）を追加。カテゴリをクリックすると該当セクションへスクロールし、スクロールで左欄のハイライトが同期。狭画面では上部バーに折りたたみ。rail-demo 例と MCP スキーマ更新を含む。
+
+### Русский
+
+- **Макет с панелью категорий**: в Detail добавлены CategoryRail (узкая левая панель категорий с бейджами, подзаголовками и сворачиваемыми группами) и CardRail — горизонтальные ряды карточек (рейтинговые, с изображениями, с процентным оверлеем, выглядывание следующей); клик по категории прокручивает к разделу, прокрутка синхронизирует подсветку панели, на узком экране панель сворачивается в верхнюю полосу. Включает пример rail-demo и обновлённую MCP-схему.
+
 ## 0.3.4
 
 ### 简体中文
