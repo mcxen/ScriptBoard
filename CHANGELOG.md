@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.1
+
+### 简体中文
+
+- **修复 Rhythm 详情控件可达性**：移除宽屏和窄屏都冗余的目录按钮，保留 Split 返回栏的“目录”导航，避免 Linux 构建中统计视图控件被推到测试视口外。
+
+### English
+
+- **Fixed Rhythm detail controls**: Removed the redundant contents button on both wide and compact layouts, keeping the Split back bar as the single contents navigation so statistics controls remain reachable in Linux builds.
+
+### 日本語
+
+- **Rhythm 詳細操作の修正**: 広幅・狭幅で冗長だった目次ボタンを削除し、Split の戻るバーを唯一の目次導線に統合。Linux ビルドで統計操作がビュー外へ押し出される問題を解消しました。
+
+### Русский
+
+- **Исправление элементов управления Rhythm**: удалена избыточная кнопка оглавления, а навигация через кнопку «Назад» Split осталась единственной; элементы статистики больше не выходят за пределы вида в Linux-сборках.
+
 ## 0.3.0
 
 ### 简体中文

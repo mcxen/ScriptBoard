@@ -1412,16 +1412,6 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       });
     }
 
-    function guideMenuButton() {
-      return h("Button", {
-        key: "rhythm-guide-menu",
-        icon: "list",
-        background: pal.chip,
-        textColor: pal.text,
-        onClick: function () { setGuide("menu"); }
-      }, tl("目录", "Contents"));
-    }
-
     function guideSidebar(c, today) {
       return h("Scroll", { key: "rhythm-guide-list", fillWidth: true, fillHeight: true },
         h("Column", {
@@ -1545,7 +1535,6 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
       return h("Scroll", { key: "rhythm-overview-page", fillWidth: true, fillHeight: true },
         h("Column", { fillWidth: true, minHeight: 560, padding: [18, 20, 24, 20], gap: 16 },
-          h("Row", { fillWidth: true, justify: "end" }, guideMenuButton()),
           h("Row", { fillWidth: true, justify: "center" }, protocolSummary(c, today)),
           hasAny ? null : h("Row", { fillWidth: true, adaptColors: false, alignItems: "center", gap: 8, padding: [12, 16], background: pal.chip, borderWidth: 1, borderColor: pal.border, radius: 16 },
             h("Icon", { name: "info", fontSize: 12, textColor: pal.muted }),
