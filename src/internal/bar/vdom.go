@@ -102,9 +102,12 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		}
 	}
 	if detailLayout == "" && snap.Detail != nil {
-		if snap.Detail.Type == "Split" {
+		switch snap.Detail.Type {
+		case "Split":
 			detailLayout = "split"
-		} else {
+		case "CategoryRail":
+			detailLayout = "full"
+		default:
 			detailLayout = "centered"
 		}
 	}
@@ -170,6 +173,7 @@ type Node struct {
 	OnSubmitID       string            `json:"onSubmitID,omitempty"`
 	OnSortID         string            `json:"onSortID,omitempty"`
 	OnSeriesChangeID string            `json:"onSeriesChangeID,omitempty"`
+	OnViewChangeID   string            `json:"onViewChangeID,omitempty"`
 	OnBackID         string            `json:"onBackID,omitempty"`
 	Shortcuts        map[string]string `json:"shortcuts,omitempty"`
 	passwordValue    string
@@ -307,7 +311,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onBack", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
+				case "onClick", "onAction", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onViewChange", "onModeChange", "onBack", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
 					continue
 				}
 				if clean := sanitizeProp(pv); clean != nil {
@@ -315,7 +319,11 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				}
 			}
 			if !asBool(pm["disabled"], false) {
-				n.OnClickID, _ = ac.register(pm["onClick"])
+				if id, ok := ac.register(pm["onClick"]); ok {
+					n.OnClickID = id
+				} else if id, ok := ac.register(pm["onAction"]); ok {
+					n.OnClickID = id
+				}
 				for _, event := range []string{"onChange", "onSelect", "onPointClick", "onRowClick"} {
 					if id, ok := ac.register(pm[event]); ok {
 						n.OnChangeID = id
@@ -325,6 +333,11 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				n.OnSubmitID, _ = ac.register(pm["onSubmit"])
 				n.OnSortID, _ = ac.register(pm["onSort"])
 				n.OnSeriesChangeID, _ = ac.register(pm["onSeriesChange"])
+				if id, ok := ac.register(pm["onViewChange"]); ok {
+					n.OnViewChangeID = id
+				} else if id, ok := ac.register(pm["onModeChange"]); ok {
+					n.OnViewChangeID = id
+				}
 				n.OnBackID, _ = ac.register(pm["onBack"])
 				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
 					n.Shortcuts = make(map[string]string)
@@ -337,6 +350,9 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			}
 			if typ == "Chart" {
 				extractChartTooltipNodes(pm, ac, n)
+			}
+			if typ == "CategoryRail" {
+				extractCategoryRailSections(pm, props, ac, n)
 			}
 			if typ == "Input" && (props["type"] == "password" || props["password"] == true) {
 				n.passwordValue = asString(props["value"])
@@ -377,6 +393,73 @@ func isVDOMNodeMap(raw any) (map[string]any, bool) {
 		return m, true
 	}
 	return nil, false
+}
+
+func extractCategoryRailSections(pm map[string]any, props map[string]any, ac *actionCollector, n *Node) {
+	rawSections, ok := pm["sections"].([]any)
+	if !ok || len(rawSections) == 0 {
+		return
+	}
+	hasInline := false
+	for _, entry := range rawSections {
+		if m, ok := entry.(map[string]any); ok {
+			if _, hasC := m["content"]; hasC {
+				hasInline = true
+				break
+			}
+			if _, hasB := m["body"]; hasB {
+				hasInline = true
+				break
+			}
+		}
+	}
+	if !hasInline {
+		return
+	}
+	cleanSections := make([]any, 0, len(rawSections))
+	for _, entry := range rawSections {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			cleanSections = append(cleanSections, sanitizeProp(entry))
+			n.Children = append(n.Children, &Node{Type: "Box"})
+			continue
+		}
+		clean := make(map[string]any, len(m))
+		for k, v := range m {
+			if k == "content" || k == "body" {
+				continue
+			}
+			if sv := sanitizeProp(v); sv != nil {
+				clean[k] = sv
+			}
+		}
+		cleanSections = append(cleanSections, clean)
+
+		rawContent, exists := m["content"]
+		if !exists {
+			rawContent = m["body"]
+		}
+		switch c := rawContent.(type) {
+		case []any:
+			wrapper := &Node{
+				Type:  "Column",
+				Props: map[string]any{"fillWidth": true, "gap": int64(12)},
+			}
+			var texts []string
+			collectChildren(c, ac, wrapper, &texts)
+			for _, tp := range texts {
+				wrapper.Children = append(wrapper.Children, &Node{Type: "Text", Text: tp})
+			}
+			n.Children = append(n.Children, wrapper)
+		default:
+			if parsed := parseNode(rawContent, ac); parsed != nil {
+				n.Children = append(n.Children, parsed)
+			} else {
+				n.Children = append(n.Children, &Node{Type: "Box"})
+			}
+		}
+	}
+	props["sections"] = cleanSections
 }
 
 func extractChartTooltipNodes(pm map[string]any, ac *actionCollector, n *Node) {
@@ -590,7 +673,7 @@ func (action ActionInfo) ValidateArg(arg any) error {
 	switch node.Type {
 	case "Switch", "Checkbox":
 		_, valid = arg.(bool)
-	case "NumberInput", "Slider":
+	case "NumberInput", "Slider", "Stepper":
 		number, ok := toFloat64(arg)
 		lo, _ := toFloat64(node.Props["min"])
 		hi, hasMax := toFloat64(node.Props["max"])
@@ -601,14 +684,41 @@ func (action ActionInfo) ValidateArg(arg any) error {
 	case "Input", "TextArea":
 		limit, _ := toFloat64(node.Props["maxLength"])
 		valid = isText && (limit <= 0 || len(utf16.Encode([]rune(text))) <= int(limit))
-	case "Select", "Segmented":
-		options, _ := node.Props["options"].([]any)
-		valid = isText && slices.ContainsFunc(options, func(option any) bool {
-			if item, ok := option.(map[string]any); ok {
-				return asString(item["value"]) == text
-			}
-			return option == text
+	case "Select", "Segmented", "RadioGroup":
+		options, _ := ParseChoiceOptions(node.Props["options"])
+		valid = isText && slices.ContainsFunc(options, func(opt ChoiceOption) bool {
+			return opt.Value == text && !opt.Disabled
 		})
+	case "List", "CardGrid", "CardRail":
+		items, _ := ParseCollectionItems(node.Props["items"])
+		valid = isText && slices.ContainsFunc(items, func(it CollectionItem) bool {
+			return it.ID == text && !it.Disabled
+		})
+	case "CategoryRail":
+		cats, _ := ParseRailCategories(node.Props["categories"])
+		valid = isText && slices.ContainsFunc(cats, func(c RailCategory) bool {
+			return c.ID == text && !c.Disabled
+		})
+	case "CollectionView":
+		if action.Event == "viewChange" {
+			views, _ := ParseCollectionViews(node.Props["views"])
+			valid = isText && slices.ContainsFunc(views, func(opt ChoiceOption) bool {
+				return opt.Value == text && !opt.Disabled
+			})
+		} else {
+			items, _ := ParseCollectionItems(node.Props["items"])
+			valid = isText && slices.ContainsFunc(items, func(it CollectionItem) bool {
+				return it.ID == text && !it.Disabled
+			})
+		}
+	case "Gallery":
+		if num, ok := toFloat64(arg); ok {
+			items, _ := node.Props["items"].([]any)
+			idx := int(num)
+			valid = idx >= 0 && idx < len(items)
+		} else {
+			valid = false
+		}
 	case "Table":
 		table := ParseTable(node.Props)
 		if action.Event == "sort" {
@@ -695,6 +805,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		add(n.OnSubmitID, "submit", ".onSubmit")
 		add(n.OnSortID, "sort", ".onSort")
 		add(n.OnSeriesChangeID, "series", ".onSeriesChange")
+		add(n.OnViewChangeID, "viewChange", ".onViewChange")
 		add(n.OnBackID, "back", ".onBack")
 		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
 			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
@@ -756,9 +867,22 @@ func CollectTexts(n *Node) []string {
 		if len(table.Rows) == 0 && table.Empty != "" {
 			out = append(out, table.Empty)
 		}
-	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider":
-		if label := asString(n.Props["label"]); label != "" {
-			out = append(out, label)
+	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider", "Switch", "Stepper":
+		for _, k := range []string{"label", "description"} {
+			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+				out = append(out, s)
+			}
+		}
+		if n.Type == "Stepper" {
+			if rawVal, exists := n.Props["value"]; exists && rawVal != nil {
+				valStr := strings.TrimSpace(asString(rawVal))
+				if unit := strings.TrimSpace(asString(n.Props["unit"])); unit != "" && valStr != "" {
+					valStr += " " + unit
+				}
+				if valStr != "" {
+					out = append(out, valStr)
+				}
+			}
 		}
 	case "Chart":
 		ch := controlmodel.ParseChart(n.Props)
@@ -809,29 +933,90 @@ func CollectTexts(n *Node) []string {
 				}
 			}
 		}
+	case "List", "CollectionView", "CardGrid", "CardRail":
+		if n.Type == "CollectionView" {
+			for _, k := range []string{"title", "subtitle"} {
+				if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		items, _ := ParseCollectionItems(n.Props["items"])
+		for _, it := range items {
+			for _, s := range []string{it.Rank, it.Title, it.Subtitle, it.Description, it.Caption, it.Value, it.Unit, it.Delta, it.Trailing, it.Meta, it.Badge, it.Footer, it.OverlayTitle, it.OverlaySubtitle} {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+			for _, tag := range it.Tags {
+				if tag = strings.TrimSpace(tag); tag != "" {
+					out = append(out, tag)
+				}
+			}
+		}
+		if len(items) == 0 {
+			for _, k := range []string{"emptyTitle", "emptyText", "emptyDescription"} {
+				if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+	case "CategoryRail":
+		cats, _ := ParseRailCategories(n.Props["categories"])
+		seenGroups := map[string]bool{}
+		for _, c := range cats {
+			if c.Group != "" && !seenGroups[c.Group] {
+				seenGroups[c.Group] = true
+				out = append(out, c.Group)
+			}
+			for _, s := range []string{c.Label, c.Badge, c.Subtitle} {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		secs, _ := ParseRailSections(n.Props["sections"])
+		for _, sec := range secs {
+			for _, s := range []string{sec.Title, sec.Subtitle, sec.Badge} {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+	case "KeyValue":
+		rows, _ := ParseKeyValueItems(n.Props)
+		for _, r := range rows {
+			for _, s := range []string{r.Label, r.Value, r.Secondary, r.Description, r.Badge} {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+	case "EmptyState":
+		for _, k := range []string{"title", "description", "subtitle", "actionLabel"} {
+			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+				out = append(out, s)
+			}
+		}
 	case "Video":
 		for _, k := range []string{"title", "caption"} {
 			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
 				out = append(out, s)
 			}
 		}
-	case "Segmented", "Select":
-		if opts, ok := n.Props["options"].([]any); ok {
-			for _, item := range opts {
-				switch o := item.(type) {
-				case string:
-					if s := strings.TrimSpace(o); s != "" {
-						out = append(out, s)
-					}
-				case map[string]any:
-					lbl := strings.TrimSpace(asString(o["label"]))
-					if lbl == "" {
-						lbl = strings.TrimSpace(asString(o["value"]))
-					}
-					if lbl != "" {
-						out = append(out, lbl)
-					}
-				}
+	case "Segmented", "Select", "RadioGroup":
+		for _, k := range []string{"label", "description", "placeholder"} {
+			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+				out = append(out, s)
+			}
+		}
+		options, _ := ParseChoiceOptions(n.Props["options"])
+		for _, opt := range options {
+			if opt.Label != "" {
+				out = append(out, opt.Label)
+			}
+			if opt.Description != "" {
+				out = append(out, opt.Description)
 			}
 		}
 	}

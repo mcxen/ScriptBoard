@@ -285,6 +285,8 @@ type app struct {
 	barFieldFocus         map[string]*barui.FieldFocus
 	barChartStates        map[string]*barui.ChartState
 	barSplitStates        map[string]*ui.Signal[float32]
+	barViewStates         map[string]*ui.Signal[string]
+	barSelectionStates    map[string]*ui.Signal[string]
 	barCookieOpen         bool
 	barCookieOwner        string
 	barCookieURL          string

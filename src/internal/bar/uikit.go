@@ -755,43 +755,17 @@ const barUIKitJS = `(function () {
   }
 
   function skeleton(spec) {
+    if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+      return h("Skeleton", Object.assign({}, spec));
+    }
     if (spec === "hero" || spec === "weather") {
-      var skel = function (w, hgt, extra) {
-        return h("Box", Object.assign({ width: w, height: hgt, radius: 4, background: "surfaceHover" }, extra || {}));
-      };
-      var pills = [];
-      for (var p = 0; p < 4; p++) {
-        pills.push(skel(44, 14));
-      }
-      var cols = [];
-      for (var cIdx = 0; cIdx < 7; cIdx++) {
-        cols.push(skel(24, 50, { radius: 6 }));
-      }
-      var bars = [];
-      for (var r = 0; r < 5; r++) {
-        bars.push(skel(268, 16));
-      }
-      return h("Column", { fillWidth: true, gap: 14 },
-        h("Row", { fillWidth: true, alignItems: "center", gap: 12 },
-          h("Column", { grow: 1, gap: 10 }, skel(96, 50, { radius: 6 }), skel(140, 14)),
-          skel(50, 50, { radius: 25 })
-        ),
-        h("Row", { gap: 14 }, pills),
-        h("Row", { fillWidth: true, justify: "spaceBetween", padding: [0, 6] }, cols),
-        h("Column", { fillWidth: true, gap: 10 }, bars)
-      );
+      return h("Skeleton", { variant: "hero" });
+    }
+    if (typeof spec === "string" && (spec === "lines" || spec === "card" || spec === "list" || spec === "grid")) {
+      return h("Skeleton", { variant: spec });
     }
     var n = spec && spec > 0 ? spec : 3;
-    var items = [];
-    for (var i = 0; i < n; i++) {
-      items.push(h("Box", {
-        height: i === 0 ? 18 : 12,
-        widthPercent: i === 0 ? 58 : (100 - i * 14),
-        radius: 6,
-        background: "surfaceHover"
-      }));
-    }
-    return h("Column", { fillWidth: true, gap: 8 }, items);
+    return h("Skeleton", { variant: "lines", count: n });
   }
 
   function footer(leftText) {
@@ -1165,6 +1139,18 @@ const barUIKitJS = `(function () {
     return h("Segmented", Object.assign({ variant: "text", fillWidth: false }, opts || {}));
   }
 
+  function radioGroup(opts) {
+    return h("RadioGroup", Object.assign({}, opts || {}));
+  }
+
+  function switchControl(opts) {
+    return h("Switch", Object.assign({}, opts || {}));
+  }
+
+  function stepper(opts) {
+    return h("Stepper", Object.assign({}, opts || {}));
+  }
+
   function chart(opts) {
     return h("Chart", Object.assign({}, opts || {}));
   }
@@ -1208,7 +1194,117 @@ const barUIKitJS = `(function () {
   }
 
   function gallery(items, props) {
+    if (items && !Array.isArray(items) && typeof items === "object") {
+      return h("Gallery", Object.assign({}, items, props || {}));
+    }
     return h("Gallery", Object.assign({ items: Array.isArray(items) ? items : [] }, props || {}));
+  }
+
+  function list(itemsOrOpts, props) {
+    if (Array.isArray(itemsOrOpts)) {
+      return h("List", Object.assign({ items: itemsOrOpts }, props || {}));
+    }
+    return h("List", Object.assign({}, itemsOrOpts || {}, props || {}));
+  }
+
+  function collectionView(opts) {
+    opts = opts || {};
+    var props = Object.assign({}, opts);
+    var gridView = props.gridView || null;
+    var listView = props.listView || null;
+    delete props.gridView;
+    delete props.listView;
+    if (gridView || listView) {
+      return h("CollectionView", props, gridView, listView);
+    }
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    return h("CollectionView", props, kids);
+  }
+
+  function cardGrid(itemsOrOpts, props) {
+    if (Array.isArray(itemsOrOpts)) {
+      return h("CardGrid", Object.assign({ items: itemsOrOpts }, props || {}));
+    }
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    if (kids.length > 0) {
+      return h("CardGrid", Object.assign({}, itemsOrOpts || {}), kids);
+    }
+    return h("CardGrid", Object.assign({}, itemsOrOpts || {}, props || {}));
+  }
+
+  function categoryRail(opts) {
+    opts = opts || {};
+    var props = Object.assign({}, opts);
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) {
+      if (arguments[i] !== null && arguments[i] !== undefined && arguments[i] !== false) {
+        kids.push(arguments[i]);
+      }
+    }
+    if (Array.isArray(opts.sections)) {
+      var cleanSections = [];
+      var hasInlineContent = false;
+      for (var s = 0; s < opts.sections.length; s++) {
+        var sec = opts.sections[s];
+        if (sec && typeof sec === "object" && (sec.content !== undefined || sec.body !== undefined)) {
+          hasInlineContent = true;
+          break;
+        }
+      }
+      var inlineKids = [];
+      for (var j = 0; j < opts.sections.length; j++) {
+        var rawSec = opts.sections[j];
+        if (!rawSec || typeof rawSec !== "object") {
+          cleanSections.push(rawSec);
+          if (hasInlineContent) inlineKids.push(h("Box", {}));
+          continue;
+        }
+        var copy = Object.assign({}, rawSec);
+        var content = copy.content !== undefined ? copy.content : copy.body;
+        delete copy.content;
+        delete copy.body;
+        cleanSections.push(copy);
+        if (hasInlineContent) {
+          if (Array.isArray(content)) {
+            inlineKids.push(h("Column", { fillWidth: true, gap: 12 }, content));
+          } else if (content && typeof content === "object") {
+            inlineKids.push(content);
+          } else {
+            inlineKids.push(h("Box", {}));
+          }
+        }
+      }
+      props.sections = cleanSections;
+      if (hasInlineContent && kids.length === 0) {
+        kids = inlineKids;
+      }
+    }
+    return h("CategoryRail", props, kids);
+  }
+
+  function cardRail(itemsOrOpts, props) {
+    if (Array.isArray(itemsOrOpts)) {
+      return h("CardRail", Object.assign({ items: itemsOrOpts }, props || {}));
+    }
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    if (kids.length > 0) {
+      return h("CardRail", Object.assign({}, itemsOrOpts || {}), kids);
+    }
+    return h("CardRail", Object.assign({}, itemsOrOpts || {}, props || {}));
+  }
+
+  function keyValue(itemsOrOpts, props) {
+    if (Array.isArray(itemsOrOpts)) {
+      return h("KeyValue", Object.assign({ items: itemsOrOpts }, props || {}));
+    }
+    return h("KeyValue", Object.assign({}, itemsOrOpts || {}, props || {}));
+  }
+
+  function emptyState(opts) {
+    return h("EmptyState", Object.assign({}, opts || {}));
   }
 
   function video(srcOrOpts, props) {
@@ -1224,7 +1320,13 @@ const barUIKitJS = `(function () {
     input: function (props) { return h("Input", props); },
     textArea: function (props) { return h("TextArea", props); },
     numberInput: function (props) { return h("NumberInput", props); },
+    stepper: stepper,
     select: function (props) { return h("Select", props); },
+    dropdown: function (props) { return h("Select", props); },
+    radioGroup: radioGroup,
+    radio: radioGroup,
+    "switch": switchControl,
+    toggle: switchControl,
     checkbox: function (props) { return h("Checkbox", props); },
     slider: function (props) { return h("Slider", props); },
     table: function (props) { return h("Table", props); },
@@ -1232,6 +1334,15 @@ const barUIKitJS = `(function () {
     markdown: markdown,
     richText: richText,
     gallery: gallery,
+    list: list,
+    collectionView: collectionView,
+    cardGrid: cardGrid,
+    categoryRail: categoryRail,
+    cardRail: cardRail,
+    hScroll: cardRail,
+    keyValue: keyValue,
+    infoRow: keyValue,
+    emptyState: emptyState,
     video: video,
     segmented: segmented,
     textSegmented: textSegmented,

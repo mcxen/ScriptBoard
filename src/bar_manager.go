@@ -574,6 +574,16 @@ func (a *app) retireBar(id string) {
 			delete(a.barSplitStates, key)
 		}
 	}
+	for key := range a.barViewStates {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barViewStates, key)
+		}
+	}
+	for key := range a.barSelectionStates {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barSelectionStates, key)
+		}
+	}
 }
 
 func (a *app) deleteBarComponent(id string) error {

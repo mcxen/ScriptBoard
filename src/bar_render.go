@@ -76,6 +76,26 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 			}
 			return a.barSplitStates[full]
 		}
+		opts.ViewState = func(key string) *ui.Signal[string] {
+			full := prefix + ":" + key
+			if a.barViewStates == nil {
+				a.barViewStates = map[string]*ui.Signal[string]{}
+			}
+			if a.barViewStates[full] == nil {
+				a.barViewStates[full] = ui.NewSignal[string]("")
+			}
+			return a.barViewStates[full]
+		}
+		opts.SelectionState = func(key string) *ui.Signal[string] {
+			full := prefix + ":" + key
+			if a.barSelectionStates == nil {
+				a.barSelectionStates = map[string]*ui.Signal[string]{}
+			}
+			if a.barSelectionStates[full] == nil {
+				a.barSelectionStates[full] = ui.NewSignal[string]("")
+			}
+			return a.barSelectionStates[full]
+		}
 		opts.ChartState = func(key string) *barui.ChartState {
 			full := prefix + ":" + key
 			if a.barChartStates == nil {

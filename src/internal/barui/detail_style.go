@@ -1,0 +1,309 @@
+package barui
+
+import (
+	mygostyle "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/bar"
+)
+
+// Shared Detail design tokens aligned with ScriptBoard's Paper & Ink palette
+// and typography scale (src/skin.go).
+const (
+	// Layout & spacing tokens (DIP)
+	DetailCanvasPadding      float32 = 20
+	DetailSectionGap         float32 = 16
+	DetailGroupGap           float32 = 12
+	DetailItemGap            float32 = 8
+	DetailControlGap         float32 = 6
+	DetailFieldLabelGap      float32 = 4
+	DetailGapNone            float32 = 0
+	DetailGapXS              float32 = 4
+	DetailGapSM              float32 = 8
+	DetailGapMD              float32 = 12
+	DetailGapLG              float32 = 16
+	DetailGalleryMinColWidth float32 = 160
+	DetailCardMinColWidth    float32 = 200
+	DetailSplitSidebarWidth  float32 = 300
+	DetailSplitCollapseWidth float32 = 680
+	DetailSplitFirstMin      float32 = 180
+	DetailSplitFirstMax      float32 = 520
+	DetailSplitSecondMin     float32 = 260
+	DetailBackBarHeight      float32 = 36
+	DetailBackBarPadX        float32 = 12
+
+	// Typography hierarchy (DIP)
+	DetailFontPageTitle    float32 = 22
+	DetailFontSectionTitle float32 = 15
+	DetailFontBody         float32 = 14
+	DetailFontControl      float32 = 12.5
+	DetailFontCaption      float32 = 11.5
+	DetailFontLabel        float32 = 11
+
+	// Line heights
+	DetailMarkdownLineHeight float32 = 1.6
+	DetailRichTextLineHeight float32 = 1.55
+
+	// Radii (DIP)
+	DetailRadiusLightbox float32 = 14
+	DetailRadiusCard     float32 = 12
+	DetailRadiusMedia    float32 = 10
+	DetailRadiusControl  float32 = 8
+	DetailRadiusItem     float32 = 7
+	DetailRadiusPill     float32 = 999
+
+	// Interactive control sizing
+	DetailControlMinHeight float32 = 32
+	DetailStepperBtnSize   float32 = 28
+	DetailRadioDotSize     float32 = 16
+	DetailRadioInnerSize   float32 = 8
+)
+
+// DetailCanvasBG returns the Paper & Ink detail canvas background color for
+// dark or light mode.
+func DetailCanvasBG(dark bool) mygostyle.Color {
+	if dark {
+		return mygostyle.Hex("#131314")
+	}
+	return mygostyle.Hex("#F5F4F0")
+}
+
+// detailChromePalette centralizes dark-surface media overlay colors shared by
+// Gallery, Lightbox, and Video controls.
+type detailChromePalette struct {
+	StageBG       mygostyle.Color
+	LightboxBG    mygostyle.Color
+	BackdropBG    mygostyle.Color
+	ScrimBG       mygostyle.Color
+	OverlayBG     mygostyle.Color
+	OverlayStrong mygostyle.Color
+	OverlayHover  mygostyle.Color
+	OverlayBorder mygostyle.Color
+	OverlaySubtle mygostyle.Color
+	CaptionBG     mygostyle.Color
+	Text          mygostyle.Color
+	TextPrimary   mygostyle.Color
+	TextMuted     mygostyle.Color
+	TrackBG       mygostyle.Color
+	Danger        mygostyle.Color
+}
+
+func detailChrome() detailChromePalette {
+	return detailChromePalette{
+		StageBG:       mygostyle.Hex("#111216"),
+		LightboxBG:    mygostyle.Hex("#0E1015"),
+		BackdropBG:    mygostyle.RGBA(8, 10, 14, 0.84),
+		ScrimBG:       mygostyle.RGBA(8, 10, 14, 0.34),
+		OverlayBG:     mygostyle.RGBA(15, 23, 42, 0.62),
+		OverlayStrong: mygostyle.RGBA(15, 23, 42, 0.72),
+		OverlayHover:  mygostyle.RGBA(255, 255, 255, 0.14),
+		OverlayBorder: mygostyle.RGBA(255, 255, 255, 0.20),
+		OverlaySubtle: mygostyle.RGBA(255, 255, 255, 0.12),
+		CaptionBG:     mygostyle.RGBA(12, 14, 18, 0.56),
+		Text:          mygostyle.Hex("#FFFFFF"),
+		TextPrimary:   mygostyle.Hex("#F0EFEA"),
+		TextMuted:     mygostyle.Hex("#9D9A93"),
+		TrackBG:       mygostyle.RGBA(255, 255, 255, 0.22),
+		Danger:        mygostyle.Hex("#DC6B6B"),
+	}
+}
+
+// renderDetailCaption renders a consistent title + muted caption block beneath
+// media widgets (Gallery carousel, Video).
+func renderDetailCaption(title, caption string, st renderState) {
+	if title == "" && caption == "" {
+		return
+	}
+	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+		if title != "" {
+			ui.Text(title).Style(
+				mygostyle.FontSize(DetailFontControl),
+				mygostyle.FontWeight(600),
+				mygostyle.TextColor(st.pal.Text),
+			)
+		}
+		if caption != "" {
+			ui.Text(caption).Style(
+				mygostyle.FontSize(DetailFontCaption),
+				mygostyle.TextColor(st.pal.TextMuted),
+				mygostyle.Wrap(true),
+			)
+		}
+	})
+}
+
+// renderFieldHeader renders a unified form field label, optional trailing
+// readout (e.g. slider value), and optional muted description.
+func renderFieldHeader(label, description, trailing string, st renderState) {
+	if label == "" && description == "" && trailing == "" {
+		return
+	}
+	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+		if label != "" || trailing != "" {
+			ui.Row().Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.MinWidth(0),
+				mygostyle.Align(mygostyle.Center),
+				mygostyle.Gap(DetailControlGap),
+			).Children(func() {
+				if label != "" {
+					ui.Text(label).Style(
+						mygostyle.Grow(1),
+						mygostyle.Shrink(1),
+						mygostyle.MinWidth(0),
+						mygostyle.FontSize(DetailFontLabel),
+						mygostyle.FontWeight(500),
+						mygostyle.TextColor(st.pal.TextMuted),
+						mygostyle.SingleLine(true),
+						mygostyle.Ellipsis("…"),
+					)
+				}
+				if trailing != "" {
+					ui.Text(trailing).Style(
+						mygostyle.FontSize(DetailFontLabel),
+						mygostyle.FontWeight(600),
+						mygostyle.FontFeatures("tnum"),
+						mygostyle.TextColor(st.pal.Text),
+						mygostyle.NoWrap(true),
+					)
+				}
+			})
+		}
+		if description != "" {
+			ui.Text(description).Style(
+				mygostyle.FontSize(DetailFontCaption),
+				mygostyle.TextColor(st.pal.TextMuted),
+				mygostyle.Wrap(true),
+			)
+		}
+	})
+}
+
+// fieldWrapper builds the shared outer column container for Detail/Panel form
+// controls with consistent gap, width, key, and disabled dimming.
+func fieldWrapper(node *bar.Node, defaultFillWidth bool) ui.Element {
+	props := node.Props
+	wrap := ui.Column().Style(mygostyle.Gap(DetailFieldLabelGap), mygostyle.MinWidth(0))
+	if propBool(props, "fillWidth", defaultFillWidth) {
+		wrap.Style(mygostyle.Width(mygostyle.Fill))
+	}
+	if key, ok := PropString(props, "key"); ok && key != "" {
+		wrap.Key("field:" + key)
+	}
+	return applySizeProps(wrap, props)
+}
+
+type listDensitySpec struct {
+	PadY      float32
+	PadX      float32
+	Gap       float32
+	ThumbSize float32
+	IconBox   float32
+	IconSize  float32
+	TitleSize float32
+	SubSize   float32
+	MinHeight float32
+}
+
+func densitySpecFor(raw any) listDensitySpec {
+	d, _ := bar.NormalizeDensity(raw)
+	switch d {
+	case "compact":
+		return listDensitySpec{
+			PadY:      6,
+			PadX:      10,
+			Gap:       8,
+			ThumbSize: 32,
+			IconBox:   24,
+			IconSize:  13,
+			TitleSize: DetailFontControl,
+			SubSize:   DetailFontLabel,
+			MinHeight: 36,
+		}
+	case "comfortable":
+		return listDensitySpec{
+			PadY:      14,
+			PadX:      14,
+			Gap:       12,
+			ThumbSize: 48,
+			IconBox:   32,
+			IconSize:  16,
+			TitleSize: DetailFontBody,
+			SubSize:   12,
+			MinHeight: 60,
+		}
+	default:
+		return listDensitySpec{
+			PadY:      10,
+			PadX:      12,
+			Gap:       10,
+			ThumbSize: 40,
+			IconBox:   28,
+			IconSize:  14,
+			TitleSize: 13,
+			SubSize:   DetailFontCaption,
+			MinHeight: 48,
+		}
+	}
+}
+
+func resolveDetailGap(props map[string]any, key string, fallback float32) float32 {
+	if props == nil {
+		return fallback
+	}
+	if v, set, ok := bar.ParseGapToken(props[key]); set && ok {
+		return v
+	}
+	return fallback
+}
+
+// ComputeResponsiveColumns calculates how many grid columns fit inside availW
+// without horizontal overflow. When explicitCols > 0, it caps columns by the
+// container's minimum readable column width so phone viewports collapse safely.
+func ComputeResponsiveColumns(availW float32, explicitCols int, minColW float32, maxCols int, gap float32) int {
+	if maxCols < 1 {
+		maxCols = 6
+	}
+	if availW <= 0 {
+		availW = 640
+	}
+	if minColW <= 0 {
+		minColW = DetailGalleryMinColWidth
+	}
+	if gap < 0 {
+		gap = 0
+	}
+	fit := int((availW + gap) / (minColW + gap))
+	if fit < 1 {
+		fit = 1
+	}
+	if fit > maxCols {
+		fit = maxCols
+	}
+	if explicitCols > 0 {
+		want := explicitCols
+		if want > maxCols {
+			want = maxCols
+		}
+		// Never exceed what fits cleanly without cramped overflow on narrow viewports.
+		if want > fit {
+			return fit
+		}
+		return want
+	}
+	return fit
+}
+
+// resolveContainerWidth reads available layout width for responsive grids from
+// RenderOptions or the active MyGo context, defaulting to 640 DIP.
+func resolveContainerWidth(opts RenderOptions) float32 {
+	if opts.Width > 0 {
+		return opts.Width
+	}
+	if c := ui.Current(); c != nil {
+		if w := c.Size().Get().Width; w > 0 {
+			return w
+		}
+	}
+	return 640
+}

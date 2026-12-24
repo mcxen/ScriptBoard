@@ -276,10 +276,7 @@ func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewR
 		scale = 3
 	}
 	th := ThemeFor(opts.Dark, false)
-	canvasBG := s.Hex("#F5F4F0")
-	if opts.Dark {
-		canvasBG = s.Hex("#131314")
-	}
+	canvasBG := DetailCanvasBG(opts.Dark)
 	defaultMaxSide := opts.DefaultImageMaxSide
 	if defaultMaxSide <= 0 {
 		defaultMaxSide = DefaultDetailImageSide
@@ -331,7 +328,7 @@ func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewR
 						maxW = DefaultDetailMaxWidth
 					}
 					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(20)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(DetailCanvasPadding)).Children(func() {
 							ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW)).Children(func() {
 								RenderNode(snap.Detail, th, renderOpts)
 							})
@@ -488,7 +485,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 		case "Table":
 			a.HasVisualization = true
 			a.HasInteractive = a.HasInteractive || n.OnSortID != "" || n.OnChangeID != ""
-		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider":
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper":
 			a.HasInteractive = true
 		}
 

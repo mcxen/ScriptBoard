@@ -61,8 +61,9 @@ type imageSlot struct {
 }
 
 type imageFrame struct {
-	src ui.ImageSource
-	seq uint64
+	src    ui.ImageSource
+	seq    uint64
+	failed bool
 }
 
 var imageFrameCounter atomic.Uint64
@@ -128,7 +129,7 @@ func imageSlotKey(opts RenderOptions, st renderState, props map[string]any) stri
 
 type imgWaiter struct {
 	alive atomic.Bool
-	fn    func(ui.ImageSource)
+	fn    func(ui.ImageSource, error)
 }
 
 type imgInFlightEntry struct {
@@ -654,7 +655,17 @@ func requestAsyncBarImage(key string, work func(ctx context.Context) (ui.ImageSo
 		if err == nil && decoded != nil {
 			for _, w := range waiters {
 				if w != nil && w.alive.Load() && w.fn != nil {
-					w.fn(decoded)
+					w.fn(decoded, nil)
+				}
+			}
+		} else if !abandoned {
+			failErr := err
+			if failErr == nil {
+				failErr = errors.New("image decode failed")
+			}
+			for _, w := range waiters {
+				if w != nil && w.alive.Load() && w.fn != nil {
+					w.fn(nil, failErr)
 				}
 			}
 		}
@@ -821,11 +832,22 @@ func PreloadImagesWithOptions(ctx context.Context, root *bar.Node, opts RenderOp
 					case string:
 						addJob(it, n.Props)
 					case map[string]any:
-						if thumb := strings.TrimSpace(asPropStr(it["thumb"])); thumb != "" {
-							addJob(thumb, n.Props)
+						for _, k := range []string{"thumb", "thumbnail", "src", "url", "image"} {
+							if u := strings.TrimSpace(asPropStr(it[k])); u != "" {
+								addJob(u, n.Props)
+							}
 						}
-						if src := strings.TrimSpace(asPropStr(it["src"])); src != "" {
-							addJob(src, n.Props)
+					}
+				}
+			}
+		case "List", "CollectionView", "CardGrid":
+			if items, ok := n.Props["items"].([]any); ok {
+				for _, raw := range items {
+					if it, ok := raw.(map[string]any); ok {
+						for _, k := range []string{"thumb", "thumbnail", "src", "url", "image"} {
+							if u := strings.TrimSpace(asPropStr(it[k])); u != "" {
+								addJob(u, n.Props)
+							}
 						}
 					}
 				}
@@ -877,13 +899,18 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	var initial ui.ImageSource
 	var imgSig *ui.Signal[imageFrame]
 	seeded := false
-	if isDataURL && !asyncDecode {
+	initialFailed := false
+	if srcStr == "" {
+		initialFailed = true
+	} else if isDataURL && !asyncDecode {
 		initial = decodeDataURLImageSync(srcStr, maxSide)
 		if initial == nil && hasPrevSlot && prevSlot.src == srcStr {
 			initial = prevSlot.img
 		}
 		if initial != nil {
 			putImageSlot(slotKey, srcStr, initial)
+		} else {
+			initialFailed = true
 		}
 	} else if asyncDecode {
 		var key string
@@ -907,62 +934,139 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 		if !accessOK {
 			// Fail closed when authenticated image origin is not permitted.
+			initialFailed = true
 		} else if cached, ok := lookupImageCache(key); ok {
 			initial = cached
 			putImageSlot(slotKey, srcStr, initial)
 		} else if !isRemote || !opts.Offline || cacheDir != "" {
-			var seed ui.ImageSource
-			if hasPrevSlot && prevSlot.img != nil {
-				seed = prevSlot.img
-				seeded = true
-			}
-			sig := ui.NewSignal[imageFrame](imageFrame{src: seed})
-			c := ui.Current()
-			var w *imgWaiter
-			if c != nil {
-				post := c.Post
-				w = &imgWaiter{}
-				w.alive.Store(true)
-				w.fn = func(decoded ui.ImageSource) {
-					putImageSlot(slotKey, srcStr, decoded)
-					post(func() {
-						if w.alive.Load() {
-							sig.Set(imageFrame{src: decoded, seq: imageFrameCounter.Add(1)})
-						}
-					})
+			imgCacheMu.Lock()
+			failedAt, recentlyFailed := imgFailedAt[key]
+			inBackoff := recentlyFailed && time.Since(failedAt) < barImageFailBackoff
+			imgCacheMu.Unlock()
+			if inBackoff {
+				initialFailed = true
+			} else {
+				var seed ui.ImageSource
+				if hasPrevSlot && prevSlot.img != nil {
+					seed = prevSlot.img
+					seeded = true
 				}
-				cleanupKey := key
-				cleanupW := w
-				ui.OnCleanup(func() { cancelImageWaiter(cleanupKey, cleanupW) })
-			}
-			if isRemote {
-				offline := opts.Offline
-				initial = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
-					return loadRemoteOrDiskBarImage(ctx, client, cacheDir, srcStr, referer, extra, maxSide, offline)
-				}, false, w)
-			} else {
-				initial = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
-					if ctx.Err() != nil {
-						return nil, ctx.Err()
+				sig := ui.NewSignal[imageFrame](imageFrame{src: seed})
+				c := ui.Current()
+				var w *imgWaiter
+				if c != nil {
+					post := c.Post
+					w = &imgWaiter{}
+					w.alive.Store(true)
+					w.fn = func(decoded ui.ImageSource, err error) {
+						if err == nil && decoded != nil {
+							putImageSlot(slotKey, srcStr, decoded)
+							post(func() {
+								if w.alive.Load() {
+									sig.Set(imageFrame{src: decoded, seq: imageFrameCounter.Add(1)})
+								}
+							})
+							return
+						}
+						post(func() {
+							if w.alive.Load() {
+								sig.Set(imageFrame{failed: true, seq: imageFrameCounter.Add(1)})
+							}
+						})
 					}
-					raw := decodeDataURLBytes(srcStr)
-					if len(raw) == 0 {
-						return nil, io.ErrUnexpectedEOF
-					}
-					return decodeBarImageBytes(raw, maxSide)
-				}, false, w)
+					cleanupKey := key
+					cleanupW := w
+					ui.OnCleanup(func() { cancelImageWaiter(cleanupKey, cleanupW) })
+				}
+				if isRemote {
+					offline := opts.Offline
+					initial = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
+						return loadRemoteOrDiskBarImage(ctx, client, cacheDir, srcStr, referer, extra, maxSide, offline)
+					}, false, w)
+				} else {
+					initial = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
+						if ctx.Err() != nil {
+							return nil, ctx.Err()
+						}
+						raw := decodeDataURLBytes(srcStr)
+						if len(raw) == 0 {
+							return nil, io.ErrUnexpectedEOF
+						}
+						return decodeBarImageBytes(raw, maxSide)
+					}, false, w)
+				}
+				if initial != nil {
+					putImageSlot(slotKey, srcStr, initial)
+				} else {
+					imgSig = sig
+				}
 			}
-			if initial != nil {
-				putImageSlot(slotKey, srcStr, initial)
-			} else {
-				imgSig = sig
-			}
+		} else {
+			initialFailed = true
 		}
+	} else {
+		initialFailed = true
 	}
 
 	fit := ui.Contain
-	if fs, ok := PropString(props, "fit"); ok && strings.EqualFold(fs, "cover") {
-		fit = ui.Cover
+	if fs, ok := PropString(props, "fit"); ok {
+		switch strings.ToLower(strings.TrimSpace(fs)) {
+		case "cover":
+			fit = ui.Cover
+		case "fill":
+			fit = ui.FillBox
+		}
+	}
+
+	showStatus := propBool(props, "placeholderStatus", false)
+	altLabel, _ := PropString(props, "alt")
+	boxH, _ := PropFloat(props, "height")
+	renderImgPlaceholder := func(failed bool) {
+		if !showStatus {
+			return
+		}
+		baseTh := st.themeFor(th)
+		iconName := "image"
+		iconCol := baseTh.TextFaint
+		if failed {
+			iconName = "image-off"
+			iconCol = baseTh.TextMuted
+		}
+		icSize := float32(18)
+		if boxH > 0 && boxH < 48 {
+			icSize = 14
+		}
+		ui.Column().Style(
+			mygostyle.Width(mygostyle.Fill),
+			mygostyle.Height(mygostyle.Fill),
+			mygostyle.Align(mygostyle.Center),
+			mygostyle.Justify(mygostyle.Center),
+			mygostyle.Padding(6),
+			mygostyle.Gap(4),
+		).Children(func() {
+			if ic := opts.lookupIcon(iconName); ic != nil {
+				ui.Icon(ic).Style(mygostyle.FontSize(icSize), mygostyle.TextColor(iconCol))
+			} else if failed {
+				ui.Text("!").Style(mygostyle.FontSize(icSize), mygostyle.FontWeight(600), mygostyle.TextColor(iconCol))
+			}
+			if failed && (boxH == 0 || boxH >= 72) {
+				label := altLabel
+				if label == "" {
+					if strings.HasPrefix(strings.ToLower(opts.Lang), "en") {
+						label = "Image unavailable"
+					} else {
+						label = "图片加载失败"
+					}
+				}
+				ui.Text(label).Style(
+					mygostyle.FontSize(DetailFontLabel),
+					mygostyle.TextColor(baseTh.TextFaint),
+					mygostyle.TextAlign(mygostyle.Center),
+					mygostyle.SingleLine(true),
+					mygostyle.Ellipsis("…"),
+				)
+			}
+		})
 	}
 
 	placeholder := th.SurfaceSubtle
@@ -1011,11 +1115,14 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			var last ui.ImageSource
 			first := true
 			ui.DynamicOn(func() uint64 { return imgSig.Get().seq }, func(_ uint64) {
-				cur := imgSig.Peek().src
+				frame := imgSig.Peek()
+				cur := frame.src
 				if cur == nil {
-					if last != nil {
+					if last != nil && !frame.failed {
 						imageSingle(last, fit)
+						return
 					}
+					renderImgPlaceholder(frame.failed)
 					return
 				}
 				switch {
@@ -1041,6 +1148,10 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				return
 			}
 			imageSingle(initial, fit)
+		})
+	} else if initialFailed {
+		root.Children(func() {
+			renderImgPlaceholder(true)
 		})
 	}
 

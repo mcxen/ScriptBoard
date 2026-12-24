@@ -1,6 +1,7 @@
-<bar protocol-version="0" version="1.1.0" id="anime-trending" title="热度榜 · Anime Trending"
+<bar protocol-version="0" version="2.0.0" id="anime-trending" title="热度榜 · Anime Trending"
      category="life" icon="flame" material="glass"
-     description="AniList 本季热度榜：菜单栏显示热度第一番名，面板按 trending 排行列出热门番剧（封面、名次、评分、热度、下一集），点击看详情。数据来自 AniList 公开 GraphQL，免费无需登录。"
+     surfaces="panel,detail" detail-layout="centered"
+     description="AniList 本季热度榜：面板使用 List 快速浏览热门番剧，详情页使用 CollectionView 一键切换海报网格/列表视图，保留选中与滚动状态。"
      refresh="30m">
   <permissions>
     <network origin="https://graphql.anilist.co" />
@@ -10,56 +11,28 @@
     const ENDPOINT = "https://graphql.anilist.co";
     const nav = $ui.createNav("list");
 
-    let shows = [];     // ranked [{rank,id,title,cover,dataUrl,score,pop,trending,eps,nextEp,nextAt,siteUrl}]
+    let shows = [];     // [{rank,id,title,cover,score,pop,trending,eps,nextEp,nextAt,siteUrl}]
+    let selectedId = "";
     let loading = false;
     let lastError = null;
 
-    function pad2(n){ return n < 10 ? "0" + n : "" + n; }
-    function timeLabel(sec){
-      const d = new Date(sec * 1000);
-      return pad2(d.getMonth()+1) + "/" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
-    }
-    function countdown(ms){
+    function countdown(ms) {
       const diff = ms - Date.now();
-      if (diff <= 0) return { done:true, text:"已更新" };
+      if (diff <= 0) return { done: true, text: "已更新" };
       const d = Math.floor(diff / 86400000);
       const h = Math.floor((diff % 86400000) / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
-      if (d > 0) return { done:false, text:d + "天" + h + "时" };
-      if (h > 0) return { done:false, text:h + "时" + m + "分" };
-      return { done:false, text:m + "分" };
+      if (d > 0) return { done: false, text: d + "天" + h + "时" };
+      if (h > 0) return { done: false, text: h + "时" + m + "分" };
+      return { done: false, text: m + "分" };
     }
 
-    // 纯 JS base64 编码器（运行时 btoa 会按 UTF-8 处理高位字节，损坏图片二进制）
-    const B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    function bytesToBase64(bytes){
-      let out = "";
-      for (let i = 0; i < bytes.length; i += 3){
-        const b0 = bytes[i], b1 = bytes[i+1], b2 = bytes[i+2];
-        out += B64CHARS[b0 >> 2];
-        out += B64CHARS[((b0 & 3) << 4) | ((b1 || 0) >> 4)];
-        out += (i + 1 < bytes.length) ? B64CHARS[((b1 & 15) << 2) | ((b2 || 0) >> 6)] : "=";
-        out += (i + 2 < bytes.length) ? B64CHARS[b2 & 63] : "=";
-      }
-      return out;
-    }
-    async function coverToDataUrl(url){
-      if (!url) return "";
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return "";
-        const buf = await res.arrayBuffer();
-        return "data:image/jpeg;base64," + bytesToBase64(new Uint8Array(buf));
-      } catch (e) { return ""; }
-    }
-
-    async function refreshData(){
+    async function refreshData() {
       if (loading) return;
-      loading = true; $metrix.invalidate();
-      const cached = {};
-      for (let i = 0; i < shows.length; i++){ if (shows[i].dataUrl) cached[shows[i].id] = shows[i].dataUrl; }
+      loading = true;
+      $metrix.invalidate();
       try {
-        const query = "query{ Page(perPage:10){ media(type:ANIME, sort:TRENDING_DESC, isAdult:false){ id title{english romaji} coverImage{medium} siteUrl averageScore popularity trending episodes nextAiringEpisode{ episode airingAt } } } }";
+        const query = "query{ Page(perPage:12){ media(type:ANIME, sort:TRENDING_DESC, isAdult:false){ id title{english romaji} coverImage{large medium} siteUrl averageScore popularity trending episodes nextAiringEpisode{ episode airingAt } } } }";
         const res = await fetch(ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -67,16 +40,17 @@
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const body = await res.json();
-        const list = (((body||{}).data||{}).Page||{}).media || [];
-        shows = list.map(function(m, i){
+        const list = (((body || {}).data || {}).Page || {}).media || [];
+        shows = list.map(function (m, i) {
           const t = m.title || {};
           const nx = m.nextAiringEpisode || {};
+          const cov = m.coverImage || {};
           return {
             rank: i + 1,
-            id: m.id,
+            id: String(m.id),
             title: t.english || t.romaji || ("Anime " + m.id),
-            cover: (m.coverImage||{}).medium || "",
-            dataUrl: cached[m.id] || "",
+            cover: cov.large || cov.medium || "",
+            thumb: cov.medium || cov.large || "",
             score: m.averageScore || 0,
             pop: m.popularity || 0,
             trending: m.trending || 0,
@@ -86,90 +60,138 @@
             siteUrl: m.siteUrl || ""
           };
         });
+        if (!selectedId && shows.length > 0) selectedId = shows[0].id;
         lastError = null;
-        $metrix.invalidate();
-        for (let i = 0; i < shows.length; i++){
-          if (!shows[i].dataUrl){ shows[i].dataUrl = await coverToDataUrl(shows[i].cover); }
-        }
       } catch (e) {
         lastError = String(e && e.message ? e.message : e);
       } finally {
-        loading = false; $metrix.invalidate();
+        loading = false;
+        $metrix.invalidate();
       }
     }
 
-    function coverBox(s, cx, cy){
-      if (s.dataUrl) return h("Image", { src: s.dataUrl, width: cx, height: cy, radius: 8, fit: "cover" });
-      return h("Box", { width: cx, height: cy, radius: 8, background: "surfaceSubtle" });
+    function toCollectionItems() {
+      return shows.map(function (s) {
+        const sub = "★" + (s.score || "—") + " · 热度 " + s.trending + (s.nextEp ? (" · EP" + s.nextEp + " " + countdown(s.nextAt * 1000).text) : "");
+        return {
+          id: s.id,
+          title: "#" + s.rank + " " + s.title,
+          subtitle: sub,
+          src: s.cover,
+          thumb: s.thumb,
+          badge: "#" + s.rank,
+          badgeTone: s.rank <= 3 ? "warning" : "accent",
+          trailing: s.score ? ("★ " + s.score) : "—",
+          trailingColor: s.score >= 80 ? "warning" : "textMuted"
+        };
+      });
     }
 
-    function showRow(s){
-      const sub = "★" + s.score + " · 热度" + s.trending + (s.nextEp ? (" · EP" + s.nextEp + " " + countdown(s.nextAt * 1000).text) : "");
-      return h("Row", {
-          fillWidth: true, gap: 11, padding: [7, 8], radius: 10,
-          onClick: function(){ nav.push("detail", { id: s.id }); }
-        },
-        coverBox(s, 42, 58),
-        h("Column", { fillWidth: true, gap: 3 },
-          h("Text", { fontSize: 13, fontWeight: 600 }, "#" + s.rank + " " + s.title),
-          h("Text", { fontSize: 11, textColor: "textMuted" }, sub)
-        ),
-        h("Text", { fontSize: 12, fontWeight: 700, textColor: "accent" }, "#" + s.rank)
+    function renderList() {
+      const top = shows[0];
+      const items = toCollectionItems();
+      return h("Column", { fillWidth: true, gap: 10 },
+        $ui.topBar({
+          icon: "flame",
+          title: "本季热度榜",
+          subtitle: top ? ("No.1 " + top.title) : "暂无数据",
+          loading: loading,
+          onRefresh: refreshData,
+          actions: [
+            $ui.iconButton({ icon: "layout-grid", tooltip: "打开详情页", onClick: function () { $metrix.openDetail(); } })
+          ]
+        }),
+        $ui.divider(),
+        $ui.staleError(lastError),
+        loading && items.length === 0
+          ? $ui.skeleton({ variant: "list", count: 5 })
+          : $ui.list(items, {
+              key: "panel-anime-list",
+              density: "compact",
+              thumbAspect: "2:3",
+              chevron: true,
+              emptyIcon: "flame",
+              emptyTitle: "暂无番剧数据",
+              onSelect: function (id) {
+                selectedId = id;
+                nav.push("detail", { id: id });
+              }
+            })
       );
     }
 
-    function renderList(){
-      const top = shows[0];
-      const rows = [];
-      rows.push($ui.topBar({ icon: "flame", title: "本季热度榜", subtitle: top ? ("No.1 " + top.title) : "暂无数据" }));
-      rows.push($ui.divider());
-      if (lastError) rows.push(h("Text", { fontSize: 12, textColor: "danger" }, "抓取失败：" + lastError));
-      if (!shows.length && !lastError) rows.push(h("Text", { fontSize: 12, textColor: "textMuted" }, loading ? "加载中…" : "暂无数据"));
-      shows.forEach(function(s){ rows.push(showRow(s)); });
-      return h("Column", { fillWidth: true, gap: 4 }, rows);
-    }
-
-    function renderDetail(params){
-      let s = null;
-      for (let i=0;i<shows.length;i++){ if (shows[i].id == params.id){ s = shows[i]; break; } }
-      if (!s) return { title: "详情", backLabel: "返回", body: h("Text", { fontSize: 12, textColor: "textMuted" }, "未找到") };
-      const cd = s.nextEp ? countdown(s.nextAt * 1000) : { done:true, text:"完结/未知" };
+    function renderPanelDetail(params) {
+      const s = shows.find(function (x) { return x.id === String(params.id); });
+      if (!s) return { title: "详情", backLabel: "返回", body: $ui.emptyState({ icon: "flame", title: "未找到番剧", compact: true }) };
+      const cd = s.nextEp ? countdown(s.nextAt * 1000) : { done: true, text: "完结/未知" };
       return {
         title: s.title,
         subtitle: "#" + s.rank + " · 热度 " + s.trending,
         backLabel: "返回",
         body: h("Column", { fillWidth: true, gap: 12 },
           h("Row", { gap: 12, fillWidth: true },
-            coverBox(s, 84, 118),
-            h("Column", { fillWidth: true, gap: 6, justify: "center" },
-              h("Text", { fontSize: 22, fontWeight: 700, textColor: "accent" }, s.score ? (s.score + "") : "—"),
-              h("Text", { fontSize: 12, textColor: "textMuted" }, "综合评分"),
+            h("Image", { src: s.thumb, width: 84, height: 118, radius: 8, fit: "cover", placeholderStatus: true }),
+            h("Column", { grow: 1, minWidth: 0, gap: 6, justify: "center" },
+              h("Text", { fontSize: 22, fontWeight: 700, textColor: "accent" }, s.score ? String(s.score) : "—"),
               h("Text", { fontSize: 12, textColor: "textMuted" }, s.nextEp ? ("EP" + s.nextEp + " · " + cd.text + "后更新") : "暂无更新信息")
             )
           ),
           $ui.divider(),
-          $ui.statGrid([
+          $ui.keyValue([
+            { label: "排名", value: "#" + s.rank },
             { label: "热度", value: String(s.trending) },
             { label: "关注", value: String(s.pop) },
             { label: "集数", value: s.eps ? String(s.eps) : "—" }
-          ])
+          ], { layout: "grid", columns: 2, bordered: true })
         )
       };
     }
 
+    function renderDetailPage() {
+      const items = toCollectionItems();
+      const active = shows.find(function (x) { return x.id === selectedId; }) || shows[0] || null;
+      return h("Column", { fillWidth: true, gap: 16, maxWidth: 1080 },
+        $ui.cardGrid([
+          { id: "count", icon: "flame", title: "在榜番剧", value: String(shows.length), unit: "部", tone: "accent" },
+          { id: "top", icon: "trophy", title: "热度第一", value: active ? ("#" + active.rank) : "--", subtitle: active ? active.title : "等待加载", tone: "warning" },
+          { id: "score", icon: "star", title: "选中评分", value: active && active.score ? String(active.score) : "--", subtitle: active ? ("热度 " + active.trending) : "", tone: "success" }
+        ], { columns: 3, minColumnWidth: 180, gap: "md" }),
+        $ui.collectionView({
+          key: "anime-trending-collection",
+          title: "本季热度榜",
+          subtitle: "平台托管网格 / 列表切换",
+          defaultView: "grid",
+          items: items,
+          selected: selectedId,
+          loading: loading,
+          height: 520,
+          grid: { minColumnWidth: 160, aspectRatio: "2:3", gap: "md", lightbox: false },
+          list: { density: "comfortable", thumbAspect: "2:3", bordered: true, chevron: true },
+          emptyIcon: "flame",
+          emptyTitle: "暂无番剧数据",
+          emptyDescription: "点击刷新拉取 AniList 本季热度榜。",
+          onSelect: function (id) {
+            selectedId = id;
+            $metrix.invalidate();
+          }
+        })
+      );
+    }
+
     export default {
-      async scheduled(){ await refreshData(); },
-      render(env){
+      async scheduled() { await refreshData(); },
+      render(env) {
         const top = shows[0];
-        let trayTitle = top ? ("🔥 #1") : "🔥 Anime";
+        let trayTitle = top ? "🔥 #1" : "🔥 Anime";
         let trayTip = top ? ("热度第一：" + top.title + " ★" + top.score) : "本季热度榜";
-        if (!top && lastError){ trayTitle = "🔥 !"; trayTip = "抓取失败"; }
+        if (!top && lastError) { trayTitle = "🔥 !"; trayTip = "抓取失败"; }
         return {
           tray: { title: trayTitle, icon: "lucide:flame", tooltip: trayTip },
           panel: $ui.navStack(nav, {
-            list: function(){ return renderList(); },
-            detail: function(p){ return renderDetail(p); }
-          }, { preferredWidth: 340, padding: [10, 16, 16, 16], gap: 12, safeArea: true })
+            list: renderList,
+            detail: renderPanelDetail
+          }, { preferredWidth: 340, padding: [10, 16, 16, 16], gap: 12, safeArea: true }),
+          detail: renderDetailPage()
         };
       }
     };

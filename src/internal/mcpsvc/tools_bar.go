@@ -37,15 +37,15 @@ func barTools() []Tool {
 	}
 	action := map[string]any{
 		"key":       str("unique VDOM key in the current snapshot"),
-		"event":     str("click, change, submit, sort or shortcut:<name>; required when key has multiple events"),
+		"event":     str("click, change, submit, sort, viewChange, back or shortcut:<name>; required when key has multiple events"),
 		"actionID":  str("action id instead of key"),
-		"actionArg": map[string]any{"description": "control value, row id or column key"},
+		"actionArg": map[string]any{"description": "control value, view mode, row/item id or column key"},
 	}
 	steps := map[string]any{"type": "array", "items": obj(action), "minItems": 1, "maxItems": 32, "description": "Sequential actions in one sandbox. Each resolves against the preceding render. Use instead of actionID."}
 	live := maps.Clone(action)
 	live["id"] = str("running .bar component id")
 	live["updatedAt"] = str("exact menubar_show timestamp, required with actionID")
-	return []Tool{
+	return append([]Tool{
 		{
 			Name:        "menubar_action",
 			Description: "Invoke a live .bar action in the desktop app. May cause real side effects. Use menubar_show first and prefer key + event.",
@@ -147,7 +147,7 @@ func barTools() []Tool {
 				"id":                str("saved .bar component id (optional if source is provided)"),
 				"lang":              str("zh or en (default zh)"),
 				"theme":             str("both (default), light, or dark"),
-				"surface":           str("panel (default) or card (Home, falls back to panel)"),
+				"surface":           map[string]any{"type": "string", "enum": []string{"panel", "card", "detail"}, "description": "panel (default), card (Home, falls back to panel), or detail (full-window detail view)"},
 				"scale":             intProp("render scale factor 1..3 (default 2)"),
 				"width":             intProp("optional width override in DIP (220..640)"),
 				"height":            intProp("optional height override in DIP (120..960)"),
@@ -245,7 +245,7 @@ func barTools() []Tool {
 				"key": str("optional key to delete; omit to clear all"),
 			}, "id"),
 		},
-	}
+	}, barDetailTools()...)
 }
 
 func barAvailability(resolved spec.Resolved) map[string]any {
@@ -461,23 +461,31 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		} else {
 			dataFabricInfo = map[string]any{"enabled": false}
 		}
+		detailValidation := bar.ValidateDetailTree(sp, snap)
+		for _, issue := range detailValidation.Errors {
+			warnings = append(warnings, fmt.Sprintf("detail %s (%s): %s", issue.Path, issue.Code, issue.Message))
+		}
 		payload := map[string]any{
-			"availability": barAvailability(spec.Resolve(spec.BarMeta(sp))),
-			"ok":           true,
-			"spec":         sp,
-			"dataFabric":   dataFabricInfo,
-			"warnings":     warnings,
-			"trayIcon":     trayIconInfo,
-			"panelSize":    panelSize,
+			"availability":     barAvailability(spec.Resolve(spec.BarMeta(sp))),
+			"ok":               true,
+			"spec":             sp,
+			"surfaces":         snap.SurfacesSummary(sp),
+			"detailSize":       barui.DetailSizing(snap, sp),
+			"detailValidation": detailValidation,
+			"dataFabric":       dataFabricInfo,
+			"warnings":         warnings,
+			"trayIcon":         trayIconInfo,
+			"panelSize":        panelSize,
 			"preview": map[string]any{
-				"actions":    bar.CollectActions(snap),
-				"detail":     snap.Detail,
-				"tray":       snap.Tray,
-				"panel":      snap.Panel,
-				"card":       snap.Card,
-				"cardTexts":  extractBarTexts(snap.Card),
-				"panelTexts": extractBarTexts(snap.Panel),
-				"logs":       snap.Logs,
+				"actions":     bar.CollectActions(snap),
+				"detail":      snap.Detail,
+				"detailTexts": extractBarTexts(snap.Detail),
+				"tray":        snap.Tray,
+				"panel":       snap.Panel,
+				"card":        snap.Card,
+				"cardTexts":   extractBarTexts(snap.Card),
+				"panelTexts":  extractBarTexts(snap.Panel),
+				"logs":        snap.Logs,
 			},
 		}
 		b, _ := json.MarshalIndent(payload, "", "  ")
@@ -722,6 +730,9 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		}
 		s.notifyChange()
 		return fmt.Sprintf("已清空 %s 的全部存储", id), true, nil
+	}
+	if out, handled, err := s.callBarDetail(name, a); handled {
+		return out, true, err
 	}
 	return "", false, nil
 }
@@ -1513,8 +1524,11 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	if surface == "" {
 		surface = "panel"
 	}
+	if surface == "detail" {
+		return s.callBarDetailPreview(a)
+	}
 	if surface != "panel" && surface != "card" {
-		return "", true, fmt.Errorf("unknown preview surface %q (panel or card)", surface)
+		return "", true, fmt.Errorf("unknown preview surface %q (panel, card, or detail)", surface)
 	}
 	themeMode := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "both"))))
 	wantLight := themeMode == "both" || themeMode == "light" || themeMode == ""

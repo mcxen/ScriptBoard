@@ -2,6 +2,9 @@ package barui
 
 import (
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,57 +17,62 @@ type FieldFocus struct {
 	start, end int
 }
 
-func renderField(node *bar.Node, opts RenderOptions, st renderState) {
+func formatNumericReadout(v float64, unit string) string {
+	txt := strconv.FormatFloat(v, 'f', -1, 64)
+	if unit != "" {
+		return txt + " " + unit
+	}
+	return txt
+}
+
+func snapSteppedValue(v, lo, hi, step float64) float64 {
+	if step > 0 {
+		steps := math.Round((v - lo) / step)
+		v = lo + steps*step
+		// Avoid IEEE-754 trailing artifacts like 0.30000000000000004.
+		v = math.Round(v*1e9) / 1e9
+	}
+	return max(lo, min(hi, v))
+}
+
+func renderField(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := node.Props
 	key, _ := PropString(props, "key")
 	label, _ := PropString(props, "label")
+	description, _ := PropString(props, "description")
 	value := node.InputValue()
 	placeholder, _ := PropString(props, "placeholder")
 	disabled := propBool(props, "disabled", false)
+	baseTh := st.themeFor(th)
 	change := func(next any) { opts.fireActionArg(node.OnChangeID, next) }
-	wrap := ui.Column().Style(s.Gap(4), s.MinWidth(0))
-	if propBool(props, "fillWidth", true) {
-		wrap.Style(s.Width(s.Fill))
-	}
-	if key != "" {
-		wrap.Key("field:" + key)
-	}
-	applySizeProps(wrap, props).Children(func() {
-		if label != "" && node.Type != "Checkbox" {
-			ui.Text(label).Style(s.TextColor(st.pal.TextMuted), s.FontSize(11), s.FontWeight(500))
+
+	fieldWrapper(node, true).Children(func() {
+		trailing := ""
+		if node.Type == "Slider" {
+			unit, _ := PropString(props, "unit")
+			if propBool(props, "showValue", false) || unit != "" {
+				lo, _ := toFloat64(props["min"])
+				hi, ok := toFloat64(props["max"])
+				if !ok || hi <= lo {
+					hi = lo + 100
+				}
+				current, _ := toFloat64(props["value"])
+				trailing = formatNumericReadout(max(lo, min(hi, current)), unit)
+			}
+		}
+		if node.Type != "Checkbox" {
+			renderFieldHeader(label, description, trailing, st)
 		}
 		var field ui.Element
 		switch node.Type {
 		case "Checkbox":
 			checked := ui.NewSignal(propBool(props, "checked", false))
 			field = ui.Checkbox(checked, label).OnChange(func() { change(checked.Peek()) })
-		case "Select":
-			var labels []string
-			values := map[string]string{}
-			selected := placeholder
-			raw, _ := props["options"].([]any)
-			for _, option := range raw {
-				text, _ := option.(string)
-				id := text
-				if item, ok := option.(map[string]any); ok {
-					id, _ = PropString(item, "value")
-					text, _ = PropString(item, "label")
-					if text == "" {
-						text = id
-					}
-				}
-				if _, exists := values[text]; exists || text == "" {
-					continue
-				}
-				values[text] = id
-				labels = append(labels, text)
-				if id == value {
-					selected = text
-				}
+			if description != "" {
+				ui.Text(description).Style(s.FontSize(DetailFontCaption), s.TextColor(st.pal.TextMuted), s.Wrap(true))
 			}
-			disabled = disabled || len(labels) == 0
-			choice := ui.NewSignal(selected)
-			field = ui.Select(choice, labels).OnChange(func() { change(values[choice.Peek()]) })
+		case "Select":
+			field = renderSelectField(node, baseTh, opts, st, value, placeholder, disabled, change)
 		case "NumberInput", "Slider":
 			lo, _ := toFloat64(props["min"])
 			hi, ok := toFloat64(props["max"])
@@ -183,7 +191,489 @@ func renderField(node *bar.Node, opts RenderOptions, st renderState) {
 		if label != "" {
 			field.Label(label)
 		}
-		field.Disabled(disabled).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(12.5), s.TextColor(st.pal.Text))
+		field.Disabled(disabled || (node.Type == "Select" && len(parseSelectOptions(props)) == 0)).
+			Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(DetailFontControl), s.TextColor(st.pal.Text))
+	})
+}
+
+func parseSelectOptions(props map[string]any) []bar.ChoiceOption {
+	options, _ := bar.ParseChoiceOptions(props["options"])
+	return options
+}
+
+func renderSelectField(node *bar.Node, baseTh Theme, opts RenderOptions, st renderState, value, placeholder string, disabled bool, change func(any)) ui.Element {
+	options := parseSelectOptions(node.Props)
+	labelByVal := make(map[string]string, len(options))
+	disabledByVal := make(map[string]bool, len(options))
+	for _, opt := range options {
+		labelByVal[opt.Value] = opt.Label
+		disabledByVal[opt.Value] = opt.Disabled
+	}
+	selectedVal := ""
+	if _, exists := labelByVal[value]; exists {
+		selectedVal = value
+	}
+	choice := ui.NewSignal(selectedVal)
+	sel := ui.SelectBase(choice)
+
+	triggerBG := baseTh.SurfaceElevated
+	if baseTh.Dark {
+		triggerBG = baseTh.SurfaceSubtle
+	}
+	triggerAttrs := []s.Attr{
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.MinHeight(DetailControlMinHeight),
+		s.Padding(6, 10),
+		s.Gap(DetailItemGap),
+		s.Radius(DetailRadiusControl),
+		s.Align(s.Center),
+		s.Justify(s.SpaceBetween),
+		s.Background(triggerBG),
+		s.BorderWidth(1),
+		s.BorderColor(st.pal.Border),
+	}
+	if !disabled && len(options) > 0 {
+		triggerAttrs = append(triggerAttrs,
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.BorderColor(baseTh.BorderStrong), s.Background(baseTh.SurfaceHover)),
+			s.Focused(s.BorderColor(baseTh.Accent)),
+		)
+	} else {
+		triggerAttrs = append(triggerAttrs, s.Opacity(0.5))
+	}
+
+	trigger := sel.Trigger.Style(triggerAttrs...)
+	trigger.OnChange(func() {
+		next := choice.Peek()
+		if next != "" && !disabledByVal[next] {
+			change(next)
+		}
+	})
+	trigger.Children(func() {
+		shown := func() string {
+			cur := choice.Get()
+			if lbl, ok := labelByVal[cur]; ok && lbl != "" {
+				return lbl
+			}
+			return placeholder
+		}
+		ui.Text(shown).Style(
+			s.Grow(1),
+			s.Shrink(1),
+			s.MinWidth(0),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.FontSize(DetailFontControl),
+			s.Dynamic(func() s.Attr {
+				if _, ok := labelByVal[choice.Get()]; !ok {
+					return s.TextColor(st.pal.TextMuted)
+				}
+				return s.TextColor(st.pal.Text)
+			}),
+		)
+		if chev := opts.lookupIcon("chevron-down"); chev != nil {
+			ui.Icon(chev).Style(s.FontSize(13), s.TextColor(st.pal.TextMuted), s.NoShrink(true))
+		} else {
+			ui.Text("▾").Style(s.FontSize(11), s.TextColor(st.pal.TextMuted), s.NoShrink(true))
+		}
+	})
+
+	sel.Popup(func(panel ui.Element) {
+		panel.Style(
+			s.Padding(4),
+			s.Gap(2),
+			s.Radius(DetailRadiusControl),
+			s.Background(baseTh.Surface),
+			s.BorderWidth(1),
+			s.BorderColor(baseTh.BorderStrong),
+			s.MinWidth(148),
+			s.MaxWidth(420),
+			s.MaxHeight(280),
+			s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.22)}),
+		)
+		for _, opt := range options {
+			opt := opt
+			item := sel.Item(opt.Value).Label(opt.Label)
+			itemAttrs := []s.Attr{
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Padding(6, 8),
+				s.Gap(DetailItemGap),
+				s.Radius(DetailRadiusItem),
+				s.Align(s.Center),
+			}
+			if opt.Disabled {
+				item.Disabled(true)
+				itemAttrs = append(itemAttrs, s.Opacity(0.45))
+			} else {
+				itemAttrs = append(itemAttrs,
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(baseTh.SurfaceHover)),
+					s.Focused(s.Background(baseTh.SurfaceHover)),
+				)
+			}
+			item.Style(itemAttrs...).Children(func() {
+				ui.Text(func() string {
+					if choice.Get() == opt.Value {
+						return "✓"
+					}
+					return ""
+				}).Style(
+					s.Width(12),
+					s.NoShrink(true),
+					s.FontSize(DetailFontLabel),
+					s.FontWeight(600),
+					s.TextColor(baseTh.Accent),
+				)
+				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+					ui.Text(opt.Label).Style(
+						s.FontSize(DetailFontControl),
+						s.FontWeight(500),
+						s.TextColor(st.pal.Text),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+					)
+					if opt.Description != "" {
+						ui.Text(opt.Description).Style(
+							s.FontSize(DetailFontCaption),
+							s.TextColor(st.pal.TextMuted),
+							s.Wrap(true),
+						)
+					}
+				})
+			})
+		}
+	})
+	return trigger
+}
+
+func renderRadioGroup(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
+	props := node.Props
+	options, _ := bar.ParseChoiceOptions(props["options"])
+	if len(options) == 0 {
+		return
+	}
+	key, _ := PropString(props, "key")
+	label, _ := PropString(props, "label")
+	description, _ := PropString(props, "description")
+	curVal, _ := PropString(props, "value")
+	disabled := propBool(props, "disabled", false)
+	dirRaw, _ := PropString(props, "direction")
+	if dirRaw == "" {
+		dirRaw, _ = PropString(props, "orientation")
+	}
+	horizontal := strings.EqualFold(strings.TrimSpace(dirRaw), "horizontal")
+	variantRaw, _ := PropString(props, "variant")
+	isCard := strings.EqualFold(strings.TrimSpace(variantRaw), "card")
+
+	baseTh := st.themeFor(th)
+	selected := ui.NewSignal(curVal)
+	fire := func(next string) {
+		if node.OnChangeID != "" {
+			opts.fireActionArg(node.OnChangeID, next)
+		} else if node.OnClickID != "" {
+			opts.fireActionArg(node.OnClickID, next)
+		}
+	}
+
+	fieldWrapper(node, true).Children(func() {
+		renderFieldHeader(label, description, "", st)
+		groupAttrs := []s.Attr{
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(DetailItemGap),
+		}
+		if horizontal {
+			groupAttrs = append(groupAttrs, s.Direction(s.Horizontal), s.Wrap(true))
+		}
+		if disabled {
+			groupAttrs = append(groupAttrs, s.Opacity(0.5))
+		}
+		group := ui.RadioGroup(func() {
+			for idx, opt := range options {
+				opt := opt
+				optDisabled := disabled || opt.Disabled
+				rb := ui.RadioBase(selected, opt.Value).
+					Key(fmt.Sprintf("radio-%d-%s", idx, opt.Value)).
+					Label(opt.Label).
+					Disabled(optDisabled)
+
+				rowAttrs := []s.Attr{
+					s.Align(s.Center),
+					s.Gap(DetailItemGap),
+					s.MinWidth(0),
+				}
+				if !horizontal {
+					rowAttrs = append(rowAttrs, s.Width(s.Fill))
+				}
+				if isCard {
+					rowAttrs = append(rowAttrs,
+						s.Padding(9, 11),
+						s.Radius(DetailRadiusControl),
+						s.BorderWidth(1),
+						s.BorderColor(st.pal.Border),
+						s.Background(baseTh.SurfaceSubtle),
+						s.Checked(s.BorderColor(baseTh.Accent), s.Background(baseTh.AccentSurface)),
+					)
+				} else {
+					rowAttrs = append(rowAttrs,
+						s.Padding(5, 6),
+						s.Radius(DetailRadiusItem),
+					)
+				}
+				if optDisabled {
+					if !disabled {
+						rowAttrs = append(rowAttrs, s.Opacity(0.45))
+					}
+				} else {
+					rowAttrs = append(rowAttrs,
+						s.Cursor(s.CursorPointer),
+						s.Hover(s.Background(baseTh.SurfaceHover)),
+					)
+				}
+				rb.Style(rowAttrs...).OnChange(func() {
+					if !optDisabled && selected.Peek() == opt.Value {
+						fire(opt.Value)
+					}
+				}).Children(func() {
+					ui.Dynamic(func() {
+						active := selected.Get() == opt.Value
+						ringBorder := baseTh.BorderStrong
+						ringBG := s.Transparent
+						if active {
+							ringBorder = baseTh.Accent
+							ringBG = baseTh.Accent
+						}
+						ui.Box().Style(
+							s.Width(DetailRadioDotSize),
+							s.Height(DetailRadioDotSize),
+							s.Radius(DetailRadioDotSize/2),
+							s.BorderWidth(1.5),
+							s.BorderColor(ringBorder),
+							s.Background(ringBG),
+							s.Align(s.Center),
+							s.Justify(s.Center),
+							s.NoShrink(true),
+						).Children(func() {
+							if active {
+								ui.Box().Style(
+									s.Width(DetailRadioInnerSize-2),
+									s.Height(DetailRadioInnerSize-2),
+									s.Radius((DetailRadioInnerSize-2)/2),
+									s.Background(s.Hex("#FFFFFF")),
+								)
+							}
+						})
+					})
+					ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(1)).Children(func() {
+						ui.Text(opt.Label).Style(
+							s.FontSize(DetailFontControl),
+							s.FontWeight(500),
+							s.TextColor(st.pal.Text),
+							s.Wrap(true),
+						)
+						if opt.Description != "" {
+							ui.Text(opt.Description).Style(
+								s.FontSize(DetailFontCaption),
+								s.TextColor(st.pal.TextMuted),
+								s.Wrap(true),
+							)
+						}
+					})
+				})
+			}
+		}).Style(groupAttrs...)
+		if key != "" {
+			group.Key(key)
+		}
+		if label != "" {
+			group.Label(label)
+		}
+	})
+}
+
+func renderStepper(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
+	props := node.Props
+	key, _ := PropString(props, "key")
+	label, _ := PropString(props, "label")
+	description, _ := PropString(props, "description")
+	unit, _ := PropString(props, "unit")
+	disabled := propBool(props, "disabled", false)
+	lo, _ := toFloat64(props["min"])
+	hi, hasMax := toFloat64(props["max"])
+	if !hasMax || hi <= lo {
+		hi = lo + 100
+	}
+	step, _ := toFloat64(props["step"])
+	if step <= 0 {
+		step = 1
+	}
+	current, _ := toFloat64(props["value"])
+	current = snapSteppedValue(current, lo, hi, step)
+	baseTh := st.themeFor(th)
+
+	fire := func(next float64) {
+		clamped := snapSteppedValue(next, lo, hi, step)
+		if clamped == current {
+			return
+		}
+		if node.OnChangeID != "" {
+			opts.fireActionArg(node.OnChangeID, clamped)
+		} else if node.OnClickID != "" {
+			opts.fireActionArg(node.OnClickID, clamped)
+		}
+	}
+
+	canDec := !disabled && current > lo+1e-9
+	canInc := !disabled && current < hi-1e-9
+	decLabel := "减少"
+	incLabel := "增加"
+	if strings.HasPrefix(strings.ToLower(opts.Lang), "en") {
+		decLabel = "Decrease"
+		incLabel = "Increase"
+	}
+	if label != "" {
+		decLabel = label + " " + decLabel
+		incLabel = label + " " + incLabel
+	}
+
+	renderControl := func() {
+		ctrlBG := baseTh.SurfaceSubtle
+		ctrlAttrs := []s.Attr{
+			s.Align(s.Center),
+			s.Gap(2),
+			s.Padding(2),
+			s.Radius(DetailRadiusControl),
+			s.Background(ctrlBG),
+			s.BorderWidth(1),
+			s.BorderColor(st.pal.Border),
+			s.NoShrink(true),
+		}
+		if disabled {
+			ctrlAttrs = append(ctrlAttrs, s.Opacity(0.5))
+		}
+		ctrl := ui.Row().Style(ctrlAttrs...)
+		if key != "" {
+			ctrl.Key(key)
+		}
+		if label != "" {
+			ctrl.Label(label)
+		}
+		if !disabled {
+			ctrl.OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Mods != 0 {
+					return false
+				}
+				switch ev.Key {
+				case ui.KeyLeft, ui.KeyDown:
+					if canDec {
+						fire(current - step)
+					}
+					return true
+				case ui.KeyRight, ui.KeyUp:
+					if canInc {
+						fire(current + step)
+					}
+					return true
+				case ui.KeyHome:
+					fire(lo)
+					return true
+				case ui.KeyEnd:
+					fire(hi)
+					return true
+				default:
+					return false
+				}
+			})
+		}
+		stepBtn := func(symbol, a11y string, enabled bool, delta float64) {
+			btnAttrs := []s.Attr{
+				s.Width(DetailStepperBtnSize),
+				s.Height(DetailStepperBtnSize),
+				s.Radius(DetailRadiusItem - 1),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				s.Background(baseTh.SurfaceElevated),
+				s.BorderWidth(1),
+				s.BorderColor(st.pal.Border),
+			}
+			if enabled {
+				btnAttrs = append(btnAttrs,
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(baseTh.SurfaceHover)),
+					s.Pressed(s.Background(baseTh.SurfacePressed)),
+				)
+			} else {
+				btnAttrs = append(btnAttrs, s.Opacity(0.4))
+			}
+			btn := ui.ButtonBase().Label(a11y).Disabled(!enabled).Style(btnAttrs...)
+			if enabled {
+				btn.OnClick(func() { fire(current + delta) })
+			}
+			btn.Children(func() {
+				ui.Text(symbol).Style(
+					s.FontSize(14),
+					s.FontWeight(600),
+					s.TextColor(st.pal.Text),
+					s.NoWrap(true),
+				)
+			})
+		}
+		ctrl.Children(func() {
+			stepBtn("−", decLabel, canDec, -step)
+			ui.Text(formatNumericReadout(current, unit)).Style(
+				s.MinWidth(44),
+				s.Padding(0, 8),
+				s.FontSize(DetailFontControl),
+				s.FontWeight(600),
+				s.FontFeatures("tnum"),
+				s.TextAlign(s.Center),
+				s.TextColor(st.pal.Text),
+				s.NoWrap(true),
+			)
+			stepBtn("+", incLabel, canInc, step)
+		})
+	}
+
+	if label == "" && description == "" {
+		wrap := ui.Row().Style(s.Align(s.Center), s.MinWidth(0))
+		if key != "" {
+			wrap.Key("field:" + key)
+		}
+		applySizeProps(wrap, props).Children(renderControl)
+		return
+	}
+
+	row := ui.Row().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Align(s.Center),
+		s.Gap(DetailGroupGap),
+		s.Wrap(true),
+	)
+	if key != "" {
+		row.Key("field:" + key)
+	}
+	applySizeProps(row, props).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(120), s.Gap(2)).Children(func() {
+			if label != "" {
+				ui.Text(label).Style(
+					s.FontSize(DetailFontControl),
+					s.FontWeight(500),
+					s.TextColor(st.pal.Text),
+					s.Wrap(true),
+				)
+			}
+			if description != "" {
+				ui.Text(description).Style(
+					s.FontSize(DetailFontCaption),
+					s.TextColor(st.pal.TextMuted),
+					s.Wrap(true),
+				)
+			}
+		})
+		renderControl()
 	})
 }
 
@@ -201,7 +691,7 @@ func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		attrs := []s.Attr{s.Grow(float32(column.Weight)), s.Basis(0), s.MinWidth(0), s.Shrink(1),
 			s.TextAlign(align), s.SingleLine(true), s.Ellipsis("…"), s.FontFeatures("tnum"), s.FontSize(12), s.TextColor(st.pal.Text)}
 		if header {
-			attrs = append(attrs, s.FontSize(11), s.FontWeight(600), s.TextColor(st.pal.TextMuted))
+			attrs = append(attrs, s.FontSize(DetailFontLabel), s.FontWeight(600), s.TextColor(st.pal.TextMuted))
 			if sortKey != "" && column.Key == sortKey {
 				if table.Sort.Descending {
 					text += " ↓"
@@ -217,7 +707,7 @@ func renderTable(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			})
 		}
 	}
-	rowStyle := []s.Attr{s.Width(s.Fill), s.Padding(6, 5), s.Gap(8), s.Align(s.Center), s.Radius(5)}
+	rowStyle := []s.Attr{s.Width(s.Fill), s.Padding(6, 5), s.Gap(DetailItemGap), s.Align(s.Center), s.Radius(5)}
 	wrap := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(table.Disabled)
 	rows := func() {
 		for index, row := range table.Rows {

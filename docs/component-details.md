@@ -16,7 +16,10 @@
 - 组件有 `detail` 时，组件管理和预览工具栏显示“打开详情页”，点击直接进入详情。
 - 组件没有 `detail` 时，入口显示“放大面板（未提供自定义详情页）”，打开后用 `panel` 代替；只有 `card` 时再回退到卡片。
 - 宽屏双栏详情使用 `Split`；窄屏自动折叠为“列表 → 内容 → 返回”，避免把左右两栏硬挤在一起。
-- `Markdown` / `RichText` 承担正文，`Image` / `Gallery` 承担图片浏览，`Video` 承担视频播放。视频解码直接使用 MyGo 自带的原生 `ui/video` 播放器；认证视频先经组件凭据下载到受限缓存，再交给同一个播放器。
+- `Markdown` / `RichText` 承担正文，`Image` / `Gallery`（支持容器宽度断点自适应列数、宽高比裁剪、间距档位、加载/失败占位与全屏灯箱）承担图片浏览，`Video` 承担视频播放。视频解码直接使用 MyGo 自带的原生 `ui/video` 播放器；认证视频先经组件凭据下载到受限缓存，再交给同一个播放器。
+- 详情页提供平台级声明式布局节点，减少组件作者手写网格/列表样板：`List`（紧凑/标准/宽松密度、缩略图/图标、分割线、选中态与点击回传）、`CollectionView`（同一份数据或自定义双视图在网格/列表间一键切换，支持平台托管与组件受控两种模式，切换保持滚动位置与选中态）、`CardGrid`（自适应卡片组）、`KeyValue`（键值信息行/网格）、`EmptyState`（空状态）与 `Skeleton`（加载骨架）。
+- 详情页支持声明式交互控件：`Select`（下拉框，支持禁用项与描述）、`RadioGroup`（单选组枚举，支持 `list`/`card`）、`Segmented`（分段枚举）、`Switch`（支持整行标签与紧凑开关）、`Stepper`（步进器）、`Slider`、`NumberInput`、`Checkbox`、`Input`、`TextArea` 与 `Table`。所有枚举控件与布局节点均与 MCP 校验工具联动。
+- 完整的 Detail 样式 Token、节点/控件规格清单与 MCP 开发工具见 [Detail 样式规范与节点清单](detail-style.md)，可运行示例见 [detail-controls-demo.bar](examples/detail-controls-demo.bar) 与 [anime-trending.bar](examples/anime-trending.bar)。
 
 内置 `sb-rhythm` 是本规范的样机：`panel` 只记录喝水和站立，`detail` 左侧是“数据概览 / 补水节奏 / 站立与恢复 / 久坐节律”，右侧显示统计、Markdown 指南或图片画廊。组件没有真实视频内容时不必加入 `Video`，富媒体节点按内容需要使用。
 

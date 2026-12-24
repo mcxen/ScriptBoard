@@ -125,7 +125,7 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 		if depth > a.MaxDepth {
 			a.MaxDepth = depth
 		}
-		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID, n.OnSeriesChangeID, n.OnBackID} {
+		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID, n.OnSeriesChangeID, n.OnViewChangeID, n.OnBackID} {
 			if id != "" && !actionsSeen[id] {
 				actionsSeen[id] = true
 				a.ActionCount++
@@ -138,11 +138,20 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 				tinyFontWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("fontSize %.1f on Text %q is below 10px readability floor", fs, n.Text))
 			}
-		case "Markdown", "RichText":
+		case "Markdown", "RichText", "KeyValue", "EmptyState":
 			a.TextCount++
 		case "Ring", "Progress", "PixelGrid", "Gallery", "Video", "Image":
 			a.HasVisualization = true
 			if (n.Type == "Image" || n.Type == "Video" || n.Type == "Gallery") && nodeUsesAuth(n.Props) && len(sp.Permissions) == 0 && !authMissingWarned {
+				authMissingWarned = true
+				a.Warnings = append(a.Warnings, fmt.Sprintf("%s requests auth=\"component\" without declaring <permissions><network origin=\"...\"/></permissions>", n.Type))
+			}
+		case "List", "CollectionView", "CardGrid":
+			a.TextCount++
+			if n.Type == "CollectionView" || n.OnChangeID != "" || n.OnViewChangeID != "" {
+				a.HasInteractive = true
+			}
+			if nodeUsesAuth(n.Props) && len(sp.Permissions) == 0 && !authMissingWarned {
 				authMissingWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("%s requests auth=\"component\" without declaring <permissions><network origin=\"...\"/></permissions>", n.Type))
 			}
@@ -159,7 +168,7 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 				a.Warnings = append(a.Warnings, "Split node expects two children (sidebar and detail pane)")
 			}
 			a.HasInteractive = true
-		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider":
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper":
 			a.HasInteractive = true
 		}
 

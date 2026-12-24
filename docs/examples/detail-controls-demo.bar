@@ -1,0 +1,312 @@
+<bar protocol-version="0"
+     version="1.0.0"
+     id="detail-controls-demo"
+     title="详情页交互样板"
+     category="developer"
+     icon="sliders-horizontal"
+     description="Demonstrates Detail split layout and interactive controls: Select, RadioGroup, Segmented, Switch, Stepper, Slider, and Markdown."
+     surfaces="panel,detail"
+     detail-layout="split"
+     refresh="5m"
+     material="glass">
+  <permissions>
+    <storage />
+  </permissions>
+  <script><![CDATA[
+    const STORE_KEY = "detail_controls_demo_v1";
+
+    const DEFAULT_STATE = {
+      section: "controls",
+      environment: "staging",
+      strategy: "balanced",
+      density: "comfortable",
+      autoSync: true,
+      dryRun: false,
+      retryCount: 3,
+      concurrency: 4,
+      timeoutSec: 30,
+      showSidebarOnPhone: false
+    };
+
+    function loadState() {
+      try {
+        const raw = $metrix.storage.get(STORE_KEY);
+        if (raw) {
+          return Object.assign({}, DEFAULT_STATE, JSON.parse(raw));
+        }
+      } catch (e) {}
+      return Object.assign({}, DEFAULT_STATE);
+    }
+
+    let state = loadState();
+    let lastEvent = "";
+
+    function updateState(patch, note) {
+      state = Object.assign({}, state, patch);
+      lastEvent = note || "";
+      try {
+        $metrix.storage.set(STORE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      $metrix.invalidate();
+    }
+
+    export default {
+      render(env) {
+        const isEn = env && env.lang === "en";
+        const t = (zh, en) => (isEn ? en : zh);
+
+        const envOptions = [
+          { value: "dev", label: t("开发环境 (dev)", "Development (dev)"), description: t("本地调试与热重载", "Local debugging with hot reload") },
+          { value: "staging", label: t("预发环境 (staging)", "Staging (staging)"), description: t("镜像生产配置，支持回放验证", "Production-like verification environment") },
+          { value: "prod", label: t("生产环境 (prod)", "Production (prod)"), description: t("需要审批后发布", "Requires approval before rollout") },
+          { value: "legacy", label: t("旧版集群（已停用）", "Legacy cluster (disabled)"), description: t("只读归档，不可选择", "Archived read-only cluster"), disabled: true }
+        ];
+
+        const strategyOptions = [
+          { value: "fast", label: t("极速优先", "Fastest"), description: t("跳过增量校验，缩短执行时间", "Skip incremental checksums for lowest latency") },
+          { value: "balanced", label: t("平衡模式", "Balanced"), description: t("兼顾速度与安全回滚", "Balance speed and safe rollback") },
+          { value: "safe", label: t("严格安全", "Strict safety"), description: t("每步确认并保留完整快照", "Confirm each phase and retain snapshots") },
+          { value: "canary", label: t("金丝雀（维护中）", "Canary (maintenance)"), description: t("当前不可用", "Temporarily unavailable"), disabled: true }
+        ];
+
+        const densityOptions = [
+          { value: "compact", label: t("紧凑", "Compact") },
+          { value: "comfortable", label: t("舒适", "Comfortable") },
+          { value: "spacious", label: t("宽松", "Spacious") },
+          { value: "print", label: t("打印", "Print"), disabled: true }
+        ];
+
+        const activeEnvLabel = (envOptions.find(o => o.value === state.environment) || envOptions[0]).label;
+        const activeStrategyLabel = (strategyOptions.find(o => o.value === state.strategy) || strategyOptions[1]).label;
+
+        const panel = h("Column", {
+          preferredWidth: 320,
+          padding: [10, 16, 16, 16],
+          gap: 12,
+          fillWidth: true,
+          safeArea: true
+        },
+          $ui.topBar({
+            icon: "sliders-horizontal",
+            title: t("详情页交互样板", "Detail Controls"),
+            badge: state.environment.toUpperCase(),
+            badgeTone: state.environment === "prod" ? "warning" : "accent"
+          }),
+          $ui.divider(),
+          $ui.kv(t("策略", "Strategy"), activeStrategyLabel),
+          $ui.kv(t("并发 / 重试", "Workers / Retries"), state.concurrency + " / " + state.retryCount),
+          $ui.kv(t("自动同步", "Auto sync"), state.autoSync ? t("开启", "On") : t("关闭", "Off"), {
+            valueColor: state.autoSync ? "success" : "textMuted"
+          }),
+          $ui.divider(),
+          h("Button", {
+            key: "open-detail",
+            variant: "primary",
+            icon: "panel-right-open",
+            fillWidth: true,
+            onClick: () => $metrix.openDetail()
+          }, t("打开详情配置页", "Open Detail Controls"))
+        );
+
+        const sidebar = h("Scroll", { key: "demo-sidebar-scroll", fillWidth: true, fillHeight: true },
+          h("Column", { fillWidth: true, padding: [16, 12], gap: 8 },
+            h("Column", { fillWidth: true, gap: 2, padding: [2, 8, 8, 8] },
+              h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted", singleLine: true }, t("详情页工作台", "DETAIL WORKSPACE")),
+              h("Text", { fontSize: 16, fontWeight: 600, textColor: "text", singleLine: true }, t("交互控件示范", "Interactive Controls"))
+            ),
+            h("ListRow", {
+              key: "nav-controls",
+              icon: "sliders-horizontal",
+              iconPlain: true,
+              title: t("表单与枚举控件", "Form & Enum Controls"),
+              subtitle: t("下拉 / 单选 / 分段 / 开关 / 步进", "Select, Radio, Segmented, Switch, Stepper"),
+              active: state.section === "controls",
+              chevron: state.section !== "controls",
+              onClick: () => updateState({ section: "controls", showSidebarOnPhone: false }, "section=controls")
+            }),
+            h("ListRow", {
+              key: "nav-summary",
+              icon: "file-text",
+              iconPlain: true,
+              title: t("实时配置摘要", "Live Config Summary"),
+              subtitle: t("Markdown 与 RichText 预览", "Markdown & RichText preview"),
+              active: state.section === "summary",
+              chevron: state.section !== "summary",
+              onClick: () => updateState({ section: "summary", showSidebarOnPhone: false }, "section=summary")
+            }),
+            $ui.divider(),
+            $ui.card({ padding: 12, gap: 6 },
+              h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" }, t("当前状态", "LIVE STATE")),
+              $ui.kv(t("环境", "Env"), state.environment),
+              $ui.kv(t("策略", "Strategy"), state.strategy),
+              $ui.kv(t("密度", "Density"), state.density),
+              $ui.kv(t("重试", "Retries"), String(state.retryCount)),
+              $ui.kv(t("并发", "Concurrency"), String(state.concurrency)),
+              $ui.kv(t("超时", "Timeout"), state.timeoutSec + "s")
+            )
+          )
+        );
+
+        const controlsPane = h("Scroll", { key: "demo-controls-scroll", fillWidth: true, fillHeight: true },
+          h("Column", { fillWidth: true, padding: [20, 24], gap: 16 },
+            h("Row", { fillWidth: true, alignItems: "center", gap: 8, wrap: true },
+              h("Column", { grow: 1, minWidth: 180, gap: 3 },
+                h("Text", { fontSize: 22, fontWeight: 600, textColor: "text" }, t("详情页交互控件", "Detail Interactive Controls")),
+                h("Text", { fontSize: 12.5, textColor: "textMuted", wrap: true },
+                  t("所有控件均为声明式节点，值变化通过 actions 回调更新状态，并参与 MCP 枚举校验。", "All controls are declarative nodes whose changes flow through actions and participate in MCP enum validation."))
+              ),
+              $ui.badge(lastEvent || t("就绪", "Ready"), lastEvent ? "success" : "neutral")
+            ),
+
+            $ui.card({ padding: 16, gap: 12 },
+              h("Text", { fontSize: 15, fontWeight: 600, textColor: "text" }, t("1. 下拉选择与分段枚举", "1. Dropdown & Segmented Enums")),
+              $ui.select({
+                key: "env-select",
+                label: t("部署环境 (Select)", "Deployment Environment (Select)"),
+                description: t("支持 value + label、描述与禁用项（旧版集群不可选）。", "Supports value + label, descriptions, and disabled options."),
+                placeholder: t("请选择环境", "Choose an environment"),
+                value: state.environment,
+                options: envOptions,
+                onChange: val => updateState({ environment: val }, "env=" + val)
+              }),
+              $ui.segmented({
+                key: "density-seg",
+                label: t("界面密度 (Segmented)", "Display Density (Segmented)"),
+                description: t("适合 2-4 个互斥枚举，支持单选项禁用。", "Best for 2-4 mutually exclusive choices, including disabled options."),
+                value: state.density,
+                options: densityOptions,
+                wrap: true,
+                onChange: val => updateState({ density: val }, "density=" + val)
+              })
+            ),
+
+            $ui.card({ padding: 16, gap: 12 },
+              h("Text", { fontSize: 15, fontWeight: 600, textColor: "text" }, t("2. 单选组枚举 (RadioGroup)", "2. Enum Radio Group (RadioGroup)")),
+              $ui.radioGroup({
+                key: "strategy-radio",
+                label: t("执行策略", "Execution Strategy"),
+                description: t("支持 list / card 两种外观与键盘方向键切换。", "Supports list/card variants and arrow-key navigation."),
+                variant: "card",
+                value: state.strategy,
+                options: strategyOptions,
+                onChange: val => updateState({ strategy: val }, "strategy=" + val)
+              })
+            ),
+
+            $ui.card({ padding: 16, gap: 12 },
+              h("Text", { fontSize: 15, fontWeight: 600, textColor: "text" }, t("3. 开关与数值调节", "3. Toggles & Numeric Controls")),
+              $ui.switch({
+                key: "auto-sync-switch",
+                label: t("启用自动同步 (Switch)", "Enable Auto Sync (Switch)"),
+                description: t("后台周期拉取最新状态并刷新卡片。", "Periodically sync state in the background."),
+                checked: state.autoSync,
+                onChange: next => updateState({ autoSync: next }, "autoSync=" + next)
+              }),
+              $ui.divider(),
+              $ui.switch({
+                key: "dry-run-switch",
+                label: t("只读演练模式（示例禁用态）", "Dry-run Mode (disabled sample)"),
+                description: t("演示 disabled=true 时的视觉弱化与不可交互状态。", "Demonstrates disabled styling and non-interactive state."),
+                checked: state.dryRun,
+                disabled: true,
+                onChange: next => updateState({ dryRun: next }, "dryRun=" + next)
+              }),
+              $ui.divider(),
+              $ui.stepper({
+                key: "retry-stepper",
+                label: t("失败重试次数 (Stepper)", "Retry Count (Stepper)"),
+                description: t("支持鼠标点击与键盘方向键增减，触达上下界自动禁用。", "Supports click and arrow keys with automatic min/max bounds."),
+                value: state.retryCount,
+                min: 0,
+                max: 10,
+                step: 1,
+                unit: t("次", "x"),
+                onChange: next => updateState({ retryCount: next }, "retries=" + next)
+              }),
+              $ui.divider(),
+              $ui.slider({
+                key: "timeout-slider",
+                label: t("请求超时 (Slider)", "Request Timeout (Slider)"),
+                description: t("带数值读数与步进刻度。", "Stepped slider with live numeric readout."),
+                value: state.timeoutSec,
+                min: 5,
+                max: 120,
+                step: 5,
+                unit: "s",
+                showValue: true,
+                onChange: next => updateState({ timeoutSec: next }, "timeout=" + next + "s")
+              }),
+              $ui.numberInput({
+                key: "concurrency-num",
+                label: t("并发工作数 (NumberInput)", "Worker Concurrency (NumberInput)"),
+                value: state.concurrency,
+                min: 1,
+                max: 32,
+                step: 1,
+                onChange: next => updateState({ concurrency: next }, "concurrency=" + next)
+              })
+            )
+          )
+        );
+
+        const summaryPane = h("Scroll", { key: "demo-summary-scroll", fillWidth: true, fillHeight: true },
+          h("Column", { fillWidth: true, padding: [20, 24], gap: 16 },
+            h("Text", { fontSize: 22, fontWeight: 600, textColor: "text" }, t("实时配置摘要", "Live Configuration Summary")),
+            $ui.richText([
+              { text: t("当前目标环境为 ", "Target environment is ") },
+              { text: activeEnvLabel, bold: true, color: "accent" },
+              { text: t("，采用 ", ", running with ") },
+              { text: activeStrategyLabel, code: true },
+              { text: t(" 策略。", " strategy.") }
+            ]),
+            $ui.markdown([
+              "## " + t("参数快照", "Parameter Snapshot"),
+              "",
+              "| " + t("字段", "Field") + " | " + t("值", "Value") + " |",
+              "| --- | --- |",
+              "| `environment` | `" + state.environment + "` |",
+              "| `strategy` | `" + state.strategy + "` |",
+              "| `density` | `" + state.density + "` |",
+              "| `autoSync` | `" + String(state.autoSync) + "` |",
+              "| `retryCount` | `" + String(state.retryCount) + "` |",
+              "| `concurrency` | `" + String(state.concurrency) + "` |",
+              "| `timeoutSec` | `" + String(state.timeoutSec) + "s` |"
+            ].join("\n")),
+            h("Row", { gap: 8, wrap: true },
+              h("Button", {
+                key: "reset-defaults",
+                variant: "soft",
+                icon: "rotate-ccw",
+                onClick: () => updateState(DEFAULT_STATE, "reset")
+              }, t("恢复默认值", "Reset defaults"))
+            )
+          )
+        );
+
+        const detail = $ui.masterDetail({
+          key: "demo-split",
+          layout: "split",
+          preferredWidth: 1020,
+          preferredHeight: 720,
+          sidebarWidth: 276,
+          collapseWidth: 680,
+          activeDetail: !state.showSidebarOnPhone,
+          backLabel: t("菜单", "Menu"),
+          onBack: () => updateState({ showSidebarOnPhone: true }, "back"),
+          sidebar: sidebar,
+          detail: state.section === "summary" ? summaryPane : controlsPane
+        });
+
+        return {
+          tray: {
+            title: state.environment.toUpperCase() + " · " + state.retryCount,
+            icon: "lucide:sliders-horizontal",
+            tooltip: activeEnvLabel + " · " + activeStrategyLabel
+          },
+          panel: panel,
+          detail: detail
+        };
+      }
+    };
+  ]]></script>
+</bar>
