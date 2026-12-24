@@ -191,6 +191,7 @@ type fabricBrowseState struct {
 	filter, trace        string
 	fetchedAt            time.Time
 	mode, expanded, page int
+	inspectCache         fabric.InspectCache
 }
 
 func (a *app) browseOperation(key fabricBrowseKey, snap fabric.OperationSnapshot) *fabricBrowseState {
@@ -205,11 +206,12 @@ func (a *app) browseOperation(key fabricBrowseKey, snap fabric.OperationSnapshot
 	if state.trace != snap.TraceID || !state.fetchedAt.Equal(snap.FetchedAt) {
 		state.trace, state.fetchedAt = snap.TraceID, snap.FetchedAt
 		state.expanded, state.page = -1, 0
+		state.inspectCache.Invalidate()
 	}
 	return state
 }
 
-func (state *fabricBrowseState) viewMode(view fabric.InspectView) int {
+func (state *fabricBrowseState) viewMode(view *fabric.InspectView) int {
 	mode := state.mode
 	if mode < 0 {
 		mode = 0
@@ -262,12 +264,12 @@ func (a *app) toggleFabricRow(state *fabricBrowseState, index int) {
 	a.bump()
 }
 
-func fabricRowDetail(item fabric.EvaluatedItem) {
+func fabricRowDetail(item *fabric.EvaluatedItem) {
 	p := pal()
-	fields := item.DetailFields()
+	fields := item.CachedDetailFields()
 	ui.Column().Style(s.Width(s.Fill), s.Padding(6, 10, 10, 10), s.Gap(6)).Children(func() {
 		if len(fields) == 0 {
-			ui.Text(item.RawJSON).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
+			ui.Text(item.PrettyJSON()).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
 			return
 		}
 		for _, field := range fields {
@@ -577,10 +579,14 @@ func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, com
 	busy := a.isFabricOpBusy(compID, opName)
 
 	svc := a.ensureFabricService()
-	snap, hasSnap := svc.PeekOperation(compID, opName)
+	snap, hasSnap := svc.PeekOperationReadOnly(compID, opName)
 	state := a.browseOperation(fabricBrowseKey{sc.ID, compID, opName}, snap)
 	filterQ := state.filter
-	view := fabric.BuildInspectView(opSpec.Inspect, snap.Data, filterQ, a.now())
+	var payload any
+	if hasSnap && snap.Error == nil {
+		payload = snap.Data
+	}
+	view := state.inspectCache.Get(opSpec.Inspect, payload, snap.TraceID, snap.FetchedAt, filterQ, a.now())
 	viewMode := state.viewMode(view)
 
 	stageAttrs := []s.Attr{
@@ -793,7 +799,7 @@ func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, com
 			switch viewMode {
 			case 2: // Raw JSON
 				ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20)).Children(func() {
-					ui.Text(view.RawJSON).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(11.5), s.TextColor(p.text), s.Wrap(true), s.LineHeight(1.45))
+					ui.Text(view.PrettyJSON()).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(11.5), s.TextColor(p.text), s.Wrap(true), s.LineHeight(1.45))
 				})
 
 			case 1: // Table
@@ -836,7 +842,7 @@ func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, com
 							a.toggleFabricRow(state, idx)
 						})
 						if state.expanded == idx {
-							fabricRowDetail(view.Items[idx])
+							fabricRowDetail(&view.Items[idx])
 						}
 					}
 				})
@@ -916,8 +922,8 @@ func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, com
 							}).OnClick(func() {
 								a.toggleFabricRow(state, idx)
 							})
-							if expanded && it.RawJSON != "" {
-								fabricRowDetail(it)
+							if expanded && view.Items[idx].HasRaw() {
+								fabricRowDetail(&view.Items[idx])
 							}
 						})
 					}

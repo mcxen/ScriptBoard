@@ -14,10 +14,10 @@ const barDetailMaxWidth float32 = 1120
 // viewport; centered defaults to 1120px maxWidth); otherwise its panel is
 // clearly labeled as an enlarged fallback.
 func (a *app) barFullDetailView(id string, compact bool) {
+	a.ensureRev()
 	a.pageFullTracked("full:bar:"+id, compact, func() {
 		ui.Dynamic(func() {
 			a.trackBarComponentUI(id)
-			_ = a.ensureRev().Get()
 			sc, ok := a.store.Script(id)
 			if !ok {
 				card().Children(func() {

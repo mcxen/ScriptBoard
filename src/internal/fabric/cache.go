@@ -116,6 +116,16 @@ func (c *DataCache) Put(key string, data any, at time.Time) {
 // Peek returns a cached value even when stale (TTL expired), without invoking
 // any upstream handler. Returns ok=false when no entry exists.
 func (c *DataCache) Peek(key string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	return c.peek(key, ttl, true)
+}
+
+// PeekReadOnly behaves like Peek without deep-cloning the stored value.
+// Callers must treat the returned data as immutable.
+func (c *DataCache) PeekReadOnly(key string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	return c.peek(key, ttl, false)
+}
+
+func (c *DataCache) peek(key string, ttl time.Duration, clone bool) (data any, fetchedAt time.Time, stale bool, ok bool) {
 	if c == nil {
 		return nil, time.Time{}, false, false
 	}
@@ -124,7 +134,10 @@ func (c *DataCache) Peek(key string, ttl time.Duration) (data any, fetchedAt tim
 	if e, hit := c.mem[key]; hit {
 		c.mu.Unlock()
 		isStale := ttl > 0 && now.Sub(e.FetchedAt) >= ttl
-		return deepCloneJSON(e.Data), e.FetchedAt, isStale, true
+		if clone {
+			return deepCloneJSON(e.Data), e.FetchedAt, isStale, true
+		}
+		return e.Data, e.FetchedAt, isStale, true
 	}
 	c.mu.Unlock()
 
@@ -143,12 +156,25 @@ func (c *DataCache) Peek(key string, ttl time.Duration) (data any, fetchedAt tim
 	c.mem[key] = cachedValue{Data: decoded, FetchedAt: entry.At}
 	c.mu.Unlock()
 	isStale := ttl > 0 && now.Sub(entry.At) >= ttl
-	return deepCloneJSON(decoded), entry.At, isStale, true
+	if clone {
+		return deepCloneJSON(decoded), entry.At, isStale, true
+	}
+	return decoded, entry.At, isStale, true
 }
 
 // LatestByPrefix returns the most recently stored in-memory cached entry whose
 // key begins with prefix (e.g. "fabric:open-slum:snapshot:").
 func (c *DataCache) LatestByPrefix(prefix string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	return c.latestByPrefix(prefix, ttl, true)
+}
+
+// LatestByPrefixReadOnly behaves like LatestByPrefix without deep-cloning the
+// stored value. Callers must treat the returned data as immutable.
+func (c *DataCache) LatestByPrefixReadOnly(prefix string, ttl time.Duration) (data any, fetchedAt time.Time, stale bool, ok bool) {
+	return c.latestByPrefix(prefix, ttl, false)
+}
+
+func (c *DataCache) latestByPrefix(prefix string, ttl time.Duration, clone bool) (data any, fetchedAt time.Time, stale bool, ok bool) {
 	if c == nil || prefix == "" {
 		return nil, time.Time{}, false, false
 	}
@@ -170,7 +196,10 @@ func (c *DataCache) LatestByPrefix(prefix string, ttl time.Duration) (data any, 
 		return nil, time.Time{}, false, false
 	}
 	isStale := ttl > 0 && now.Sub(best.FetchedAt) >= ttl
-	return deepCloneJSON(best.Data), best.FetchedAt, isStale, true
+	if clone {
+		return deepCloneJSON(best.Data), best.FetchedAt, isStale, true
+	}
+	return best.Data, best.FetchedAt, isStale, true
 }
 
 // DeletePrefix removes all in-memory cache entries matching prefix, marks the

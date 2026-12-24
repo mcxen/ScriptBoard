@@ -505,7 +505,6 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 		return store.Script{}, err
 	}
 	a.selectBarComponent(sc.ID)
-	a.bumpBarFor(sc.ID)
 	return sc, nil
 }
 
@@ -523,6 +522,7 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 		a.barSpecs = map[string]bar.Spec{}
 	}
 	a.barSpecs[sc.ID] = sp
+	a.bumpBarFor(sc.ID)
 	return nil
 }
 

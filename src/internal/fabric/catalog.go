@@ -694,10 +694,33 @@ func (s *Service) rememberOperationResult(snap OperationSnapshot) {
 // PeekOperation returns the latest cached or recently executed snapshot for
 // component.operation without making any upstream network call.
 func (s *Service) PeekOperation(component, operation string) (OperationSnapshot, bool) {
+	return s.peekOperation(component, operation, true)
+}
+
+// PeekOperationReadOnly behaves like PeekOperation without deep-cloning the
+// cached payload or re-discovering components when lastResults already has the
+// snapshot. Callers must treat snap.Data as read-only.
+func (s *Service) PeekOperationReadOnly(component, operation string) (OperationSnapshot, bool) {
+	return s.peekOperation(component, operation, false)
+}
+
+func (s *Service) peekOperation(component, operation string, clone bool) (OperationSnapshot, bool) {
 	if s == nil || component == "" || operation == "" {
 		return OperationSnapshot{}, false
 	}
 	opName, _ := SplitOperationVersion(operation)
+
+	s.mu.RLock()
+	last, hasLast := s.lastResults[component+"."+opName]
+	s.mu.RUnlock()
+	if hasLast && !clone {
+		cp := last
+		if cp.TTL > 0 && !cp.FetchedAt.IsZero() {
+			cp.Stale = s.now().Sub(cp.FetchedAt) >= cp.TTL
+		}
+		return cp, true
+	}
+
 	comps := s.discoverComponents()
 	comp, ok := comps[component]
 	var (
@@ -715,9 +738,6 @@ func (s *Service) PeekOperation(component, operation string) (OperationSnapshot,
 		}
 	}
 
-	s.mu.RLock()
-	last, hasLast := s.lastResults[component+"."+opName]
-	s.mu.RUnlock()
 	if hasLast {
 		cp := last
 		cp.Data = deepCloneJSON(last.Data)
@@ -732,7 +752,18 @@ func (s *Service) PeekOperation(component, operation string) (OperationSnapshot,
 
 	if s.dataCache != nil {
 		prefix := "fabric:" + component + ":" + opName + ":"
-		if data, at, stale, hit := s.dataCache.LatestByPrefix(prefix, ttl); hit {
+		var (
+			data  any
+			at    time.Time
+			stale bool
+			hit   bool
+		)
+		if clone {
+			data, at, stale, hit = s.dataCache.LatestByPrefix(prefix, ttl)
+		} else {
+			data, at, stale, hit = s.dataCache.LatestByPrefixReadOnly(prefix, ttl)
+		}
+		if hit {
 			return OperationSnapshot{
 				Component: component,
 				Operation: opName,
@@ -748,7 +779,12 @@ func (s *Service) PeekOperation(component, operation string) (OperationSnapshot,
 		}
 		if version != "" {
 			defaultKey := BuildKey(component, opName, version, map[string]any{"input": nil, "params": map[string]any(nil)})
-			if data, at, stale, hit := s.dataCache.Peek(defaultKey, ttl); hit {
+			if clone {
+				data, at, stale, hit = s.dataCache.Peek(defaultKey, ttl)
+			} else {
+				data, at, stale, hit = s.dataCache.PeekReadOnly(defaultKey, ttl)
+			}
+			if hit {
 				return OperationSnapshot{
 					Component: component,
 					Operation: opName,

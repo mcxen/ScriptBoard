@@ -27,7 +27,43 @@ type EvaluatedItem struct {
 	Value    string
 	Meta     string
 	RawJSON  string
-	raw      any
+
+	raw               any
+	rawJSONReady      bool
+	detailFields      []InspectField
+	detailFieldsReady bool
+}
+
+// HasRaw reports whether the item carries underlying data that can be expanded.
+func (item EvaluatedItem) HasRaw() bool {
+	return item.raw != nil || item.RawJSON != ""
+}
+
+// PrettyJSON lazily formats and memoizes the truncated pretty JSON preview for
+// this item, avoiding upfront serialization for items that are never expanded.
+func (item *EvaluatedItem) PrettyJSON() string {
+	if item == nil {
+		return ""
+	}
+	if !item.rawJSONReady {
+		if item.RawJSON == "" && item.raw != nil {
+			item.RawJSON = formatCompactPrettyJSON(item.raw, 2000)
+		}
+		item.rawJSONReady = true
+	}
+	return item.RawJSON
+}
+
+// CachedDetailFields lazily computes and memoizes DetailFields on the item.
+func (item *EvaluatedItem) CachedDetailFields() []InspectField {
+	if item == nil {
+		return nil
+	}
+	if !item.detailFieldsReady {
+		item.detailFields = item.DetailFields()
+		item.detailFieldsReady = true
+	}
+	return item.detailFields
 }
 
 type InspectField struct {
@@ -66,17 +102,86 @@ type InspectView struct {
 	Columns     []string
 	Rows        [][]string
 	RawJSON     string
+
+	payload          any
+	rawJSONReady     bool
+	usesRelativeTime bool
+}
+
+// PrettyJSON lazily formats and memoizes the truncated pretty JSON preview of
+// the full payload, avoiding upfront MarshalIndent when JSON view is not shown.
+func (v *InspectView) PrettyJSON() string {
+	if v == nil {
+		return ""
+	}
+	if !v.rawJSONReady {
+		if v.RawJSON == "" && v.payload != nil {
+			v.RawJSON = formatCompactPrettyJSON(v.payload, 16000)
+		}
+		v.rawJSONReady = true
+	}
+	return v.RawJSON
+}
+
+// InspectCache memoizes a projected InspectView across UI frames while the
+// data version (trace/fetchedAt/spec/payload presence) and filter query remain
+// unchanged. Lazily computed PrettyJSON previews on the view and its expanded
+// items are also retained across frames.
+type InspectCache struct {
+	valid       bool
+	spec        *InspectSpec
+	version     string
+	fetchedAt   time.Time
+	hasPayload  bool
+	filterQuery string
+	nowSec      int64
+	view        InspectView
+}
+
+// Get returns a pointer to the memoized InspectView, rebuilding it only when
+// the data version, spec, filter query, or (when relative-time metrics are
+// present) the current second changes.
+func (c *InspectCache) Get(spec *InspectSpec, payload any, version string, fetchedAt time.Time, filterQuery string, now time.Time) *InspectView {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	hasPayload := payload != nil
+	nowSec := now.Unix()
+	if c.valid &&
+		c.spec == spec &&
+		c.version == version &&
+		c.fetchedAt.Equal(fetchedAt) &&
+		c.hasPayload == hasPayload &&
+		c.filterQuery == filterQuery &&
+		(!c.view.usesRelativeTime || c.nowSec == nowSec) {
+		return &c.view
+	}
+	c.view = BuildInspectView(spec, payload, filterQuery, now)
+	c.valid = true
+	c.spec = spec
+	c.version = version
+	c.fetchedAt = fetchedAt
+	c.hasPayload = hasPayload
+	c.filterQuery = filterQuery
+	c.nowSec = nowSec
+	return &c.view
+}
+
+// Invalidate clears any cached projection.
+func (c *InspectCache) Invalidate() {
+	*c = InspectCache{}
 }
 
 // BuildInspectView projects payload using spec (or zero-config inference when
 // spec is nil), applying local case-insensitive filterQuery across items/rows.
+// Payload and per-item pretty JSON strings are serialized lazily via PrettyJSON.
 func BuildInspectView(spec *InspectSpec, payload any, filterQuery string, now time.Time) InspectView {
 	if now.IsZero() {
 		now = time.Now()
 	}
 	out := InspectView{
 		DefaultView: "items",
-		RawJSON:     formatCompactPrettyJSON(payload, 16000),
+		payload:     payload,
 	}
 	if payload == nil {
 		return out
@@ -89,6 +194,9 @@ func BuildInspectView(spec *InspectSpec, payload any, filterQuery string, now ti
 		for _, m := range spec.Metrics {
 			if len(out.Metrics) >= 4 {
 				break
+			}
+			if strings.EqualFold(strings.TrimSpace(m.Format), "relative") {
+				out.usesRelativeTime = true
 			}
 			rawVal, ok := resolvePath(payload, m.Path)
 			valStr := "--"
@@ -182,7 +290,6 @@ func projectDeclaredItems(cfg *InspectItems, filterFields []string, arr []any, q
 			Tone:     tone,
 			Value:    val,
 			Meta:     meta,
-			RawJSON:  formatCompactPrettyJSON(elem, 2000),
 			raw:      elem,
 		})
 		if len(cfg.Columns) > 0 {
@@ -237,7 +344,6 @@ func projectInferredItems(arr []any, query string, now time.Time) ([]EvaluatedIt
 			Badge:    badge,
 			Tone:     tone,
 			Value:    val,
-			RawJSON:  formatCompactPrettyJSON(elem, 2000),
 			raw:      elem,
 		})
 		if len(colKeys) > 0 {
@@ -412,8 +518,8 @@ func resolvePath(root any, path string) (any, bool) {
 		return root, true
 	}
 	cur := root
-	parts := strings.Split(p, ".")
-	for _, part := range parts {
+	for {
+		part, rest, hasDot := strings.Cut(p, ".")
 		if cur == nil {
 			return nil, false
 		}
@@ -436,6 +542,10 @@ func resolvePath(root any, path string) (any, bool) {
 		default:
 			return nil, false
 		}
+		if !hasDot {
+			break
+		}
+		p = rest
 	}
 	return cur, true
 }

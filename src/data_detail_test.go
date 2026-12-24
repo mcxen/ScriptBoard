@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/fabric"
 	"scriptboard/src/internal/store"
 )
 
@@ -194,4 +197,72 @@ func TestPureDataDetailAndCompact(t *testing.T) {
 	board.router.Push("/full/weight/data")
 	settle(tester)
 	requireText(t, tester, "暂无数据操作")
+}
+
+func BenchmarkDataDetailStageFrame(b *testing.B) {
+	for _, count := range []int{500, 2000} {
+		b.Run(fmt.Sprintf("items=%d", count), func(b *testing.B) {
+			a, err := newApp(b.TempDir(), true)
+			if err != nil {
+				b.Fatal(err)
+			}
+			registerHeadlessApp(a)
+			b.Cleanup(func() {
+				unregisterHeadlessApp(a)
+				a.closeHeadless()
+				a.closeBarInstances()
+			})
+			compID := fmt.Sprintf("bench-items-%d", count)
+			sc := store.Script{
+				ID:     compID,
+				Name:   "Bench Data",
+				Origin: store.OriginUser,
+				Source: fmt.Sprintf(`
+export function data() {
+  return {
+    id: %q,
+    mode: "data-only",
+    operations: {
+      inventory: {
+        kind: "source",
+        cache: { ttlSeconds: 300 },
+        inspect: {
+          items: { path: "items", title: "name", subtitle: "room", badge: "status", value: "latency" },
+          filterFields: ["name", "room", "serial"]
+        }
+      }
+    }
+  };
+}
+export function inventory() {
+  const items = [];
+  const notes = "x".repeat(250);
+  for (let i = 1; i <= %d; i++) {
+    items.push({ name: "Device " + i, room: "Room " + i, serial: "SN-" + i, status: "ONLINE", latency: "14 ms", notes });
+  }
+  return { total: %d, items };
+}
+`, compID, count, count),
+			}
+			if err := a.store.SaveScript(sc); err != nil {
+				b.Fatal(err)
+			}
+			svc := a.ensureFabricService()
+			if _, err := svc.Invoke(context.Background(), compID, "inventory", nil, fabric.InvokeOptions{}); err != nil {
+				b.Fatal(err)
+			}
+			tester := ui.NewTester(func() {
+				a.dataDetailPage(compID, false)
+			}, 1220, 860)
+			settle(tester)
+			settle(tester)
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				a.bump()
+				tester.Frame()
+			}
+		})
+	}
 }

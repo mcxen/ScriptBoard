@@ -127,22 +127,31 @@ func (a *app) detailWindowView(id string) {
 	}
 	root.Children(func() {
 		c := ui.Current()
-		ui.Dynamic(func() {
+		type detailWinShellKey struct {
+			skin          string
+			mode          string
+			lang          string
+			id            string
+			missing       bool
+			title         string
+			icName        string
+			isBar         bool
+			dataPage      bool
+			hasDataToggle bool
+		}
+		ui.DynamicOn(func() detailWinShellKey {
 			a.trackUI()
-			winW := float32(detailWindowWidth)
-			winH := float32(detailWindowHeight)
-			if c != nil {
-				if sz := c.Size().Get(); sz.Width > 0 {
-					winW, winH = sz.Width, sz.Height
-				}
-			}
-			p := pal()
+			_ = a.ensureBarItemRev(id).Get()
+			_ = a.ensureBarRev().Get()
 			sc, ok := a.store.Script(id)
 			if !ok {
-				skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))).Children(func() {
-					empty("layout-grid", tr("没有这个脚本"), "")
-				})
-				return
+				return detailWinShellKey{
+					skin:    skinSig.Get(),
+					mode:    themeModeSig.Get(),
+					lang:    langSig.Get(),
+					id:      id,
+					missing: true,
+				}
 			}
 			title := a.scriptDisplayName(sc)
 			decl, hasUI, pure := a.scriptDataCap(sc)
@@ -157,6 +166,25 @@ func (a *app) detailWindowView(id string) {
 					icName = meta.Icon
 				}
 			}
+			return detailWinShellKey{
+				skin:          skinSig.Get(),
+				mode:          themeModeSig.Get(),
+				lang:          langSig.Get(),
+				id:            id,
+				title:         title,
+				icName:        icName,
+				isBar:         sc.IsBar(),
+				dataPage:      dataPage,
+				hasDataToggle: hasUI && decl != nil && len(decl.Operations) > 0,
+			}
+		}, func(k detailWinShellKey) {
+			p := pal()
+			if k.missing {
+				skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))).Children(func() {
+					empty("layout-grid", tr("没有这个脚本"), "")
+				})
+				return
+			}
 
 			skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))).Children(func() {
 				bar := skinTitleBar(ui.Row().Style(s.Width(s.Fill), s.Height(titleRow), s.Align(s.Center)).DragWindow())
@@ -165,30 +193,32 @@ func (a *app) detailWindowView(id string) {
 						ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 					}
 					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 14, 0, 10), s.Gap(8)).Children(func() {
-						widgetIcon(icName, 14, p.muted).Style(s.NoShrink(true))
-						ui.Text(title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
+						widgetIcon(k.icName, 14, p.muted).Style(s.NoShrink(true))
+						ui.Text(k.title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
 						ui.Spacer()
-						if hasUI && decl != nil && len(decl.Operations) > 0 {
+						if k.hasDataToggle {
 							label := tr("数据详情")
-							if dataPage {
+							if k.dataPage {
 								label = tr("组件详情")
 							}
-							paperToolbarBtn(label, false).OnClick(func() { showData.Set(!dataPage) })
+							paperToolbarBtn(label, false).OnClick(func() { showData.Set(!k.dataPage) })
 						}
-						if !dataPage && sc.IsBar() {
+						if !k.dataPage && k.isBar {
 							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 								a.refreshBar(id)
 							})
-						} else if !dataPage {
+						} else if !k.dataPage {
 							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
-								a.refreshScript(sc)
+								if sc, ok := a.store.Script(id); ok {
+									a.refreshScript(sc)
+								}
 							})
 						}
 						toolbarIconBtn("detwin-main:"+id, "maximize-2", tr("在主窗口打开"), false, false).OnClick(func() {
 							if w != nil {
 								w.Close()
 							}
-							if dataPage {
+							if k.dataPage {
 								a.openDataDetail(id)
 								a.showWindow()
 							} else {
@@ -201,48 +231,76 @@ func (a *app) detailWindowView(id string) {
 					}
 				})
 
-				if dataPage {
+				if k.dataPage {
 					ui.ScrollView().TrackScroll(a.scrollState("detwin:data:"+id)).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-							a.fabricStage(pal(), sc, decl, winW < compactWidth, true)
+							ui.Dynamic(func() {
+								a.trackUI()
+								winW := float32(detailWindowWidth)
+								if c != nil {
+									if sz := c.Size().Get(); sz.Width > 0 {
+										winW = sz.Width
+									}
+								}
+								sc, ok := a.store.Script(id)
+								if !ok {
+									return
+								}
+								decl, _, _ := a.scriptDataCap(sc)
+								a.fabricStage(pal(), sc, decl, winW < compactWidth, true)
+							})
 						})
 					})
 					return
 				}
-				if sc.IsBar() {
+				if k.isBar {
 					ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 						a.barFullDetailView(id, false)
 					})
 					return
 				}
 
-				meta, metaErr := a.metaOf(sc)
-				_, vals := a.viewOf(sc.ID, meta.Dims)
-				st := &runState{err: metaErr}
-				if metaErr == nil {
-					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-					a.watchLive(sc.ID, meta)
-				}
-				bodyW := max(winW-48, 260)
-				chartH := clampF(winH-260, 260, 480)
-				comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
-				compSpec := engine.WidgetSpec{}
-				if comp != nil {
-					compSpec = comp.Spec()
-				}
-				_, hasPB := progressBarOf(viewRes)
-				plot := !hasPB && compSpec.Capabilities.Plot
-				if !plot {
-					chartH = 300
-				}
 				scroll := ui.ScrollView().Key(fmt.Sprintf("detwin-scroll:%s", id)).TrackScroll(a.scrollState("detwin:full:" + id)).
 					Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 				scroll.Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Padding(16, 24, 24, 24), s.Gap(gapSection)).Children(func() {
-						a.fullViewBody(sc, meta, st, bodyW, chartH, false)
+					ui.Dynamic(func() {
+						a.trackUI()
+						winW := float32(detailWindowWidth)
+						winH := float32(detailWindowHeight)
+						if c != nil {
+							if sz := c.Size().Get(); sz.Width > 0 {
+								winW, winH = sz.Width, sz.Height
+							}
+						}
+						sc, ok := a.store.Script(id)
+						if !ok {
+							return
+						}
+						meta, metaErr := a.metaOf(sc)
+						_, vals := a.viewOf(sc.ID, meta.Dims)
+						st := &runState{err: metaErr}
+						if metaErr == nil {
+							st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
+							a.watchLive(sc.ID, meta)
+						}
+						bodyW := max(winW-48, 260)
+						chartH := clampF(winH-260, 260, 480)
+						comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
+						compSpec := engine.WidgetSpec{}
+						if comp != nil {
+							compSpec = comp.Spec()
+						}
+						_, hasPB := progressBarOf(viewRes)
+						plot := !hasPB && compSpec.Capabilities.Plot
+						if !plot {
+							chartH = 300
+						}
+						ui.Column().Style(s.Width(s.Fill), s.Padding(16, 24, 24, 24), s.Gap(gapSection)).Children(func() {
+							a.fullViewBody(sc, meta, st, bodyW, chartH, false)
+						})
+						a.handleFullViewChartKeys(root, sc, st)
 					})
 				})
-				a.handleFullViewChartKeys(root, sc, st)
 			})
 		})
 	})

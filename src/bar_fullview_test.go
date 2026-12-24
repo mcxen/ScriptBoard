@@ -167,3 +167,240 @@ func TestRhythmBarFullDetailPhone(t *testing.T) {
 	requireText(t, tt, "站立节律")
 	savePNG(t, tt, "37-rhythm-detail-phone")
 }
+
+func makeGalleryDetailBarSource(banner string) string {
+	return `<bar id="test-gallery-detail" title="Gallery Detail" icon="image" surfaces="panel,detail">
+  <script><![CDATA[
+    let count = 0;
+    const slides = [
+      { src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", title: "Slide Alpha", caption: "Carousel Caption Alpha" },
+      { src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", title: "Slide Beta", caption: "Carousel Caption Beta" }
+    ];
+    const gridPhotos = [
+      { src: slides[0].src, title: "Grid Photo 1", caption: "Lightbox Caption Alpha" },
+      { src: slides[1].src, title: "Grid Photo 2", caption: "Lightbox Caption Beta" }
+    ];
+    export default {
+      render() {
+        return {
+          tray: { title: "G:" + count },
+          panel: h("Column", {}, h("Text", {}, "Panel " + count)),
+          detail: h("Column", { gap: 12 },
+            h("Text", {}, "` + banner + `"),
+            h("Text", {}, "Count: " + count),
+            h("Button", { onClick: () => { count++; $metrix.invalidate(); } }, "Increment"),
+            h("Gallery", { layout: "carousel", height: 200, items: slides }),
+            h("Gallery", { layout: "grid", columns: 2, items: gridPhotos })
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+}
+
+func TestBarFullDetailIgnoresUnrelatedAppBumpAndRefreshesOnOwnUpdates(t *testing.T) {
+	a := newTestApp(t)
+	src := makeGalleryDetailBarSource("Initial Banner")
+	sc, err := a.importBarSource(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("test gallery bar did not settle")
+	}
+
+	// 1. Main window /full/{id}: verify carousel index and open lightbox survive
+	// unrelated a.bump() and another .bar component's bumpBarFor.
+	tt := ui.NewTester(a.view, 1280, 900)
+	a.router.Push("/full/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "Initial Banner")
+	requireText(t, tt, "Count: 0")
+	requireText(t, tt, "Slide Alpha")
+	requireText(t, tt, "1 / 2")
+
+	// Advance carousel to slide 2.
+	click(t, tt, "›")
+	requireText(t, tt, "Slide Beta")
+	requireText(t, tt, "2 / 2")
+
+	// Open grid lightbox on photo 2.
+	click(t, tt, "Grid Photo 2")
+	requireText(t, tt, "Lightbox Caption Beta")
+
+	// Fire unrelated global app ticks and another .bar component's update.
+	for i := 0; i < 5; i++ {
+		a.bump()
+		a.bumpBarFor("sb-rhythm")
+		settle(tt)
+	}
+	// Neither carousel nor lightbox may be reset by unrelated updates.
+	requireText(t, tt, "Slide Beta")
+	requireText(t, tt, "Lightbox Caption Beta")
+
+	// Close lightbox via Escape and verify component's own action still updates detail.
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	absent(t, tt, "Lightbox Caption Beta")
+
+	click(t, tt, "Increment")
+	waitForText(t, tt, "Count: 1")
+
+	// Pause & resume via placement must still refresh the detail view.
+	pl := a.barPlacement(sc.ID)
+	pl.Enabled = false
+	a.setBarPlacement(sc.ID, pl)
+	settle(tt)
+	requireText(t, tt, "已停用")
+
+	pl.Enabled = true
+	a.setBarPlacement(sc.ID, pl)
+	settle(tt)
+	waitForText(t, tt, "Initial Banner")
+
+	// Editing and saving source via saveBarScript (editor/community path) must
+	// also refresh the detail view without relying on global a.rev.
+	updatedSrc := makeGalleryDetailBarSource("Updated Banner")
+	sp, _, err := bar.CompileCheck(updatedSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Source = updatedSrc
+	if err := a.saveBarScript(sc, sp); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	waitForText(t, tt, "Updated Banner")
+
+	// 2. Standalone detailWindowView(id): unrelated a.bump() must not tear down
+	// barFullDetailView either.
+	win := ui.NewTester(func() { a.detailWindowView(sc.ID) }, 900, 640)
+	settle(win)
+	requireText(t, win, "Updated Banner")
+	requireText(t, win, "Slide Alpha")
+	click(t, win, "›")
+	requireText(t, win, "Slide Beta")
+	for i := 0; i < 5; i++ {
+		a.bump()
+		a.bumpBarFor("sb-rhythm")
+		settle(win)
+	}
+	requireText(t, win, "Slide Beta")
+	click(t, win, "Increment")
+	waitForText(t, win, "Count: 1")
+}
+
+func newBenchmarkRhythmApp(b *testing.B) *app {
+	b.Helper()
+	a, err := newApp(b.TempDir(), true)
+	if err != nil {
+		b.Fatal(err)
+	}
+	registerHeadlessApp(a)
+	b.Cleanup(func() {
+		unregisterHeadlessApp(a)
+		a.closeHeadless()
+		a.closeBarInstances()
+	})
+	sc, ok := a.store.Script("sb-rhythm")
+	if !ok {
+		b.Fatal("missing sb-rhythm")
+	}
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		b.Fatal("sb-rhythm did not settle")
+	}
+	return a
+}
+
+func BenchmarkRhythmBarDetailFrame(b *testing.B) {
+	b.Run("bar_detail_view/idle_frame", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		det := ui.NewTester(func() { a.barFullDetailView("sb-rhythm", false) }, 1280, 900)
+		settle(det)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			det.Frame()
+		}
+	})
+	b.Run("bar_detail_view/bar_item_bump", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		det := ui.NewTester(func() { a.barFullDetailView("sb-rhythm", false) }, 1280, 900)
+		settle(det)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			a.bumpBarFor("sb-rhythm")
+			det.Frame()
+		}
+	})
+	b.Run("bar_detail_view/unrelated_app_bump", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		det := ui.NewTester(func() { a.barFullDetailView("sb-rhythm", false) }, 1280, 900)
+		settle(det)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			a.bump()
+			det.Frame()
+		}
+	})
+	b.Run("detail_window/unrelated_app_bump", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		win := ui.NewTester(func() { a.detailWindowView("sb-rhythm") }, 980, 680)
+		settle(win)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			a.bump()
+			win.Frame()
+		}
+	})
+	b.Run("main_window/idle_frame", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		tt := ui.NewTester(a.view, 1280, 900)
+		a.router.Push("/full/sb-rhythm")
+		settle(tt)
+		settle(tt)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			tt.Frame()
+		}
+	})
+	b.Run("main_window/bar_item_bump", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		tt := ui.NewTester(a.view, 1280, 900)
+		a.router.Push("/full/sb-rhythm")
+		settle(tt)
+		settle(tt)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			a.bumpBarFor("sb-rhythm")
+			tt.Frame()
+		}
+	})
+	b.Run("main_window/unrelated_app_bump", func(b *testing.B) {
+		a := newBenchmarkRhythmApp(b)
+		tt := ui.NewTester(a.view, 1280, 900)
+		a.router.Push("/full/sb-rhythm")
+		settle(tt)
+		settle(tt)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			a.bump()
+			tt.Frame()
+		}
+	})
+}
