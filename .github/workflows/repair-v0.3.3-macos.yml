@@ -1,0 +1,86 @@
+name: Repair v0.3.3 macOS Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: v0.3.3
+
+jobs:
+  build-macos:
+    name: Build darwin/universal
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.3.3
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify repair target
+        run: |
+          test "$RELEASE_TAG" = "v$(jq -r .version mygo.json)"
+          test "$(git rev-parse HEAD)" = "$(git rev-list -n1 "$RELEASE_TAG")"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' | grep -Fxq true
+      - name: Build and upload macOS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform darwin/universal -sign - -upload
+
+  publish:
+    name: Publish repaired GitHub Release
+    needs: build-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="${RELEASE_TAG#v}"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > assets.txt
+          for want in \
+            "scriptboard-$version.dmg" \
+            "scriptboard-setup-$version-amd64.exe" \
+            "scriptboard-setup-$version-arm64.exe" \
+            "scriptboard_${version}_amd64.deb" \
+            "scriptboard_${version}_arm64.deb" \
+            "scriptboard-$version.apk" \
+            update-darwin-universal.json \
+            update-windows-amd64.json \
+            update-windows-arm64.json \
+            update-linux-amd64.json \
+            update-linux-arm64.json
+          do
+            grep -qxF "$want" assets.txt || { echo "::error::the release lacks $want" >&2; exit 1; }
+            size="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets | jq --arg want "$want" '.assets[] | select(.name == $want) | .size')"
+            test -n "$size" && test "$size" -gt 0 || { echo "::error::$want is empty" >&2; exit 1; }
+          done
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      - name: Append mirror downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          notes="$RUNNER_TEMP/notes.md"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' | sed '/^## Mirror downloads/,$d' > "$notes"
+          {
+            echo '## Mirror downloads'
+            echo
+            echo 'For networks that cannot reach GitHub downloads (tvv.tw mirror):'
+            echo
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].url' | while IFS= read -r url; do
+              name="${url##*/}"
+              case "$name" in
+                update-*|*.json|*.delta|install.sh|install.ps1|SHA256SUMS) continue ;;
+              esac
+              echo "- [$name](https://tvv.tw/$url)"
+            done
+          } >> "$notes"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
