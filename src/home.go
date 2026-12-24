@@ -410,15 +410,20 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 		chipOK = chartSum.ok
 	}
 	// What is left of the header for the title: the card less its padding, the
-	// icon, optional buttons, a tag when there is one, and the gaps. On narrow
-	// cards action buttons sit in a floating corner bar instead of the header row.
+	// icon, the always-visible detail button (when available), a tag when there
+	// is one, and the gaps. Secondary hover buttons float beside the detail button.
+	hasDetailEntry, _, detailLabel, _, _ := a.detailEntryMeta(sc)
+	detailReserve := float32(0)
+	if !a.editing && hasDetailEntry {
+		detailReserve = approxTextWidth(detailLabel, 11.5) + 34
+	}
 	padSide := 18 * s
 	if narrow {
 		padSide = 12 * s
 	}
 	titleW := w - 2*padSide - 13 - 8
-	if !narrow && !a.editing {
-		titleW -= 3*24 + 8
+	if detailReserve > 0 {
+		titleW -= detailReserve + 6
 	}
 	if chipOK {
 		if curLang() != langZH {
@@ -561,21 +566,14 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 			if showTitle {
 				ui.Row().Style(style.MinHeight(24), style.Align(style.Center), style.Gap(6)).Children(func() {
 					widgetIcon(iconName, 13, p.muted)
-					// The title gives way, with an ellipsis, so the tag and any buttons
-					// stay whole on a small card.
+					// The title gives way, with an ellipsis, so the tag and detail
+					// entry stay whole on a small card.
 					ui.Row().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
 						ui.Text(title).Style(style.FontSize(12), style.FontWeight(550), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
 					chip()
-					if !narrow && !a.editing {
-						revealOnHover(
-							ui.Row().Style(style.Align(style.Center), style.Gap(2), style.NoShrink(true)),
-							alwaysShow, hovered,
-						).Children(func() {
-							a.refreshButton(sc, true)
-							a.previewButton(sc, true)
-							a.cardMoreButton(sc, true, cardMenuItems)
-						})
+					if detailReserve > 0 {
+						ui.Box().Style(style.Width(detailReserve), style.Height(1), style.NoShrink(true))
 					}
 				})
 			}
@@ -745,16 +743,29 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 		}
 		if !a.editing && size != sizeMini {
 			if !showTitle {
-				a.hoverBar(sc, title, alwaysShow, hovered, w, cardMenuItems)
-			} else if narrow {
-				corner := revealOnHover(
-					ui.Row().Style(style.Position(style.Absolute), style.Top(6), style.Right(6), style.Align(style.Center), style.Gap(2), style.Padding(2, 4), style.Radius(radControl+1), style.Background(elevatedBG(p).Alpha(0.95)), style.BorderWidth(1), style.BorderColor(p.border)),
-					alwaysShow, hovered,
-				)
-				corner.Children(func() {
-					a.refreshButton(sc, true)
-					a.previewButton(sc, true)
-					a.cardMoreButton(sc, true, cardMenuItems)
+				a.hoverBar(sc, title, alwaysShow, hovered, w, true, cardMenuItems)
+			} else {
+				topOff := max(float32(4), padding-1)
+				rightOff := max(float32(6), padding)
+				ui.Row().Style(
+					style.Position(style.Absolute), style.Top(topOff), style.Right(rightOff),
+					style.Align(style.Center), style.Gap(4),
+				).PassThrough(true).Children(func() {
+					var hoverBox ui.Element
+					if isMac() {
+						hoverBox = macBevel(ui.Row().Style(style.Align(style.Center), style.Gap(2), style.Padding(1, 3), style.Radius(0), style.Background(macPanel)), false)
+					} else {
+						hoverBox = ui.Row().Style(
+							style.Align(style.Center), style.Gap(2), style.Padding(1, 3), style.Radius(radControl),
+							style.Background(elevatedBG(p).Alpha(0.95)), style.BorderWidth(1), style.BorderColor(p.border),
+						)
+					}
+					revealOnHover(hoverBox, alwaysShow, hovered).Children(func() {
+						a.refreshButton(sc, true)
+						a.previewButton(sc, true)
+						a.cardMoreButton(sc, true, cardMenuItems)
+					})
+					a.cardDetailButton(sc, false)
 				})
 			}
 		}
@@ -866,10 +877,12 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		closeMenu()
 		a.openHomePreview(sc.ID)
 	})
-	paperMenuRow("", lucideExternalLink(), tr("新页面打开"), false, false).OnClick(func() {
-		closeMenu()
-		a.router.Push("/full/" + sc.ID)
-	})
+	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
+		paperMenuRow("", lucideExternalLink(), menuLabel, false, false).OnClick(func() {
+			closeMenu()
+			a.router.Push("/full/" + sc.ID)
+		})
+	}
 	a.dataDetailMenuItem(sc, closeMenu)
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
@@ -1028,6 +1041,14 @@ func fitText(s string, width, fs float32) string {
 	return s
 }
 
+func approxTextWidth(s string, fs float32) float32 {
+	var w float32
+	for _, r := range s {
+		w += runeWidthFactor(r) * fs
+	}
+	return w
+}
+
 func runeWidthFactor(r rune) float32 {
 	if r >= 0x2E80 {
 		return 1.0
@@ -1132,6 +1153,7 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 	el := card().Style(style.Width(w), style.Height(h), style.Overflow(style.Clip), style.Cursor(style.CursorPointer)).OnHover(func(in bool) {
 		hovered.Set(in)
 	})
+	hasDetailEntry, _, _, _, _ := a.detailEntryMeta(sc)
 	moreOpen := a.cardMenuOpen("more:" + sc.ID)
 	touchInline := a.touchUI() && w >= 220
 	alwaysShow := !a.editing && (*moreOpen || touchInline || a.refreshActive(sc.ID))
@@ -1139,13 +1161,26 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		a.renderBarCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
-		if !a.barPlacement(sc.ID).Enabled {
-			a.pausedBarView(sc)
-		} else {
-			a.embeddedBarContent(sc.ID, snap, th, "home")
+		ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Overflow(style.Clip)).Children(func() {
+			if !a.barPlacement(sc.ID).Enabled {
+				a.pausedBarView(sc)
+			} else {
+				a.embeddedBarContent(sc.ID, snap, th, "home")
+			}
+		})
+		if hasDetailEntry && !a.editing && size != sizeMini {
+			ui.Row().Style(
+				style.Width(style.Fill), style.NoShrink(true),
+				style.Align(style.Center), style.Padding(5, 10),
+				style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.hairline),
+				style.Background(p.card),
+			).Children(func() {
+				ui.Spacer()
+				a.cardDetailButton(sc, false)
+			})
 		}
 		if !a.editing && size != sizeMini {
-			a.hoverBar(sc, title, alwaysShow, hovered, w, barMenuItems)
+			a.hoverBar(sc, title, alwaysShow, hovered, w, false, barMenuItems)
 		}
 		if a.editing {
 			a.removeRow(sc)
@@ -1171,7 +1206,7 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		})
 	}
 	el.OnClick(func() {
-		if !a.editing {
+		if !a.editing && hasDetailEntry {
 			a.router.Push("/full/" + sc.ID)
 		}
 	})
@@ -1195,10 +1230,12 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
 	a.dataDetailMenuItem(sc, closeMenu)
-	paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
-		closeMenu()
-		a.router.Push("/full/" + sc.ID)
-	})
+	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
+		paperMenuRow("", lucideExternalLink(), menuLabel, false, false).OnClick(func() {
+			closeMenu()
+			a.router.Push("/full/" + sc.ID)
+		})
+	}
 	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
 		closeMenu()
 		a.openHomePreview(sc.ID)
@@ -1275,8 +1312,10 @@ func (a *app) cardActionSheet() {
 		actions = append(actions, mobile.Action{Label: tr("数据详情"), OnTap: func() { a.openDataDetail(sc.ID) }})
 	}
 	if sc.IsBar() {
+		if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
+			actions = append(actions, mobile.Action{Label: menuLabel, OnTap: func() { a.router.Push("/full/" + sc.ID) }})
+		}
 		actions = append(actions,
-			mobile.Action{Label: tr("查看全屏详情"), OnTap: func() { a.router.Push("/full/" + sc.ID) }},
 			mobile.Action{Label: tr("悬浮大图预览"), OnTap: func() { a.openHomePreview(sc.ID) }},
 			mobile.Action{Label: tr("刷新数据"), OnTap: func() { a.refreshBar(sc.ID) }},
 			mobile.Action{Label: tr("编辑"), OnTap: func() { a.router.Push("/edit/" + sc.ID) }},

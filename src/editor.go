@@ -552,12 +552,8 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				a.editorRouteID = sc.ID
 				a.router.Push("/edit/" + sc.ID)
 			})
-			if hasDetail, mode, _ := a.barDetailInfo(sc); mode == "custom" && hasDetail {
-				item(tr("打开详情页"), false, func() {
-					a.router.Push("/full/" + sc.ID)
-				})
-			} else if mode == "panel-fallback" {
-				item(tr("放大显示面板"), false, func() {
+			if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
+				item(menuLabel, false, func() {
 					a.router.Push("/full/" + sc.ID)
 				})
 			}

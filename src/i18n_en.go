@@ -1541,5 +1541,6 @@ var enText = map[string]string{
 	"暂无缓存":         "Uncached",
 	"点击任意组件打开组件设置": "Select any widget to configure its details",
 	"详情页":          "Details",
+	"放大面板":         "Enlarge panel",
 	"放大面板（未提供自定义详情页）": "Enlarge panel (no custom details)",
 }

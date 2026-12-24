@@ -132,20 +132,75 @@ func (a *app) barDetailInfo(sc store.Script) (hasDetail bool, mode, layout strin
 	return false, "panel-fallback", ""
 }
 
-func (a *app) detailEntryButton(keyPrefix string, sc store.Script) {
+// detailEntryMeta resolves the unified detail-page entry metadata for sc.
+// Components with custom detail (including regular JS widgets and data tables)
+// get "详情" / "打开详情页"; panel-fallback .bar components get "放大面板" so users
+// know opening it enlarges the panel rather than a custom detail view;
+// data-only and card-only components return ok=false.
+func (a *app) detailEntryMeta(sc store.Script) (ok bool, iconName, label, menuLabel, tip string) {
 	hasDetail, mode, _ := a.barDetailInfo(sc)
 	if mode == "data-only" || mode == "card-only" {
-		return
+		return false, "", "", "", ""
 	}
 	if hasDetail {
-		toolbarIconBtn(keyPrefix+":"+sc.ID, "maximize-2", tr("打开详情页"), false, false).OnClick(func() {
-			a.router.Push("/full/" + sc.ID)
-		})
+		return true, "maximize-2", tr("详情"), tr("打开详情页"), tr("打开详情页")
+	}
+	return true, "panel-top", tr("放大面板"), tr("放大面板"), tr("放大面板（未提供自定义详情页）")
+}
+
+func (a *app) detailEntryButton(keyPrefix string, sc store.Script) {
+	ok, iconName, label, _, tip := a.detailEntryMeta(sc)
+	if !ok {
 		return
 	}
-	toolbarIconBtn(keyPrefix+":"+sc.ID, "panel-top", tr("放大面板（未提供自定义详情页）"), false, false).OnClick(func() {
+	paperToolbarIconBtn(keyPrefix+":"+sc.ID, iconName, label, tip).OnClick(func() {
 		a.router.Push("/full/" + sc.ID)
 	})
+}
+
+// cardDetailButton renders a compact, quiet Paper & Ink detail entry button
+// for Home cards. It returns false when the component has no detail page.
+func (a *app) cardDetailButton(sc store.Script, floating bool) bool {
+	ok, iconName, label, _, tip := a.detailEntryMeta(sc)
+	if !ok {
+		return false
+	}
+	p := pal()
+	var b ui.Element
+	if isMac() {
+		b = macBevel(ui.ButtonBase().Key("card-detail:"+sc.ID).
+			Style(
+				s.Height(22), s.Padding(0, 6), s.Gap(3), s.Radius(0),
+				s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true),
+				s.Background(macFace), s.Hover(s.Background(macWhite)),
+			).Tooltip(tip).Label(label), false)
+		b.Children(func() {
+			buttonIcon(b, iconName, 11, macBlack)
+			ui.Text(label).Style(s.FontSize(fsTiny), s.TextColor(macBlack), s.NoWrap(true))
+		})
+	} else {
+		bg := p.card
+		bc := p.hairline
+		if floating {
+			bg = elevatedBG(p).Alpha(0.94)
+			bc = p.border
+		}
+		b = ui.ButtonBase().Key("card-detail:"+sc.ID).
+			Style(
+				s.Height(22), s.Padding(0, 7), s.Gap(4), s.Radius(6),
+				s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true),
+				s.Background(bg), s.BorderWidth(1), s.BorderColor(bc),
+				s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.border))),
+			).Tooltip(tip).Label(label)
+		b.Children(func() {
+			buttonIcon(b, iconName, 11.5, p.muted)
+			ui.Text(label).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
+		})
+	}
+	b.OnClick(func() {
+		a.router.Push("/full/" + sc.ID)
+	})
+	return true
 }
 
 func (a *app) capabilitiesOf(sc store.Script, meta engine.Meta) componentSurfaceCaps {

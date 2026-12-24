@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.2
+
+### 简体中文
+
+- **Detail 入口更容易找到**：菜单管理与组件管理顶栏的详情入口改为带「详情」文字的按钮；编辑器草稿未保存时也不再隐藏入口；首页卡片新增「详情 / 放大面板」入口，card-only 与 data-only 组件不显示。
+
+### English
+
+- **Easier-to-find Detail entry**: The menu manager and component manager top bars now show a labeled "Details" button; the editor keeps the entry visible with unsaved drafts; home cards gain a "Details / Enlarge panel" entry, hidden for card-only and data-only components.
+
+### 日本語
+
+- **Detail 入口を見つけやすく**：メニュー管理とコンポーネント管理のトップバーに「詳細」ラベル付きボタンを表示。未保存の下書きでも入口を隠さず、ホームカードにも「詳細 / パネルを拡大」入口を追加しました。
+
+### Русский
+
+- **Более заметный вход в Detail**: в верхней панели управления меню и компонентами теперь кнопка с подписью «Подробно»; в редакторе вход не скрывается при несохранённом черновике; на карточках главного экрана добавлен вход «Подробно / Увеличить панель».
+
 ## 0.3.1
 
 ### 简体中文

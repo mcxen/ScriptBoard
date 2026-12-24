@@ -228,3 +228,137 @@ func TestEditorCardContextMenuEditSource(t *testing.T) {
 		t.Fatalf("after clicking 编辑源码: path=%q editMode=%d, want /edit/gold-kv and 1", a.router.Path(), a.editMode)
 	}
 }
+
+func TestDetailEntryButtonsVisibleAcrossTopBarsAndHomeCards(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	// Add a card-only .bar component to verify it gets no detail entry anywhere.
+	cardOnlySrc := `<bar id="card-only-bar" title="Card Only" surfaces="card"><script><![CDATA[
+const h = (type, props, ...children) => ({ type, props: props || {}, children: children.flat() });
+export default { render() { return { card: h("Text", {}, "Only Card Surface") }; } };
+]]></script></bar>`
+	cardOnly, err := a.importBarSource(cardOnlySrc)
+	if err != nil {
+		t.Fatalf("importBarSource card-only: %v", err)
+	}
+	cardOnly.Home = true
+	if err := a.store.SaveScript(cardOnly); err != nil {
+		t.Fatal(err)
+	}
+
+	// Add a custom-detail .bar component onto Home too (sb-rhythm).
+	if rhythm, ok := a.store.Script("sb-rhythm"); ok {
+		rhythm.Home = true
+		if err := a.store.SaveScript(rhythm); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tt := ui.NewTester(a.view, 1280, 860)
+
+	// 1. Menu bar manager top bar: custom detail (.bar) shows visible "详情" text button.
+	a.selectBarComponent("sb-rhythm")
+	a.router.Push("/bar/sb-rhythm")
+	settle(tt)
+	requireText(t, tt, "详情")
+	click(t, tt, "详情")
+	settle(tt)
+	if a.router.Path() != "/full/sb-rhythm" {
+		t.Fatalf("bar topbar detail click -> %q, want /full/sb-rhythm", a.router.Path())
+	}
+
+	// 2. Menu bar manager top bar: panel-fallback .bar (sb-ping) shows "放大面板".
+	a.selectBarComponent("sb-ping")
+	a.router.Push("/bar/sb-ping")
+	settle(tt)
+	requireText(t, tt, "放大面板")
+
+	// 3. Menu bar manager top bar: card-only .bar shows neither "详情" nor "放大面板".
+	a.selectBarComponent(cardOnly.ID)
+	a.router.Push("/bar/" + cardOnly.ID)
+	settle(tt)
+	absent(t, tt, "详情", "放大面板")
+
+	// 4. Menu bar manager top bar: regular JS menubar script (fx) shows "详情".
+	a.selectBarComponent("fx")
+	a.router.Push("/bar/fx")
+	settle(tt)
+	requireText(t, tt, "详情")
+
+	// 5. Editor top bar: dirty .bar draft STILL shows detail entry, opens saved version,
+	// and preserves local unsaved edits when returning.
+	a.router.Push("/edit/sb-rhythm")
+	settle(tt)
+	requireText(t, tt, "详情")
+	a.draft.Name = "节律（未保存草稿）"
+	a.bump()
+	settle(tt)
+	if !a.draftDirty() {
+		t.Fatal("expected draft to be dirty")
+	}
+	requireText(t, tt, "未保存")
+	requireText(t, tt, "详情")
+	click(t, tt, "详情")
+	settle(tt)
+	if a.router.Path() != "/full/sb-rhythm" {
+		t.Fatalf("dirty editor detail click -> %q, want /full/sb-rhythm", a.router.Path())
+	}
+	a.router.Back()
+	settle(tt)
+	if a.draft.Name != "节律（未保存草稿）" {
+		t.Fatalf("unsaved draft lost after detail roundtrip: got %q", a.draft.Name)
+	}
+
+	// 6. Home cards: show only weight (JS), sb-ping (panel-fallback), and card-only-bar.
+	for _, sc := range a.store.Scripts() {
+		sc.Home = sc.ID == "weight" || sc.ID == "sb-ping" || sc.ID == cardOnly.ID
+		_ = a.store.SaveScript(sc)
+	}
+	a.router.Push("/")
+	settle(tt)
+	settle(tt)
+	requireText(t, tt, "详情")
+	requireText(t, tt, "放大面板")
+	// Verify card-only gets no detail button: only 1 "详情" (weight) and 1 "放大面板" (sb-ping).
+	// Each home card button emits one visible text entry.
+	detailsCount, enlargeCount := 0, 0
+	for _, txt := range tt.Texts() {
+		if txt == "详情" {
+			detailsCount++
+		}
+		if txt == "放大面板" {
+			enlargeCount++
+		}
+	}
+	if detailsCount != 1 {
+		t.Fatalf("expected exactly 1 home card 详情 button, got %d", detailsCount)
+	}
+	if enlargeCount != 1 {
+		t.Fatalf("expected exactly 1 home card 放大面板 button, got %d", enlargeCount)
+	}
+
+	// Clicking home card's "详情" navigates to /full/weight.
+	click(t, tt, "详情")
+	settle(tt)
+	if a.router.Path() != "/full/weight" {
+		t.Fatalf("home card 详情 click -> %q, want /full/weight", a.router.Path())
+	}
+
+	// 7. English localization parity across Home and /bar/sb-ping.
+	setLang(langEN)
+	a.set.Lang = langEN
+	a.router.Push("/")
+	settle(tt)
+	requireText(t, tt, "Details")
+	requireText(t, tt, "Enlarge panel")
+	// Home cards render component-authored content (e.g. weight widget labels)
+	// in the component language, so only the entry labels are checked here.
+
+	a.selectBarComponent("sb-ping")
+	a.router.Push("/bar/sb-ping")
+	settle(tt)
+	requireText(t, tt, "Enlarge panel")
+	onlyEnglish(t, tt, "bar-detail-en")
+}

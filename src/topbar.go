@@ -721,9 +721,7 @@ func (a *app) topBarBarScene(p palette, _ string) {
 							a.syncMenuBar()
 						})
 					}
-					toolbarIconBtn("bar-top-full:"+sc.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
-						a.router.Push("/full/" + sc.ID)
-					})
+					a.detailEntryButton("bar-top-detail", sc)
 				}
 			}
 			toolbarIconBtn("bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {

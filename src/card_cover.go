@@ -79,6 +79,7 @@ func (a *app) coverCard(sc store.Script, cv *cover, res engine.Result, lay engin
 			topBar.Children(func() {
 				a.refreshButton(sc, true)
 				a.previewButton(sc, true)
+				a.cardDetailButton(sc, false)
 				a.cardMoreButton(sc, true, menuItems)
 			})
 		})
@@ -138,35 +139,48 @@ func (a *app) cardMoreButton(sc store.Script, show bool, menuItems func(closeMen
 	})
 }
 
-// hoverBar is a card's name and buttons when it has no title row.
-func (a *app) hoverBar(sc store.Script, title string, alwaysShow bool, hovered *ui.Signal[bool], w float32, menuItems func(closeMenu func())) {
+// hoverBar is a card's name and buttons when it has no title row. When
+// includeDetail is true, the quiet detail entry button stays visible at rest
+// beside the hover-revealed controls.
+func (a *app) hoverBar(sc store.Script, title string, alwaysShow bool, hovered *ui.Signal[bool], w float32, includeDetail bool, menuItems func(closeMenu func())) {
 	p := pal()
-	var bar ui.Element
+	topOff, rightOff := float32(8), float32(8)
 	if isMac() {
-		bar = macBevel(ui.Row().Style(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Align(s.Center), s.Gap(3), s.Padding(2, 6), s.Radius(0), s.Background(macPanel)), false)
-	} else {
-		sh := s.RGBA(28, 25, 23, 0.08)
-		if p.dark {
-			sh = s.RGBA(0, 0, 0, 0.32)
-		}
-		bar = ui.Row().Style(
-			s.Position(s.Absolute), s.Top(8), s.Right(8),
-			s.Align(s.Center), s.Gap(3), s.Padding(3, 6), s.Radius(radControl+2),
-			s.Background(elevatedBG(p).Alpha(0.95)), s.BorderWidth(1), s.BorderColor(p.border),
-			s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 12, Color: sh}),
-		)
+		topOff, rightOff = 6, 6
 	}
-	bar = revealOnHover(bar, alwaysShow, hovered)
-	bar.Children(func() {
-		ui.Text(fitText(title, clampF(w*0.38, 48, 160), fsTiny)).Style(s.FontSize(fsTiny), s.FontWeight(500), s.TextColor(p.muted), s.NoWrap(true))
-		if sc.IsBar() {
-			a.refreshIconButton("card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 13, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-				a.refreshBar(sc.ID)
-			})
+	ui.Row().Style(
+		s.Position(s.Absolute), s.Top(topOff), s.Right(rightOff),
+		s.Align(s.Center), s.Gap(4),
+	).PassThrough(true).Children(func() {
+		var bar ui.Element
+		if isMac() {
+			bar = macBevel(ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(2, 6), s.Radius(0), s.Background(macPanel)), false)
 		} else {
-			a.refreshButton(sc, true)
+			sh := s.RGBA(28, 25, 23, 0.08)
+			if p.dark {
+				sh = s.RGBA(0, 0, 0, 0.32)
+			}
+			bar = ui.Row().Style(
+				s.Align(s.Center), s.Gap(3), s.Padding(3, 6), s.Radius(radControl+2),
+				s.Background(elevatedBG(p).Alpha(0.95)), s.BorderWidth(1), s.BorderColor(p.border),
+				s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 12, Color: sh}),
+			)
 		}
-		a.previewButton(sc, true)
-		a.cardMoreButton(sc, true, menuItems)
+		bar = revealOnHover(bar, alwaysShow, hovered)
+		bar.Children(func() {
+			ui.Text(fitText(title, clampF(w*0.38, 48, 160), fsTiny)).Style(s.FontSize(fsTiny), s.FontWeight(500), s.TextColor(p.muted), s.NoWrap(true))
+			if sc.IsBar() {
+				a.refreshIconButton("card-ref:"+sc.ID, sc.ID, tr("刷新数据"), 24, 13, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshBar(sc.ID)
+				})
+			} else {
+				a.refreshButton(sc, true)
+			}
+			a.previewButton(sc, true)
+			a.cardMoreButton(sc, true, menuItems)
+		})
+		if includeDetail {
+			a.cardDetailButton(sc, true)
+		}
 	})
 }

@@ -199,6 +199,9 @@ func (a *app) editorTopBarActions(p palette) {
 		}
 		switch {
 		case a.draft.IsTable():
+			if saved, ok := a.store.Script(a.draft.ID); ok {
+				a.detailEntryButton("tb-table-detail", saved)
+			}
 			a.editorTopBarDeleteBtn(p)
 			if a.canDelete(a.draft) {
 				ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
@@ -211,7 +214,10 @@ func (a *app) editorTopBarActions(p palette) {
 				a.bump()
 			})
 		case a.draft.IsBar():
-			if saved, ok := a.store.Script(a.draft.ID); ok && !a.draftDirty() {
+			// Keep the detail entry visible even when the draft has unsaved edits:
+			// /full/{id} reads the saved component from store while preserving local
+			// draft edits in the editor when navigating back.
+			if saved, ok := a.store.Script(a.draft.ID); ok {
 				a.detailEntryButton("tb-bar-detail", saved)
 			}
 			toolbarIconBtn("tb-bar-ref:"+a.draft.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
@@ -252,10 +258,8 @@ func (a *app) editorTopBarActions(p palette) {
 				a.invalidate(draftKey)
 			})
 			if !isDataOnly {
-				if _, saved := a.store.Script(a.draft.ID); saved {
-					toolbarIconBtn("tb-full:"+a.draft.ID, "maximize-2", tr("全屏查看"), false, false).OnClick(func() {
-						a.router.Push("/full/" + a.draft.ID)
-					})
+				if saved, ok := a.store.Script(a.draft.ID); ok {
+					a.detailEntryButton("tb-script-detail", saved)
 				}
 			}
 			toolbarIconBtn("tb-dup:"+a.draft.ID, "copy", tr("复制"), false, false).OnClick(func() {
@@ -323,6 +327,31 @@ func paperToolbarBtn(text string, solidInk bool) ui.Element {
 	}
 	return ui.ButtonBase().Style(attrs...).Label(text).Children(func() {
 		ui.Text(text).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
+	})
+}
+
+func paperToolbarIconBtn(key, iconName, text, tip string) ui.Element {
+	if isMac() {
+		b := macBevel(ui.ButtonBase().Key(key).Style(
+			s.Height(26), s.Padding(0, 9), s.Gap(5), s.Radius(0),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true),
+			s.Background(macFace), s.Hover(s.Background(macWhite)),
+		).Tooltip(tip).Label(text), false)
+		return b.Children(func() {
+			buttonIcon(b, iconName, 12, macBlack)
+			ui.Text(text).Style(s.FontSize(fsCaption), s.TextColor(macBlack), s.NoWrap(true))
+		})
+	}
+	p := pal()
+	b := ui.ButtonBase().Key(key).Style(
+		s.Height(28), s.Padding(0, 10), s.Gap(5), s.Radius(radControl),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true),
+		s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border),
+		s.Hover(s.Background(p.hover)),
+	).Tooltip(tip).Label(text)
+	return b.Children(func() {
+		buttonIcon(b, iconName, 13, p.muted)
+		ui.Text(text).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
 	})
 }
 

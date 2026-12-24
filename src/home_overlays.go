@@ -263,11 +263,21 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 					a.refreshIconButton("modal-bar-ref:"+sc.ID, sc.ID, tr("刷新数据"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 						a.refreshBar(sc.ID)
 					})
-					toolbarIconBtn("modal-bar-full:"+sc.ID, "maximize-2", tr("新页面打开"), false, false).OnClick(func() {
-						a.homePreviewID = ""
-						a.router.Push("/full/" + sc.ID)
-						a.bump()
-					})
+					if ok, iconName, label, _, tip := a.detailEntryMeta(sc); ok {
+						if !compact {
+							paperToolbarIconBtn("modal-bar-full:"+sc.ID, iconName, label, tip).OnClick(func() {
+								a.homePreviewID = ""
+								a.router.Push("/full/" + sc.ID)
+								a.bump()
+							})
+						} else {
+							toolbarIconBtn("modal-bar-full:"+sc.ID, iconName, tip, false, false).OnClick(func() {
+								a.homePreviewID = ""
+								a.router.Push("/full/" + sc.ID)
+								a.bump()
+							})
+						}
+					}
 					if !compact {
 						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
 							Tooltip(tr("打开菜单管理")).Label(tr("打开菜单管理"))

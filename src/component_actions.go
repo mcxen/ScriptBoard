@@ -132,20 +132,12 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		a.router.Push("/edit/" + sc.ID)
 		a.bump()
 	})
-	if !isDataOnly {
-		if hasDetail, mode, _ := a.barDetailInfo(sc); mode == "custom" && hasDetail {
-			paperMenuRow("", lucideExternalLink(), tr("打开详情页"), false, false).OnClick(func() {
-				close()
-				a.router.Push("/full/" + sc.ID)
-				a.bump()
-			})
-		} else if mode == "panel-fallback" {
-			paperMenuRow("", lucideExternalLink(), tr("放大显示面板"), false, false).OnClick(func() {
-				close()
-				a.router.Push("/full/" + sc.ID)
-				a.bump()
-			})
-		}
+	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
+		paperMenuRow("", lucideExternalLink(), menuLabel, false, false).OnClick(func() {
+			close()
+			a.router.Push("/full/" + sc.ID)
+			a.bump()
+		})
 	}
 	if a.supportsCard(sc) {
 		homeLbl := tr("显示在总览")

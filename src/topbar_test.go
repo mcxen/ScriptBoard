@@ -70,8 +70,8 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	if got := a.router.Path(); got != "/edit/weight" {
 		t.Fatalf("router path after clicking Edit = %q, want /edit/weight", got)
 	}
-	if _, ok := tt.AccessNamed("全屏查看"); !ok {
-		t.Errorf("expected 全屏查看 button in /edit/{id} top bar")
+	if _, ok := tt.AccessNamed("详情"); !ok {
+		t.Errorf("expected 详情 button in /edit/{id} top bar")
 	}
 
 	// 2. Component Directory (/edit): top bar hosts kind filter & creation actions.
