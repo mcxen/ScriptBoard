@@ -15,6 +15,8 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
      category="life"
      icon="droplet"
      description="Log water and standing breaks from the menu bar, with streaks, 7/14/30-day curves, a month calendar and a daily log."
+     surfaces="panel,detail"
+     detail-layout="split"
      refresh="60s"
      material="hud">
   <inputs>
@@ -32,6 +34,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     const STORE_KEY = "rhythm_v1";
     const RANGE_KEY = "rhythm_range_v1";
     const VIEW_KEY = "rhythm_view_v1";
+    const GUIDE_KEY = "rhythm_guide_v1";
     const MAX_DAYS = 400;
     const MAX_EVENTS = 14;
     const WEEK_ZH = ["一", "二", "三", "四", "五", "六", "日"];
@@ -44,11 +47,13 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     let state = loadState();
     let rangeDays = Number($metrix.storage.get(RANGE_KEY)) || 14;
     let viewMode = $metrix.storage.get(VIEW_KEY) || "curves";
+    let guideKey = $metrix.storage.get(GUIDE_KEY) || "overview";
     let lastAction = "";
     let lastActionAt = 0;
 
     if (rangeDays !== 7 && rangeDays !== 14 && rangeDays !== 30) rangeDays = 14;
     if (viewMode !== "curves" && viewMode !== "calendar" && viewMode !== "log") viewMode = "curves";
+    if (guideKey !== "menu" && guideKey !== "overview" && guideKey !== "hydration" && guideKey !== "movement" && guideKey !== "desk") guideKey = "overview";
 
     function paletteFor(mode) {
       if (mode === "light") {
@@ -205,6 +210,33 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
     function pad2(n) { return n < 10 ? "0" + n : String(n); }
 
     function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+
+    function setGuide(key) {
+      if (key !== "menu" && key !== "overview" && key !== "hydration" && key !== "movement" && key !== "desk") return;
+      guideKey = key;
+      try { $metrix.storage.set(GUIDE_KEY, key); } catch (e) {}
+      $metrix.invalidate();
+    }
+
+    function guideArtwork(kind) {
+      const palettes = {
+        overview: ["#152536", "#2C6672", "#D7E7DF"],
+        hydration: ["#123B4A", "#2A7B62", "#D6EEE7"],
+        movement: ["#4A2D1D", "#C26D2D", "#F2DDC8"],
+        desk: ["#2D2944", "#5B5F97", "#DDDCEC"]
+      };
+      const p = palettes[kind] || palettes.overview;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500">' +
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="' + p[0] + '"/><stop offset="1" stop-color="' + p[1] + '"/></linearGradient></defs>' +
+        '<rect width="1600" height="500" fill="url(#g)"/>' +
+        '<circle cx="1320" cy="90" r="220" fill="' + p[2] + '" opacity=".13"/>' +
+        '<path d="M0 390 C260 300 430 470 700 360 S1190 280 1600 350 V500 H0Z" fill="' + p[2] + '" opacity=".18"/>' +
+        '<path d="M110 110 H650 M110 150 H500 M110 190 H590" stroke="' + p[2] + '" stroke-width="14" stroke-linecap="round" opacity=".62"/>' +
+        '<rect x="110" y="276" width="360" height="20" rx="10" fill="' + p[2] + '" opacity=".72"/>' +
+        '<rect x="110" y="320" width="240" height="20" rx="10" fill="' + p[2] + '" opacity=".42"/>' +
+        '</svg>';
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
 
     function dayKey(d) {
       return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
@@ -1368,20 +1400,182 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
       );
     }
 
+    function guideRow(key, iconName, title, subtitle) {
+      return h("ListRow", {
+        key: "rhythm-guide-" + key,
+        title: title,
+        subtitle: subtitle,
+        icon: iconName,
+        active: guideKey === key,
+        chevron: guideKey !== key,
+        onClick: function () { setGuide(key); }
+      });
+    }
+
+    function guideMenuButton() {
+      return h("Button", {
+        key: "rhythm-guide-menu",
+        icon: "list",
+        background: pal.chip,
+        textColor: pal.text,
+        onClick: function () { setGuide("menu"); }
+      }, tl("目录", "Contents"));
+    }
+
+    function guideSidebar(c, today) {
+      return h("Scroll", { key: "rhythm-guide-list", fillWidth: true, fillHeight: true },
+        h("Column", {
+          fillWidth: true,
+          minHeight: 520,
+          padding: [18, 14],
+          gap: 8
+        },
+          h("Column", { fillWidth: true, gap: 3, padding: [2, 8, 10, 8] },
+            h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true }, tl("节律工作台", "Rhythm workspace")),
+            h("Text", { fontSize: 18, fontWeight: 600, textColor: pal.text, singleLine: true }, tl("今日与习惯", "Today & habits")),
+            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: pal.muted, singleLine: true },
+              today.w + " / " + c.waterGoal + " ml · " + today.s + " / " + c.standGoal + " " + tl("次", "stands"))
+          ),
+          guideRow("overview", "chart-no-axes-combined", tl("数据概览", "Overview"), tl("曲线、日历与记录", "Curves, calendar & log")),
+          h("Divider", {}),
+          guideRow("hydration", "droplet", tl("补水节奏", "Hydration rhythm"), tl("目标拆分与补水习惯", "Goals and habits")),
+          guideRow("movement", "person-standing", tl("站立与恢复", "Movement & recovery"), tl("短时活动与恢复窗口", "Short activity breaks")),
+          guideRow("desk", "armchair", tl("久坐节律", "Desk rhythm"), tl("把提醒放进工作流", "Make reminders work-aware"))
+        )
+      );
+    }
+
+    function guidePage(key, title, subtitle, markdownText, artworkKind) {
+      return h("Scroll", { key: "rhythm-guide-" + key + "-page", fillWidth: true, fillHeight: true },
+        h("Column", {
+          fillWidth: true,
+          minHeight: 560,
+          padding: [24, 26, 30, 26],
+          gap: 18
+        },
+          h("Column", { fillWidth: true, gap: 4 },
+            h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true }, tl("节律指南", "Rhythm guide")),
+            h("Text", { fontSize: 24, fontWeight: 600, letterSpacing: -0.5, textColor: pal.text, singleLine: true }, title),
+            h("Text", { fontSize: 13, textColor: pal.muted, wrap: true }, subtitle)
+          ),
+          h("Markdown", {
+            key: "rhythm-guide-" + key + "-copy",
+            text: markdownText,
+            fontSize: 14,
+            fillWidth: true
+          }),
+          h("Gallery", {
+            key: "rhythm-guide-" + key + "-gallery",
+            layout: "carousel",
+            height: 280,
+            radius: 14,
+            gap: 10,
+            fillWidth: true,
+            items: [
+              {
+                src: guideArtwork(artworkKind),
+                thumb: guideArtwork(artworkKind),
+                title: title,
+                caption: subtitle,
+                alt: title
+              },
+              {
+                src: guideArtwork("overview"),
+                thumb: guideArtwork("overview"),
+                title: tl("从面板到详情", "Panel to detail"),
+                caption: tl("同一份状态，不同位置使用不同密度。", "One state, different density by surface."),
+                alt: tl("节律数据概览", "Rhythm overview")
+              }
+            ]
+          })
+        )
+      );
+    }
+
+    function guideContent(c, days, today, hasAny) {
+      if (guideKey === "hydration") {
+        return guidePage(
+          "hydration",
+          tl("补水节奏", "Hydration rhythm"),
+          tl("把每日目标拆成几个无需决策的小动作。", "Turn the daily goal into a few no-decision actions."),
+          [
+            "## " + tl("先固定触发点", "Start with reliable triggers"),
+            tl("- 起床后先补一杯水。", "- Drink one cup after waking."),
+            tl("- 每完成一段专注工作，再补一杯。", "- Add a cup after each focused work block."),
+            tl("- 用杯子容量换算目标，不反复心算。", "- Use cup size to translate the goal without mental arithmetic."),
+            "",
+            "> " + tl("面板负责快速记录，详情负责解释节奏。", "The panel records quickly; the detail explains the rhythm.")
+          ].join("\n"),
+          "hydration"
+        );
+      }
+      if (guideKey === "movement") {
+        return guidePage(
+          "movement",
+          tl("站立与恢复", "Movement & recovery"),
+          tl("短而稳定的活动，比偶尔一次长时间锻炼更容易形成节律。", "Short, consistent movement builds rhythm more reliably than occasional long sessions."),
+          [
+            "## " + tl("让动作足够小", "Keep the action small"),
+            tl("- 每次起身只完成一分钟舒展。", "- Stand for a one-minute stretch."),
+            tl("- 以完成次数为目标，不追踪复杂动作。", "- Track completed breaks instead of complex exercises."),
+            tl("- 连续达标后，再逐步增加次数。", "- Increase frequency only after the streak feels stable."),
+            "",
+            "### " + tl("详情页的角色", "The role of detail"),
+            tl("左侧保留记录入口，右侧可以放文字说明、图片和真正需要沉浸查看的内容。", "Keep the log entry on the left; use the right pane for explanations, images and focused content.")
+          ].join("\n"),
+          "movement"
+        );
+      }
+      if (guideKey === "desk") {
+        return guidePage(
+          "desk",
+          tl("久坐节律", "Desk rhythm"),
+          tl("提醒不是打断，而是把恢复动作嵌进已有工作流。", "Reminders should embed recovery into the workflow instead of interrupting it."),
+          [
+            "## " + tl("三种轻量触发", "Three lightweight triggers"),
+            tl("- 会议结束后站立一次。", "- Stand once after a meeting."),
+            tl("- 提交或保存一个阶段成果后活动。", "- Move after committing or saving a milestone."),
+            tl("- 等待构建、上传或同步时走动。", "- Walk while a build, upload or sync is running."),
+            "",
+            "> " + tl("没有详情能力的组件可以只放大 Panel；有详情能力的组件才显示明确的详情入口。", "Components without custom detail can enlarge the Panel; custom-detail components get an explicit detail entry.")
+          ].join("\n"),
+          "desk"
+        );
+      }
+
+      return h("Scroll", { key: "rhythm-overview-page", fillWidth: true, fillHeight: true },
+        h("Column", { fillWidth: true, minHeight: 560, padding: [18, 20, 24, 20], gap: 16 },
+          h("Row", { fillWidth: true, justify: "end" }, guideMenuButton()),
+          h("Row", { fillWidth: true, justify: "center" }, protocolSummary(c, today)),
+          hasAny ? null : h("Row", { fillWidth: true, adaptColors: false, alignItems: "center", gap: 8, padding: [12, 16], background: pal.chip, borderWidth: 1, borderColor: pal.border, radius: 16 },
+            h("Icon", { name: "info", fontSize: 12, textColor: pal.muted }),
+            h("Text", { fontSize: 12, textColor: pal.muted, wrap: true },
+              tl("还没有记录。用右上角的 +250 ml 和 +1 开始今天的节律。", "No entries yet. Use +250 ml and +1 above to start today's rhythm."))
+          ),
+          controlsRow(c),
+          viewMode === "calendar" ? calendarView(c) : (viewMode === "log" ? logView(c, days) : curvesView(c, days))
+        )
+      );
+    }
+
     function renderDetail(env) {
       const c = config(env);
       const days = rangeSeries(rangeDays, c);
       const today = dayStats(todayKey(), c);
       const hasAny = days.some(function (d) { return d.w > 0 || d.s > 0; });
-      return h("Column", { fillWidth: true, gap: 16 },
-        h("Row", { fillWidth: true, justify: "center" }, protocolSummary(c, today)),
-        hasAny ? null : h("Row", { fillWidth: true, adaptColors: false, alignItems: "center", gap: 8, padding: [12, 16], background: pal.chip, borderWidth: 1, borderColor: pal.border, radius: 16 },
-          h("Icon", { name: "info", fontSize: 12, textColor: pal.muted }),
-          h("Text", { fontSize: 12, textColor: pal.muted, wrap: true },
-            tl("还没有记录。用右上角的 +250 ml 和 +1 开始今天的节律。", "No entries yet. Use +250 ml and +1 above to start today's rhythm."))
-        ),
-        controlsRow(c),
-        viewMode === "calendar" ? calendarView(c) : (viewMode === "log" ? logView(c, days) : curvesView(c, days))
+      return h("Split", {
+        key: "rhythm-detail",
+        layout: "split",
+        preferredWidth: 1120,
+        preferredHeight: 760,
+        sidebarWidth: 272,
+        collapseWidth: 760,
+        activeDetail: guideKey !== "menu",
+        backLabel: tl("目录", "Contents"),
+        onBack: function () { setGuide("menu"); }
+      },
+        guideSidebar(c, today),
+        guideContent(c, days, today, hasAny)
       );
     }
 
@@ -1428,10 +1622,10 @@ var rhythmTrackerTemplate = Template{
 	Style:            "Obsidian Translucent Glass / Tactile Rhythm HUD",
 	Category:         "life",
 	Icon:             "droplet",
-	Description:      "Record water and standing breaks from the menu bar, with streak tiles, 7/14/30-day curves, a month calendar and a daily log on a custom full-window detail page.",
+	Description:      "Record water and standing breaks from a compact panel, then open a split detail workspace with statistics, habit guides, rich text and an image gallery.",
 	RecommendedWidth: 332,
 	Tags:             []string{"health", "water", "standing", "habit", "count", "streak", "charts"},
-	Features:         []string{"material=\"hud\"", "translucent obsidian gradient", "specular borderGradient", "gradient Ring", "segmented Progress", "spring tactile controls", "StatusDot(pulse)", "7-day rhythm strip", "Chart(area)", "Chart(bar)", "$metrix.storage", "custom detail page", "$metrix.openDetail", "Segmented", "month calendar"},
-	DesignNotes:      "Designed with Emil Kowalski's motion & optical-precision philosophy: a dark translucent obsidian gradient with specular top-lit hairline borders, concentric radii, dual side-by-side gradient Ring tiles with animated segmented cup/stand tracks, snappy spring press feedback, tabular numeric transitions, and a compact 7-day cadence strip.",
+	Features:         []string{"material=\"hud\"", "surfaces=\"panel,detail\"", "detail-layout=\"split\"", "translucent obsidian gradient", "specular borderGradient", "gradient Ring", "segmented Progress", "spring tactile controls", "StatusDot(pulse)", "7-day rhythm strip", "Chart(area)", "Chart(bar)", "$metrix.storage", "$metrix.openDetail", "Split master-detail", "Markdown", "Gallery", "Segmented", "month calendar"},
+	DesignNotes:      "Rhythm is the reference .bar for surface ownership: the compact panel performs quick logging, while the split detail page keeps a quiet guide directory on the left and statistics or rich editorial content on the right. It demonstrates Panel-to-Detail navigation without inventing media the component does not naturally need.",
 	Source:           BuiltinRhythmBar,
 }

@@ -51,10 +51,14 @@ func (a *app) openDetailWindow(id string) {
 	if !ok {
 		return
 	}
+	winW, winH := detailWindowWidth, detailWindowHeight
+	if _, _, layout := a.barDetailInfo(sc); layout == "split" {
+		winW, winH = 980, 680
+	}
 	w := mygo.NewWindow(framedOptions(mygo.WindowOptions{
 		Title:     a.scriptDisplayName(sc),
-		Width:     detailWindowWidth,
-		Height:    detailWindowHeight,
+		Width:     winW,
+		Height:    winH,
 		MinWidth:  420,
 		MinHeight: 320,
 		Vibrancy:  mygo.VibrancySidebar,
@@ -105,8 +109,13 @@ func (a *app) detailWindowView(id string) {
 		applySkin()
 	})
 	w := a.detailWins[id]
+	showData := ui.NewSignal(false)
 	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 	root.OverlayShortcut(0, ui.KeyEscape, func() {
+		if showData.Peek() {
+			showData.Set(false)
+			return
+		}
 		if w != nil {
 			w.Close()
 		}
@@ -136,13 +145,17 @@ func (a *app) detailWindowView(id string) {
 				return
 			}
 			title := a.scriptDisplayName(sc)
+			decl, hasUI, pure := a.scriptDataCap(sc)
+			dataPage := pure || (showData.Get() && decl != nil)
 			icName := "layout-grid"
 			if sc.IsBar() {
 				if sp, err := a.barSpecOf(sc); err == nil {
 					icName = barIconName(sp.Icon)
 				}
-			} else if meta, err := a.metaOf(sc); err == nil && meta.Icon != "" {
-				icName = meta.Icon
+			} else if !pure {
+				if meta, err := a.metaOf(sc); err == nil && meta.Icon != "" {
+					icName = meta.Icon
+				}
 			}
 
 			skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))).Children(func() {
@@ -155,11 +168,18 @@ func (a *app) detailWindowView(id string) {
 						widgetIcon(icName, 14, p.muted).Style(s.NoShrink(true))
 						ui.Text(title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
 						ui.Spacer()
-						if sc.IsBar() {
+						if hasUI && decl != nil && len(decl.Operations) > 0 {
+							label := tr("数据详情")
+							if dataPage {
+								label = tr("组件详情")
+							}
+							paperToolbarBtn(label, false).OnClick(func() { showData.Set(!dataPage) })
+						}
+						if !dataPage && sc.IsBar() {
 							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 								a.refreshBar(id)
 							})
-						} else {
+						} else if !dataPage {
 							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 								a.refreshScript(sc)
 							})
@@ -168,7 +188,12 @@ func (a *app) detailWindowView(id string) {
 							if w != nil {
 								w.Close()
 							}
-							a.openCard(id)
+							if dataPage {
+								a.openDataDetail(id)
+								a.showWindow()
+							} else {
+								a.openCard(id)
+							}
 						})
 					})
 					if ownControls {
@@ -176,6 +201,14 @@ func (a *app) detailWindowView(id string) {
 					}
 				})
 
+				if dataPage {
+					ui.ScrollView().TrackScroll(a.scrollState("detwin:data:"+id)).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+							a.fabricStage(pal(), sc, decl, winW < compactWidth, true)
+						})
+					})
+					return
+				}
 				if sc.IsBar() {
 					ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 						a.barFullDetailView(id, false)

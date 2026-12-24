@@ -105,6 +105,32 @@ func TestComponentCapabilitiesAndMenuBarFallback(t *testing.T) {
 	}
 }
 
+func TestBarDetailModeUsesExplicitSurfacesAndFallbacks(t *testing.T) {
+	a := newTestApp(t)
+	tpl, ok := bar.TemplateByID("sb-rhythm")
+	if !ok {
+		t.Fatal("missing sb-rhythm template")
+	}
+	for _, test := range []struct {
+		name       string
+		source     string
+		hasDetail  bool
+		mode, want string
+	}{
+		{"rhythm-detail", tpl.Source, true, "custom", "split"},
+		{"panel-fallback", `<bar id="panel-fallback" surfaces="panel"><script><![CDATA[export default {render(){return {panel:h("Text",{},"Panel")}}]]></script></bar>`, false, "panel-fallback", ""},
+		{"card-only", `<bar id="card-only" surfaces="card"><script><![CDATA[export default {render(){return {card:h("Text",{},"Card")}}]]></script></bar>`, false, "card-only", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sc := store.Script{ID: test.name, Name: test.name, Kind: store.KindBar, Source: test.source, Origin: store.OriginUser}
+			hasDetail, mode, layout := a.barDetailInfo(sc)
+			if hasDetail != test.hasDetail || mode != test.mode || layout != test.want {
+				t.Fatalf("barDetailInfo = (%v, %q, %q), want (%v, %q, %q)", hasDetail, mode, layout, test.hasDetail, test.mode, test.want)
+			}
+		})
+	}
+}
+
 func TestEditorDualPreviewForGoldAndEnglish(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)

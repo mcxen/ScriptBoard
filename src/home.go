@@ -870,6 +870,7 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		closeMenu()
 		a.router.Push("/full/" + sc.ID)
 	})
+	a.dataDetailMenuItem(sc, closeMenu)
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/edit/" + sc.ID)
@@ -1193,6 +1194,7 @@ func (a *app) barCardContextMenu(sc store.Script, el ui.Element) {
 func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
+	a.dataDetailMenuItem(sc, closeMenu)
 	paperMenuRow("", lucideExternalLink(), tr("查看全屏详情"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/full/" + sc.ID)
@@ -1269,6 +1271,9 @@ func (a *app) cardActionSheet() {
 		return
 	}
 	var actions []mobile.Action
+	if a.hasDataDetail(sc) {
+		actions = append(actions, mobile.Action{Label: tr("数据详情"), OnTap: func() { a.openDataDetail(sc.ID) }})
+	}
 	if sc.IsBar() {
 		actions = append(actions,
 			mobile.Action{Label: tr("查看全屏详情"), OnTap: func() { a.router.Push("/full/" + sc.ID) }},

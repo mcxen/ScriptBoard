@@ -34,6 +34,12 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 	if len(warnings) > 0 {
 		t.Fatalf("unexpected warnings: %v", warnings)
 	}
+	if !sp.DeclaresSurface("panel") || !sp.DeclaresSurface("detail") {
+		t.Fatalf("surfaces = %v, want panel and detail", sp.Surfaces)
+	}
+	if sp.DetailLayout != "split" {
+		t.Fatalf("detail layout = %q, want split", sp.DetailLayout)
+	}
 
 	store, err := NewKVStore(filepath.Join(t.TempDir(), "storage.json"))
 	if err != nil {
@@ -76,6 +82,9 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 	}
 	if snap.Detail == nil {
 		t.Fatal("expected a custom detail page")
+	}
+	if snap.Detail.Type != "Split" {
+		t.Fatalf("detail root = %q, want Split", snap.Detail.Type)
 	}
 	detailTexts := CollectTexts(snap.Detail)
 	for _, want := range []string{"节律统计", "喝水曲线", "站立节律", "连续达标", "近 7 天节奏"} {
@@ -179,5 +188,42 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 	}
 	if !containsText(CollectTexts(snap.Detail), "最近 30 天记录") {
 		t.Fatalf("30-day log missing: %v", CollectTexts(snap.Detail))
+	}
+
+	guideAction := ""
+	for _, action := range CollectActions(snap) {
+		if action.Type == "ListRow" && action.Text == "补水节奏" {
+			guideAction = action.ID
+			break
+		}
+	}
+	if guideAction == "" {
+		t.Fatalf("missing hydration guide row: %+v", CollectActions(snap))
+	}
+	snap, ok = inst.InvokeActionSync(guideAction, 3*time.Second)
+	if !ok || snap.Error != "" {
+		t.Fatalf("open hydration guide failed: ok=%v err=%s", ok, snap.Error)
+	}
+	for _, want := range []string{"补水节奏", "先固定触发点", "面板负责快速记录"} {
+		if !containsText(CollectTexts(snap.Detail), want) {
+			t.Fatalf("hydration guide missing %q: %v", want, CollectTexts(snap.Detail))
+		}
+	}
+	seen := map[string]bool{}
+	var walkTypes func(n *Node)
+	walkTypes = func(n *Node) {
+		if n == nil {
+			return
+		}
+		seen[n.Type] = true
+		for _, child := range n.Children {
+			walkTypes(child)
+		}
+	}
+	walkTypes(snap.Detail)
+	for _, want := range []string{"Markdown", "Gallery"} {
+		if !seen[want] {
+			t.Fatalf("hydration guide missing %s node: %+v", want, seen)
+		}
 	}
 }

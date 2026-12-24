@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -55,33 +56,36 @@ type Options struct {
 	Commands    CommandBridge
 	Credentials *cred.Manager
 	OnUpdate    func(Snapshot)
-	OnOpenURL   func(string)
-	OnCopyText  func(string)
-	OnDetail    func()
-	OnNotify    func(context.Context, notify.Message) <-chan error
+	OnOpenURL      func(string)
+	OnCopyText     func(string)
+	OnDetail       func()
+	OnDetailParams func(params any)
+	OnNotify       func(context.Context, notify.Message) <-chan error
 }
 
 // Instance runs a single parsed .bar component in its own moejs runtime and
 // event loop. Its public methods are safe to call from any goroutine.
 type Instance struct {
-	spec       Spec
-	mod        *moejs.Module
-	rt         *moejs.Runtime
-	loop       *eventloop.Loop
-	web        *webapi.API
-	cookies    *CookieJar
-	storage    *KVStore
-	task       *taskBridge
-	commands   CommandBridge
-	creds      *cred.Manager
-	ctx        context.Context
-	cancel     context.CancelFunc
-	remove     func()
-	onUpdate   func(Snapshot)
-	onOpenURL  func(string)
-	onCopyText func(string)
-	onDetail   func()
-	onNotify   func(context.Context, notify.Message) <-chan error
+	spec           Spec
+	mod            *moejs.Module
+	rt             *moejs.Runtime
+	loop           *eventloop.Loop
+	web            *webapi.API
+	cookies        *CookieJar
+	storage        *KVStore
+	task           *taskBridge
+	commands       CommandBridge
+	creds          *cred.Manager
+	mediaClient    *http.Client
+	ctx            context.Context
+	cancel         context.CancelFunc
+	remove         func()
+	onUpdate       func(Snapshot)
+	onOpenURL      func(string)
+	onCopyText     func(string)
+	onDetail       func()
+	onDetailParams func(params any)
+	onNotify       func(context.Context, notify.Message) <-chan error
 
 	mu             sync.RWMutex
 	inputs         map[string]string
@@ -181,10 +185,11 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		ctx:        instCtx,
 		cancel:     cancel,
 		onUpdate:   opts.OnUpdate,
-		onOpenURL:  opts.OnOpenURL,
-		onCopyText: opts.OnCopyText,
-		onDetail:   opts.OnDetail,
-		onNotify:   opts.OnNotify,
+		onOpenURL:      opts.OnOpenURL,
+		onCopyText:     opts.OnCopyText,
+		onDetail:       opts.OnDetail,
+		onDetailParams: opts.OnDetailParams,
+		onNotify:       opts.OnNotify,
 		inputs:     MergeInputs(spec, opts.Inputs),
 		lang:       opts.Lang,
 		theme:      normalizeBarTheme(opts.Theme),
@@ -241,6 +246,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	loggedClient := *httpClient
 	loggedClient.Transport = &barLoggingTransport{base: httpClient.Transport, inst: inst}
+	inst.mediaClient = httpClient
 
 	api, err := webapi.Install(loop, webapi.Options{
 		Client: &loggedClient,
@@ -335,10 +341,8 @@ func (inst *Instance) installGlobals() error {
 				inst.onOpenURL(raw)
 			}
 		},
-		func() {
-			if inst.onDetail != nil {
-				inst.onDetail()
-			}
+		func(params any) {
+			inst.handleOpenDetail(params)
 		},
 		func() {
 			if !inst.rendering {
@@ -347,6 +351,95 @@ func (inst *Instance) installGlobals() error {
 		},
 		inst.appendLog,
 	)
+}
+
+func (inst *Instance) handleOpenDetail(params any) {
+	if inst == nil {
+		return
+	}
+	inst.mu.RLock()
+	defVal := inst.defObj
+	inst.mu.RUnlock()
+	if !defVal.IsUndefined() && !defVal.IsNull() {
+		if fn, err := inst.rt.Get(defVal, "onDetail"); err == nil && engine.IsCallable(fn) {
+			argVal, err := inst.rt.FromGo(params)
+			if err != nil {
+				argVal = moejs.Undefined()
+			}
+			envVal, envErr := inst.envValue(inst.rt)
+			if envErr != nil {
+				envVal = moejs.Undefined()
+			}
+			if _, callErr := inst.rt.CallFunction(fn, defVal, argVal, envVal); callErr != nil {
+				inst.recordError(callErr.Error())
+			}
+			inst.renderNow(inst.rt)
+		}
+	}
+	if inst.onDetailParams != nil {
+		inst.onDetailParams(params)
+		return
+	}
+	if inst.onDetail != nil {
+		inst.onDetail()
+	}
+}
+
+func (inst *Instance) inputsSnapshot() map[string]string {
+	inst.mu.RLock()
+	defer inst.mu.RUnlock()
+	return maps.Clone(inst.inputs)
+}
+
+// AuthMediaClient returns an HTTP client bound to the component's CookieJar
+// (and credentials when configured) after enforcing OriginAllowed against
+// sp.Permissions. When credID is non-empty, requests targeting a matching
+// credential also carry its credential header/cookies.
+func AuthMediaClient(sp Spec, cookies *CookieJar, creds *cred.Manager, base *http.Client, rawURL, credID string) (*http.Client, error) {
+	if err := OriginAllowed(rawURL, sp.Permissions); err != nil {
+		return nil, err
+	}
+	var c http.Client
+	if base != nil {
+		c = *base
+	} else {
+		c = http.Client{Timeout: barFetchTimeout}
+	}
+	if c.Timeout <= 0 || c.Timeout > barFetchTimeout {
+		c.Timeout = barFetchTimeout
+	}
+	if cookies != nil {
+		c.Jar = cookies
+	}
+	selectedCreds := sp.Credentials
+	if id := strings.TrimSpace(credID); id != "" && creds != nil {
+		var matched []cred.Spec
+		for _, cs := range sp.Credentials {
+			if cs.ID == id {
+				matched = append(matched, cs)
+			}
+		}
+		if len(matched) > 0 {
+			selectedCreds = matched
+		}
+	}
+	if creds != nil && len(selectedCreds) > 0 {
+		return creds.WrapClient(&c, selectedCreds, func(_ cred.Spec, p cred.SecretPayload) {
+			if cookies != nil {
+				syncCredCookiesToJar(cookies, p.Cookies)
+			}
+		}), nil
+	}
+	return &c, nil
+}
+
+// AuthMediaClient returns the component-scoped authenticated HTTP client for
+// rawURL after verifying rawURL matches spec.Permissions.
+func (inst *Instance) AuthMediaClient(rawURL, credID string) (*http.Client, error) {
+	if inst == nil {
+		return nil, errors.New("bar instance unavailable")
+	}
+	return AuthMediaClient(inst.spec, inst.cookies, inst.creds, inst.mediaClient, rawURL, credID)
 }
 
 func (inst *Instance) markFetchErr() {
@@ -512,7 +605,7 @@ func installBarGlobals(
 	onNotify func(notify.Message) (moejs.Value, error),
 	onCopy func(string),
 	onOpen func(string),
-	onDetail func(),
+	onDetail func(params any),
 	onInvalidate func(),
 	onLog func(string),
 ) error {
@@ -1321,9 +1414,15 @@ func installBarGlobals(
 			}
 			return moejs.Undefined(), nil
 		}),
-		"openDetail": rt.Function("openDetail", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+		"openDetail": rt.Function("openDetail", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			var params any
+			if len(args) > 0 && !args[0].IsUndefined() && !args[0].IsNull() {
+				if raw, err := rt.ToGo(args[0]); err == nil {
+					params = sanitizeProp(raw)
+				}
+			}
 			if onDetail != nil {
-				onDetail()
+				onDetail(params)
 			}
 			return moejs.Undefined(), nil
 		}),
@@ -2305,6 +2404,15 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	}
 	if snap.Tray == nil && snap.Panel == nil && snap.Card == nil && snap.Detail == nil {
 		warnings = append(warnings, "render(env) returned no tray, panel, card, or detail output")
+	}
+	if sp.HasDeclaredDetail() && snap.Detail == nil {
+		warnings = append(warnings, "component declares detail surface or detail-layout, but render(env) returned no detail output")
+	}
+	if strings.Contains(sp.Script, "$metrix.openDetail") && snap.Detail == nil && !sp.HasDeclaredDetail() {
+		warnings = append(warnings, "$metrix.openDetail() is called, but no detail surface is declared or returned (will fall back to panel)")
+	}
+	if sp.DeclaresSurface("card") && snap.Card == nil {
+		warnings = append(warnings, "component declares card surface, but render(env) returned no card output (will fall back to panel)")
 	}
 	return sp, snap, warnings, nil
 }

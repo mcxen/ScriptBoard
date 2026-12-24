@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,11 +19,18 @@ import (
 // tableWidgetState stores per-instance sort and search state for interactive
 // table widgets and the detail page's tabular view mode.
 type tableWidgetState struct {
-	query   string
-	sortCol int // -1 none, 0..N-1 column index
-	desc    bool
-	initSet bool
-	note    string
+	query       string
+	sortCol     int // -1 none, 0..N-1 column index
+	desc        bool
+	initSet     bool
+	note        string
+	selectedRow *tableSelection
+}
+
+type tableSelection struct {
+	columns    []engine.TableColumn
+	values     []string
+	occurrence int
 }
 
 func (a *app) tableWidgetStateOf(key string, spec *engine.TableSpec) *tableWidgetState {
@@ -46,6 +54,44 @@ func (a *app) tableWidgetStateOf(key string, spec *engine.TableSpec) *tableWidge
 
 // isTableWidget reports whether ch is a native "table" widget.
 func isTableWidget(ch *engine.Chart) bool { return ch != nil && ch.Type == "table" }
+
+func (selection *tableSelection) index(rows [][]string) int {
+	remaining := selection.occurrence
+	for index, row := range rows {
+		if slices.Equal(row, selection.values) {
+			if remaining == 0 {
+				return index
+			}
+			remaining--
+		}
+	}
+	return -1
+}
+
+func (st *tableWidgetState) selectedIndex(spec *engine.TableSpec, rows [][]string) int {
+	if st.selectedRow == nil {
+		return -1
+	}
+	if !slices.Equal(st.selectedRow.columns, spec.Columns) {
+		st.selectedRow = nil
+		return -1
+	}
+	index := st.selectedRow.index(rows)
+	if index < 0 && st.selectedRow.index(spec.Rows) < 0 {
+		st.selectedRow = nil
+	}
+	return index
+}
+
+func (st *tableWidgetState) selectRow(columns []engine.TableColumn, rows [][]string, index int) {
+	selection := &tableSelection{columns: slices.Clone(columns), values: slices.Clone(rows[index])}
+	for _, prior := range rows[:index] {
+		if slices.Equal(prior, selection.values) {
+			selection.occurrence++
+		}
+	}
+	st.selectedRow = selection
+}
 
 // filterAndSortTableRows applies search filtering and smart column sorting
 // (numeric -> time -> case-insensitive text) without mutating spec.Rows.
@@ -163,6 +209,7 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 		query = st.query
 	}
 	rows := filterAndSortTableRows(spec.Rows, query, st.sortCol, st.desc)
+	selectedIndex := st.selectedIndex(spec, rows)
 
 	maxRows := len(rows)
 	if !full {
@@ -190,7 +237,7 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 						a.bump()
 					})
 				}
-				ui.Textf(tr("共 %d 行"), len(rows)).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				ui.Textf(tr("共 %d 行"), len(rows)).Style(style.FontSize(fsSmall), style.FontFeatures("tnum"), style.TextColor(p.muted))
 				if st.note != "" {
 					ui.Text(st.note).Style(style.FontSize(fsTiny), style.TextColor(p.accent))
 				}
@@ -254,7 +301,7 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 					hdr := ui.ButtonBase().Key(fmt.Sprintf("thdr:%s:%d", key, j)).
 						Style(style.Grow(weight), style.MinWidth(0), style.Justify(align), style.Padding(2, 0), style.Cursor(style.CursorPointer))
 					hdr.Children(func() {
-						ui.Text(title).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted), style.NoWrap(true))
+						ui.Text(title).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 					}).OnClick(func() {
 						if st.sortCol == j {
 							if !st.desc {
@@ -275,6 +322,9 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 					})
 				}
 			}
+			if full {
+				ui.Box().Style(style.Width(14), style.NoShrink(true))
+			}
 		})
 
 		if len(rows) == 0 {
@@ -285,16 +335,30 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 		// Data rows.
 		for i := 0; i < maxRows; i++ {
 			r := rows[i]
+			selected := full && selectedIndex == i
 			rowAttrs := []style.Attr{
-				style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadV, rowPadH), style.Radius(6),
+				style.Width(style.Fill), style.Align(style.Center), style.Gap(rowGap), style.Padding(rowPadV, rowPadH), style.Radius(6),
 			}
-			if spec.Striped && i%2 == 1 {
+			if selected {
+				rowAttrs = append(rowAttrs, style.Background(p.accentSoft))
+			} else if spec.Striped && i%2 == 1 {
 				rowAttrs = append(rowAttrs, style.Background(p.chip.Alpha(0.45)))
 			}
 			if full {
-				rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)))
+				if selected {
+					rowAttrs = append(rowAttrs, style.Hover(style.Background(p.accent.Alpha(0.14))))
+				} else {
+					rowAttrs = append(rowAttrs, style.Hover(style.Background(p.hover)))
+				}
+				rowAttrs = append(rowAttrs, style.Cursor(style.CursorPointer))
 			}
-			ui.Row().Style(rowAttrs...).Children(func() {
+			var row ui.Element
+			if full {
+				row = ui.ButtonBase().Key(fmt.Sprintf("trow:%s:%d", key, i)).Label(tableRowLabel(r))
+			} else {
+				row = ui.Row()
+			}
+			row.Style(rowAttrs...).Children(func() {
 				for j, col := range cols {
 					val := cell(r, j)
 					weight := float32(col.Weight)
@@ -307,14 +371,66 @@ func (a *app) tableWidgetViewWidth(key string, spec *engine.TableSpec, width flo
 						})
 					})
 				}
+				if full {
+					chevron, tooltip := icon("chevron-right"), tr("展开")
+					if selected {
+						chevron, tooltip = lucideChevronDown(), tr("收起")
+					}
+					ui.Icon(chevron).
+						Style(style.FontSize(14), style.TextColor(p.faint), style.NoShrink(true)).
+						Tooltip(tooltip)
+				}
 			})
+			if full {
+				row.OnClick(func() {
+					if selected {
+						st.selectedRow = nil
+					} else {
+						st.selectRow(spec.Columns, rows, i)
+					}
+					a.bump()
+				})
+			}
+			if selected {
+				renderTableWidgetDetail(p, spec.Columns, r)
+			}
 			if i < maxRows-1 {
 				ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(p.hairline))
 			}
 		}
 
 		if !full && len(rows) > maxRows {
-			ui.Textf(tr("另外 %d 行"), len(rows)-maxRows).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Padding(2, 8))
+			ui.Textf(tr("另外 %d 行"), len(rows)-maxRows).Style(style.FontSize(fsTiny), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Padding(2, 8))
+		}
+	})
+}
+
+func tableRowLabel(row []string) string {
+	for _, val := range row {
+		if strings.TrimSpace(val) != "" {
+			return val
+		}
+	}
+	return tr("暂无数据")
+}
+
+func renderTableWidgetDetail(p palette, cols []engine.TableColumn, row []string) {
+	fieldCount := max(len(cols), len(row))
+	if fieldCount == 0 {
+		return
+	}
+	ui.Column().Style(
+		style.Width(style.Fill),
+		style.Padding(8, 12, 10, 12),
+		style.Gap(6),
+	).Children(func() {
+		ui.Text(tr("详情")).Style(style.FontSize(fsTiny), style.FontWeight(650), style.TextColor(p.muted))
+		for j := 0; j < fieldCount; j++ {
+			title := fmt.Sprintf("#%d", j+1)
+			if j < len(cols) && cols[j].Title != "" {
+				title = cols[j].Title
+			}
+			recordDetailField(p, title, cell(row, j))
 		}
 	})
 }
@@ -344,7 +460,7 @@ func renderTableCell(p palette, col engine.TableColumn, val string, clickable bo
 		} else if strings.HasPrefix(val, "-") && val != "-0.00%" && val != "-0%" {
 			fg = p.down
 		}
-		el = ui.Text(val).Style(style.FontSize(fsSmall), style.FontWeight(600), style.TextColor(fg), style.SingleLine(true), style.Ellipsis("…"))
+		el = ui.Text(val).Style(style.FontSize(fsSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(fg), style.SingleLine(true), style.Ellipsis("…"))
 	case "badge":
 		el = chip(val, p.accent, p.accent.Alpha(0.14))
 	case "status":

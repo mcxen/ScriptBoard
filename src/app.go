@@ -217,18 +217,16 @@ type app struct {
 	mcpNote   string
 
 	// SB Data Fabric local data plane & routing gateway.
-	fabricSvc           *fabric.Service
-	fabricSrv           fabricRunner
-	fabricPort          string
-	fabricNote          string
-	barStageMode        map[string]int    // per component ID: 0 = visual preview, 1 = data fabric
-	fabricStageOp       map[string]string // per component ID: active inspected operation
-	fabricStageView     map[string]int    // per component ID: 0 = items, 1 = table, 2 = json
-	fabricStageFilter   map[string]string // per component ID: local cached entry filter query
-	fabricStageExpanded map[string]int    // per component ID: expanded item index (-1 none)
-	fabricStageBusy     map[string]bool   // per component.op: async invoke running
-	fabricCapCache      map[string]fabricCapEntry
-	editorPreviewData   bool              // in /edit/{id} for dual components: false=visual, true=data
+	fabricSvc         *fabric.Service
+	fabricSrv         fabricRunner
+	fabricPort        string
+	fabricNote        string
+	barStageMode      map[string]int    // per component ID: 0 = visual preview, 1 = data fabric
+	fabricStageOp     map[string]string // per component ID: active inspected operation
+	fabricBrowse      map[fabricBrowseKey]*fabricBrowseState
+	fabricStageBusy   map[string]bool // per component.op: async invoke running
+	fabricCapCache    map[string]fabricCapEntry
+	editorPreviewData bool // in /edit/{id} for dual components: false=visual, true=data
 
 	// Data sources: the samples of each source, the runner that takes them and
 	// the form that adds a source.
@@ -286,6 +284,7 @@ type app struct {
 	inputDrafts           map[string]*inputDraft
 	barFieldFocus         map[string]*barui.FieldFocus
 	barChartStates        map[string]*barui.ChartState
+	barSplitStates        map[string]*ui.Signal[float32]
 	barCookieOpen         bool
 	barCookieOwner        string
 	barCookieURL          string

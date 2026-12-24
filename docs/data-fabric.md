@@ -1,5 +1,7 @@
 # SB Data Fabric — Local Data Bridge, Factory & Routing Gateway
 
+[组件详情与数据详情的交互方案](component-details.md) covers navigation, snapshots, and inspection state.
+
 ScriptBoard acts as a **universal local middleware bridge (中间桥梁)**: complex SSO-protected web portals, smart-home APIs (e.g. Mi Home / 米家智能), internal dashboards, cameras, and AI providers are normalized once inside ScriptBoard (with automatic Cookie/WebView/CDP login refresh via `cred.Manager`, TTL caching, and redaction), then:
 
 - **Partly visualized** as Dashboard cards, MenuBar popovers, or Floating widgets

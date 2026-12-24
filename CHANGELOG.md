@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+### 简体中文
+
+- **明确 Panel 与 Detail 的组件契约**：`.bar` 可声明 `surfaces="panel,detail"` 与 `detail-layout="centered|split|full"`；组件管理根据是否提供自定义详情显示“打开详情页”或“放大面板”，并完善详情窗口、菜单栏入口、窄屏折叠与返回导航。
+- **富内容组件详情与 Rhythm 样机**：新增 `Split`、`Markdown`、`RichText`、`Image`、`Gallery`、`Video` 详情节点；视频使用 MyGo 自带原生解码并支持认证缓存，`sb-rhythm` 以左侧目录、右侧统计/文字/图片画廊演示 Panel→Detail 的完整交互，不为样机硬塞视频。
+- **数据详情与记录明细一体化**：数据操作可无副作用读取缓存，支持指标、条目、表格、JSON、筛选、分页、复制完整 JSON、CSV 导出与每条记录展开；原生表格补齐选中、排序、筛选、重复行和刷新后的记录跟踪，组件详情与数据详情之间保留独立状态和窗口返回行为。
+
+### English
+
+- **Explicit Panel and Detail Contracts**: `.bar` components can declare `surfaces="panel,detail"` and `detail-layout="centered|split|full"`. Component management now clearly opens custom details or enlarges a panel fallback, with consistent detail windows, menu-bar entry points, compact collapse and back navigation.
+- **Rich Component Details and the Rhythm Reference**: Added `Split`, `Markdown`, `RichText`, `Image`, `Gallery` and `Video` detail nodes. Video uses MyGo's native decoder with authenticated caching, while `sb-rhythm` demonstrates Panel→Detail navigation with a directory, statistics, text and image gallery—without inventing video content.
+- **Unified Data and Record Details**: Data operations expose side-effect-free cache reads plus metrics, entries, tables, JSON, filtering, pagination, full JSON copy, CSV export and expandable records. Native tables now track selection through sorting, filtering, duplicate rows and refreshes, while component and data details preserve independent state and window-return behavior.
+
+### 日本語
+
+- **Panel と Detail の契約を明確化**: `.bar` は `surfaces="panel,detail"` と `detail-layout="centered|split|full"` を宣言できます。コンポーネント管理ではカスタム詳細を開くか、Panel フォールバックを拡大するかが明確になり、詳細ウィンドウ、メニューバー入口、狭幅時の折りたたみと戻る操作も統一しました。
+- **リッチな詳細と Rhythm 見本**: `Split`、`Markdown`、`RichText`、`Image`、`Gallery`、`Video` に対応。動画は MyGo 標準デコーダーと認証キャッシュを使用し、`sb-rhythm` はディレクトリ・統計・文章・画像ギャラリーで Panel→Detail を実演します。無理な動画素材は追加していません。
+- **データ詳細とレコード詳細の統合**: キャッシュの副作用なし読み取り、指標・項目・テーブル・JSON・絞り込み・ページング・JSON コピー・CSV 書き出し・レコード展開に対応。ネイティブテーブルは並べ替え、絞り込み、重複行、更新後も選択を追跡し、コンポーネント詳細とデータ詳細の状態・ウィンドウ復帰を分離しました。
+
+### Русский
+
+- **Явный контракт Panel и Detail**: компоненты `.bar` могут объявлять `surfaces="panel,detail"` и `detail-layout="centered|split|full"`. Управление компонентами теперь открывает пользовательскую детальную страницу или увеличивает Panel, сохраняя единую логику окон, меню, компактного режима и возврата.
+- **Насыщенные детали и эталон Rhythm**: добавлены `Split`, `Markdown`, `RichText`, `Image`, `Gallery` и `Video`; видео использует нативный декодер MyGo и кэш с авторизацией. `sb-rhythm` показывает переход Panel→Detail через каталог, статистику, текст и галерею без искусственного видеоконтента.
+- **Единые данные и записи**: операции данных получили чтение кэша без побочных эффектов, метрики, записи, таблицы, JSON, фильтры, страницы, копирование JSON, экспорт CSV и раскрываемые строки. Нативные таблицы сохраняют выбор при сортировке, фильтрации, дублях и обновлении, а состояния детальных страниц и возврат в окна разделены.
+
 ## 0.2.1
 
 ### 简体中文

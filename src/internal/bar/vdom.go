@@ -36,6 +36,100 @@ func (snap Snapshot) CardNode() *Node {
 	return snap.Panel
 }
 
+// HasCustomDetail reports whether the snapshot returned a dedicated detail tree.
+func (snap Snapshot) HasCustomDetail() bool {
+	return snap.Detail != nil
+}
+
+// SurfaceStatus summarizes whether a surface is declared, rendered, or falls
+// back to another surface.
+type SurfaceStatus struct {
+	Declared bool    `json:"declared"`
+	Present  bool    `json:"present"`
+	Fallback string  `json:"fallback,omitempty"`
+	Layout   string  `json:"layout,omitempty"`
+	Width    float32 `json:"width,omitempty"`
+	Height   float32 `json:"height,omitempty"`
+}
+
+// SurfacesSummary gives a unified contract summary across card, panel, and
+// detail for MCP tooling and UI navigation.
+type SurfacesSummary struct {
+	Card   SurfaceStatus `json:"card"`
+	Panel  SurfaceStatus `json:"panel"`
+	Detail SurfaceStatus `json:"detail"`
+}
+
+// SurfacesSummary summarizes the declared and rendered surfaces of snap for sp.
+func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
+	nodeDims := func(n *Node) (float32, float32) {
+		if n == nil || n.Props == nil {
+			return 0, 0
+		}
+		w, _ := toFloat64(n.Props["preferredWidth"])
+		if w <= 0 {
+			w, _ = toFloat64(n.Props["maxWidth"])
+		}
+		h, _ := toFloat64(n.Props["preferredHeight"])
+		return float32(max(0, w)), float32(max(0, h))
+	}
+
+	pw, ph := nodeDims(snap.Panel)
+	cw, ch := nodeDims(snap.Card)
+	dw, dh := nodeDims(snap.Detail)
+
+	card := SurfaceStatus{
+		Declared: sp.DeclaresSurface("card"),
+		Present:  snap.Card != nil,
+		Width:    cw,
+		Height:   ch,
+	}
+	if !card.Present && snap.Panel != nil {
+		card.Fallback = "panel"
+	}
+
+	panel := SurfaceStatus{
+		Declared: sp.DeclaresSurface("panel"),
+		Present:  snap.Panel != nil,
+		Width:    pw,
+		Height:   ph,
+	}
+
+	detailLayout := strings.ToLower(strings.TrimSpace(sp.DetailLayout))
+	if snap.Detail != nil && snap.Detail.Props != nil {
+		if l := strings.ToLower(strings.TrimSpace(asString(snap.Detail.Props["layout"]))); l == "split" || l == "full" || l == "centered" {
+			detailLayout = l
+		}
+	}
+	if detailLayout == "" && snap.Detail != nil {
+		if snap.Detail.Type == "Split" {
+			detailLayout = "split"
+		} else {
+			detailLayout = "centered"
+		}
+	}
+	detail := SurfaceStatus{
+		Declared: sp.HasDeclaredDetail(),
+		Present:  snap.Detail != nil,
+		Layout:   detailLayout,
+		Width:    dw,
+		Height:   dh,
+	}
+	if !detail.Present {
+		switch {
+		case snap.Panel != nil:
+			detail.Fallback = "panel"
+		case snap.Card != nil:
+			detail.Fallback = "card"
+		}
+	}
+	return SurfacesSummary{
+		Card:   card,
+		Panel:  panel,
+		Detail: detail,
+	}
+}
+
 func (snap Snapshot) Retired() bool {
 	select {
 	case <-snap.done:
@@ -76,6 +170,7 @@ type Node struct {
 	OnSubmitID       string            `json:"onSubmitID,omitempty"`
 	OnSortID         string            `json:"onSortID,omitempty"`
 	OnSeriesChangeID string            `json:"onSeriesChangeID,omitempty"`
+	OnBackID         string            `json:"onBackID,omitempty"`
 	Shortcuts        map[string]string `json:"shortcuts,omitempty"`
 	passwordValue    string
 }
@@ -212,7 +307,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
+				case "onClick", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onBack", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
 					continue
 				}
 				if clean := sanitizeProp(pv); clean != nil {
@@ -230,6 +325,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				n.OnSubmitID, _ = ac.register(pm["onSubmit"])
 				n.OnSortID, _ = ac.register(pm["onSort"])
 				n.OnSeriesChangeID, _ = ac.register(pm["onSeriesChange"])
+				n.OnBackID, _ = ac.register(pm["onBack"])
 				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
 					n.Shortcuts = make(map[string]string)
 					for _, key := range slices.Sorted(maps.Keys(shortcuts)) {
@@ -446,6 +542,7 @@ type ActionInfo struct {
 	Tooltip string `json:"tooltip,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Event   string `json:"event"`
+	Surface string `json:"surface,omitempty"`
 	node    *Node
 	scope   string
 }
@@ -563,15 +660,16 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		for _, m := range snap.Tray.Menu {
 			if m.ActionID != "" {
 				out = append(out, ActionInfo{
-					ID:    m.ActionID,
-					Type:  "MenuItem",
-					Event: "click",
-					Text:  m.Label,
+					ID:      m.ActionID,
+					Type:    "MenuItem",
+					Event:   "click",
+					Surface: "tray",
+					Text:    m.Label,
 				})
 			}
 		}
 	}
-	var scope string
+	var scope, surface string
 	var walk func(n *Node)
 	walk = func(n *Node) {
 		if n == nil {
@@ -589,7 +687,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		}
 		add := func(id, event, suffix string) {
 			if id != "" {
-				out = append(out, ActionInfo{ID: id, Type: n.Type + suffix, Text: label, Tooltip: tip, Key: asString(n.Props["key"]), Event: event, node: n, scope: scope})
+				out = append(out, ActionInfo{ID: id, Type: n.Type + suffix, Text: label, Tooltip: tip, Key: asString(n.Props["key"]), Event: event, Surface: surface, node: n, scope: scope})
 			}
 		}
 		add(n.OnClickID, "click", "")
@@ -597,6 +695,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		add(n.OnSubmitID, "submit", ".onSubmit")
 		add(n.OnSortID, "sort", ".onSort")
 		add(n.OnSeriesChangeID, "series", ".onSeriesChange")
+		add(n.OnBackID, "back", ".onBack")
 		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
 			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
 		}
@@ -605,14 +704,17 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		}
 	}
 	if snap.Panel != nil {
+		surface = "panel"
 		scope = "panel:" + asString(snap.Panel.Props["pageKey"])
 		walk(snap.Panel)
 	}
 	if snap.Card != nil {
+		surface = "card"
 		scope = "card:" + asString(snap.Card.Props["pageKey"])
 		walk(snap.Card)
 	}
 	if snap.Detail != nil {
+		surface = "detail"
 		scope = "detail:" + asString(snap.Detail.Props["pageKey"])
 		walk(snap.Detail)
 	}
@@ -671,6 +773,46 @@ func CollectTexts(n *Node) []string {
 			}
 			if end != "" && end != start {
 				out = append(out, end)
+			}
+		}
+	case "Markdown":
+		if s := strings.TrimSpace(asString(n.Props["text"])); s != "" {
+			out = append(out, s)
+		}
+	case "RichText":
+		if s := strings.TrimSpace(asString(n.Props["text"])); s != "" {
+			out = append(out, s)
+		}
+		if spans, ok := n.Props["spans"].([]any); ok {
+			var b strings.Builder
+			for _, raw := range spans {
+				switch sp := raw.(type) {
+				case string:
+					b.WriteString(sp)
+				case map[string]any:
+					b.WriteString(asString(sp["text"]))
+				}
+			}
+			if s := strings.TrimSpace(b.String()); s != "" {
+				out = append(out, s)
+			}
+		}
+	case "Gallery":
+		if items, ok := n.Props["items"].([]any); ok {
+			for _, raw := range items {
+				if m, ok := raw.(map[string]any); ok {
+					for _, k := range []string{"title", "caption"} {
+						if s := strings.TrimSpace(asString(m[k])); s != "" {
+							out = append(out, s)
+						}
+					}
+				}
+			}
+		}
+	case "Video":
+		for _, k := range []string{"title", "caption"} {
+			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+				out = append(out, s)
 			}
 		}
 	case "Segmented", "Select":

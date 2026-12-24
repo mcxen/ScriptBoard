@@ -2,9 +2,31 @@ package fabric
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
+
+func TestInspectDetailFields(t *testing.T) {
+	payload := []any{map[string]any{
+		"count": 12345.67891,
+		"empty": nil,
+		"name":  strings.Repeat("设备", 380),
+		"tags":  []any{"east", "west"},
+	}}
+	view := BuildInspectView(nil, payload, "", time.Now())
+	item := view.Items[0]
+	fields := item.DetailFields()
+	if len(fields) != 4 || fields[0].Name != "count" || fields[0].Value != "12345.67891" ||
+		fields[1].Value != "—" || fields[2].Value != strings.Repeat("设备", 380) ||
+		!strings.Contains(fields[3].Value, `"west"`) {
+		t.Fatalf("unexpected field projection %+v", fields)
+	}
+	if !utf8.ValidString(item.RawJSON) || !utf8.ValidString(formatCompactPrettyJSON("设备", 2)) {
+		t.Fatal("truncated JSON preview splits a UTF-8 character")
+	}
+}
 
 func TestBuildInspectViewDeclaredAndFiltered(t *testing.T) {
 	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)

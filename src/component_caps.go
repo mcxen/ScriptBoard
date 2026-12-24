@@ -74,28 +74,104 @@ func scriptCookieTarget(meta engine.Meta) (string, bool) {
 type componentSurfaceCaps struct {
 	HasCard        bool
 	HasMenuBar     bool
+	HasDetail      bool
+	DetailMode     string // "custom" | "panel-fallback" | "data-only" | "card-only"
+	DetailLayout   string // "centered" | "split" | "full"
 	HasLive        bool
 	HasInputs      bool
 	HasCredentials bool
 }
 
+func (a *app) barDetailInfo(sc store.Script) (hasDetail bool, mode, layout string) {
+	if _, hasUI, isDataOnly := a.scriptDataCap(sc); isDataOnly && !hasUI {
+		return false, "data-only", ""
+	}
+	if !sc.IsBar() {
+		return true, "custom", "full"
+	}
+	sp, err := a.barSpecOf(sc)
+	if err == nil {
+		layout = sp.DetailLayout
+		if sp.HasDeclaredDetail() {
+			hasDetail = true
+		}
+	}
+	if inst := a.barInsts[sc.ID]; inst != nil {
+		snap := inst.Snapshot()
+		if snap.Detail != nil {
+			hasDetail = true
+			if layout == "" {
+				layout = barui.DetailSizing(snap, sp).Layout
+			}
+		}
+		if hasDetail {
+			if layout == "" {
+				layout = "centered"
+			}
+			return true, "custom", layout
+		}
+		if snap.Panel != nil {
+			return false, "panel-fallback", ""
+		}
+		if snap.Card != nil && !sp.DeclaresSurface("panel") {
+			return false, "card-only", ""
+		}
+	}
+	if hasDetail {
+		if layout == "" {
+			layout = "centered"
+		}
+		return true, "custom", layout
+	}
+	if err == nil && sp.MenuOnly {
+		return false, "panel-fallback", ""
+	}
+	if err == nil && sp.DeclaresSurface("card") && !sp.DeclaresSurface("panel") && len(sp.Surfaces) > 0 {
+		return false, "card-only", ""
+	}
+	return false, "panel-fallback", ""
+}
+
+func (a *app) detailEntryButton(keyPrefix string, sc store.Script) {
+	hasDetail, mode, _ := a.barDetailInfo(sc)
+	if mode == "data-only" || mode == "card-only" {
+		return
+	}
+	if hasDetail {
+		toolbarIconBtn(keyPrefix+":"+sc.ID, "maximize-2", tr("打开详情页"), false, false).OnClick(func() {
+			a.router.Push("/full/" + sc.ID)
+		})
+		return
+	}
+	toolbarIconBtn(keyPrefix+":"+sc.ID, "panel-top", tr("放大面板（未提供自定义详情页）"), false, false).OnClick(func() {
+		a.router.Push("/full/" + sc.ID)
+	})
+}
+
 func (a *app) capabilitiesOf(sc store.Script, meta engine.Meta) componentSurfaceCaps {
+	hasDetail, detailMode, detailLayout := a.barDetailInfo(sc)
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		return componentSurfaceCaps{
 			HasCard:        a.supportsCard(sc),
 			HasMenuBar:     !isMobile() && a.supported(sc),
+			HasDetail:      hasDetail,
+			DetailMode:     detailMode,
+			DetailLayout:   detailLayout,
 			HasLive:        true,
 			HasInputs:      err == nil && len(sp.Inputs) > 0,
 			HasCredentials: err == nil && len(sp.Credentials) > 0,
 		}
 	}
 	if sc.IsTable() {
-		return componentSurfaceCaps{HasCard: true}
+		return componentSurfaceCaps{HasCard: true, HasDetail: true, DetailMode: "custom", DetailLayout: "full"}
 	}
 	return componentSurfaceCaps{
 		HasCard:        a.supportsCard(sc),
 		HasMenuBar:     meta.Menubar && !isMobile() && a.supported(sc),
+		HasDetail:      hasDetail,
+		DetailMode:     detailMode,
+		DetailLayout:   detailLayout,
 		HasLive:        meta.Live != nil,
 		HasInputs:      len(meta.Vars) > 0 || len(meta.Dims) > 0,
 		HasCredentials: len(meta.Credentials) > 0,

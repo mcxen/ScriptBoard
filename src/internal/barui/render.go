@@ -347,10 +347,15 @@ type RenderOptions struct {
 	FieldFocus    *FieldFocus
 	ScrollState   func(key string) *ui.ScrollState
 	ChartState    func(key string) *ChartState
-	Lang          string
-	ImageClient   *http.Client
-	ImageCacheDir string
-	Offline       bool
+	Lang                string
+	ImageClient         *http.Client
+	ImageCacheDir       string
+	AuthImageClient     func(rawURL, credID string) (*http.Client, string, error)
+	DefaultImageMaxSide int
+	OnOpenURL           func(url string)
+	SplitState          func(key string) *ui.Signal[float32]
+	DisableLiveMedia    bool
+	Offline             bool
 	// PageKey is the navigation page a nav-stack panel is showing. When set,
 	// scroll states are scoped to it, so a sub page opens at the top and going
 	// back restores the page's own offset instead of inheriting a sibling's.
@@ -603,6 +608,21 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		return
 	case "PixelGrid":
 		renderPixelGrid(n, th, opts, st)
+		return
+	case "Split":
+		renderSplit(n, th, opts, st)
+		return
+	case "Markdown":
+		renderMarkdown(n, th, opts, st)
+		return
+	case "RichText":
+		renderRichText(n, th, opts, st)
+		return
+	case "Gallery":
+		renderGallery(n, th, opts, st)
+		return
+	case "Video":
+		renderVideo(n, th, opts, st)
 		return
 	}
 

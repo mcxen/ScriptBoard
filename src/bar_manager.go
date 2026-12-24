@@ -79,6 +79,12 @@ func (a *app) ensureBuiltinBars() error {
 				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest:
 					sc.Source = d.src
 					changed = true
+				case strings.Contains(sc.Source, `version="1.1.0"`) &&
+					strings.Contains(sc.Source, `tl("今日节律", "Daily rhythm")`) &&
+					!strings.Contains(sc.Source, `preferredHeight: 387`) &&
+					!strings.Contains(sc.Source, `My rhythm`):
+					sc.Source = d.src
+					changed = true
 				}
 			}
 			if changed {
@@ -561,6 +567,11 @@ func (a *app) retireBar(id string) {
 	for key := range a.barChartStates {
 		if strings.HasPrefix(key, "barui:"+id+":") {
 			delete(a.barChartStates, key)
+		}
+	}
+	for key := range a.barSplitStates {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barSplitStates, key)
 		}
 	}
 }

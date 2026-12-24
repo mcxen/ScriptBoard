@@ -192,6 +192,21 @@ return {
 - 菜单栏浮窗、停靠面板和桌面悬浮窗使用 `panel`。仅提供 `card` 时桌面悬浮窗可显示卡片。弹窗尺寸由 `panel` 根节点控制。详情页优先使用 `detail`，其次使用 `panel`，仅提供卡片时显示 `card`。
 - `bar_preview({surface:"card"})` 预览首页卡片，默认预览 `panel`。为不同位置的可交互控件设置唯一的 `key`，便于 MCP 操作。
 
+需要提前告诉宿主组件提供哪些页面时，可在 `<bar>` 根节点声明：
+
+```xml
+<bar id="example" surfaces="panel,detail" detail-layout="split">
+  ...
+</bar>
+```
+
+- `panel` 是菜单栏等位置的快速操作面，`detail` 是完整内容页；同一次 `render()` 返回的两棵树共享状态、独立布局。
+- `detail-layout` 支持 `centered`、`split`、`full`。列表与内容型详情优先用 `$ui.masterDetail()` 或 `Split`，窄屏会折叠为列表、内容和返回。
+- 详情富内容可组合 `Markdown` / `RichText`、`Image` / `Gallery` 与 `Video`。`Video` 使用 MyGo 自带原生视频解码；组件没有真实视频时不要为了展示能力硬塞视频。
+- 组件管理只在组件提供 `detail` 时显示“打开详情页”；没有 `detail` 时明确显示“放大面板（未提供自定义详情页）”，避免用户误以为面板就是独立详情。
+
+完整入口、回退规则与 `sb-rhythm` 样机见[组件详情与数据详情](component-details.md)。
+
 ### 2.5 显示位置与平台
 
 组件管理保留所有已安装的源码，菜单管理只列出本机可用的 `.bar` 和声明了 `menubar: true` 的 JS。首页、菜单栏和桌面悬浮窗分别记录用户的选择。启用菜单栏不会自动固定到桌面。

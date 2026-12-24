@@ -29,6 +29,18 @@ func TestFullViewDataModes(t *testing.T) {
 	// Switch to Data Table mode and verify extracted table rows + CSV copy.
 	click(t, tt, "数据表")
 	requireText(t, tt, "复制 CSV")
+	click(t, tt, "64.92")
+	if copied != "64.92" {
+		t.Fatalf("cell copy returned %q", copied)
+	}
+	absent(t, tt, "详情")
+	value, ok := tt.Find("64.92")
+	if !ok {
+		t.Fatal("missing first row")
+	}
+	tt.ClickAt(ui.Point{X: value.X - 60, Y: value.Y + value.H/2})
+	settle(tt)
+	requireText(t, tt, "详情")
 	click(t, tt, "复制 CSV")
 	if !strings.Contains(copied, "标签") {
 		t.Fatalf("expected CSV header in copy, got %q", copied)
@@ -47,6 +59,8 @@ func TestFullViewDataModes(t *testing.T) {
 	// Switch back to Visual mode cleanly.
 	click(t, tt, "可视化")
 	requireText(t, tt, "样式")
+	click(t, tt, "数据表")
+	requireText(t, tt, "详情")
 }
 
 // Runtime component swapping lets a progressBar switch to progressRing and barh

@@ -1184,6 +1184,40 @@ const barUIKitJS = `(function () {
     }, opts));
   }
 
+  function masterDetail(opts) {
+    opts = opts || {};
+    var props = Object.assign({}, opts);
+    var sidebar = props.sidebar || null;
+    var detail = props.detail || null;
+    delete props.sidebar;
+    delete props.detail;
+    if (props.sidebarWidth == null) props.sidebarWidth = 300;
+    if (props.collapseWidth == null) props.collapseWidth = 680;
+    return h("Split", props, sidebar, detail);
+  }
+
+  function markdown(text, props) {
+    return h("Markdown", Object.assign({ text: text == null ? "" : String(text) }, props || {}));
+  }
+
+  function richText(content, props) {
+    if (Array.isArray(content)) {
+      return h("RichText", Object.assign({ spans: content }, props || {}));
+    }
+    return h("RichText", Object.assign({ text: content == null ? "" : String(content) }, props || {}));
+  }
+
+  function gallery(items, props) {
+    return h("Gallery", Object.assign({ items: Array.isArray(items) ? items : [] }, props || {}));
+  }
+
+  function video(srcOrOpts, props) {
+    if (srcOrOpts && typeof srcOrOpts === "object") {
+      return h("Video", Object.assign({}, srcOrOpts, props || {}));
+    }
+    return h("Video", Object.assign({ src: srcOrOpts == null ? "" : String(srcOrOpts) }, props || {}));
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -1194,6 +1228,11 @@ const barUIKitJS = `(function () {
     checkbox: function (props) { return h("Checkbox", props); },
     slider: function (props) { return h("Slider", props); },
     table: function (props) { return h("Table", props); },
+    masterDetail: masterDetail,
+    markdown: markdown,
+    richText: richText,
+    gallery: gallery,
+    video: video,
     segmented: segmented,
     textSegmented: textSegmented,
     chart: chart,

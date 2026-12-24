@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // EvaluatedMetric is one rendered KPI slot for the Data Fabric middle stage.
@@ -27,6 +28,32 @@ type EvaluatedItem struct {
 	Meta     string
 	RawJSON  string
 	raw      any
+}
+
+type InspectField struct {
+	Name, Value string
+}
+
+func (item EvaluatedItem) DetailFields() []InspectField {
+	object, ok := item.raw.(map[string]any)
+	if !ok || len(object) == 0 {
+		return nil
+	}
+	fields := make([]InspectField, 0, len(object))
+	for name, value := range object {
+		text, plain := value.(string)
+		if !plain {
+			text = formatCompactPrettyJSON(value, 4000)
+		}
+		if text == "" {
+			text = "—"
+		}
+		fields = append(fields, InspectField{Name: name, Value: text})
+	}
+	sort.Slice(fields, func(first, second int) bool {
+		return fields[first].Name < fields[second].Name
+	})
+	return fields
 }
 
 // InspectView is the host-rendered projection of any operation payload, built
@@ -660,6 +687,9 @@ func formatCompactPrettyJSON(v any, maxBytes int) string {
 		return fmt.Sprint(v)
 	}
 	if maxBytes > 0 && len(b) > maxBytes {
+		for maxBytes > 0 && !utf8.RuneStart(b[maxBytes]) {
+			maxBytes--
+		}
 		return string(b[:maxBytes]) + "\n… (truncated)"
 	}
 	return string(b)

@@ -342,7 +342,7 @@ func (a *app) componentListPage(compact bool) {
 			// wide windows) kind filter tabs.
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
-				ui.Text(tr("点击任意组件打开详情设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
+				ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
 				ui.Spacer()
 				ui.Dynamic(func() {
 					a.trackUI()
@@ -371,7 +371,7 @@ func (a *app) componentListPage(compact bool) {
 
 				if len(groups) == 0 {
 					card().Children(func() {
-						empty("search", tr("没有匹配的组件"), tr("点击任意组件打开详情设置"))
+						empty("search", tr("没有匹配的组件"), tr("点击任意组件打开组件设置"))
 					})
 					return
 				}
@@ -500,6 +500,9 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 					}
 					if sc.IsBar() {
 						chip(".bar", p.accent, p.accentSoft)
+						if hasDetail, _, _ := a.barDetailInfo(sc); hasDetail {
+							chip(tr("详情页"), p.down, p.down.Alpha(0.11))
+						}
 						if a.componentInMenuBar(sc) {
 							chip(tr("菜单栏"), p.accent, p.accentSoft)
 						}
@@ -549,6 +552,15 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				a.editorRouteID = sc.ID
 				a.router.Push("/edit/" + sc.ID)
 			})
+			if hasDetail, mode, _ := a.barDetailInfo(sc); mode == "custom" && hasDetail {
+				item(tr("打开详情页"), false, func() {
+					a.router.Push("/full/" + sc.ID)
+				})
+			} else if mode == "panel-fallback" {
+				item(tr("放大显示面板"), false, func() {
+					a.router.Push("/full/" + sc.ID)
+				})
+			}
 			if !sc.IsTable() {
 				item(tr("编辑源码"), false, func() {
 					a.openEditor(sc.ID)

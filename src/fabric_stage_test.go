@@ -67,14 +67,13 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	savePNG(t, tt, "40-fabric-pure-data-light")
 
 	// Local instant filter narrows cached items without network I/O.
-	a.fabricStageFilter = map[string]string{pureID: "Backup"}
-	a.bump()
+	click(t, tt, "筛选缓存条目…")
+	tt.Type("Backup")
 	settle(tt)
 	requireText(t, tt, "Backup Relay")
 	requireText(t, tt, "1 / 3")
 	absent(t, tt, "Edge Gateway")
-	a.fabricStageFilter[pureID] = ""
-	a.bump()
+	click(t, tt, "清空筛选")
 	settle(tt)
 
 	// Switch sub-views: Table and JSON via icon buttons.
@@ -184,6 +183,22 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	click(t, tt, "运行并缓存")
 	settle(tt)
 	requireText(t, tt, "libgen.st")
+	click(t, tt, "数据详情")
+	requireText(t, tt, "libgen.st")
+	absent(t, tt, "数据暴露", "近期追踪")
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if a.router.Path() != "/bar/"+scBar.ID {
+		t.Fatalf("unexpected workbench return path %q", a.router.Path())
+	}
+	a.router.Push("/full/" + scBar.ID)
+	settle(tt)
+	click(t, tt, "数据详情")
+	requireText(t, tt, "libgen.st")
+	click(t, tt, "snapshot")
+	requireText(t, tt, "Library Genesis")
+	requireText(t, tt, "可达域名")
+	savePNG(t, tt, "41-data-detail-bar")
 
 	// Verify /edit/{id} for pure-data component opens cleanly with Data Fabric preview.
 	a.router.Push("/edit/" + pureID)

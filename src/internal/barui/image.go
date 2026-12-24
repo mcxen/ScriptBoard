@@ -40,6 +40,7 @@ const (
 	barImageFailBackoff    = 30 * time.Second
 	barImageMaxConcurrent  = 4 // max simultaneous network/disk decode workers
 	barImageMaxSide        = 640
+	barImageFullMaxSide    = 1600
 	barImageSyncDataMaxLen = 24 * 1024 // larger data URLs decode asynchronously off UI thread
 	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 	barImageSlotLimit      = 32
@@ -234,8 +235,63 @@ func imageRequestHeaders(props map[string]any) map[string]string {
 	return out
 }
 
+func nodeUsesAuth(props map[string]any) bool {
+	if props == nil {
+		return false
+	}
+	if b, ok := props["auth"].(bool); ok && b {
+		return true
+	}
+	if s, ok := PropString(props, "auth"); ok {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "component", "cookies", "credential", "credentials", "true":
+			return true
+		}
+	}
+	if cid, ok := PropString(props, "credentials"); ok && strings.TrimSpace(cid) != "" {
+		return true
+	}
+	return false
+}
+
+func nodeCredentialID(props map[string]any) string {
+	if props == nil {
+		return ""
+	}
+	if cid, ok := PropString(props, "credentials"); ok {
+		return strings.TrimSpace(cid)
+	}
+	return ""
+}
+
 func imageCacheKey(rawURL, referer string, maxSide int) string {
-	return rawURL + "\x00" + referer + "\x00" + strconv.Itoa(maxSide)
+	return imageCacheKeyScoped("", rawURL, referer, maxSide)
+}
+
+func imageCacheKeyScoped(scope, rawURL, referer string, maxSide int) string {
+	if scope == "" {
+		return rawURL + "\x00" + referer + "\x00" + strconv.Itoa(maxSide)
+	}
+	return scope + "\x00" + rawURL + "\x00" + referer + "\x00" + strconv.Itoa(maxSide)
+}
+
+func resolveImageAccess(rawURL string, props map[string]any, opts RenderOptions) (client *http.Client, cacheDir, scope string, err error) {
+	if !nodeUsesAuth(props) {
+		return opts.ImageClient, opts.ImageCacheDir, "", nil
+	}
+	if opts.AuthImageClient == nil {
+		return nil, "", "", errors.New("authenticated media requested but component auth client is unavailable")
+	}
+	credID := nodeCredentialID(props)
+	authClient, scopedDir, authErr := opts.AuthImageClient(rawURL, credID)
+	if authErr != nil {
+		return nil, "", "", authErr
+	}
+	scope = "auth:" + scopedDir + ":" + credID
+	if scopedDir == "" {
+		scopedDir = opts.ImageCacheDir
+	}
+	return authClient, scopedDir, scope, nil
 }
 
 func estimateImageBytes(src ui.ImageSource) int64 {
@@ -310,15 +366,24 @@ func decodeDataURLBytes(src string) []byte {
 	if !strings.HasPrefix(src, "data:image/") {
 		return nil
 	}
-	idx := strings.Index(src, ";base64,")
-	if idx < 0 {
+	comma := strings.Index(src, ",")
+	if comma < 0 {
 		return nil
 	}
-	raw, err := base64.StdEncoding.DecodeString(src[idx+8:])
+	metadata := strings.ToLower(src[len("data:image/"):comma])
+	payload := src[comma+1:]
+	if strings.Contains(metadata, ";base64") {
+		raw, err := base64.StdEncoding.DecodeString(payload)
+		if err != nil || len(raw) == 0 {
+			return nil
+		}
+		return raw
+	}
+	raw, err := url.QueryUnescape(payload)
 	if err != nil || len(raw) == 0 {
 		return nil
 	}
-	return raw
+	return []byte(raw)
 }
 
 func decodeDataURLImageSync(src string, maxSide int) ui.ImageSource {
@@ -598,54 +663,171 @@ func requestAsyncBarImage(key string, work func(ctx context.Context) (ui.ImageSo
 }
 
 func imageDecodeMaxSide(props map[string]any) int {
+	return imageDecodeMaxSideWithDefault(props, barImageMaxSide)
+}
+
+func imageDecodeMaxSideWithDefault(props map[string]any, defaultMax int) int {
+	if defaultMax <= 0 {
+		defaultMax = barImageMaxSide
+	}
+	maxCap := defaultMax
+	if maxCap < barImageMaxSide {
+		maxCap = barImageMaxSide
+	}
+	if maxCap > barImageFullMaxSide {
+		maxCap = barImageFullMaxSide
+	}
+	if res, ok := PropString(props, "resolution"); ok {
+		switch strings.ToLower(strings.TrimSpace(res)) {
+		case "full", "high", "hd", "original":
+			maxCap = barImageFullMaxSide
+		case "thumb", "thumbnail", "compact":
+			maxCap = 360
+		}
+	}
+	if explicit, ok := PropFloat(props, "maxSide"); ok && explicit > 0 {
+		px := int(explicit)
+		if px < 160 {
+			return 160
+		}
+		if px > barImageFullMaxSide {
+			return barImageFullMaxSide
+		}
+		return px
+	}
 	w, _ := PropFloat(props, "width")
 	h, _ := PropFloat(props, "height")
 	side := max(w, h)
 	if side <= 0 {
-		return barImageMaxSide
+		return maxCap
 	}
 	px := int(side * 2.5) // sharp on Retina while keeping bitmap memory tight
 	if px < 160 {
 		px = 160
 	}
-	if px > barImageMaxSide {
-		px = barImageMaxSide
+	if px > maxCap {
+		px = maxCap
 	}
 	return px
+}
+
+// LoadBarImageSource loads and decodes an image URL (or data URL) using the
+// bar image cache, referer rules, resolution limits, and optional component
+// Cookie/credential auth client.
+func LoadBarImageSource(ctx context.Context, src string, props map[string]any, opts RenderOptions) (ui.ImageSource, error) {
+	src = strings.TrimSpace(src)
+	maxSide := imageDecodeMaxSideWithDefault(props, opts.DefaultImageMaxSide)
+	if strings.HasPrefix(src, "data:image/") {
+		if decoded := decodeDataURLImageSync(src, maxSide); decoded != nil {
+			return decoded, nil
+		}
+		return nil, io.ErrUnexpectedEOF
+	}
+	if !isRemoteImageURL(src) {
+		return nil, errors.New("unsupported image URL")
+	}
+	referer := imageRequestReferer(src, props)
+	extra := imageRequestHeaders(props)
+	client, cacheDir, scope, err := resolveImageAccess(src, props, opts)
+	if err != nil {
+		return nil, err
+	}
+	key := imageCacheKeyScoped(scope, src, referer, maxSide)
+	if cached, ok := lookupImageCache(key); ok {
+		return cached, nil
+	}
+	decoded, err := loadRemoteOrDiskBarImage(ctx, client, cacheDir, src, referer, extra, maxSide, opts.Offline)
+	if err != nil {
+		return nil, err
+	}
+	imgCacheMu.Lock()
+	delete(imgFailedAt, key)
+	putImageCacheLocked(key, decoded)
+	imgCacheMu.Unlock()
+	return decoded, nil
 }
 
 // PreloadImages downloads and decodes remote http(s) Image nodes found in root
 // with bounded concurrency so offscreen headless previews include remote artwork.
 func PreloadImages(ctx context.Context, root *bar.Node, client *http.Client, cacheDir string) {
+	PreloadImagesWithOptions(ctx, root, RenderOptions{
+		ImageClient:   client,
+		ImageCacheDir: cacheDir,
+	})
+}
+
+// PreloadImagesWithOptions preloads Image, Gallery, and Video poster images
+// using opts (including authenticated component CookieJar access and detail
+// resolution limits).
+func PreloadImagesWithOptions(ctx context.Context, root *bar.Node, opts RenderOptions) {
 	if root == nil {
 		return
 	}
 	type job struct {
-		url     string
-		referer string
-		extra   map[string]string
-		maxSide int
+		url      string
+		referer  string
+		extra    map[string]string
+		maxSide  int
+		client   *http.Client
+		cacheDir string
+		key      string
 	}
 	var jobs []job
 	seen := map[string]bool{}
+	addJob := func(rawURL string, props map[string]any) {
+		rawURL = strings.TrimSpace(rawURL)
+		if !isRemoteImageURL(rawURL) {
+			return
+		}
+		client, cacheDir, scope, err := resolveImageAccess(rawURL, props, opts)
+		if err != nil {
+			return
+		}
+		ref := imageRequestReferer(rawURL, props)
+		ms := imageDecodeMaxSideWithDefault(props, opts.DefaultImageMaxSide)
+		k := imageCacheKeyScoped(scope, rawURL, ref, ms)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		jobs = append(jobs, job{
+			url:      rawURL,
+			referer:  ref,
+			extra:    imageRequestHeaders(props),
+			maxSide:  ms,
+			client:   client,
+			cacheDir: cacheDir,
+			key:      k,
+		})
+	}
 	var walk func(n *bar.Node)
 	walk = func(n *bar.Node) {
 		if n == nil {
 			return
 		}
-		if n.Type == "Image" {
-			if src, ok := PropString(n.Props, "src"); ok && isRemoteImageURL(src) {
-				ref := imageRequestReferer(src, n.Props)
-				ms := imageDecodeMaxSide(n.Props)
-				k := imageCacheKey(src, ref, ms)
-				if !seen[k] {
-					seen[k] = true
-					jobs = append(jobs, job{
-						url:     src,
-						referer: ref,
-						extra:   imageRequestHeaders(n.Props),
-						maxSide: ms,
-					})
+		switch n.Type {
+		case "Image":
+			if src, ok := PropString(n.Props, "src"); ok {
+				addJob(src, n.Props)
+			}
+		case "Video":
+			if poster, ok := PropString(n.Props, "poster"); ok {
+				addJob(poster, n.Props)
+			}
+		case "Gallery":
+			if items, ok := n.Props["items"].([]any); ok {
+				for _, raw := range items {
+					switch it := raw.(type) {
+					case string:
+						addJob(it, n.Props)
+					case map[string]any:
+						if thumb := strings.TrimSpace(asPropStr(it["thumb"])); thumb != "" {
+							addJob(thumb, n.Props)
+						}
+						if src := strings.TrimSpace(asPropStr(it["src"])); src != "" {
+							addJob(src, n.Props)
+						}
+					}
 				}
 			}
 		}
@@ -660,20 +842,19 @@ func PreloadImages(ctx context.Context, root *bar.Node, client *http.Client, cac
 	var wg sync.WaitGroup
 	for _, j := range jobs {
 		j := j
-		key := imageCacheKey(j.url, j.referer, j.maxSide)
-		if _, cached := lookupImageCache(key); cached {
+		if _, cached := lookupImageCache(j.key); cached {
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			imgFetchSem <- struct{}{}
-			decoded, err := loadRemoteOrDiskBarImage(ctx, client, cacheDir, j.url, j.referer, j.extra, j.maxSide, false)
+			decoded, err := loadRemoteOrDiskBarImage(ctx, j.client, j.cacheDir, j.url, j.referer, j.extra, j.maxSide, opts.Offline)
 			<-imgFetchSem
 			if err == nil && decoded != nil {
 				imgCacheMu.Lock()
-				delete(imgFailedAt, key)
-				putImageCacheLocked(key, decoded)
+				delete(imgFailedAt, j.key)
+				putImageCacheLocked(j.key, decoded)
 				imgCacheMu.Unlock()
 			}
 		}()
@@ -685,7 +866,7 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	srcStr, _ := PropString(props, "src")
 	srcStr = strings.TrimSpace(srcStr)
-	maxSide := imageDecodeMaxSide(props)
+	maxSide := imageDecodeMaxSideWithDefault(props, opts.DefaultImageMaxSide)
 	slotKey := imageSlotKey(opts, st, props)
 	prevSlot, hasPrevSlot := lookupImageSlot(slotKey)
 
@@ -708,17 +889,28 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		var key string
 		var referer string
 		var extra map[string]string
+		var client *http.Client
+		var cacheDir string
+		accessOK := true
 		if isRemote {
 			referer = imageRequestReferer(srcStr, props)
 			extra = imageRequestHeaders(props)
-			key = imageCacheKey(srcStr, referer, maxSide)
+			var scope string
+			var authErr error
+			client, cacheDir, scope, authErr = resolveImageAccess(srcStr, props, opts)
+			if authErr != nil {
+				accessOK = false
+			}
+			key = imageCacheKeyScoped(scope, srcStr, referer, maxSide)
 		} else {
 			key = imageCacheKey(srcStr, "", maxSide)
 		}
-		if cached, ok := lookupImageCache(key); ok {
+		if !accessOK {
+			// Fail closed when authenticated image origin is not permitted.
+		} else if cached, ok := lookupImageCache(key); ok {
 			initial = cached
 			putImageSlot(slotKey, srcStr, initial)
-		} else if !isRemote || !opts.Offline || opts.ImageCacheDir != "" {
+		} else if !isRemote || !opts.Offline || cacheDir != "" {
 			var seed ui.ImageSource
 			if hasPrevSlot && prevSlot.img != nil {
 				seed = prevSlot.img
@@ -744,8 +936,6 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				ui.OnCleanup(func() { cancelImageWaiter(cleanupKey, cleanupW) })
 			}
 			if isRemote {
-				cacheDir := opts.ImageCacheDir
-				client := opts.ImageClient
 				offline := opts.Offline
 				initial = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
 					return loadRemoteOrDiskBarImage(ctx, client, cacheDir, srcStr, referer, extra, maxSide, offline)
@@ -780,6 +970,12 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		placeholder = th.Resolve(ph, colortheme.RoleSurface, st.pal, st.rawColor, placeholder)
 	}
 
+	zoomEnabled := propBool(props, "zoom", false) || propBool(props, "lightbox", false)
+	var zoomOpen *ui.Signal[bool]
+	if zoomEnabled && srcStr != "" {
+		zoomOpen = ui.NewSignal(false)
+	}
+
 	var boxAttrs []mygostyle.Attr
 	boxAttrs = append(boxAttrs, mygostyle.Overflow(mygostyle.Clip), mygostyle.Background(placeholder))
 	if rad, ok := PropFloatSlice(props, "radius"); ok && len(rad) > 0 {
@@ -795,7 +991,7 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if _, hasH := PropFloat(props, "height"); !hasH && !propBool(props, "fillHeight", false) && initial == nil && !seeded {
 		boxAttrs = append(boxAttrs, mygostyle.Height(36))
 	}
-	if n.OnClickID != "" {
+	if n.OnClickID != "" || zoomOpen != nil {
 		boxAttrs = append(boxAttrs, mygostyle.Cursor(mygostyle.CursorPointer))
 	}
 	if bw, ok := PropFloat(props, "borderWidth"); ok && bw > 0 {
@@ -852,6 +1048,16 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		root.OnClick(func() {
 			opts.fireAction(n.OnClickID)
 		})
+	} else if zoomOpen != nil {
+		root.OnClick(func() {
+			zoomOpen.Set(true)
+		})
+		item := galleryItem{
+			Src:     srcStr,
+			Caption: asPropStr(props["caption"]),
+			Title:   asPropStr(props["title"]),
+		}
+		renderGalleryLightbox(zoomOpen, []galleryItem{item}, ui.NewSignal(0), th, opts, st, props)
 	}
 }
 

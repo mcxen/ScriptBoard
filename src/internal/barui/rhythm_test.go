@@ -219,4 +219,26 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 	detailDark.Frame()
 	detailDark.Frame()
 	saveBarTestPNG(t, detailDark, "38-rhythm-detail-dark")
+
+	hydrationAction := ""
+	for _, action := range bar.CollectActions(inst.Snapshot()) {
+		if action.Type == "ListRow" && action.Text == "补水节奏" {
+			hydrationAction = action.ID
+			break
+		}
+	}
+	if hydrationAction == "" {
+		t.Fatalf("missing hydration guide action: %+v", bar.CollectActions(inst.Snapshot()))
+	}
+	if _, ok := inst.InvokeActionSync(hydrationAction, 3*time.Second); !ok {
+		t.Fatal("open hydration guide failed")
+	}
+	inst.SetAppearance("light", false)
+	if !inst.WaitIdle(5 * time.Second) {
+		t.Fatal("hydration guide WaitIdle timed out")
+	}
+	guideLight := renderDetail(false)
+	guideLight.Frame()
+	guideLight.Frame()
+	saveBarTestPNG(t, guideLight, "38-rhythm-guide-light")
 }

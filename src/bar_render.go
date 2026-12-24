@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"net/http"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -49,9 +50,32 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 		ImageClient:   a.client,
 		ImageCacheDir: a.barImageCacheDir(),
 		Offline:       a.set.Offline,
+		OnOpenURL: func(rawURL string) {
+			if safeURL(rawURL) {
+				go func(u string) { _ = mygo.Shell.OpenExternal(u) }(rawURL)
+			}
+		},
 	}
 	if prefix != "" {
+		if strings.HasPrefix(prefix, "barui:") {
+			rest := strings.TrimPrefix(prefix, "barui:")
+			if barID, _, ok := strings.Cut(rest, ":"); ok && barID != "" {
+				opts.AuthImageClient = func(rawURL, credID string) (*http.Client, string, error) {
+					return a.barAuthMediaClient(barID, rawURL, credID)
+				}
+			}
+		}
 		opts.ScrollState = func(key string) *ui.ScrollState { return a.scrollState(prefix + ":" + key) }
+		opts.SplitState = func(key string) *ui.Signal[float32] {
+			full := prefix + ":" + key
+			if a.barSplitStates == nil {
+				a.barSplitStates = map[string]*ui.Signal[float32]{}
+			}
+			if a.barSplitStates[full] == nil {
+				a.barSplitStates[full] = ui.NewSignal[float32](0)
+			}
+			return a.barSplitStates[full]
+		}
 		opts.ChartState = func(key string) *barui.ChartState {
 			full := prefix + ":" + key
 			if a.barChartStates == nil {
@@ -203,8 +227,33 @@ func (a *app) barRenderFlyoutWithBackdrop(snap bar.Snapshot, th barui.Theme, vie
 	size.Render(snap, th, opts)
 }
 
+func (a *app) barAuthMediaClient(id, rawURL, credID string) (*http.Client, string, error) {
+	sc, ok := a.store.Script(id)
+	if !ok || !sc.IsBar() {
+		return nil, "", nil
+	}
+	cacheDir := filepath.Join(bar.ComponentDataDir(a.dataDir, id), "media-cache")
+	if inst := a.barInsts[id]; inst != nil {
+		cl, err := inst.AuthMediaClient(rawURL, credID)
+		return cl, cacheDir, err
+	}
+	sp, err := a.barSpecOf(sc)
+	if err != nil {
+		return nil, "", err
+	}
+	jar, _ := a.componentCookieJar(id)
+	cl, err := bar.AuthMediaClient(sp, jar, a.credMgr, a.client, rawURL, credID)
+	return cl, cacheDir, err
+}
+
 func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {
 	barui.RenderNode(node, th, a.barRenderOptions(prefix, node, action))
+}
+
+func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {
+	opts := a.barRenderOptions(prefix, node, action)
+	opts.DefaultImageMaxSide = barui.DefaultDetailImageSide
+	barui.RenderNode(node, th, opts)
 }
 
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {

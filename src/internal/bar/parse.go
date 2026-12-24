@@ -37,6 +37,8 @@ type Spec struct {
 	BlurRadius        *float64    `json:"blurRadius,omitempty"`
 	Platforms         []string    `json:"platforms,omitempty"`
 	MenuOnly          bool        `json:"menuOnly,omitempty"`
+	Surfaces          []string    `json:"surfaces,omitempty"`
+	DetailLayout      string      `json:"detailLayout,omitempty"`
 	Permissions       []string    `json:"permissions,omitempty"`
 	CommandPerms      []string    `json:"commandPerms,omitempty"`
 	CookieDomains     []string    `json:"cookieDomains,omitempty"`
@@ -92,8 +94,11 @@ type xmlBar struct {
 	BlurRadius         string          `xml:"blur-radius,attr"`
 	BlurRadiusAlt      string          `xml:"blurRadius,attr"`
 	Platforms          string          `xml:"platforms,attr"`
-	MenuOnly        bool            `xml:"menu-only,attr"`
-	Permissions     *xmlPermissions `xml:"permissions"`
+	MenuOnly           bool            `xml:"menu-only,attr"`
+	Surfaces           string          `xml:"surfaces,attr"`
+	DetailLayout       string          `xml:"detail-layout,attr"`
+	DetailLayoutAlt    string          `xml:"detailLayout,attr"`
+	Permissions        *xmlPermissions `xml:"permissions"`
 	Credentials     *xmlCredentials `xml:"credentials"`
 	Inputs          *xmlInputs      `xml:"inputs"`
 	Script          xmlScript       `xml:"script"`
@@ -227,6 +232,18 @@ func Parse(source string) (Spec, error) {
 	if err != nil {
 		return Spec{}, err
 	}
+	surfaces, err := parseSurfaces(doc.Surfaces)
+	if err != nil {
+		return Spec{}, err
+	}
+	detailLayoutRaw := strings.TrimSpace(doc.DetailLayout)
+	if detailLayoutRaw == "" {
+		detailLayoutRaw = strings.TrimSpace(doc.DetailLayoutAlt)
+	}
+	detailLayout, err := parseDetailLayout(detailLayoutRaw)
+	if err != nil {
+		return Spec{}, err
+	}
 	opacity, err := parseOptionalBoundedFloat(doc.Opacity, "opacity", 0, 1)
 	if err != nil {
 		return Spec{}, err
@@ -261,6 +278,8 @@ func Parse(source string) (Spec, error) {
 		BlurRadius:      blurRadius,
 		Platforms:       platforms,
 		MenuOnly:        doc.MenuOnly,
+		Surfaces:        surfaces,
+		DetailLayout:    detailLayout,
 		Script:          script,
 	}
 	if doc.Script.APIs != "" {
@@ -493,6 +512,59 @@ func parsePlatforms(raw string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func parseSurfaces(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, value := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n'
+	}) {
+		value = strings.ToLower(strings.TrimSpace(value))
+		switch value {
+		case "card", "panel", "detail":
+			if !seen[value] {
+				seen[value] = true
+				out = append(out, value)
+			}
+		default:
+			return nil, fmt.Errorf("invalid .bar surfaces %q (supported: card, panel, detail)", raw)
+		}
+	}
+	return out, nil
+}
+
+func parseDetailLayout(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return "", nil
+	case "split", "full", "centered":
+		return v, nil
+	default:
+		return "", fmt.Errorf("invalid .bar detail-layout %q (supported: split, full, centered)", raw)
+	}
+}
+
+// DeclaresSurface reports whether sp explicitly lists name ("card", "panel",
+// or "detail") in its surfaces attribute.
+func (sp Spec) DeclaresSurface(name string) bool {
+	target := strings.ToLower(strings.TrimSpace(name))
+	for _, s := range sp.Surfaces {
+		if strings.EqualFold(s, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasDeclaredDetail reports whether sp statically advertises a custom detail
+// view via surfaces="...,detail" or detail-layout.
+func (sp Spec) HasDeclaredDetail() bool {
+	return sp.DeclaresSurface("detail") || strings.TrimSpace(sp.DetailLayout) != ""
 }
 
 // RefreshDuration parses spec.Refresh (e.g. "15m", "30s", "1h"), defaulting to 15m

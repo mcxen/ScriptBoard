@@ -20,20 +20,24 @@ import (
 
 // PreviewOptions configures headless PNG rendering of a .bar Snapshot.
 type PreviewOptions struct {
-	Dark             bool
-	Vibrancy         bool
-	Width            int
-	Height           int
-	Scale            float32
-	Material         string
-	PanelOpacity     *float64
-	BackgroundTint   string
-	BlurRadius       *float64
-	LoadingText      string
-	IconLookup       func(name string) *ui.SVG
-	ImageClient      *http.Client
-	ImageCacheDir    string
-	LoadRemoteImages bool
+	Dark                bool
+	Vibrancy            bool
+	Surface             string // "panel" (default), "card", or "detail"
+	Spec                bar.Spec
+	Width               int
+	Height              int
+	Scale               float32
+	Material            string
+	PanelOpacity        *float64
+	BackgroundTint      string
+	BlurRadius          *float64
+	LoadingText         string
+	IconLookup          func(name string) *ui.SVG
+	ImageClient         *http.Client
+	ImageCacheDir       string
+	AuthImageClient     func(rawURL, credID string) (*http.Client, string, error)
+	DefaultImageMaxSide int
+	LoadRemoteImages    bool
 }
 
 // PreviewResult contains the PNG bytes and layout measurements from
@@ -123,6 +127,10 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	previewMu.Lock()
 	defer previewMu.Unlock()
 
+	if opts.Surface == "detail" {
+		return renderDetailPreviewLocked(snap, opts)
+	}
+
 	size := PanelSizing(snap)
 	panelW := opts.Width
 	if panelW <= 0 {
@@ -161,9 +169,24 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	}
 
 	th := ThemeFor(opts.Dark, opts.Vibrancy)
-	if (opts.LoadRemoteImages || opts.ImageClient != nil) && snap.Panel != nil {
+	renderOpts := RenderOptions{
+		Width:               float32(panelW),
+		Material:            opts.Material,
+		PanelOpacity:        opts.PanelOpacity,
+		BackgroundTint:      opts.BackgroundTint,
+		BlurRadius:          opts.BlurRadius,
+		LoadingText:         opts.LoadingText,
+		IconLookup:          opts.IconLookup,
+		ImageClient:         opts.ImageClient,
+		ImageCacheDir:       opts.ImageCacheDir,
+		AuthImageClient:     opts.AuthImageClient,
+		DefaultImageMaxSide: opts.DefaultImageMaxSide,
+		DisableLiveMedia:    true,
+		Offline:             !opts.LoadRemoteImages && opts.ImageClient == nil && opts.AuthImageClient == nil,
+	}
+	if (opts.LoadRemoteImages || opts.ImageClient != nil || opts.AuthImageClient != nil) && snap.Panel != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), barImageTimeout)
-		PreloadImages(ctx, snap.Panel, opts.ImageClient, opts.ImageCacheDir)
+		PreloadImagesWithOptions(ctx, snap.Panel, renderOpts)
 		cancel()
 	}
 	stageBG := s.Hex("#EAEFF6")
@@ -175,18 +198,7 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 	view := func() {
 		ui.Current().DisableAnimations()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
-			card := size.Render(snap, th, RenderOptions{
-				Width:          float32(panelW),
-				Material:       opts.Material,
-				PanelOpacity:   opts.PanelOpacity,
-				BackgroundTint: opts.BackgroundTint,
-				BlurRadius:     opts.BlurRadius,
-				LoadingText:    opts.LoadingText,
-				IconLookup:     opts.IconLookup,
-				ImageClient:    opts.ImageClient,
-				ImageCacheDir:  opts.ImageCacheDir,
-				Offline:        !opts.LoadRemoteImages && opts.ImageClient == nil,
-			})
+			card := size.Render(snap, th, renderOpts)
 			if size.DynamicHeight {
 				panelSize = card.Size()
 			}
@@ -230,6 +242,139 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 		Width:          panelW,
 		Height:         logicalH,
 		MeasuredHeight: measuredLogicalH,
+		PixelWidth:     b.Dx(),
+		PixelHeight:    b.Dy(),
+		Scale:          scale,
+		Texts:          tt.Texts(),
+	}, nil
+}
+
+func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error) {
+	ds := DetailSizing(snap, opts.Spec)
+	width := opts.Width
+	if width <= 0 {
+		width = int(math.Ceil(float64(ds.Width)))
+	}
+	if width < 320 {
+		width = 320
+	} else if width > 1440 {
+		width = 1440
+	}
+	height := opts.Height
+	if height <= 0 {
+		height = int(math.Ceil(float64(ds.Height)))
+	}
+	if height < 240 {
+		height = 240
+	} else if height > 1080 {
+		height = 1080
+	}
+	scale := opts.Scale
+	if scale <= 0 {
+		scale = 2
+	} else if scale > 3 {
+		scale = 3
+	}
+	th := ThemeFor(opts.Dark, false)
+	canvasBG := s.Hex("#F5F4F0")
+	if opts.Dark {
+		canvasBG = s.Hex("#131314")
+	}
+	defaultMaxSide := opts.DefaultImageMaxSide
+	if defaultMaxSide <= 0 {
+		defaultMaxSide = DefaultDetailImageSide
+	}
+	renderOpts := RenderOptions{
+		Width:               float32(width),
+		IconLookup:          opts.IconLookup,
+		ImageClient:         opts.ImageClient,
+		ImageCacheDir:       opts.ImageCacheDir,
+		AuthImageClient:     opts.AuthImageClient,
+		DefaultImageMaxSide: defaultMaxSide,
+		DisableLiveMedia:    true,
+		Offline:             !opts.LoadRemoteImages && opts.ImageClient == nil && opts.AuthImageClient == nil,
+	}
+	target := snap.Detail
+	if target == nil {
+		if snap.Panel != nil {
+			target = snap.Panel
+		} else {
+			target = snap.Card
+		}
+	}
+	if (opts.LoadRemoteImages || opts.ImageClient != nil || opts.AuthImageClient != nil) && target != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), barImageTimeout)
+		PreloadImagesWithOptions(ctx, target, renderOpts)
+		cancel()
+	}
+
+	view := func() {
+		ui.Current().DisableAnimations()
+		ui.Themed(barUITheme(th)).Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Background(canvasBG),
+		).Children(func() {
+			if target == nil {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text("No detail view").Style(s.FontSize(13), s.TextColor(th.TextMuted))
+				})
+				return
+			}
+			if snap.Detail != nil {
+				switch ds.Layout {
+				case "split", "full":
+					RenderNode(snap.Detail, th, renderOpts)
+				default:
+					maxW := ds.MaxWidth
+					if maxW <= 0 {
+						maxW = DefaultDetailMaxWidth
+					}
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(20)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW)).Children(func() {
+								RenderNode(snap.Detail, th, renderOpts)
+							})
+						})
+					})
+				}
+				return
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(20), s.Gap(10)).Children(func() {
+				ui.Text("Panel fallback preview").Style(s.FontSize(12), s.TextColor(th.TextMuted))
+				RenderPanel(snap, th, RenderOptions{
+					Width:               360,
+					IconLookup:          opts.IconLookup,
+					ImageClient:         opts.ImageClient,
+					ImageCacheDir:       opts.ImageCacheDir,
+					AuthImageClient:     opts.AuthImageClient,
+					DefaultImageMaxSide: defaultMaxSide,
+					DisableLiveMedia:    true,
+					Offline:             renderOpts.Offline,
+				})
+			})
+		})
+	}
+
+	tt := ui.NewTester(view, float32(width), float32(height))
+	tt.SetDark(opts.Dark)
+	tt.SetScale(scale)
+	tt.Frame()
+	tt.Frame()
+	img := tt.Image()
+	if img == nil {
+		return PreviewResult{}, fmt.Errorf("failed to render detail preview image")
+	}
+	b := img.Bounds()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return PreviewResult{}, err
+	}
+	return PreviewResult{
+		PNG:            buf.Bytes(),
+		Width:          width,
+		Height:         height,
+		MeasuredHeight: height,
 		PixelWidth:     b.Dx(),
 		PixelHeight:    b.Dy(),
 		Scale:          scale,

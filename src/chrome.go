@@ -192,6 +192,11 @@ func toolbarIconBtn(key, iconName, tip string, danger, active bool) ui.Element {
 func (a *app) editorTopBarActions(p palette) {
 	c := ui.Current()
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+		if saved, ok := a.store.Script(a.draft.ID); ok && !a.draftDirty() && a.hasDataDetail(saved) {
+			topBarSVGIconBtn("tb-data:"+saved.ID, lucideDatabase(), tr("数据详情"), false, false).OnClick(func() {
+				a.openDataDetail(saved.ID)
+			})
+		}
 		switch {
 		case a.draft.IsTable():
 			a.editorTopBarDeleteBtn(p)
@@ -206,6 +211,9 @@ func (a *app) editorTopBarActions(p palette) {
 				a.bump()
 			})
 		case a.draft.IsBar():
+			if saved, ok := a.store.Script(a.draft.ID); ok && !a.draftDirty() {
+				a.detailEntryButton("tb-bar-detail", saved)
+			}
 			toolbarIconBtn("tb-bar-ref:"+a.draft.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
 				a.refreshBar(a.draft.ID)
 				a.bump()

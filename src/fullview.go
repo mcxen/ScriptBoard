@@ -29,6 +29,8 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 		id       string
 		fullMode int
 		missing  bool
+		pure     bool
+		bar      bool
 	}
 	ui.DynamicOn(func() fullShellKey {
 		a.trackUI()
@@ -39,8 +41,10 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 		}
 		sc, ok := a.store.Script(id)
 		fm := 0
+		pure := false
 		if ok {
 			fm = a.fullModeOf(sc.ID)
+			_, _, pure = a.scriptDataCap(sc)
 		}
 		return fullShellKey{
 			skin:     skinSig.Get(),
@@ -50,6 +54,8 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 			id:       id,
 			fullMode: fm,
 			missing:  !ok,
+			pure:     pure,
+			bar:      sc.IsBar(),
 		}
 	}, func(k fullShellKey) {
 		if k.missing {
@@ -61,7 +67,11 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 			})
 			return
 		}
-		if sc, ok := a.store.Script(id); ok && sc.IsBar() {
+		if k.pure {
+			a.dataDetailPage(id, k.compact)
+			return
+		}
+		if k.bar {
 			a.barFullDetailView(id, k.compact)
 			return
 		}
@@ -119,6 +129,7 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 							sub = fmt.Sprintf(tr("共 %d 张"), len(shown))
 						}
 						subheader(a, tr(sc.Name), sub, func() {
+							a.dataDetailButton(sc)
 							if cal {
 								actionIcon(icon("pencil-line"), tr("编辑"), false).OnClick(func() {
 									a.router.Push("/edit/" + sc.ID)
@@ -179,14 +190,11 @@ func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, ch
 	if compSpec.Capabilities.Plot && rawChart != nil && len(rawChart.Series) >= 2 {
 		viewRes.Chart = a.filterVisibleSeries(sc.ID, rawChart)
 	}
-	cal := isCalendar(st.res.Chart)
 	_, hasPB := progressBarOf(viewRes)
 	shown := shownImages(st.res.Images)
 	gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
 	plot := !hasPB && compSpec.Capabilities.Plot
-	viewMode := a.fullModeOf(sc.ID)
-	extractedTable := engine.ExtractTable(st.res, curLang())
-	canTableMode := !cal && !isTableWidget(st.res.Chart) && extractedTable != nil
+	viewMode, extractedTable := a.resultDetailMode(sc.ID, st)
 	// Keep selection synchronized with pinned index when pointer is outside.
 	if plot && viewMode == 0 && *pinned >= 0 {
 		if n := count(viewRes.Chart); *pinned >= n {
@@ -216,12 +224,8 @@ func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, ch
 
 	// Data view mode switcher: Visual | Data Table | Raw Data Inspector.
 	// On desktop /full/{id}, the fused top bar renders this control instead.
-	if showModeBar && (!gallery || viewMode > 0) {
-		a.fullViewModeBar(sc.ID, canTableMode, compact)
-	}
-	viewMode = a.fullModeOf(sc.ID)
-	if !canTableMode && viewMode == 1 {
-		viewMode = 0
+	if showModeBar {
+		a.fullViewModeBar(sc.ID, viewMode, extractedTable != nil, false)
 	}
 
 	if viewMode == 1 && extractedTable != nil {
@@ -833,9 +837,23 @@ func (a *app) interactiveLegendRow(id string, ch *engine.Chart) {
 	})
 }
 
-// fullViewModeBar lets the user inspect any script as Visual, Data Table, or Raw Data.
-func (a *app) fullViewModeBar(id string, hasTable, compact bool) {
+func (a *app) resultDetailMode(id string, st *runState) (int, *engine.TableSpec) {
+	if st.loading || st.err != nil || isCalendar(st.res.Chart) {
+		return 0, nil
+	}
+	var table *engine.TableSpec
+	if !isTableWidget(st.res.Chart) {
+		table = engine.ExtractTable(st.res, curLang())
+	}
 	mode := a.fullModeOf(id)
+	if mode == 1 && table == nil {
+		delete(a.fullModes, id)
+		mode = 0
+	}
+	return mode, table
+}
+
+func (a *app) fullViewModeBar(id string, mode int, hasTable, top bool) {
 	labels := []string{tr("可视化")}
 	modes := []int{0}
 	if hasTable {
@@ -850,11 +868,16 @@ func (a *app) fullViewModeBar(id string, hasTable, compact bool) {
 			cur = i
 		}
 	}
+	change := func() {
+		a.setFullMode(id, modes[cur])
+		a.bump()
+	}
+	if top {
+		paperSegmented(&cur, change, labels...)
+		return
+	}
 	ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
-		choose(&cur, func() {
-			a.setFullMode(id, modes[cur])
-			a.bump()
-		}, labels...)
+		choose(&cur, change, labels...)
 	})
 }
 

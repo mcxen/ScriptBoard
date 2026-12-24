@@ -180,44 +180,100 @@ func (a *app) setActiveFabricOp(id, op string) {
 		a.fabricStageOp = map[string]string{}
 	}
 	a.fabricStageOp[id] = op
-	if a.fabricStageExpanded != nil {
-		a.fabricStageExpanded[id] = -1
-	}
 	a.bump()
 }
 
-func (a *app) fabricStageViewOf(id string, opSpec fabric.OperationSpec) int {
-	if a.fabricStageView != nil {
-		if v, ok := a.fabricStageView[id]; ok && v >= 0 && v <= 2 {
-			return v
-		}
+type fabricBrowseKey struct {
+	script, component, operation string
+}
+
+type fabricBrowseState struct {
+	filter, trace        string
+	fetchedAt            time.Time
+	mode, expanded, page int
+}
+
+func (a *app) browseOperation(key fabricBrowseKey, snap fabric.OperationSnapshot) *fabricBrowseState {
+	if a.fabricBrowse == nil {
+		a.fabricBrowse = make(map[fabricBrowseKey]*fabricBrowseState)
 	}
-	if opSpec.Inspect != nil {
-		switch strings.ToLower(strings.TrimSpace(opSpec.Inspect.DefaultView)) {
+	state := a.fabricBrowse[key]
+	if state == nil {
+		state = &fabricBrowseState{mode: -1, expanded: -1}
+		a.fabricBrowse[key] = state
+	}
+	if state.trace != snap.TraceID || !state.fetchedAt.Equal(snap.FetchedAt) {
+		state.trace, state.fetchedAt = snap.TraceID, snap.FetchedAt
+		state.expanded, state.page = -1, 0
+	}
+	return state
+}
+
+func (state *fabricBrowseState) viewMode(view fabric.InspectView) int {
+	mode := state.mode
+	if mode < 0 {
+		mode = 0
+		switch view.DefaultView {
 		case "table":
-			return 1
+			mode = 1
 		case "json":
-			return 2
+			mode = 2
 		}
 	}
-	return 0
+	if view.TotalItems == 0 && len(view.Columns) == 0 {
+		return 2
+	}
+	if mode == 1 && len(view.Columns) == 0 {
+		return 0
+	}
+	return mode
 }
 
-func (a *app) setFabricStageView(id string, v int) {
-	if a.fabricStageView == nil {
-		a.fabricStageView = map[string]int{}
-	}
-	a.fabricStageView[id] = v
+func (a *app) changeFabricPage(state *fabricBrowseState, page int) {
+	state.page, state.expanded = page, -1
 	a.bump()
 }
 
-func (a *app) fabricStageFilterPtr(id string) *string {
-	if a.fabricStageFilter == nil {
-		a.fabricStageFilter = map[string]string{}
+func (a *app) fabricPageRange(state *fabricBrowseState, total int) (int, int) {
+	const pageSize = 60
+	if total <= pageSize {
+		return 0, total
 	}
-	// Caller passes a local copy bound on change; helper reads/writes map cleanly.
-	v := a.fabricStageFilter[id]
-	return &v
+	start := min(state.page, (total-1)/pageSize) * pageSize
+	end := min(start+pageSize, total)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(6, 12)).Children(func() {
+		if start > 0 {
+			btn(tr("上一页")).OnClick(func() { a.changeFabricPage(state, start/pageSize-1) })
+		}
+		ui.Textf("%d–%d / %d", start+1, end, total).Style(s.FontSize(fsSmall), s.FontFeatures("tnum"), s.TextColor(pal().muted))
+		if end < total {
+			btn(tr("下一页")).OnClick(func() { a.changeFabricPage(state, start/pageSize+1) })
+		}
+	})
+	return start, end
+}
+
+func (a *app) toggleFabricRow(state *fabricBrowseState, index int) {
+	if state.expanded == index {
+		state.expanded = -1
+	} else {
+		state.expanded = index
+	}
+	a.bump()
+}
+
+func fabricRowDetail(item fabric.EvaluatedItem) {
+	p := pal()
+	fields := item.DetailFields()
+	ui.Column().Style(s.Width(s.Fill), s.Padding(6, 10, 10, 10), s.Gap(6)).Children(func() {
+		if len(fields) == 0 {
+			ui.Text(item.RawJSON).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
+			return
+		}
+		for _, field := range fields {
+			recordDetailField(p, field.Name, field.Value)
+		}
+	})
 }
 
 func (a *app) isFabricOpBusy(compID, opName string) bool {
@@ -459,7 +515,7 @@ func stageIconBtn(key string, svg *ui.SVG, iconName, tip string, active bool) ui
 }
 
 // fabricViewSwitcher renders the quiet 3-icon view selector (Items | Table | JSON).
-func (a *app) fabricViewSwitcher(p palette, scID string, curView int) {
+func (a *app) fabricViewSwitcher(p palette, scID string, state *fabricBrowseState, curView int, hasTable bool) {
 	items := []struct {
 		idx int
 		svg *ui.SVG
@@ -474,6 +530,9 @@ func (a *app) fabricViewSwitcher(p palette, scID string, curView int) {
 		Children(func() {
 			for _, it := range items {
 				it := it
+				if it.idx == 1 && !hasTable {
+					continue
+				}
 				sel := curView == it.idx
 				attrs := []s.Attr{
 					s.Width(24), s.Height(22), s.Radius(8),
@@ -491,7 +550,8 @@ func (a *app) fabricViewSwitcher(p palette, scID string, curView int) {
 					Children(func() {
 						ui.Icon(it.svg).Style(s.FontSize(12.5), s.TextColor(fg))
 					}).OnClick(func() {
-					a.setFabricStageView(scID, it.idx)
+					state.mode = it.idx
+					a.bump()
 				})
 			}
 		})
@@ -502,6 +562,10 @@ func (a *app) fabricViewSwitcher(p palette, scID string, curView int) {
 // It prioritizes low visual burden: flat hairline bands, tnum metrics, instant
 // local cache filtering, and a compact bottom icon action bar.
 func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl, compact bool) {
+	a.fabricStage(p, sc, decl, compact, false)
+}
+
+func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, compact, detail bool) {
 	if decl == nil || len(decl.Operations) == 0 {
 		return
 	}
@@ -510,25 +574,24 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 	ops := orderedDataOps(decl)
 	opName := a.activeFabricOp(sc, decl)
 	opSpec := decl.Operations[opName]
-	viewMode := a.fabricStageViewOf(sc.ID, opSpec)
 	busy := a.isFabricOpBusy(compID, opName)
 
 	svc := a.ensureFabricService()
 	snap, hasSnap := svc.PeekOperation(compID, opName)
-	var filterQ string
-	if a.fabricStageFilter != nil {
-		filterQ = a.fabricStageFilter[sc.ID]
-	}
+	state := a.browseOperation(fabricBrowseKey{sc.ID, compID, opName}, snap)
+	filterQ := state.filter
+	view := fabric.BuildInspectView(opSpec.Inspect, snap.Data, filterQ, a.now())
+	viewMode := state.viewMode(view)
 
 	stageAttrs := []s.Attr{
 		s.Width(s.Fill), s.Background(p.card), s.Radius(14),
 		s.BorderWidth(1), s.BorderColor(p.hairline),
 	}
-	if !compact {
+	if !compact && !detail {
 		stageAttrs = append(stageAttrs, s.Grow(1), s.MinHeight(460))
 	}
 
-	ui.Column().Key("fab-stage:"+sc.ID).Style(stageAttrs...).Children(func() {
+	ui.Column().Key("fab-stage:" + sc.ID).Style(stageAttrs...).Children(func() {
 		// Compose compact freshness status & full hover tooltip so status lives
 		// cleanly inside the header without a heavy grey sub-banner.
 		dotCol := p.faint.Alpha(0.5)
@@ -606,7 +669,7 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 					} else {
 						attrs = append(attrs, s.Hover(s.Background(p.hover)))
 					}
-					ui.ButtonBase().Key("fab-op:"+sc.ID+":"+name).Style(attrs...).Label(name).Children(func() {
+					ui.ButtonBase().Key("fab-op:" + sc.ID + ":" + name).Style(attrs...).Label(name).Children(func() {
 						ui.Text(name).Style(s.FontSize(12.5), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
 					}).OnClick(func() {
 						a.setActiveFabricOp(sc.ID, name)
@@ -621,10 +684,15 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 					)
 				})
 			})
-			a.fabricViewSwitcher(p, sc.ID, viewMode)
+			if view.TotalItems > 0 || len(view.Columns) > 0 {
+				a.fabricViewSwitcher(p, sc.ID, state, viewMode, len(view.Columns) > 0)
+			}
 		})
 
 		// Band 2: Scrollable Editorial Canvas (KPI band + borderless filter header + aligned rows).
+		if detail {
+			a.operationDetailHeader(sc, compID, opName, opSpec, snap, busy)
+		}
 		renderBody := func() {
 			if hasSnap && snap.Error != nil {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(20, 22), s.Gap(6)).Children(func() {
@@ -633,10 +701,20 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 				})
 				return
 			}
-			if !hasSnap || snap.Data == nil {
+			if hasSnap && snap.Data == nil {
+				ui.Text(tr("暂无数据")).Style(s.Padding(16), s.TextColor(p.muted))
+				return
+			}
+			if !hasSnap {
 				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(44, 24), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
 					ui.Icon(lucideDatabase()).Style(s.FontSize(22), s.TextColor(p.faint))
 					ui.Text(tr("尚无缓存数据")).Style(s.FontSize(fsBody), s.FontWeight(550), s.TextColor(p.text))
+					if detail {
+						if !opSpec.IsWrite() && !busy {
+							hint(tr("点击「运行并缓存」获取当前操作的数据。"))
+						}
+						return
+					}
 					ui.Text(tr("运行当前操作后，数据将缓存在本地，可直接在此筛选条目或通过网关输出。")).
 						Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Align(s.Center), s.MaxWidth(340), s.Wrap(true), s.LineHeight(1.45))
 					btn(tr("运行并缓存")).Key("fab-empty-run:" + sc.ID).OnClick(func() {
@@ -645,8 +723,6 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 				})
 				return
 			}
-
-			view := fabric.BuildInspectView(opSpec.Inspect, snap.Data, filterQ, a.now())
 
 			// 2a. Airy Swiss Editorial KPI Band (open rhythm, no boxy vertical gridlines).
 			if len(view.Metrics) > 0 {
@@ -693,7 +769,6 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 					if !compact {
 						ui.Spacer()
 					}
-					fVal := filterQ
 					wrapStyle := []s.Attr{s.Align(s.Center), s.Gap(4)}
 					inStyle := []s.Attr{s.Width(210), s.MinWidth(130)}
 					if compact {
@@ -701,17 +776,13 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 						inStyle = []s.Attr{s.Grow(1), s.MinWidth(0)}
 					}
 					ui.Row().Style(wrapStyle...).Children(func() {
-						textInput(&fVal, tr("筛选缓存条目…"), func() {
-							if a.fabricStageFilter == nil {
-								a.fabricStageFilter = map[string]string{}
-							}
-							a.fabricStageFilter[sc.ID] = fVal
-							a.bump()
-						}).Key("fab-filter:" + sc.ID).Style(inStyle...)
+						textInput(&state.filter, tr("筛选缓存条目…"), func() {
+							a.changeFabricPage(state, 0)
+						}).Key("fab-filter:" + sc.ID + ":" + opName).Style(inStyle...)
 						if filterQ != "" {
 							stageIconBtn("fab-filter-clr:"+sc.ID, nil, "x", tr("清空筛选"), false).OnClick(func() {
-								a.fabricStageFilter[sc.ID] = ""
-								a.bump()
+								state.filter = ""
+								a.changeFabricPage(state, 0)
 							})
 						}
 					})
@@ -722,16 +793,21 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 			switch viewMode {
 			case 2: // Raw JSON
 				ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20)).Children(func() {
-					ui.Text(view.RawJSON).Style(s.Font("monospace"), s.FontSize(11.5), s.TextColor(p.text), s.Wrap(true), s.LineHeight(1.45))
+					ui.Text(view.RawJSON).Style(s.Font("monospace"), s.FontFeatures("tnum"), s.FontSize(11.5), s.TextColor(p.text), s.Wrap(true), s.LineHeight(1.45))
 				})
 
 			case 1: // Table
 				if len(view.Columns) == 0 || len(view.Rows) == 0 {
 					ui.Column().Style(s.Width(s.Fill), s.Padding(28, 20), s.Align(s.Center)).Children(func() {
-						ui.Text(tr("没有匹配的表格记录")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+						message := tr("暂无数据")
+						if view.TotalItems > 0 {
+							message = tr("没有匹配的表格记录")
+						}
+						ui.Text(message).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
 					})
 					return
 				}
+				start, limit := a.fabricPageRange(state, len(view.Rows))
 				ui.Column().Style(s.Width(s.Fill), s.Padding(4, 12, 12, 12)).Children(func() {
 					ui.Row().Style(
 						s.Width(s.Fill), s.Padding(7, 10), s.Gap(10),
@@ -740,24 +816,37 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 						for _, col := range view.Columns {
 							ui.Text(col).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(p.muted), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						}
+						ui.Box().Style(s.Width(11.5), s.NoShrink(true))
 					})
-					limit := min(len(view.Rows), 60)
-					for idx := 0; idx < limit; idx++ {
+					for idx := start; idx < limit; idx++ {
 						row := view.Rows[idx]
-						ui.Row().Key(fmt.Sprintf("fab-tr:%s:%d", sc.ID, idx)).Style(
+						ui.ButtonBase().Key(fmt.Sprintf("fab-tr:%s:%d", sc.ID, idx)).Label(view.Items[idx].Title).Style(
 							s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Radius(8),
-							s.Hover(s.Background(p.hover)),
+							s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 						).Children(func() {
 							for _, cell := range row {
 								ui.Text(cell).Style(s.FontSize(fsSmall), s.FontFeatures("tnum"), s.TextColor(p.text), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 							}
+							deg := float32(0)
+							if state.expanded == idx {
+								deg = 90
+							}
+							ui.Icon(icon("chevron-right")).Style(s.FontSize(11.5), s.TextColor(p.faint), s.Rotate(deg), s.NoShrink(true))
+						}).OnClick(func() {
+							a.toggleFabricRow(state, idx)
 						})
+						if state.expanded == idx {
+							fabricRowDetail(view.Items[idx])
+						}
 					}
 				})
 
 			default: // Items list — inset rounded rows with aligned value & badge columns
 				if len(view.Items) == 0 {
 					msg := tr("当前返回为对象结构，可切换至 JSON 视图查看完整内容")
+					if opSpec.Inspect != nil && opSpec.Inspect.Items != nil {
+						msg = tr("暂无数据")
+					}
 					if view.TotalItems > 0 && filterQ != "" {
 						msg = tr("没有匹配的缓存条目")
 					}
@@ -766,12 +855,6 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 					})
 					return
 				}
-				expandedIdx := -1
-				if a.fabricStageExpanded != nil {
-					if v, ok := a.fabricStageExpanded[sc.ID]; ok {
-						expandedIdx = v
-					}
-				}
 				hasAnyBadge := false
 				for _, it := range view.Items {
 					if it.Badge != "" {
@@ -779,14 +862,13 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 						break
 					}
 				}
-				limit := min(len(view.Items), 60)
+				start, limit := a.fabricPageRange(state, len(view.Items))
 				ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 12, 10), s.Gap(2)).Children(func() {
-					for idx := 0; idx < limit; idx++ {
-						idx := idx
+					for idx := start; idx < limit; idx++ {
 						it := view.Items[idx]
-						expanded := expandedIdx == idx
+						expanded := state.expanded == idx
 						ui.Column().Key(fmt.Sprintf("fab-row:%s:%d", sc.ID, idx)).Style(s.Width(s.Fill)).Children(func() {
-							if idx > 0 {
+							if idx > start {
 								ui.Box().Style(s.Width(s.Fill), s.Padding(0, 10)).Children(func() {
 									ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline.Alpha(0.65)))
 								})
@@ -832,41 +914,18 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 								}
 								ui.Icon(icon("chevron-right")).Style(s.FontSize(11.5), s.TextColor(p.faint), s.Rotate(deg), s.NoShrink(true))
 							}).OnClick(func() {
-								if a.fabricStageExpanded == nil {
-									a.fabricStageExpanded = map[string]int{}
-								}
-								if expanded {
-									a.fabricStageExpanded[sc.ID] = -1
-								} else {
-									a.fabricStageExpanded[sc.ID] = idx
-								}
-								a.bump()
+								a.toggleFabricRow(state, idx)
 							})
 							if expanded && it.RawJSON != "" {
-								ui.Column().Style(
-									s.Width(s.Fill), s.Padding(4, 10, 10, 10),
-								).Children(func() {
-									ui.Column().Style(
-										s.Width(s.Fill), s.Padding(10, 12), s.Radius(9),
-										s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline),
-									).Children(func() {
-										ui.Text(it.RawJSON).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(p.muted), s.Wrap(true), s.LineHeight(1.45))
-									})
-								})
+								fabricRowDetail(it)
 							}
-						})
-					}
-					if len(view.Items) > limit {
-						ui.Row().Style(s.Width(s.Fill), s.Padding(10, 10), s.Justify(s.Center)).Children(func() {
-							ui.Text(fmt.Sprintf(tr("仅显示前 %d / %d 条，请使用上方搜索缩小范围"), limit, len(view.Items))).
-								Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
 						})
 					}
 				})
 			}
 		}
 
-		if compact {
+		if compact || detail {
 			ui.Column().Style(s.Width(s.Fill), s.MinHeight(180)).Children(renderBody)
 		} else {
 			ui.ScrollView().TrackScroll(a.scrollState("fab:stage:"+sc.ID+":"+opName)).
@@ -874,6 +933,10 @@ func (a *app) fabricDataStage(p palette, sc store.Script, decl *fabric.DataDecl,
 				Children(func() {
 					ui.Column().Style(s.Width(s.Fill)).Children(renderBody)
 				})
+		}
+
+		if detail {
+			return
 		}
 
 		// Band 3: Quiet Pinned Bottom Action Bar — endpoint summary + crisp icon buttons.

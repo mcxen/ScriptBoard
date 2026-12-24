@@ -346,7 +346,7 @@ func dedupeFullSubtitle(title, rawName, sub string) string {
 // --- Scene 2: Full Component View ("/full/{id}") ---
 
 func (a *app) topBarFullScene(p palette, path string) {
-	id := strings.TrimPrefix(path, "/full/")
+	id, dataPage := strings.CutSuffix(strings.TrimPrefix(path, "/full/"), "/data")
 	sc, ok := a.store.Script(id)
 	if !ok {
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -354,6 +354,10 @@ func (a *app) topBarFullScene(p palette, path string) {
 			ui.Text(id).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 			ui.Spacer()
 		})
+		return
+	}
+	if _, _, pure := a.scriptDataCap(sc); dataPage || pure {
+		a.dataDetailTopBar(p, sc)
 		return
 	}
 	if sc.IsBar() {
@@ -369,6 +373,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 			ui.Spacer()
 		})
 		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			a.dataDetailButton(sc)
 			toolbarIconBtn("full-bar-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 				a.refreshBar(sc.ID)
 			})
@@ -396,9 +401,7 @@ func (a *app) topBarFullScene(p palette, path string) {
 	shown := shownImages(st.res.Images)
 	gallery := len(shown) > 0 && !hasPB && st.res.Chart == nil
 	plot := !hasPB && compSpec.Capabilities.Plot
-	viewMode := a.fullModeOf(sc.ID)
-	extractedTable := engine.ExtractTable(st.res, curLang())
-	canTableMode := !cal && !isTableWidget(st.res.Chart) && extractedTable != nil
+	viewMode, extractedTable := a.resultDetailMode(sc.ID, st)
 
 	title := a.scriptDisplayName(sc)
 	icName := firstNonEmpty(st.res.Icon, meta.Icon)
@@ -490,25 +493,9 @@ func (a *app) topBarFullScene(p palette, path string) {
 	})
 
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		if !cal && (!gallery || viewMode > 0) && st.err == nil && !st.loading {
-			labels := []string{tr("可视化")}
-			modes := []int{0}
-			if canTableMode {
-				labels = append(labels, tr("数据表"))
-				modes = append(modes, 1)
-			}
-			labels = append(labels, tr("原始数据"))
-			modes = append(modes, 2)
-			cur := 0
-			for i, m := range modes {
-				if m == viewMode {
-					cur = i
-				}
-			}
-			paperSegmented(&cur, func() {
-				a.setFullMode(sc.ID, modes[cur])
-				a.bump()
-			}, labels...)
+		a.dataDetailButton(sc)
+		if !cal && st.err == nil && !st.loading {
+			a.fullViewModeBar(sc.ID, viewMode, extractedTable != nil, true)
 			topBarDivider(p)
 		}
 		if !cal {
@@ -688,6 +675,7 @@ func (a *app) topBarBarScene(p palette, _ string) {
 			}
 
 			if inDataMode {
+				a.dataDetailButton(sc)
 				compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
 				opName := a.activeFabricOp(sc, decl)
 				busy := a.isFabricOpBusy(compID, opName)
@@ -720,6 +708,7 @@ func (a *app) topBarBarScene(p palette, _ string) {
 							a.bump()
 						})
 					}
+					a.detailEntryButton("bar-top-detail", sc)
 				} else {
 					if isMac() {
 						toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {

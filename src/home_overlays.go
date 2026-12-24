@@ -149,6 +149,7 @@ func (a *app) homePreviewModal(compact bool) {
 					}
 				})
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
+					a.previewDataButton(sc)
 					if !cal && !compact && plot && viewMode == 0 {
 						ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 							ui.Text(tr("大图")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Cursor(s.CursorPointer)).OnClick(func() {
@@ -255,16 +256,19 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 					}
 				})
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
-					a.barThemeSwitcher(p)
+					if !compact {
+						a.barThemeSwitcher(p)
+					}
+					a.previewDataButton(sc)
 					a.refreshIconButton("modal-bar-ref:"+sc.ID, sc.ID, tr("刷新数据"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 						a.refreshBar(sc.ID)
 					})
+					toolbarIconBtn("modal-bar-full:"+sc.ID, "maximize-2", tr("新页面打开"), false, false).OnClick(func() {
+						a.homePreviewID = ""
+						a.router.Push("/full/" + sc.ID)
+						a.bump()
+					})
 					if !compact {
-						toolbarIconBtn("modal-bar-full:"+sc.ID, "maximize-2", tr("新页面打开"), false, false).OnClick(func() {
-							a.homePreviewID = ""
-							a.router.Push("/full/" + sc.ID)
-							a.bump()
-						})
 						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
 							Tooltip(tr("打开菜单管理")).Label(tr("打开菜单管理"))
 						if isMac() {
@@ -302,6 +306,9 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 
 			ui.ScrollView().Key("modal-bar-scroll:"+sc.ID).TrackScroll(a.scrollState("modal:bar:"+sc.ID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(18, padX), s.Gap(14), s.Align(s.Center)).Children(func() {
+					if compact {
+						a.barThemeSwitcher(p)
+					}
 					panelW := clampF(modalW-2*padX-32, 260, 420)
 					ui.Dynamic(func() {
 						a.trackBarComponentUI(sc.ID)

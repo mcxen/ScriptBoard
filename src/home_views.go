@@ -1046,6 +1046,17 @@ func (a *app) cleanupDeletedScript(id string) {
 	delete(a.cardMenus, "more:"+id)
 	delete(a.styles, id)
 	delete(a.fullModes, id)
+	delete(a.barStageMode, id)
+	delete(a.fabricCapCache, id)
+	delete(a.fabricStageOp, id)
+	for key := range a.fabricBrowse {
+		if key.script == id {
+			delete(a.fabricBrowse, key)
+		}
+	}
+	for _, prefix := range []string{"card:", "full:", "fullmode:", "bento-detail:"} {
+		delete(a.tableViews, prefix+id)
+	}
 	delete(a.dims, id)
 	delete(a.sels, id)
 	delete(a.sels, "full:"+id)

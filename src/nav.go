@@ -245,6 +245,9 @@ func (a *app) view() {
 								r.Title(func() string { _ = langSig.Get(); return tr("组件管理") })
 								a.editorRouteID = ""
 								a.componentListPage(compact)
+							case r.Match("/full/{id}/data"):
+								r.Title(func() string { _ = langSig.Get(); return tr("数据详情") })
+								a.dataDetailPage(r.Param("id"), compact)
 							case r.Match("/full/{id}"):
 								r.Title(func() string { _ = langSig.Get(); return tr("查看") })
 								id := r.Param("id")
