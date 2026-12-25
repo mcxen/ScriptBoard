@@ -105,6 +105,7 @@ func MeasurePanelHeight(snap bar.Snapshot, th Theme, opts RenderOptions) int {
 	measureOpts.OnActionArg = nil
 	measureOpts.ScrollState = nil
 	measureOpts.ChartState = nil
+	measureOpts.RingState = nil
 	measureOpts.FieldFocus = nil
 	measureOpts.OnPanelHeight = func(h int) {
 		measured = h
@@ -475,7 +476,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 				tinyFontWarned = true
 				a.Warnings = append(a.Warnings, fmt.Sprintf("fontSize %.1f on Text %q is below 10px readability floor", fs, n.Text))
 			}
-		case "Ring", "Progress", "PixelGrid":
+		case "Ring", "Gauge", "Progress", "PixelGrid":
 			a.HasVisualization = true
 		case "Chart":
 			a.HasVisualization = true

@@ -284,6 +284,7 @@ type renderState struct {
 	imgSeq     *int
 	chartSeq   *int
 	gallerySeq *int
+	ringSeq    *int
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -367,6 +368,7 @@ type RenderOptions struct {
 	ScrollState         func(key string) *ui.ScrollState
 	ChartState          func(key string) *ChartState
 	GalleryState        func(key string) *GalleryState
+	RingState           func(key string) *RingState
 	Lang                string
 	ImageClient         *http.Client
 	ImageCacheDir       string
@@ -490,7 +492,7 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 	if !opts.SkipBackdrop {
 		cardEl = backdrop.Apply(cardEl)
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int), ringSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
@@ -549,7 +551,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int), ringSeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)
@@ -592,8 +594,8 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "Progress":
 		renderProgress(n, th, st)
 		return
-	case "Ring":
-		renderRing(n, th, st)
+	case "Ring", "Gauge":
+		renderRingNode(n, th, opts, st)
 		return
 	case "StatusDot":
 		renderStatusDot(n, th, st)
@@ -709,7 +711,7 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
-	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq, chartSeq: st.chartSeq}
+	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq, chartSeq: st.chartSeq, gallerySeq: st.gallerySeq, ringSeq: st.ringSeq}
 
 	for keySpec, aid := range n.Shortcuts {
 		aid := aid
@@ -1245,139 +1247,6 @@ func renderProgress(n *bar.Node, th Theme, st renderState) {
 				barAttrs = append(barAttrs, mygostyle.Background(fillCol))
 			}
 			ui.Box().Style(barAttrs...)
-		}
-	})
-}
-
-func renderRing(n *bar.Node, th Theme, st renderState) {
-	props := n.Props
-	frac := controlmodel.ParseProgress(props).Fraction
-
-	size := float32(74)
-	if sv, ok := PropFloat(props, "size"); ok && sv >= 28 {
-		size = sv
-	}
-	thick := float32(7)
-	if tv, ok := PropFloat(props, "thickness"); ok && tv >= 2 {
-		thick = tv
-	}
-	style, _ := PropString(props, "style")
-	style = strings.ToLower(strings.TrimSpace(style))
-
-	baseTh := st.themeFor(th)
-	effPal := st.pal
-	if style == "matrix" {
-		effPal = colortheme.DefaultPalette(true)
-	}
-	col := baseTh.Accent
-	if cs, ok := PropString(props, "color"); ok {
-		col = th.Resolve(cs, colortheme.RoleAccent, effPal, st.rawColor, col)
-	}
-	toCol := col
-	if ts, ok := PropString(props, "toColor"); ok {
-		toCol = th.Resolve(ts, colortheme.RoleAccent, effPal, st.rawColor, col)
-	} else if style == "gradient" {
-		toCol = baseTh.Cyan
-	}
-	trackCol := baseTh.SurfaceHover
-	if ts, ok := PropString(props, "trackColor"); ok {
-		trackCol = th.Resolve(ts, colortheme.RoleSurface, st.pal, st.rawColor, trackCol)
-	}
-
-	label, _ := PropString(props, "label")
-	sublabel, _ := PropString(props, "sublabel")
-
-	wrap := applySizeProps(ui.Box().Style(mygostyle.Width(size), mygostyle.Height(size)), props)
-	wrap.Draw(func(pt *ui.Painter, r ui.Rect) {
-		cx := r.X + r.W/2
-		cy := r.Y + r.H/2
-		rad := min(r.W, r.H)/2 - thick/2 - 1
-		if rad <= 4 {
-			return
-		}
-		if style == "matrix" {
-			discR := min(r.W, r.H) / 2
-			pt.Fill(ui.Rect{X: cx - discR, Y: cy - discR, W: discR * 2, H: discR * 2}, mygostyle.Hex("#070A10"), discR)
-			pt.StrokePath((&ui.Path{}).Circle(cx, cy, discR-0.5), 1, mygostyle.RGBA(255, 255, 255, 0.08))
-			rings := 2
-			dotsPerRing := 22
-			band := clampF(discR*0.24, 6, 12)
-			outerR := discR - 4.5
-			dotR := clampF(band/float32(rings)*0.30, 1.3, 2.4)
-			for i := 0; i < dotsPerRing; i++ {
-				ang := -math.Pi/2 + (float64(i)/float64(dotsPerRing))*2*math.Pi
-				lit := float64(i)/float64(dotsPerRing) < frac
-				for rr := 0; rr < rings; rr++ {
-					ringR := outerR - float32(rr)*(band/float32(rings)) - dotR
-					px := cx + float32(math.Cos(ang))*ringR
-					py := cy + float32(math.Sin(ang))*ringR
-					if lit {
-						paintLED(pt, px, py, dotR, col, 0.92, 0.35)
-					} else {
-						pt.Fill(ui.Rect{X: px - dotR*0.8, Y: py - dotR*0.8, W: dotR * 1.6, H: dotR * 1.6}, mygostyle.RGBA(255, 255, 255, 0.09), dotR*0.8)
-					}
-				}
-			}
-			return
-		}
-
-		pt.StrokePath((&ui.Path{}).Circle(cx, cy, rad), thick, trackCol)
-		if frac > 0.005 {
-			steps := 48
-			end := -math.Pi/2 + frac*2*math.Pi
-			p := (&ui.Path{}).Cap(ui.RoundCap)
-			for i := 0; i <= steps; i++ {
-				t := float64(i) / float64(steps)
-				ang := -math.Pi/2 + t*(end+math.Pi/2)
-				px := cx + float32(math.Cos(ang))*rad
-				py := cy + float32(math.Sin(ang))*rad
-				if i == 0 {
-					p.MoveTo(px, py)
-				} else {
-					p.LineTo(px, py)
-				}
-			}
-			if style == "gradient" || toCol != col {
-				pt.StrokePathGradient(p, thick, ui.LinearGradient{
-					From:  col,
-					To:    toCol,
-					Angle: 120,
-					Oklab: true,
-				})
-			} else {
-				pt.StrokePath(p, thick, col)
-			}
-		}
-	})
-	wrap.Children(func() {
-		if label != "" || sublabel != "" {
-			txtCol := st.pal.Text
-			if style == "matrix" {
-				txtCol = mygostyle.Hex("#F1F4F9")
-			}
-			if lc, ok := PropString(props, "labelColor"); ok {
-				txtCol = th.Resolve(lc, colortheme.RoleText, effPal, st.rawColor, txtCol)
-			}
-			mutedCol := st.pal.TextMuted
-			if style == "matrix" {
-				mutedCol = mygostyle.Hex("#9AA3B5")
-			}
-			if sc, ok := PropString(props, "sublabelColor"); ok {
-				mutedCol = th.Resolve(sc, colortheme.RoleText, effPal, st.rawColor, mutedCol)
-			}
-			ct := parseContentTransition(props["contentTransition"])
-			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(1)).Children(func() {
-				if label != "" {
-					fs := clampF(size*0.22, 12, 22)
-					lblEl := ui.Text(label).Style(mygostyle.FontSize(fs), mygostyle.FontWeight(700), mygostyle.LetterSpacing(-0.4), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(txtCol), mygostyle.NoWrap(true))
-					if ct != nil {
-						lblEl = lblEl.ContentTransition(*ct)
-					}
-				}
-				if sublabel != "" {
-					ui.Text(sublabel).Style(mygostyle.FontSize(9), mygostyle.FontWeight(600), mygostyle.LetterSpacing(0.3), mygostyle.TextColor(mutedCol), mygostyle.NoWrap(true))
-				}
-			})
 		}
 	})
 }

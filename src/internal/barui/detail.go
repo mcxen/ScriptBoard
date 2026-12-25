@@ -146,7 +146,7 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 			}
 		case "Markdown", "RichText", "KeyValue", "EmptyState":
 			a.TextCount++
-		case "Ring", "Progress", "PixelGrid", "Gallery", "Video", "Image":
+		case "Ring", "Gauge", "Progress", "PixelGrid", "Gallery", "Video", "Image":
 			a.HasVisualization = true
 			if (n.Type == "Image" || n.Type == "Video" || n.Type == "Gallery") && nodeUsesAuth(n.Props) && len(sp.Permissions) == 0 && !authMissingWarned {
 				authMissingWarned = true

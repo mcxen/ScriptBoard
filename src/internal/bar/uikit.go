@@ -1314,6 +1314,18 @@ const barUIKitJS = `(function () {
     return h("Video", Object.assign({ src: srcOrOpts == null ? "" : String(srcOrOpts) }, props || {}));
   }
 
+  function ring(opts) {
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    return h("Ring", Object.assign({}, opts || {}), kids);
+  }
+
+  function gauge(opts) {
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+    return h("Gauge", Object.assign({}, opts || {}), kids);
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -1371,6 +1383,8 @@ const barUIKitJS = `(function () {
     navRow: navRow,
     navStack: navStack,
     worldMap: worldMap,
+    ring: ring,
+    gauge: gauge,
     qrCode: qrCode,
     stampCard: stampCard,
     pixelGrid: pixelGrid,

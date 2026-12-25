@@ -101,7 +101,7 @@ var knownNodeTypes = map[string]bool{
 	"Switch": true, "Checkbox": true, "Stepper": true, "NumberInput": true,
 	"Slider": true, "Input": true, "TextArea": true,
 	// Visualization
-	"Progress": true, "Ring": true, "Chart": true, "Table": true,
+	"Progress": true, "Ring": true, "Gauge": true, "Chart": true, "Table": true,
 	"WorldMap": true, "StampCard": true, "PixelGrid": true,
 }
 
@@ -1159,6 +1159,132 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 			if len(table.Columns) == 0 {
 				addErr("missing_table_columns", path, n.Type, "Table requires a non-empty columns array")
 			}
+
+		case "Ring", "Gauge":
+			lo, hasMin := toFloat64(props["min"])
+			hi, hasMax := toFloat64(props["max"])
+			if !hasMin {
+				lo = 0
+			}
+			if !hasMax {
+				hi = 100
+			}
+			if (hasMin || hasMax) && (math.IsNaN(lo) || math.IsNaN(hi) || math.IsInf(lo, 0) || math.IsInf(hi, 0) || hi <= lo) {
+				addErr("invalid_numeric_range", path, n.Type, fmt.Sprintf("%s max (%.4g) must be greater than min (%.4g)", n.Type, hi, lo))
+			}
+			if rawVal, exists := props["value"]; exists && rawVal != nil {
+				if val, ok := toFloat64(rawVal); !ok || math.IsNaN(val) || math.IsInf(val, 0) {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s value must be numeric", n.Type))
+				}
+			}
+			if rawPct, exists := props["percent"]; exists && rawPct != nil {
+				if pct, ok := toFloat64(rawPct); !ok || math.IsNaN(pct) || math.IsInf(pct, 0) {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s percent must be numeric", n.Type))
+				}
+			}
+			if rawSize, exists := props["size"]; exists && rawSize != nil {
+				if sStr, isStr := rawSize.(string); isStr {
+					if !strings.EqualFold(strings.TrimSpace(sStr), "auto") {
+						addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s size %q (use a number in 24..360 or 'auto')", n.Type, sStr))
+					}
+				} else if sz, ok := toFloat64(rawSize); !ok || math.IsNaN(sz) || sz < 24 || sz > 360 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s size must be between 24 and 360 DIP (or 'auto')", n.Type))
+				}
+			}
+			for _, lwKey := range []string{"lineWidth", "thickness"} {
+				if rawLW, exists := props[lwKey]; exists && rawLW != nil {
+					if lw, ok := toFloat64(rawLW); !ok || math.IsNaN(lw) || lw < 1 || lw > 40 {
+						addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s %s must be between 1 and 40 DIP", n.Type, lwKey))
+					}
+				}
+			}
+			if rawStart, exists := props["startAngle"]; exists && rawStart != nil {
+				if sa, ok := toFloat64(rawStart); !ok || math.IsNaN(sa) || sa < -360 || sa > 360 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s startAngle must be between -360 and 360 degrees", n.Type))
+				}
+			}
+			if rawSweep, exists := props["sweepAngle"]; exists && rawSweep != nil {
+				if sw, ok := toFloat64(rawSweep); !ok || math.IsNaN(sw) || math.Abs(sw) < 15 || math.Abs(sw) > 360 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s sweepAngle magnitude must be between 15 and 360 degrees", n.Type))
+				}
+			}
+			for _, capKey := range []string{"lineCap", "cap"} {
+				if rawCap, exists := props[capKey]; exists && rawCap != nil {
+					if c := strings.ToLower(strings.TrimSpace(asString(rawCap))); c != "" && c != "round" && c != "butt" {
+						addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s %s %q (allowed: round, butt)", n.Type, capKey, c))
+					}
+				}
+			}
+			if rawStyle, exists := props["style"]; exists && rawStyle != nil {
+				st := strings.ToLower(strings.TrimSpace(asString(rawStyle)))
+				if st != "" && !slices.Contains([]string{"solid", "gradient", "dotted", "ticks", "radar", "clock", "matrix"}, st) {
+					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s style %q (allowed: solid, gradient, dotted, ticks, radar, clock, matrix)", n.Type, st))
+				}
+			}
+			if rawGM, exists := props["gradientMode"]; exists && rawGM != nil {
+				gm := strings.ToLower(strings.TrimSpace(asString(rawGM)))
+				if gm != "" && gm != "progress" && gm != "full" && gm != "track" {
+					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s gradientMode %q (allowed: progress, full, track)", n.Type, gm))
+				}
+			}
+			if rawMarker, exists := props["marker"]; exists && rawMarker != nil {
+				mk := strings.ToLower(strings.TrimSpace(asString(rawMarker)))
+				if mk != "" && !slices.Contains([]string{"none", "dot", "ball", "orb", "triangle", "pointer", "icon"}, mk) {
+					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s marker %q (allowed: none, dot, ball, triangle, icon)", n.Type, mk))
+				}
+				if mk == "icon" && strings.TrimSpace(asString(props["markerIcon"])) == "" && strings.TrimSpace(asString(props["markerSvg"])) == "" {
+					addWarn("missing_marker_icon", path, n.Type, fmt.Sprintf("%s marker='icon' should specify markerIcon or markerSvg", n.Type))
+				}
+			}
+			if rawMP, exists := props["markerPosition"]; exists && rawMP != nil {
+				mp := strings.ToLower(strings.TrimSpace(asString(rawMP)))
+				if mp != "" && mp != "center" && mp != "inner" && mp != "outer" {
+					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s markerPosition %q (allowed: center, inner, outer)", n.Type, mp))
+				}
+			}
+			if rawMS, exists := props["markerSize"]; exists && rawMS != nil {
+				if ms, ok := toFloat64(rawMS); !ok || math.IsNaN(ms) || ms < 3 || ms > 48 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s markerSize must be between 3 and 48 DIP", n.Type))
+				}
+			}
+			if rawColors, exists := props["colors"]; exists && rawColors != nil {
+				list, ok := rawColors.([]any)
+				if !ok || len(list) == 0 {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s colors must be a non-empty array of color strings", n.Type))
+				}
+			}
+			for _, cntKey := range []string{"dotCount", "tickCount", "segments"} {
+				if rawCnt, exists := props[cntKey]; exists && rawCnt != nil {
+					if cnt, ok := toFloat64(rawCnt); !ok || math.IsNaN(cnt) || cnt < 4 || cnt > 120 {
+						addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s %s must be between 4 and 120", n.Type, cntKey))
+					}
+				}
+			}
+			if rawME, exists := props["majorEvery"]; exists && rawME != nil {
+				if me, ok := toFloat64(rawME); !ok || math.IsNaN(me) || me < 1 || me > 30 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s majorEvery must be between 1 and 30", n.Type))
+				}
+			}
+			if rawRR, exists := props["radarRings"]; exists && rawRR != nil {
+				if rr, ok := toFloat64(rawRR); !ok || math.IsNaN(rr) || rr < 1 || rr > 6 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s radarRings must be between 1 and 6", n.Type))
+				}
+			}
+			if rawDur, exists := props["animationDuration"]; exists && rawDur != nil {
+				if d, ok := toFloat64(rawDur); !ok || math.IsNaN(d) || d < 0 || d > 5000 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s animationDuration must be between 0 and 5000 ms", n.Type))
+				}
+			}
+			if rawDur, exists := props["duration"]; exists && rawDur != nil {
+				if d, ok := toFloat64(rawDur); !ok || math.IsNaN(d) || d < 0 || d > 5000 {
+					addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("%s duration must be between 0 and 5000 ms", n.Type))
+				}
+			}
+			if rawHands, exists := props["hands"]; exists && rawHands != nil {
+				if _, ok := rawHands.([]any); !ok {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s hands must be an array of {angle, length?, width?, color?} objects", n.Type))
+				}
+			}
 		}
 
 		for idx, ch := range n.Children {
@@ -1938,15 +2064,88 @@ func DetailNodeSchemas() []NodeSchema {
 			},
 		},
 		{
-			Type: "Ring", Category: "visualization", Helper: "h('Ring', ...)",
-			Summary: "Circular progress ring with centered label and sublabel.",
+			Type: "Ring", Category: "visualization", Helper: "$ui.ring / h('Ring', ...)",
+			Summary: "Apple Watch complication-style circular progress ring supporting solid, multi-stop gradient, dotted, ticks, radar, clock, and matrix styles, endpoint markers, custom center content slot, smooth arc easing, rolling numeric digits, and ReduceMotion.",
 			Props: []PropSchema{
-				{Name: "value", Type: "number", Description: "Current value."},
-				{Name: "max", Type: "number", Default: 100, Description: "Maximum value."},
-				{Name: "size", Type: "number", Default: 74, Description: "Diameter in DIP."},
-				{Name: "label", Type: "string", Description: "Center label."},
-				{Name: "sublabel", Type: "string", Description: "Center secondary label."},
+				{Name: "key", Type: "string", Description: "Stable key preserving arc animation state across refreshes."},
+				{Name: "value", Type: "number", Default: 0, Description: "Current numeric value within [min, max]."},
+				{Name: "min", Type: "number", Default: 0, Description: "Lower range bound."},
+				{Name: "max", Type: "number", Default: 100, Description: "Upper range bound (must be > min)."},
+				{Name: "percent", Type: "number", Description: "Optional 0..100 percentage shorthand overriding value/min/max."},
+				{Name: "size", Type: "number | 'auto'", Default: 74, Description: "Diameter in DIP (24..360), or 'auto' to adapt to container width."},
+				{Name: "startAngle", Type: "number", Default: -90, Description: "Start angle in degrees (0=3 o'clock, -90=12 o'clock, 135=7:30 bottom-left, clockwise positive)."},
+				{Name: "sweepAngle", Type: "number", Default: 360, Description: "Angular span in degrees (15..360, or negative for counter-clockwise; <360 creates an open gap ring)."},
+				{Name: "lineWidth", Type: "number", Description: "Arc stroke width in DIP (1..40, alias: thickness; auto-scales with size when omitted)."},
+				{Name: "lineCap", Type: "string", Default: "round", Enum: []string{"round", "butt"}, Description: "Stroke cap style (alias: cap)."},
+				{Name: "style", Type: "string", Default: "solid", Enum: []string{"solid", "gradient", "dotted", "ticks", "radar", "clock", "matrix"}, Description: "Visual ring style."},
+				{Name: "gradientMode", Type: "string", Default: "progress", Enum: []string{"progress", "full", "track"}, Description: "For gradient/ticks: 'progress' fills up to value; 'full'/'track' renders the entire spectrum with marker indicating value."},
+				{Name: "color", Type: "string", Default: "accent", Description: "Primary semantic token or CSS color."},
+				{Name: "toColor", Type: "string", Description: "Secondary gradient color when colors array is omitted."},
+				{Name: "colors", Type: "array", Description: "Multi-stop color array (e.g. ['#34C759','#FFD60A','#FF9F0A','#FF3B30']) for multi-color gradients, dotted rings, or ticks."},
+				{Name: "trackColor", Type: "string", Description: "Background track / inactive dot / inactive tick color."},
+				{Name: "marker", Type: "string", Default: "none", Enum: []string{"none", "dot", "ball", "triangle", "icon"}, Description: "Endpoint marker rendered at the current value angle."},
+				{Name: "markerIcon", Type: "string", Description: "Lucide/builtin icon name (e.g. 'plane') when marker='icon'."},
+				{Name: "markerSvg", Type: "string", Description: "Inline SVG string when marker='icon'."},
+				{Name: "markerColor", Type: "string", Description: "Optional marker color override."},
+				{Name: "markerSize", Type: "number", Description: "Optional marker diameter/size in DIP (3..48)."},
+				{Name: "markerPosition", Type: "string", Default: "center", Enum: []string{"center", "inner", "outer"}, Description: "Radial placement for triangle/dot/icon markers relative to the ring."},
+				{Name: "markerRotate", Type: "boolean", Default: true, Description: "Rotate icon marker tangent to the ring path."},
+				{Name: "markerRotationOffset", Type: "number", Default: 0, Description: "Extra rotation offset in degrees for icon markers."},
+				{Name: "dotCount", Type: "number", Description: "Number of dots for style='dotted' (4..120)."},
+				{Name: "tickCount", Type: "number", Description: "Number of ticks for style='ticks' (4..120)."},
+				{Name: "majorEvery", Type: "number", Description: "Interval for major ticks in style='ticks' (1..30)."},
+				{Name: "radarRings", Type: "number", Default: 3, Description: "Concentric guide ring count for style='radar' (1..6)."},
+				{Name: "hours", Type: "number", Description: "Hour hand value (0..24) for style='clock'."},
+				{Name: "minutes", Type: "number", Description: "Minute hand value (0..60) for style='clock'."},
+				{Name: "seconds", Type: "number", Description: "Second hand value (0..60) for style='clock'."},
+				{Name: "showSeconds", Type: "boolean", Default: false, Description: "Show thin second hand on style='clock'."},
+				{Name: "live", Type: "boolean", Default: false, Description: "Animate live wall-clock hands when style='clock' (respects ReduceMotion)."},
+				{Name: "hands", Type: "array", Description: "Custom radial hands [{ angle, length?, width?, color? }] rendered from center."},
+				{Name: "label", Type: "string", Description: "Primary center text (renders with tabular rolling numeric transition by default)."},
+				{Name: "showValue", Type: "boolean", Default: false, Description: "Auto-format value as center label when label is omitted."},
+				{Name: "unit", Type: "string", Description: "Optional small unit suffix alongside center value."},
+				{Name: "sublabel", Type: "string", Description: "Optional secondary label inside center."},
+				{Name: "icon", Type: "string", Description: "Optional icon inside center slot."},
+				{Name: "bottomIcon", Type: "string", Description: "Small complication icon placed in the bottom gap (or lower inner edge)."},
+				{Name: "bottomLabel", Type: "string", Description: "Short complication label placed in the bottom gap (e.g. 'AQI', 'PEK·TYO')."},
+				{Name: "bottomColor", Type: "string", Description: "Color override for bottomIcon/bottomLabel."},
+				{Name: "animate", Type: "boolean", Default: true, Description: "Ease arc length and marker position on value changes (automatically disabled under ReduceMotion)."},
+				{Name: "animationDuration", Type: "number", Default: 420, Description: "Arc easing duration in milliseconds (0..5000)."},
+				{Name: "numericTransition", Type: "boolean", Default: true, Description: "Enable rolling numeric digit transition on center label."},
 			},
+			Notes: "Pass custom child VDOM nodes to populate the center slot directly, or use label/unit/sublabel/icon/bottomIcon/bottomLabel for auto-scaled complication typography. Automatically respects system ReduceMotion.",
+		},
+		{
+			Type: "Gauge", Category: "visualization", Helper: "$ui.gauge / h('Gauge', ...)",
+			Summary: "Open-arc circular complication gauge (defaults to startAngle=135, sweepAngle=270, size=84) sharing the full Ring rendering engine, multi-stop gradients, dotted/ticks/radar/clock styles, endpoint markers, center/bottom slots, easing, and ReduceMotion.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Stable key preserving arc animation state across refreshes."},
+				{Name: "value", Type: "number", Default: 0, Description: "Current numeric value within [min, max]."},
+				{Name: "min", Type: "number", Default: 0, Description: "Lower range bound."},
+				{Name: "max", Type: "number", Default: 100, Description: "Upper range bound (must be > min)."},
+				{Name: "size", Type: "number | 'auto'", Default: 84, Description: "Diameter in DIP (24..360), or 'auto' to adapt to container width."},
+				{Name: "startAngle", Type: "number", Default: 135, Description: "Start angle in degrees (default 135 = 7:30 bottom-left for open-bottom gauge)."},
+				{Name: "sweepAngle", Type: "number", Default: 270, Description: "Angular span in degrees (default 270 leaving a 90° bottom gap)."},
+				{Name: "lineWidth", Type: "number", Description: "Arc stroke width in DIP (1..40; auto-scales with size)."},
+				{Name: "lineCap", Type: "string", Default: "round", Enum: []string{"round", "butt"}, Description: "Stroke cap style."},
+				{Name: "style", Type: "string", Default: "gradient", Enum: []string{"solid", "gradient", "dotted", "ticks", "radar", "clock", "matrix"}, Description: "Visual gauge style."},
+				{Name: "gradientMode", Type: "string", Default: "progress", Enum: []string{"progress", "full", "track"}, Description: "'progress' fills up to value; 'full'/'track' renders the entire spectrum with marker at value."},
+				{Name: "color", Type: "string", Default: "accent", Description: "Primary semantic token or CSS color."},
+				{Name: "toColor", Type: "string", Description: "Secondary gradient color."},
+				{Name: "colors", Type: "array", Description: "Multi-stop color array (e.g. AQI green->yellow->orange->red->purple)."},
+				{Name: "trackColor", Type: "string", Description: "Background track / inactive element color."},
+				{Name: "marker", Type: "string", Default: "dot", Enum: []string{"none", "dot", "ball", "triangle", "icon"}, Description: "Endpoint marker at current value angle (defaults to 'dot' on Gauge)."},
+				{Name: "markerIcon", Type: "string", Description: "Lucide/builtin icon name when marker='icon'."},
+				{Name: "markerPosition", Type: "string", Default: "center", Enum: []string{"center", "inner", "outer"}, Description: "Radial placement of triangle/dot/icon marker."},
+				{Name: "markerRotate", Type: "boolean", Default: true, Description: "Rotate icon marker tangent to the ring path."},
+				{Name: "label", Type: "string", Description: "Primary center text with rolling numeric transition."},
+				{Name: "sublabel", Type: "string", Description: "Optional secondary center label."},
+				{Name: "bottomIcon", Type: "string", Description: "Complication icon placed in the bottom gap."},
+				{Name: "bottomLabel", Type: "string", Description: "Complication label placed in the bottom gap."},
+				{Name: "animate", Type: "boolean", Default: true, Description: "Ease arc length and marker position on value changes (respects ReduceMotion)."},
+				{Name: "animationDuration", Type: "number", Default: 420, Description: "Arc easing duration in milliseconds (0..5000)."},
+			},
+			Notes: "Accepts all Ring props and custom center children slot. Ideal for Apple Watch-style open-bottom complications (AQI, temperature, UV, flight progress).",
 		},
 		{
 			Type: "WorldMap", Category: "visualization", Helper: "$ui.worldMap",
