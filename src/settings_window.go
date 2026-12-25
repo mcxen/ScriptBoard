@@ -118,6 +118,9 @@ func (a *app) openCommands() {
 
 // openCredentials shows the unified credential manager page in the main window.
 func (a *app) openCredentials() {
-	a.router.Push("/credentials")
+	if a.router.Path() != "/credentials" {
+		a.router.Push("/credentials")
+	}
 	a.showWindow()
+	a.bump()
 }

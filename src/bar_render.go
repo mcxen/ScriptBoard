@@ -14,6 +14,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/store"
 )
 
 const (
@@ -309,6 +310,32 @@ func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string,
 	}
 	opts.DefaultImageMaxSide = barui.DefaultDetailImageSide
 	barui.RenderNode(node, th, opts)
+}
+
+func (a *app) barDetailChromeOptions(id, scope string, snap bar.Snapshot, inst *bar.Instance) barui.RenderOptions {
+	if scope == "" {
+		scope = "main"
+	}
+	var action func(string, any)
+	if inst != nil {
+		action = inst.ActionsFor(snap)
+	}
+	return a.barRenderOptions("barui:"+id+":chrome:"+scope, snap.Detail, action)
+}
+
+func (a *app) barDetailChromeState(sc store.Script) (*bar.Instance, bar.Snapshot, bool) {
+	if !sc.IsBar() || !a.barPlacement(sc.ID).Enabled {
+		return nil, bar.Snapshot{}, false
+	}
+	inst := a.barInsts[sc.ID]
+	if inst == nil {
+		var err error
+		inst, _, err = a.ensureBarInstance(sc)
+		if err != nil || inst == nil {
+			return nil, bar.Snapshot{}, false
+		}
+	}
+	return inst, inst.Snapshot(), true
 }
 
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {

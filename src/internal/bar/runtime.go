@@ -1008,11 +1008,30 @@ func installBarGlobals(
 	}
 
 	findCredTarget := func(r *moejs.Realm, arg moejs.Value) (cred.Spec, error) {
-		s, err := r.ToString(arg)
-		if err != nil {
-			return cred.Spec{}, err
+		credID := ""
+		if !arg.IsUndefined() && !arg.IsNull() {
+			s, err := r.ToString(arg)
+			if err != nil {
+				return cred.Spec{}, err
+			}
+			credID = strings.TrimSpace(s.GoString())
+			if credID == "undefined" || credID == "null" {
+				credID = ""
+			}
 		}
-		credID := strings.TrimSpace(s.GoString())
+		if credID == "" {
+			if len(spec.Credentials) == 1 {
+				return spec.Credentials[0], nil
+			}
+			if len(spec.Credentials) == 0 {
+				return cred.Spec{}, errors.New("no credentials declared in <credentials>")
+			}
+			ids := make([]string, 0, len(spec.Credentials))
+			for _, cs := range spec.Credentials {
+				ids = append(ids, cs.ID)
+			}
+			return cred.Spec{}, fmt.Errorf("credential id is required when multiple credentials are declared (available: %s)", strings.Join(ids, ", "))
+		}
 		for _, cs := range spec.Credentials {
 			if cs.ID == credID {
 				return cs, nil
@@ -1058,12 +1077,17 @@ func installBarGlobals(
 				}
 			}
 		}
+		if idArg.IsUndefined() && optsMap != nil {
+			if rawID, ok := optsMap["id"].(string); ok && strings.TrimSpace(rawID) != "" {
+				idArg = moejs.String(strings.TrimSpace(rawID))
+			}
+		}
 		target, err := findCredTarget(r, idArg)
 		if err != nil {
 			return moejs.Undefined(), err
 		}
 		if mode == "ensureReady" {
-			if rec, ok := creds.Get(target.ID); ok && rec.Status == cred.StatusReady && rec.HasSecret {
+			if rec, ok := creds.Get(target.ID); ok && rec.Status == cred.StatusReady && rec.HasSecret && !rec.Expired {
 				p, settle := loop.NewPromise()
 				settle(func(rt2 *moejs.Runtime) (moejs.Value, error) {
 					return rt2.FromGo(runtimeDataFor(target))
@@ -1162,6 +1186,9 @@ func installBarGlobals(
 					return moejs.Undefined(), err
 				}
 				id := strings.TrimSpace(s.GoString())
+				if id == "" || id == "undefined" || id == "null" {
+					return rt.FromGo(statuses)
+				}
 				if st, ok := statuses[id]; ok {
 					return rt.FromGo(st)
 				}
@@ -1384,20 +1411,13 @@ func installBarGlobals(
 			}
 			var clearErr error
 			if cookies != nil {
-				clearHost := func(host string) {
-					if _, err := cookies.DeleteForHost(host, ""); err != nil && clearErr == nil {
-						clearErr = err
-					}
+				var domains []string
+				if target.Origin != "" {
+					domains = append(domains, target.Origin)
 				}
-				if u, perr := url.Parse(target.Origin); perr == nil && u.Hostname() != "" {
-					clearHost(u.Hostname())
-				}
-				for _, dom := range target.Domains {
-					d := strings.TrimPrefix(strings.TrimSpace(dom), ".")
-					if d != "" {
-						clearHost(d)
-					}
-				}
+				domains = append(domains, target.Domains...)
+				domains = append(domains, target.AllowedDomains...)
+				clearErr = clearCookiesForDomains(cookies, domains)
 			}
 			if onInvalidate != nil {
 				onInvalidate()
@@ -1642,6 +1662,62 @@ func (inst *Instance) SyncCredentials() {
 	seedCredsToCookieJar(inst.creds, inst.spec.Credentials, inst.cookies)
 }
 
+// PurgeCredentialCookies removes stale cookies matching any of the given
+// domains or origin URLs from the component's runtime CookieJar.
+func (inst *Instance) PurgeCredentialCookies(domains []string) {
+	if inst == nil || inst.cookies == nil || len(domains) == 0 {
+		return
+	}
+	_ = clearCookiesForDomains(inst.cookies, domains)
+}
+
+func clearCookiesForDomains(jar *CookieJar, domains []string) error {
+	if jar == nil || len(domains) == 0 {
+		return nil
+	}
+	var targets []string
+	for _, raw := range domains {
+		d := strings.TrimSpace(raw)
+		if d == "" {
+			continue
+		}
+		if strings.Contains(d, "://") {
+			if u, err := url.Parse(d); err == nil && u.Hostname() != "" {
+				d = u.Hostname()
+			}
+		}
+		d = strings.ToLower(strings.TrimPrefix(d, "."))
+		if d != "" {
+			targets = append(targets, d)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	var firstErr error
+	for _, c := range jar.List() {
+		cDom := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(c.Domain), "."))
+		if cDom == "" {
+			continue
+		}
+		matched := false
+		for _, t := range targets {
+			if cDom == t ||
+				(strings.Contains(t, ".") && strings.HasSuffix(cDom, "."+t)) ||
+				cookieMatchesHost(c.Domain, t) {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			if _, err := jar.Delete(c.Domain, c.Name, c.Path); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
+}
+
 func seedCredsToCookieJar(mgr *cred.Manager, specs []cred.Spec, jar *CookieJar) {
 	if mgr == nil || jar == nil {
 		return
@@ -1657,7 +1733,12 @@ func syncCredCookiesToJar(jar *CookieJar, list []cred.StoredCookie) {
 	if jar == nil || len(list) == 0 {
 		return
 	}
+	nowSec := time.Now().Unix()
 	for _, c := range list {
+		if c.Expires > 0 && c.Expires <= nowSec {
+			_, _ = jar.Delete(c.Domain, c.Name, c.Path)
+			continue
+		}
 		var exp time.Time
 		if c.Expires > 0 {
 			exp = time.Unix(c.Expires, 0)

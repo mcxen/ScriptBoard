@@ -63,6 +63,11 @@ type Explanation struct {
 	BackoffUntil        int64       `json:"backoffUntil,omitempty"`
 	BackoffRemainingSec int64       `json:"backoffRemainingSec,omitempty"`
 	CancelCount         int         `json:"cancelCount,omitempty"`
+	EarliestExpiresAt   int64       `json:"earliestExpiresAt,omitempty"`
+	Expired             bool        `json:"expired,omitempty"`
+	ExpiringSoon        bool        `json:"expiringSoon,omitempty"`
+	ExpiredCookieNames  []string    `json:"expiredCookieNames,omitempty"`
+	UsedBy              []string    `json:"usedBy,omitempty"`
 	Recommendation      string      `json:"recommendation"`
 	LastEvent           *AuthEvent  `json:"lastEvent,omitempty"`
 	RecentEvents        []AuthEvent `json:"recentEvents,omitempty"`
@@ -192,6 +197,7 @@ func (m *Manager) Explain(id string) (Explanation, bool) {
 		m.mu.RUnlock()
 		return Explanation{}, false
 	}
+	sec, hasSec := m.secrets[id]
 	cooldown := m.cooldownUntil[id]
 	cancels := m.cancelCount[id]
 	var recent []AuthEvent
@@ -203,6 +209,7 @@ func (m *Manager) Explain(id string) (Explanation, bool) {
 	m.mu.RUnlock()
 
 	now := time.Now()
+	applyCookieExpiry(&rec, sec, hasSec, now)
 	exp := Explanation{
 		ID:                 rec.Spec.ID,
 		Name:               rec.Spec.Name,
@@ -216,6 +223,11 @@ func (m *Manager) Explain(id string) (Explanation, bool) {
 		LastFailureKind:    rec.LastFailureKind,
 		LastRedirectHost:   rec.LastRedirectHost,
 		CancelCount:        cancels,
+		EarliestExpiresAt:  rec.EarliestExpiresAt,
+		Expired:            rec.Expired,
+		ExpiringSoon:       rec.ExpiringSoon,
+		ExpiredCookieNames: append([]string(nil), rec.ExpiredCookieNames...),
+		UsedBy:             append([]string(nil), rec.UsedBy...),
 		RecentEvents:       recent,
 	}
 	if exp.LastSuccessAt == 0 && rec.HasSecret {
@@ -260,6 +272,9 @@ func buildExplanationCopy(rec Record, exp Explanation) (why, recommend string) {
 		if exp.LastEvent != nil && exp.LastEvent.Outcome == "network_error" {
 			return "凭据本身有效；最近一次请求因网络异常失败（已保留原有登录态与缓存）。", "检查网络或代理连接后重试。"
 		}
+		if exp.ExpiringSoon {
+			return "凭据当前有效，但 Cookie 将在 24 小时内过期。", "建议提前刷新凭据以免请求中断。"
+		}
 		if exp.LastEvent != nil && exp.LastEvent.Outcome == "recovered" {
 			return fmt.Sprintf("凭据有效，最近一次通过 %s 自动恢复成功。", exp.LastEvent.Method), "无需操作。"
 		}
@@ -298,6 +313,9 @@ func buildExplanationCopy(rec Record, exp Explanation) (why, recommend string) {
 		}
 		if rec.LastError != "" {
 			return "登录态已失效：" + rec.LastError, "请手动重新登录或重新导入凭据。"
+		}
+		if exp.Expired && len(exp.ExpiredCookieNames) > 0 {
+			return fmt.Sprintf("登录态已失效：Cookie 已过期（%s）。", strings.Join(exp.ExpiredCookieNames, ", ")), "请重新登录或同步浏览器 Cookie。"
 		}
 		return "登录态已失效。", "请手动重新登录。"
 	case StatusError:

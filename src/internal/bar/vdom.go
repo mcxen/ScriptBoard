@@ -17,16 +17,17 @@ import (
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
 type Snapshot struct {
-	done       <-chan struct{}
-	Tray       *TraySpec `json:"tray,omitempty"`
-	Panel      *Node     `json:"panel,omitempty"`
-	Card       *Node     `json:"card,omitempty"`
-	Detail     *Node     `json:"detail,omitempty"`
-	Refreshing bool      `json:"refreshing,omitempty"`
-	RefreshSeq uint64    `json:"refreshSeq,omitempty"`
-	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
-	Error      string    `json:"error,omitempty"`
-	Logs       []string  `json:"logs,omitempty"`
+	done         <-chan struct{}
+	Tray         *TraySpec         `json:"tray,omitempty"`
+	Panel        *Node             `json:"panel,omitempty"`
+	Card         *Node             `json:"card,omitempty"`
+	Detail       *Node             `json:"detail,omitempty"`
+	DetailChrome *DetailChromeSpec `json:"detailChrome,omitempty"`
+	Refreshing   bool              `json:"refreshing,omitempty"`
+	RefreshSeq   uint64            `json:"refreshSeq,omitempty"`
+	UpdatedAt    time.Time         `json:"updatedAt,omitempty"`
+	Error        string            `json:"error,omitempty"`
+	Logs         []string          `json:"logs,omitempty"`
 }
 
 func (snap Snapshot) CardNode() *Node {
@@ -178,6 +179,7 @@ type Node struct {
 	OnReachEndID     string            `json:"onReachEndID,omitempty"`
 	OnStickyChangeID string            `json:"onStickyChangeID,omitempty"`
 	OnLoadMoreID     string            `json:"onLoadMoreID,omitempty"`
+	OnRetryID        string            `json:"onRetryID,omitempty"`
 	Shortcuts        map[string]string `json:"shortcuts,omitempty"`
 	passwordValue    string
 }
@@ -208,6 +210,240 @@ func (ac *actionCollector) register(v any) (string, bool) {
 	return id, true
 }
 
+// DetailChromeSpec describes declarative shell chrome slots mounted into the
+// host Detail top bar and bottom floating capsule dock.
+type DetailChromeSpec struct {
+	TopCapsule    *ChromeCapsuleSpec `json:"topCapsule,omitempty"`
+	TopActions    []ChromeActionSpec `json:"topActions,omitempty"`
+	BottomCapsule *ChromeCapsuleSpec `json:"bottomCapsule,omitempty"`
+	BottomActions []ChromeActionSpec `json:"bottomActions,omitempty"`
+	BottomStatus  string             `json:"bottomStatus,omitempty"`
+}
+
+// HasTop reports whether any top shell capsule or action is declared.
+func (c *DetailChromeSpec) HasTop() bool {
+	if c == nil {
+		return false
+	}
+	return (c.TopCapsule != nil && (len(c.TopCapsule.Items) > 0 || c.TopCapsule.Label != "")) || len(c.TopActions) > 0
+}
+
+// HasBottom reports whether any bottom floating capsule, action, or status is declared.
+func (c *DetailChromeSpec) HasBottom() bool {
+	if c == nil {
+		return false
+	}
+	return (c.BottomCapsule != nil && (len(c.BottomCapsule.Items) > 0 || c.BottomCapsule.Label != "")) || len(c.BottomActions) > 0 || c.BottomStatus != ""
+}
+
+// ChromeCapsuleSpec describes a segmented/multi-item pill capsule in the shell.
+type ChromeCapsuleSpec struct {
+	Items    []ChromeCapsuleItem `json:"items,omitempty"`
+	Label    string              `json:"label,omitempty"`
+	Value    string              `json:"value,omitempty"`
+	ActionID string              `json:"actionID,omitempty"`
+}
+
+// ChromeCapsuleItem is one clickable pill segment inside a ChromeCapsuleSpec.
+type ChromeCapsuleItem struct {
+	ID       string `json:"id"`
+	Label    string `json:"label,omitempty"`
+	Icon     string `json:"icon,omitempty"`
+	Badge    string `json:"badge,omitempty"`
+	Active   bool   `json:"active,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+	Tone     string `json:"tone,omitempty"`
+	ActionID string `json:"actionID,omitempty"`
+}
+
+// ChromeActionSpec describes one shell button mounted in the Detail top or bottom bar.
+type ChromeActionSpec struct {
+	ID       string `json:"id,omitempty"`
+	Label    string `json:"label,omitempty"`
+	Icon     string `json:"icon,omitempty"`
+	Tooltip  string `json:"tooltip,omitempty"`
+	Tone     string `json:"tone,omitempty"`
+	Active   bool   `json:"active,omitempty"`
+	Badge    string `json:"badge,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+	Loading  bool   `json:"loading,omitempty"`
+	ActionID string `json:"actionID,omitempty"`
+}
+
+func parseDetailChrome(raw any, ac *actionCollector) *DetailChromeSpec {
+	m, ok := raw.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	spec := &DetailChromeSpec{
+		TopCapsule:    parseChromeCapsule(m["topCapsule"], ac),
+		TopActions:    parseChromeActions(m["topActions"], ac),
+		BottomCapsule: parseChromeCapsule(m["bottomCapsule"], ac),
+		BottomActions: parseChromeActions(m["bottomActions"], ac),
+		BottomStatus:  strings.TrimSpace(asString(m["bottomStatus"])),
+	}
+	if spec.TopCapsule == nil && m["top"] != nil {
+		if tm, ok := m["top"].(map[string]any); ok {
+			spec.TopCapsule = parseChromeCapsule(tm["capsule"], ac)
+			if len(spec.TopActions) == 0 {
+				spec.TopActions = parseChromeActions(tm["actions"], ac)
+			}
+		}
+	}
+	if spec.BottomCapsule == nil && m["bottom"] != nil {
+		if bm, ok := m["bottom"].(map[string]any); ok {
+			spec.BottomCapsule = parseChromeCapsule(bm["capsule"], ac)
+			if len(spec.BottomActions) == 0 {
+				spec.BottomActions = parseChromeActions(bm["actions"], ac)
+			}
+			if spec.BottomStatus == "" {
+				spec.BottomStatus = strings.TrimSpace(asString(bm["status"]))
+			}
+		}
+	}
+	if !spec.HasTop() && !spec.HasBottom() {
+		return nil
+	}
+	return spec
+}
+
+func parseChromeCapsule(raw any, ac *actionCollector) *ChromeCapsuleSpec {
+	if raw == nil {
+		return nil
+	}
+	if s, ok := raw.(string); ok {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return nil
+		}
+		return &ChromeCapsuleSpec{Label: s}
+	}
+	if arr, ok := raw.([]any); ok {
+		items := parseChromeCapsuleItems(arr, "", ac)
+		if len(items) == 0 {
+			return nil
+		}
+		return &ChromeCapsuleSpec{Items: items}
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	val := strings.TrimSpace(asString(m["value"]))
+	if val == "" {
+		val = strings.TrimSpace(asString(m["active"]))
+	}
+	capSpec := &ChromeCapsuleSpec{
+		Label: strings.TrimSpace(asString(m["label"])),
+		Value: val,
+	}
+	if id, ok := ac.register(m["onChange"]); ok {
+		capSpec.ActionID = id
+	} else if id, ok := ac.register(m["onSelect"]); ok {
+		capSpec.ActionID = id
+	}
+	rawItems := m["items"]
+	if rawItems == nil {
+		rawItems = m["options"]
+	}
+	if arr, ok := rawItems.([]any); ok {
+		capSpec.Items = parseChromeCapsuleItems(arr, val, ac)
+	}
+	if len(capSpec.Items) == 0 && capSpec.Label == "" {
+		return nil
+	}
+	return capSpec
+}
+
+func parseChromeCapsuleItems(arr []any, activeVal string, ac *actionCollector) []ChromeCapsuleItem {
+	out := make([]ChromeCapsuleItem, 0, len(arr))
+	for idx, entry := range arr {
+		switch v := entry.(type) {
+		case string:
+			s := strings.TrimSpace(v)
+			if s == "" {
+				continue
+			}
+			out = append(out, ChromeCapsuleItem{
+				ID:     s,
+				Label:  s,
+				Active: activeVal != "" && s == activeVal,
+			})
+		case map[string]any:
+			id := strings.TrimSpace(asString(v["id"]))
+			if id == "" {
+				id = strings.TrimSpace(asString(v["value"]))
+			}
+			lbl := strings.TrimSpace(asString(v["label"]))
+			if id == "" {
+				id = lbl
+			}
+			if id == "" {
+				id = fmt.Sprintf("item-%d", idx)
+			}
+			it := ChromeCapsuleItem{
+				ID:       id,
+				Label:    lbl,
+				Icon:     strings.TrimSpace(asString(v["icon"])),
+				Badge:    strings.TrimSpace(asString(v["badge"])),
+				Active:   asBool(v["active"], false) || (activeVal != "" && id == activeVal),
+				Disabled: asBool(v["disabled"], false),
+				Tone:     strings.TrimSpace(asString(v["tone"])),
+			}
+			if !it.Disabled {
+				if aid, ok := ac.register(v["onClick"]); ok {
+					it.ActionID = aid
+				} else if aid, ok := ac.register(v["onAction"]); ok {
+					it.ActionID = aid
+				}
+			}
+			if it.Label != "" || it.Icon != "" {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
+}
+
+func parseChromeActions(raw any, ac *actionCollector) []ChromeActionSpec {
+	arr, ok := raw.([]any)
+	if !ok || len(arr) == 0 {
+		return nil
+	}
+	out := make([]ChromeActionSpec, 0, len(arr))
+	for _, entry := range arr {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		act := ChromeActionSpec{
+			ID:       strings.TrimSpace(asString(m["id"])),
+			Label:    strings.TrimSpace(asString(m["label"])),
+			Icon:     strings.TrimSpace(asString(m["icon"])),
+			Tooltip:  strings.TrimSpace(asString(m["tooltip"])),
+			Tone:     strings.TrimSpace(asString(m["tone"])),
+			Active:   asBool(m["active"], false),
+			Badge:    strings.TrimSpace(asString(m["badge"])),
+			Disabled: asBool(m["disabled"], false),
+			Loading:  asBool(m["loading"], false),
+		}
+		if act.ID == "" {
+			act.ID = strings.TrimSpace(asString(m["key"]))
+		}
+		if !act.Disabled {
+			if aid, ok := ac.register(m["onClick"]); ok {
+				act.ActionID = aid
+			} else if aid, ok := ac.register(m["onAction"]); ok {
+				act.ActionID = aid
+			}
+		}
+		if act.Label != "" || act.Icon != "" {
+			out = append(out, act)
+		}
+	}
+	return out
+}
+
 func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*moejs.Object, error) {
 	if val.IsUndefined() || val.IsNull() {
 		return Snapshot{}, map[string]*moejs.Object{}, nil
@@ -235,7 +471,21 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 		// Allow components that directly return a root Node without {tray, panel}.
 		snap.Panel = parseNode(rootMap, ac)
 	}
+	if chromeRaw, ok := rootMap["detailChrome"]; ok && chromeRaw != nil {
+		snap.DetailChrome = parseDetailChrome(chromeRaw, ac)
+	}
 	if detailRaw, ok := rootMap["detail"]; ok && detailRaw != nil {
+		if snap.DetailChrome == nil {
+			if dm, ok := detailRaw.(map[string]any); ok {
+				if pm, ok := dm["props"].(map[string]any); ok {
+					if pm["chrome"] != nil {
+						snap.DetailChrome = parseDetailChrome(pm["chrome"], ac)
+					} else if pm["topCapsule"] != nil || pm["bottomCapsule"] != nil || pm["topActions"] != nil || pm["bottomActions"] != nil || pm["bottomStatus"] != nil {
+						snap.DetailChrome = parseDetailChrome(pm, ac)
+					}
+				}
+			}
+		}
 		snap.Detail = parseNode(detailRaw, ac)
 	}
 	snap.Card = parseNode(rootMap["card"], ac)
@@ -314,7 +564,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick", "onAction", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onViewChange", "onModeChange", "onBack", "onReachEnd", "onEndReached", "onStickyChange", "onLoadMore", "onPageChange", "onOpenChange", "onToggleSidebar", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
+				case "onClick", "onAction", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onViewChange", "onModeChange", "onBack", "onReachEnd", "onEndReached", "onStickyChange", "onLoadMore", "onRetry", "onRefresh", "onPageChange", "onOpenChange", "onToggleSidebar", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
 					continue
 				}
 				if clean := sanitizeProp(pv); clean != nil {
@@ -351,6 +601,11 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				}
 				n.OnStickyChangeID, _ = ac.register(pm["onStickyChange"])
 				n.OnLoadMoreID, _ = ac.register(pm["onLoadMore"])
+				if id, ok := ac.register(pm["onRetry"]); ok {
+					n.OnRetryID = id
+				} else if id, ok := ac.register(pm["onRefresh"]); ok {
+					n.OnRetryID = id
+				}
 				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
 					n.Shortcuts = make(map[string]string)
 					for _, key := range slices.Sorted(maps.Keys(shortcuts)) {
@@ -639,6 +894,7 @@ type ActionInfo struct {
 	Event   string `json:"event"`
 	Surface string `json:"surface,omitempty"`
 	node    *Node
+	capsule *ChromeCapsuleSpec
 	scope   string
 }
 
@@ -673,8 +929,17 @@ func (snap Snapshot) currentAction(current Snapshot, id string) string {
 }
 
 func (action ActionInfo) ValidateArg(arg any) error {
+	if action.capsule != nil && action.Event == "change" {
+		text, isText := arg.(string)
+		if !isText || !slices.ContainsFunc(action.capsule.Items, func(it ChromeCapsuleItem) bool {
+			return it.ID == text && !it.Disabled
+		}) {
+			return fmt.Errorf("invalid actionArg for %s", action.Type)
+		}
+		return nil
+	}
 	node := action.node
-	if node == nil || action.Event == "click" || action.Event == "reachEnd" || action.Event == "loadMore" || strings.HasPrefix(action.Event, "shortcut:") {
+	if node == nil || action.Event == "click" || action.Event == "reachEnd" || action.Event == "loadMore" || action.Event == "retry" || strings.HasPrefix(action.Event, "shortcut:") {
 		if arg != nil {
 			return fmt.Errorf("%s takes no argument", action.Type)
 		}
@@ -826,6 +1091,7 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		add(n.OnReachEndID, "reachEnd", ".onReachEnd")
 		add(n.OnStickyChangeID, "stickyChange", ".onStickyChange")
 		add(n.OnLoadMoreID, "loadMore", ".onLoadMore")
+		add(n.OnRetryID, "retry", ".onRetry")
 		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
 			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
 		}
@@ -847,6 +1113,67 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		surface = "detail"
 		scope = "detail:" + asString(snap.Detail.Props["pageKey"])
 		walk(snap.Detail)
+	}
+	if snap.DetailChrome != nil {
+		const chromeScope = "detailChrome"
+		collectCapsule := func(capSpec *ChromeCapsuleSpec, slot string) {
+			if capSpec == nil {
+				return
+			}
+			if capSpec.ActionID != "" {
+				out = append(out, ActionInfo{
+					ID:      capSpec.ActionID,
+					Type:    "DetailChrome." + slot + ".onChange",
+					Text:    capSpec.Label,
+					Key:     slot,
+					Event:   "change",
+					Surface: "detail",
+					capsule: capSpec,
+					scope:   chromeScope,
+				})
+			}
+			for _, it := range capSpec.Items {
+				if it.ActionID != "" {
+					key := ""
+					if it.ID != "" {
+						key = slot + ":" + it.ID
+					}
+					out = append(out, ActionInfo{
+						ID:      it.ActionID,
+						Type:    "DetailChrome." + slot + ".item",
+						Text:    it.Label,
+						Key:     key,
+						Event:   "click",
+						Surface: "detail",
+						scope:   chromeScope,
+					})
+				}
+			}
+		}
+		collectActions := func(actions []ChromeActionSpec, slot string) {
+			for _, act := range actions {
+				if act.ActionID != "" {
+					key := ""
+					if act.ID != "" {
+						key = slot + ":" + act.ID
+					}
+					out = append(out, ActionInfo{
+						ID:      act.ActionID,
+						Type:    "DetailChrome." + slot,
+						Text:    act.Label,
+						Tooltip: act.Tooltip,
+						Key:     key,
+						Event:   "click",
+						Surface: "detail",
+						scope:   chromeScope,
+					})
+				}
+			}
+		}
+		collectCapsule(snap.DetailChrome.TopCapsule, "topCapsule")
+		collectActions(snap.DetailChrome.TopActions, "topActions")
+		collectCapsule(snap.DetailChrome.BottomCapsule, "bottomCapsule")
+		collectActions(snap.DetailChrome.BottomActions, "bottomActions")
 	}
 	return out
 }

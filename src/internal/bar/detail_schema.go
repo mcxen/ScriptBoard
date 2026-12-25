@@ -106,46 +106,69 @@ var knownNodeTypes = map[string]bool{
 	"WorldMap": true, "StampCard": true, "PixelGrid": true,
 }
 
+// CollectionStat represents one compact icon+value metric badge on a feed/card item.
+type CollectionStat struct {
+	Icon  string `json:"icon,omitempty"`
+	Label string `json:"label,omitempty"`
+	Value string `json:"value"`
+	Tone  string `json:"tone,omitempty"`
+}
+
 // CollectionItem is the normalized item representation shared by List,
-// CardGrid, and CollectionView (grid + list) layout nodes.
+// CardGrid, and CollectionView (grid + list + cards + icons + table + feed) layout nodes.
 type CollectionItem struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	Subtitle    string  `json:"subtitle,omitempty"`
-	Description string  `json:"description,omitempty"`
-	Caption     string  `json:"caption,omitempty"`
-	Src         string  `json:"src,omitempty"`
-	Thumb       string  `json:"thumb,omitempty"`
-	Alt         string  `json:"alt,omitempty"`
-	Width       float64 `json:"width,omitempty"`
-	Height      float64 `json:"height,omitempty"`
-	AspectRatio string  `json:"aspectRatio,omitempty"`
-	Icon        string  `json:"icon,omitempty"`
-	IconColor   string  `json:"iconColor,omitempty"`
-	IconBg      string  `json:"iconBg,omitempty"`
-	IconPlain   bool    `json:"iconPlain,omitempty"`
-	Dot         string  `json:"dot,omitempty"`
-	DotAnim     string  `json:"dotAnimation,omitempty"`
-	Pulse       bool    `json:"pulse,omitempty"`
-	Value       string  `json:"value,omitempty"`
-	Unit        string  `json:"unit,omitempty"`
-	Delta       string  `json:"delta,omitempty"`
-	DeltaTone   string  `json:"deltaTone,omitempty"`
-	Trailing    string  `json:"trailing,omitempty"`
-	TrailingCol string  `json:"trailingColor,omitempty"`
-	Meta        string  `json:"meta,omitempty"`
-	Badge       string  `json:"badge,omitempty"`
-	BadgeTone   string  `json:"badgeTone,omitempty"`
-	Footer          string   `json:"footer,omitempty"`
-	Tone            string   `json:"tone,omitempty"`
-	Mono            bool     `json:"mono,omitempty"`
-	Chevron         *bool    `json:"chevron,omitempty"`
-	Active          bool     `json:"active,omitempty"`
-	Disabled        bool     `json:"disabled,omitempty"`
-	Rank            string   `json:"rank,omitempty"`
-	OverlayTitle    string   `json:"overlayTitle,omitempty"`
-	OverlaySubtitle string   `json:"overlaySubtitle,omitempty"`
-	Tags            []string `json:"tags,omitempty"`
+	ID               string            `json:"id"`
+	Title            string            `json:"title"`
+	Subtitle         string            `json:"subtitle,omitempty"`
+	Description      string            `json:"description,omitempty"`
+	Caption          string            `json:"caption,omitempty"`
+	Src              string            `json:"src,omitempty"`
+	Thumb            string            `json:"thumb,omitempty"`
+	Alt              string            `json:"alt,omitempty"`
+	Width            float64           `json:"width,omitempty"`
+	Height           float64           `json:"height,omitempty"`
+	AspectRatio      string            `json:"aspectRatio,omitempty"`
+	Icon             string            `json:"icon,omitempty"`
+	IconColor        string            `json:"iconColor,omitempty"`
+	IconBg           string            `json:"iconBg,omitempty"`
+	IconPlain        bool              `json:"iconPlain,omitempty"`
+	Dot              string            `json:"dot,omitempty"`
+	DotAnim          string            `json:"dotAnimation,omitempty"`
+	Pulse            bool              `json:"pulse,omitempty"`
+	Value            string            `json:"value,omitempty"`
+	Unit             string            `json:"unit,omitempty"`
+	Delta            string            `json:"delta,omitempty"`
+	DeltaTone        string            `json:"deltaTone,omitempty"`
+	Trailing         string            `json:"trailing,omitempty"`
+	TrailingCol      string            `json:"trailingColor,omitempty"`
+	Meta             string            `json:"meta,omitempty"`
+	Badge            string            `json:"badge,omitempty"`
+	BadgeTone        string            `json:"badgeTone,omitempty"`
+	Footer           string            `json:"footer,omitempty"`
+	Tone             string            `json:"tone,omitempty"`
+	Mono             bool              `json:"mono,omitempty"`
+	Chevron          *bool             `json:"chevron,omitempty"`
+	Active           bool              `json:"active,omitempty"`
+	Disabled         bool              `json:"disabled,omitempty"`
+	Rank             string            `json:"rank,omitempty"`
+	OverlayTitle     string            `json:"overlayTitle,omitempty"`
+	OverlaySubtitle  string            `json:"overlaySubtitle,omitempty"`
+	Tags             []string          `json:"tags,omitempty"`
+	Preset           string            `json:"preset,omitempty"`
+	Background       string            `json:"background,omitempty"`
+	BorderColor      string            `json:"borderColor,omitempty"`
+	WatermarkIcon    string            `json:"watermarkIcon,omitempty"`
+	WatermarkSvg     string            `json:"watermarkSvg,omitempty"`
+	WatermarkColor   string            `json:"watermarkColor,omitempty"`
+	WatermarkRotate  float64           `json:"watermarkRotate,omitempty"`
+	WatermarkOpacity float64           `json:"watermarkOpacity,omitempty"`
+	Author           string            `json:"author,omitempty"`
+	Avatar           string            `json:"avatar,omitempty"`
+	Timestamp        string            `json:"timestamp,omitempty"`
+	Pinned           bool              `json:"pinned,omitempty"`
+	Unread           bool              `json:"unread,omitempty"`
+	Stats            []CollectionStat  `json:"stats,omitempty"`
+	Cells            map[string]string `json:"cells,omitempty"`
 }
 
 // RailCategory describes one left-rail navigation entry in CategoryRail.
@@ -386,6 +409,51 @@ func ParseCollectionItems(raw any) ([]CollectionItem, []string) {
 				}
 				it.Tags = tags
 			}
+			it.Preset = strings.TrimSpace(asString(v["preset"]))
+			it.Background = strings.TrimSpace(asString(v["background"]))
+			it.BorderColor = strings.TrimSpace(asString(v["borderColor"]))
+			it.WatermarkIcon = strings.TrimSpace(asString(v["watermarkIcon"]))
+			it.WatermarkSvg = strings.TrimSpace(asString(v["watermarkSvg"]))
+			it.WatermarkColor = strings.TrimSpace(asString(v["watermarkColor"]))
+			if wr, ok := toFloat64(v["watermarkRotate"]); ok {
+				it.WatermarkRotate = wr
+			}
+			if wo, ok := toFloat64(v["watermarkOpacity"]); ok && wo > 0 {
+				it.WatermarkOpacity = wo
+			}
+			it.Author = strings.TrimSpace(asString(v["author"]))
+			it.Avatar = strings.TrimSpace(asString(v["avatar"]))
+			it.Timestamp = strings.TrimSpace(asString(v["timestamp"]))
+			if it.Timestamp == "" {
+				it.Timestamp = strings.TrimSpace(asString(v["time"]))
+			}
+			it.Pinned = asBool(v["pinned"], false)
+			it.Unread = asBool(v["unread"], false)
+			if rawStats, ok := v["stats"].([]any); ok && len(rawStats) > 0 {
+				stats := make([]CollectionStat, 0, len(rawStats))
+				for _, rs := range rawStats {
+					if sm, ok := rs.(map[string]any); ok {
+						val := strings.TrimSpace(asString(sm["value"]))
+						lbl := strings.TrimSpace(asString(sm["label"]))
+						if val != "" || lbl != "" {
+							stats = append(stats, CollectionStat{
+								Icon:  strings.TrimSpace(asString(sm["icon"])),
+								Label: lbl,
+								Value: val,
+								Tone:  strings.TrimSpace(asString(sm["tone"])),
+							})
+						}
+					}
+				}
+				it.Stats = stats
+			}
+			if rawCells, ok := v["cells"].(map[string]any); ok && len(rawCells) > 0 {
+				cells := make(map[string]string, len(rawCells))
+				for ck, cv := range rawCells {
+					cells[strings.TrimSpace(ck)] = strings.TrimSpace(asString(cv))
+				}
+				it.Cells = cells
+			}
 		default:
 			issues = append(issues, fmt.Sprintf("items[%d] must be a string or object", idx))
 			continue
@@ -462,6 +530,26 @@ func ParseKeyValueItems(props map[string]any) ([]KeyValueItem, []string) {
 	return nil, nil
 }
 
+// NormalizeCollectionView maps view aliases onto canonical CollectionView view names.
+func NormalizeCollectionView(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "grid":
+		return "grid", true
+	case "list":
+		return "list", true
+	case "cards", "colorcard", "colorcards", "tiles", "pastel":
+		return "cards", true
+	case "icons", "icon", "iconlist":
+		return "icons", true
+	case "table":
+		return "table", true
+	case "feed", "posts":
+		return "feed", true
+	default:
+		return strings.ToLower(strings.TrimSpace(raw)), false
+	}
+}
+
 // ParseCollectionViews normalizes CollectionView's views prop into ChoiceOptions.
 // When omitted, defaults to ["grid", "list"].
 func ParseCollectionViews(raw any) ([]ChoiceOption, []string) {
@@ -473,16 +561,25 @@ func ParseCollectionViews(raw any) ([]ChoiceOption, []string) {
 	}
 	opts, issues := ParseChoiceOptions(raw)
 	for i := range opts {
-		v := strings.ToLower(strings.TrimSpace(opts[i].Value))
+		v, ok := NormalizeCollectionView(opts[i].Value)
 		opts[i].Value = v
-		if v != "grid" && v != "list" {
-			issues = append(issues, fmt.Sprintf("unsupported CollectionView view %q (allowed: grid, list)", opts[i].Value))
+		if !ok {
+			issues = append(issues, fmt.Sprintf("unsupported CollectionView view %q (allowed: grid, list, cards, icons, table, feed)", opts[i].Value))
 		}
 		if opts[i].Icon == "" {
-			if v == "grid" {
+			switch v {
+			case "grid":
 				opts[i].Icon = "layout-grid"
-			} else if v == "list" {
+			case "list":
 				opts[i].Icon = "list"
+			case "cards":
+				opts[i].Icon = "layers"
+			case "icons":
+				opts[i].Icon = "sparkles"
+			case "table":
+				opts[i].Icon = "table"
+			case "feed":
+				opts[i].Icon = "newspaper"
 			}
 		}
 	}
@@ -834,6 +931,12 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 					}
 				}
 			}
+			if rawVar, exists := props["variant"]; exists && rawVar != nil {
+				lv := strings.ToLower(strings.TrimSpace(asString(rawVar)))
+				if lv != "" && lv != "default" && lv != "list" && lv != "icon" && lv != "icons" && lv != "colorcard" && lv != "cards" && lv != "pastel" && lv != "feed" && lv != "table" {
+					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid List variant %q (allowed: default, icon, colorCard, feed, table)", asString(rawVar)))
+				}
+			}
 			if rawDen, exists := props["density"]; exists && rawDen != nil {
 				if _, ok := NormalizeDensity(rawDen); !ok {
 					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid List density %q (allowed: compact, standard, comfortable)", asString(rawDen)))
@@ -856,20 +959,20 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 				addErr("invalid_prop_enum", path, n.Type, iss)
 			}
 			if len(views) == 0 {
-				addErr("missing_views", path, n.Type, "CollectionView requires at least one view (grid, list)")
+				addErr("missing_views", path, n.Type, "CollectionView requires at least one view (grid, list, cards, icons, table, feed)")
 			}
 			allowedViews := make([]string, len(views))
 			for i, v := range views {
 				allowedViews[i] = v.Value
 			}
 			if rawView, exists := props["view"]; exists && rawView != nil {
-				v := strings.ToLower(strings.TrimSpace(asString(rawView)))
+				v, _ := NormalizeCollectionView(asString(rawView))
 				if v != "" && !slices.Contains(allowedViews, v) {
 					addErr("invalid_enum_value", path, n.Type, fmt.Sprintf("CollectionView view %q is not in declared views [%s]", v, strings.Join(allowedViews, ", ")))
 				}
 			}
 			if rawDef, exists := props["defaultView"]; exists && rawDef != nil {
-				v := strings.ToLower(strings.TrimSpace(asString(rawDef)))
+				v, _ := NormalizeCollectionView(asString(rawDef))
 				if v != "" && !slices.Contains(allowedViews, v) {
 					addErr("invalid_enum_value", path, n.Type, fmt.Sprintf("CollectionView defaultView %q is not in declared views [%s]", v, strings.Join(allowedViews, ", ")))
 				}
@@ -945,8 +1048,8 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid CardGrid gap %q (use number 0..64 or none|xs|sm|md|lg)", asString(rawGap)))
 				}
 			}
-			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" && v != "card" && v != "subtle" && v != "outlined" {
-				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid CardGrid variant %q (allowed: card, subtle, outlined)", v))
+			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" && v != "card" && v != "subtle" && v != "outlined" && v != "colorcard" && v != "pastel" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid CardGrid variant %q (allowed: card, subtle, outlined, colorCard)", v))
 			}
 
 		case "CategoryRail":
@@ -1110,8 +1213,10 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 		case "Skeleton":
 			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" &&
 				v != "lines" && v != "card" && v != "list" && v != "grid" && v != "hero" &&
-				v != "article" && v != "reply" && v != "comment" && v != "feedrow" {
-				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Skeleton variant %q (allowed: lines, card, list, grid, hero, article, reply, comment, feedRow)", v))
+				v != "article" && v != "reply" && v != "comment" && v != "feedrow" &&
+				v != "post" && v != "feedcard" && v != "thread" && v != "detail" &&
+				v != "split" && v != "table" && v != "colorcard" && v != "cardrail" && v != "gallery" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Skeleton variant %q (allowed: lines, card, list, grid, hero, article, reply, comment, feedRow, post, feedCard, thread, detail, split, table, colorCard, cardRail, gallery)", v))
 			}
 			if rawCnt, exists := props["count"]; exists && rawCnt != nil {
 				if cnt, ok := toFloat64(rawCnt); !ok || cnt < 1 || cnt > 12 {
@@ -1183,6 +1288,9 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 		}
 
 		for idx, ch := range n.Children {
+			if ch == nil {
+				continue
+			}
 			walk(ch, fmt.Sprintf("%s.children[%d](%s)", path, idx, ch.Type))
 		}
 	}
@@ -1331,7 +1439,7 @@ func DetailNodeSchemas() []NodeSchema {
 		// --- Layout ---
 		{
 			Type: "Split", Category: "layout", Helper: "$ui.masterDetail",
-			Summary: "Two-pane master-detail container with draggable divider on wide screens and automatic list -> detail + back-bar collapse on narrow screens.",
+			Summary: "Two-pane master-detail container with draggable divider on wide screens, right-pane async loading/refreshing/error/empty states, per-item detailKey scroll scoping, and automatic list -> detail + back-bar collapse on narrow screens.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Unique key to persist user-dragged split width."},
 				{Name: "layout", Type: "string", Default: "split", Enum: []string{"split", "centered", "full"}, Description: "Optional layout override when Split is the detail root."},
@@ -1342,14 +1450,25 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "detailTitle", Type: "string", Description: "Optional single-line truncated title rendered next to the back button on narrow screens."},
 				{Name: "collapsible", Type: "boolean", Default: false, Description: "Allow collapsing the sidebar on wide viewports."},
 				{Name: "sidebarCollapsed", Type: "boolean", Default: false, Description: "Controlled collapsed state for the wide-screen sidebar."},
+				{Name: "detailKey", Type: "string", Description: "Active item key for the right pane (alias: selectedKey); scopes right-pane scroll position and state per item."},
+				{Name: "detailLoading", Type: "boolean", Default: false, Description: "Show a loading Skeleton in the right detail pane while fetching item details."},
+				{Name: "detailSkeleton", Type: "string", Default: "article", Description: "Skeleton preset rendered in the right pane when detailLoading is true (e.g. 'article', 'thread', 'detail', 'post', 'lines')."},
+				{Name: "detailRefreshing", Type: "boolean", Default: false, Description: "Show a non-destructive top refreshing pill above existing right-pane content."},
+				{Name: "detailError", Type: "string", Description: "Error message rendered in the right pane with a retry CTA button."},
+				{Name: "detailErrorAction", Type: "string", Default: "重试 / Retry", Description: "Retry button label shown when detailError is set."},
+				{Name: "detailEmpty", Type: "boolean", Default: false, Description: "Show an EmptyState in the right pane (also shown automatically when no second child is supplied)."},
+				{Name: "detailEmptyTitle", Type: "string", Default: "选择一项查看详情 / Select an item", Description: "Heading displayed in the right-pane EmptyState."},
+				{Name: "detailEmptyDescription", Type: "string", Description: "Muted description displayed in the right-pane EmptyState."},
+				{Name: "detailEmptyIcon", Type: "string", Default: "panel-right", Description: "Lucide icon displayed in the right-pane EmptyState."},
 				{Name: "preferredWidth", Type: "number", Description: "Preferred detail window width (320..1440)."},
 				{Name: "preferredHeight", Type: "number", Description: "Preferred detail window height (240..1080)."},
 			},
 			Events: []EventSchema{
 				{Name: "onBack", ArgType: "none", Description: "Invoked when user clicks the narrow-screen back button."},
 				{Name: "onToggleSidebar", ArgType: "boolean", Description: "Invoked when wide-screen sidebar collapse state toggles."},
+				{Name: "onRetry", ArgType: "none", Description: "Invoked when user clicks the retry button in detailError state (alias: onRefresh; falls back to onClick)."},
 			},
-			Notes: "Requires exactly 2 children: [sidebarNode, detailPaneNode].",
+			Notes: "Requires 2 children: [sidebarNode, detailPaneNode]. Pair with top-level detailChrome: $ui.detailChrome({ topCapsule, topActions, bottomCapsule, bottomActions, bottomStatus }) (built with $ui.capsule) to mount top shell tabs/actions and a bottom floating capsule dock.",
 		},
 		{
 			Type: "Column", Category: "layout", Helper: "h('Column', ...)",
@@ -1423,17 +1542,30 @@ func DetailNodeSchemas() []NodeSchema {
 		},
 		{
 			Type: "List", Category: "layout", Helper: "$ui.list",
-			Summary: "Structured declarative item list with density tiers, thumbnails/icons, badges, trailing values, dividers, hover/selection states, and built-in empty state.",
+			Summary: "Structured declarative item list supporting standard rows, bordered icon rows, pastel/vivid color cards with clipped watermarks, forum feed rows, tabular rows, and built-in async loading/refreshing/error/load-more states.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Unique action key for MCP/test targeting."},
-				{Name: "items", Type: "array", Required: true, Description: "Array of { id?, title, subtitle?, description?, icon?, iconColor?, iconBg?, iconPlain?, thumb?/thumbnail?/image?/src?, dot?, trailing?/value?, trailingColor?/valueColor?, meta?, badge?, badgeTone?, chevron?, active?, disabled? }."},
+				{Name: "items", Type: "array", Required: true, Description: "Array of { id?, title, subtitle?, description?, icon?, iconColor?, iconBg?, iconPlain?, thumb?/thumbnail?/image?/src?, dot?, trailing?/value?, unit?, trailingColor?/valueColor?, meta?, badge?, badgeTone?, footer?, tags?, preset?, background?, borderColor?, watermarkIcon?, watermarkSvg?, watermarkRotate?, watermarkOpacity?, author?, avatar?, timestamp?, pinned?, unread?, stats?, cells?, chevron?, active?, disabled? }."},
+				{Name: "variant", Type: "string", Default: "default", Enum: []string{"default", "icon", "colorCard", "feed", "table"}, Description: "List presentation style: standard rows ('default'), bordered icon rows ('icon'), pastel/vivid rounded color cards ('colorCard'), forum post feed rows ('feed'), or structured table rows ('table')."},
+				{Name: "columns", Type: "array", Description: "Column definitions for variant='table': strings or { key, label?, width?, align?: 'start'|'center'|'end' }. Auto-derived from item fields when omitted."},
+				{Name: "gap", Type: "number | string", Default: "sm", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Card spacing in DIP or semantic tier for variant='colorCard'."},
 				{Name: "density", Type: "string", Default: "standard", Enum: []string{"compact", "standard", "comfortable"}, Description: "Row height, padding, and thumbnail scale preset."},
 				{Name: "dividers", Type: "boolean", Default: true, Description: "Render 1px hairline dividers between rows."},
 				{Name: "bordered", Type: "boolean", Default: false, Description: "Wrap the list inside a surfaceCard rounded container with 1px border."},
-				{Name: "selected", Type: "string", Description: "Selected item id highlighted with accentSurface."},
-				{Name: "chevron", Type: "boolean", Default: false, Description: "Show trailing disclosure chevron on interactive rows."},
+				{Name: "selected", Type: "string", Description: "Selected item id highlighted with accentSurface or accent border."},
+				{Name: "chevron", Type: "boolean", Default: false, Description: "Show trailing disclosure chevron on interactive rows (defaults to true for interactive variant='icon')."},
 				{Name: "thumbSize", Type: "number", Description: "Optional thumbnail edge size in DIP (20..120; defaults to 32/40/48 by density)."},
 				{Name: "thumbAspect", Type: "string | number", Default: "1:1", Description: "Thumbnail aspect ratio (e.g. '1:1', '2:3', '4:3', or numeric ratio)."},
+				{Name: "loading", Type: "boolean", Default: false, Description: "When true and items is empty, renders a variant-matched Skeleton; when items exist, shows a top refreshing strip."},
+				{Name: "refreshing", Type: "boolean", Default: false, Description: "Show a subtle top refreshing strip while preserving existing items."},
+				{Name: "error", Type: "string", Description: "Error message; renders full error state when empty or a stale-while-error retry banner above items."},
+				{Name: "retryLabel", Type: "string", Default: "重试 / Retry", Description: "Retry CTA button label when error is set."},
+				{Name: "skeletonVariant", Type: "string", Description: "Override Skeleton variant during initial loading (defaults to variant-matched preset)."},
+				{Name: "skeletonCount", Type: "number", Default: 5, Description: "Number of placeholder skeleton items during initial loading (1..12)."},
+				{Name: "hasMore", Type: "boolean", Default: false, Description: "Show a load-more footer button when onLoadMore is provided."},
+				{Name: "loadingMore", Type: "boolean", Default: false, Description: "Show incremental skeleton rows in the footer while fetching the next page."},
+				{Name: "loadMoreLabel", Type: "string", Default: "加载更多 / Load more", Description: "Footer load-more button label."},
+				{Name: "endText", Type: "string", Description: "Subtle centered footer text shown when hasMore is false."},
 				{Name: "emptyTitle", Type: "string", Description: "Title shown in built-in EmptyState when items is empty."},
 				{Name: "emptyDescription", Type: "string", Description: "Muted description shown when items is empty."},
 				{Name: "emptyIcon", Type: "string", Description: "Optional Lucide icon shown when items is empty."},
@@ -1441,58 +1573,91 @@ func DetailNodeSchemas() []NodeSchema {
 			},
 			Events: []EventSchema{
 				{Name: "onSelect", ArgType: "string", Description: "Invoked with the clicked item's id string (alias: onChange)."},
+				{Name: "onLoadMore", ArgType: "none", Description: "Invoked when user clicks the load-more footer button."},
+				{Name: "onRetry", ArgType: "none", Description: "Invoked when user clicks the retry CTA in error state (alias: onRefresh)."},
 			},
 			Notes: "Automatically prevents horizontal overflow on narrow screens by truncating title/subtitle with ellipsis and preserving trailing values.",
 		},
 		{
 			Type: "CollectionView", Category: "layout", Helper: "$ui.collectionView",
-			Summary: "Switchable Grid/List collection layout with built-in segmented view switcher, scroll-position preservation, and selection persistence across view modes. Supports both platform-managed and component-controlled state.",
+			Summary: "Multi-mode collection layout supporting grid, list, pastel color cards, icon rows, table, and forum feed views with built-in segmented view switcher, async loading/error/pagination states, infinite scroll, and scroll/selection preservation.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Stable key used to persist platform-managed view mode, selection, and scroll position."},
 				{Name: "title", Type: "string", Description: "Optional toolbar heading on the left of the view switcher."},
 				{Name: "subtitle", Type: "string", Description: "Optional muted subtitle next to or below title."},
 				{Name: "showCount", Type: "boolean", Default: true, Description: "Show item count pill when items is provided."},
-				{Name: "view", Type: "string", Enum: []string{"grid", "list"}, Description: "Controlled active view mode. Omit to let the platform manage view state automatically."},
-				{Name: "defaultView", Type: "string", Default: "grid", Enum: []string{"grid", "list"}, Description: "Initial view mode when platform-managed (view omitted)."},
-				{Name: "views", Type: "array", Default: []string{"grid", "list"}, Description: "Allowed views as strings ('grid', 'list') or { value, label?, icon?, disabled? }."},
-				{Name: "items", Type: "array", Description: "Shared dataset rendered as either Grid or List (optional if 2 custom child views [gridNode, listNode] are passed)."},
-				{Name: "selected", Type: "string", Description: "Controlled selected item id preserved across grid/list switches."},
+				{Name: "view", Type: "string", Enum: []string{"grid", "list", "cards", "icons", "table", "feed"}, Description: "Controlled active view mode (alias: mode). Omit to let the platform manage view state automatically."},
+				{Name: "defaultView", Type: "string", Default: "grid", Enum: []string{"grid", "list", "cards", "icons", "table", "feed"}, Description: "Initial view mode when platform-managed (view omitted)."},
+				{Name: "views", Type: "array", Default: []string{"grid", "list"}, Description: "Allowed views as strings ('grid', 'list', 'cards', 'icons', 'table', 'feed') or { value, label?, icon?, disabled? }."},
+				{Name: "items", Type: "array", Description: "Shared dataset rendered across active view modes (optional if 2 custom child views [gridNode, listNode] are passed)."},
+				{Name: "selected", Type: "string", Description: "Controlled selected item id preserved across view switches."},
 				{Name: "defaultSelected", Type: "string", Description: "Initial selected item id for platform-managed selection."},
 				{Name: "grid", Type: "object", Description: "Grid view config: { columns?, minColumnWidth?, aspectRatio?, gap?, radius?, fit?, lightbox?, showCaption?, card? }."},
 				{Name: "list", Type: "object", Description: "List view config: { density?, dividers?, bordered?, thumbSize?, thumbAspect?, chevron? }."},
+				{Name: "cards", Type: "object", Description: "Color-cards view config: { columns?, minColumnWidth?, gap?, radius?, density? } (set columns=1 for single-column sidebar cards)."},
+				{Name: "icons", Type: "object", Description: "Icon-list view config: { density?, dividers?, bordered?, chevron? }."},
+				{Name: "table", Type: "object", Description: "Table view config: { columns?, density?, dividers? }."},
+				{Name: "feed", Type: "object", Description: "Forum-feed view config: { density?, dividers?, bordered?, thumbSize? }."},
+				{Name: "columns", Type: "array", Description: "Top-level table column definitions shared when view='table'."},
 				{Name: "height", Type: "number", Description: "Optional fixed height enabling an internal persistent scroll container."},
 				{Name: "maxHeight", Type: "number", Description: "Optional max height enabling an internal persistent scroll container."},
 				{Name: "fillHeight", Type: "boolean", Description: "Fill available vertical space with an internal persistent scroll container."},
-				{Name: "scrollable", Type: "boolean", Description: "Explicitly wrap view content in a persistent ScrollView that preserves offset across grid/list toggles."},
-				{Name: "loading", Type: "boolean", Default: false, Description: "When true and items is empty, renders a matching grid/list Skeleton placeholder."},
+				{Name: "scrollable", Type: "boolean", Description: "Explicitly wrap view content in a persistent ScrollView that preserves offset across view toggles."},
+				{Name: "loading", Type: "boolean", Default: false, Description: "When true and items is empty, renders a view-matched Skeleton; when items exist, shows a top refreshing strip."},
+				{Name: "refreshing", Type: "boolean", Default: false, Description: "Show a subtle top refreshing strip while preserving existing items."},
+				{Name: "error", Type: "string", Description: "Error message; renders full error state when empty or a stale-while-error retry banner above items."},
+				{Name: "retryLabel", Type: "string", Default: "重试 / Retry", Description: "Retry button label when error is set."},
+				{Name: "skeletonVariant", Type: "string", Description: "Override Skeleton preset during initial loading."},
+				{Name: "skeletonCount", Type: "number", Default: 6, Description: "Number of skeleton items during initial loading (1..12)."},
+				{Name: "hasMore", Type: "boolean", Default: false, Description: "Show a load-more footer button (or trigger infinite scroll) when onLoadMore is provided."},
+				{Name: "loadingMore", Type: "boolean", Default: false, Description: "Show incremental skeleton rows in the footer while fetching the next page."},
+				{Name: "loadMoreLabel", Type: "string", Default: "加载更多 / Load more", Description: "Footer load-more button label."},
+				{Name: "endText", Type: "string", Description: "Subtle centered footer text shown when hasMore is false."},
+				{Name: "infinite", Type: "boolean", Default: false, Description: "Automatically invoke onLoadMore when scrolling within reachEndThreshold of the bottom (requires scrollable/height/fillHeight and hasMore)."},
+				{Name: "reachEndThreshold", Type: "number", Default: 120, Description: "Distance in DIP from bottom at which onReachEnd / infinite loading fires (0..600; alias: endReachedThreshold)."},
 				{Name: "emptyTitle", Type: "string", Description: "Empty state title when items is empty."},
 				{Name: "emptyDescription", Type: "string", Description: "Empty state description when items is empty."},
 				{Name: "emptyIcon", Type: "string", Description: "Empty state icon when items is empty."},
 				{Name: "auth", Type: "string", Enum: []string{"none", "component"}, Description: "Use component credentials/cookies when loading item images."},
 			},
 			Events: []EventSchema{
-				{Name: "onViewChange", ArgType: "string", Description: "Invoked with 'grid' or 'list' when user toggles the view switcher (alias: onModeChange)."},
-				{Name: "onSelect", ArgType: "string", Description: "Invoked with clicked item id in either view (alias: onChange)."},
+				{Name: "onViewChange", ArgType: "string", Description: "Invoked with 'grid', 'list', 'cards', 'icons', 'table', or 'feed' when user switches view mode (alias: onModeChange)."},
+				{Name: "onSelect", ArgType: "string", Description: "Invoked with clicked item id in any view (alias: onChange)."},
+				{Name: "onLoadMore", ArgType: "none", Description: "Invoked when user clicks Load More or reaches the bottom in infinite mode."},
+				{Name: "onReachEnd", ArgType: "none", Description: "Invoked when internal scroll viewport reaches within reachEndThreshold of the bottom (alias: onEndReached)."},
+				{Name: "onRetry", ArgType: "none", Description: "Invoked when user clicks the retry CTA in error state (alias: onRefresh)."},
 			},
-			Notes: "Two usage modes: (1) Data-driven via items + optional grid/list props; (2) Custom dual-layout via 2 children [gridNode, listNode] (or $ui.collectionView({ gridView, listView })). Omit view for zero-boilerplate platform-managed switching, or pass view + onViewChange for controlled persistence.",
+			Notes: "Two usage modes: (1) Data-driven via items + views ('grid'|'list'|'cards'|'icons'|'table'|'feed') and per-mode config objects; (2) Custom dual-layout via 2 children [gridNode, listNode] (or $ui.collectionView({ gridView, listView })). Omit view for zero-boilerplate platform-managed switching, or pass view + onViewChange for controlled persistence.",
 		},
 		{
 			Type: "CardGrid", Category: "layout", Helper: "$ui.cardGrid",
-			Summary: "Responsive multi-column card grid that adapts column count to container width breakpoints and collapses cleanly on narrow viewports.",
+			Summary: "Responsive multi-column card grid supporting standard, subtle, outlined, and pastel/vivid watermarked colorCard presets with built-in async loading/refreshing/error/load-more states.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Unique action key."},
-				{Name: "items", Type: "array", Description: "Array of { id?, title, subtitle?, value?, unit?, delta?, deltaTone?, badge?, badgeTone?, icon?, iconColor?, image?/thumb?, aspectRatio?, description?, footer?, tone?, disabled? }. Omit to lay out custom child nodes in responsive columns."},
+				{Name: "items", Type: "array", Description: "Array of { id?, title, subtitle?, value?, unit?, delta?, deltaTone?, badge?, badgeTone?, icon?, iconColor?, image?/thumb?, aspectRatio?, description?, footer?, tags?, preset?, background?, borderColor?, watermarkIcon?, watermarkSvg?, watermarkRotate?, watermarkOpacity?, tone?, disabled? }. Omit to lay out custom child nodes in responsive columns."},
 				{Name: "columns", Type: "number", Description: "Target column count (1..6); automatically clamped down on narrow viewports to prevent overflow."},
 				{Name: "minColumnWidth", Type: "number", Default: 200, Description: "Minimum card width in DIP (100..600) used for responsive breakpoint calculation."},
 				{Name: "gap", Type: "number | string", Default: "md", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Spacing between cards in DIP or semantic tier."},
-				{Name: "variant", Type: "string", Default: "card", Enum: []string{"card", "subtle", "outlined"}, Description: "Card surface treatment."},
+				{Name: "variant", Type: "string", Default: "card", Enum: []string{"card", "subtle", "outlined", "colorCard", "pastel"}, Description: "Card surface treatment; 'colorCard'/'pastel' renders Light/Dark adaptive pastel or vivid-gradient tiles with clipped watermark icons."},
 				{Name: "radius", Type: "number", Default: 12, Description: "Card corner radius in DIP."},
 				{Name: "selected", Type: "string", Description: "Selected card id highlighted with accent border/surface."},
+				{Name: "loading", Type: "boolean", Default: false, Description: "When true and items is empty, renders a card/colorCard Skeleton; when items exist, shows a top refreshing strip."},
+				{Name: "refreshing", Type: "boolean", Default: false, Description: "Show a subtle top refreshing strip while preserving existing cards."},
+				{Name: "error", Type: "string", Description: "Error message; renders full error state when empty or a stale-while-error retry banner above cards."},
+				{Name: "retryLabel", Type: "string", Default: "重试 / Retry", Description: "Retry button label when error is set."},
+				{Name: "skeletonVariant", Type: "string", Description: "Override Skeleton preset during initial loading."},
+				{Name: "skeletonCount", Type: "number", Default: 6, Description: "Number of skeleton cards during initial loading (1..12)."},
+				{Name: "hasMore", Type: "boolean", Default: false, Description: "Show a load-more footer button when onLoadMore is provided."},
+				{Name: "loadingMore", Type: "boolean", Default: false, Description: "Show incremental skeleton rows in the footer while fetching the next page."},
+				{Name: "loadMoreLabel", Type: "string", Default: "加载更多 / Load more", Description: "Footer load-more button label."},
+				{Name: "endText", Type: "string", Description: "Subtle centered footer text shown when hasMore is false."},
 				{Name: "emptyTitle", Type: "string", Description: "Empty state title when items is empty and no children exist."},
 				{Name: "auth", Type: "string", Enum: []string{"none", "component"}, Description: "Use component credentials/cookies for card cover images."},
 			},
 			Events: []EventSchema{
 				{Name: "onSelect", ArgType: "string", Description: "Invoked with clicked card item id (alias: onChange)."},
+				{Name: "onLoadMore", ArgType: "none", Description: "Invoked when user clicks the load-more footer button."},
+				{Name: "onRetry", ArgType: "none", Description: "Invoked when user clicks the retry CTA in error state (alias: onRefresh)."},
 			},
 		},
 		{
@@ -1664,12 +1829,12 @@ func DetailNodeSchemas() []NodeSchema {
 		},
 		{
 			Type: "Skeleton", Category: "content", Helper: "$ui.skeleton",
-			Summary: "Declarative loading skeleton placeholder supporting text lines, cards, list rows, responsive image grids, hero, article, reply/comment, and feedRow presets.",
+			Summary: "Declarative loading skeleton placeholder supporting 18 layout-matched presets across text lines, lists, cards, pastel colorCards, feeds, posts, threads, articles, comments/replies, split panes, tables, card rails, heroes, and galleries.",
 			Props: []PropSchema{
-				{Name: "variant", Type: "string", Default: "lines", Enum: []string{"lines", "card", "list", "grid", "hero", "article", "reply", "comment", "feedRow"}, Description: "Skeleton silhouette matching target layout."},
+				{Name: "variant", Type: "string", Default: "lines", Enum: []string{"lines", "card", "list", "grid", "hero", "article", "reply", "comment", "feedRow", "post", "feedCard", "thread", "detail", "split", "table", "colorCard", "cardRail", "gallery"}, Description: "Skeleton silhouette matching target layout."},
 				{Name: "count", Type: "number", Default: 3, Description: "Number of placeholder items/rows (1..12; alias: rows)."},
 				{Name: "columns", Type: "number", Default: 3, Description: "Grid/card column count (1..6), responsive on narrow viewports."},
-				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio for variant='grid'."},
+				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio for variant='grid' or 'gallery'."},
 				{Name: "gap", Type: "number | string", Default: "sm", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Spacing between skeleton items."},
 				{Name: "radius", Type: "number", Default: 10, Description: "Corner radius in DIP."},
 				{Name: "animate", Type: "boolean", Default: true, Description: "Subtle pulse animation (respects OS Reduce Motion)."},

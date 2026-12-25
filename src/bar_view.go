@@ -13,6 +13,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/caps"
+	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
@@ -771,6 +772,9 @@ func (a *app) barInspectorSections(scID string, editing bool) {
 			return
 		}
 		cp := pal()
+		if len(curSp.Credentials) > 0 {
+			a.barCredentialsSection(cp, curSC.ID, curSp)
+		}
 		if !editing {
 			version := curSp.Version
 			if version == "" {
@@ -780,9 +784,6 @@ func (a *app) barInspectorSections(scID string, editing bool) {
 				a.refreshBar(curSC.ID)
 			})
 			return
-		}
-		if len(curSp.Credentials) > 0 {
-			a.barCredentialsSection(cp, curSC.ID, curSp)
 		}
 		target, needed := barCookieTarget(curSp)
 		a.componentCookiesSection(cp, curSC.ID, target, needed)
@@ -1294,7 +1295,7 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 	if a.credMgr == nil {
 		return
 	}
-	a.credMgr.RegisterSpecs(sp.ID, sp.Credentials)
+	a.ensureBarCredsRegistered(id, sp.Credentials)
 	statuses := a.credMgr.StatusMap(sp.Credentials)
 	ui.Column().Key("bar-creds:"+id).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Text(tr("凭据提供器")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
@@ -1302,43 +1303,129 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 			for _, cs := range sp.Credentials {
 				cs := cs
 				st := statuses[cs.ID]
+				rec, _ := a.credMgr.Get(cs.ID)
+				if rec.Spec.ID == "" {
+					rec.Spec = cs
+					rec.Status = st.Status
+				}
+				effSpec := rec.Spec
+				exp, _ := a.credMgr.Explain(cs.ID)
 				stLbl, stCol := a.credStatusBadge(p, st.Status)
-				busy := a.isRefreshing("cred:"+cs.ID) || (a.credMgr != nil && a.credMgr.IsAuthenticating(cs.ID))
+				expLbl, expKind := credExpirySummary(st.Expired, st.ExpiringSoon, st.EarliestExpiresAt, time.Now())
+				uiBusy := a.isRefreshing("cred:" + cs.ID)
+				authBusy := a.credMgr.IsAuthenticating(cs.ID)
+				busy := uiBusy || authBusy
 				ui.Column().Key("bar-cred-item:"+cs.ID).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-						ui.Text(credDisplayName(cs)).Style(s.FontSize(fsSmall), s.FontWeight(600), s.Grow(1), s.MinWidth(0))
+						ui.Text(credDisplayName(effSpec)).Style(s.FontSize(fsSmall), s.FontWeight(600), s.Grow(1), s.MinWidth(0))
 						chip(stLbl, stCol, stCol.Alpha(0.13))
+						if expLbl != "" {
+							ec := credExpiryColor(p, expKind)
+							c := chip(expLbl, ec, ec.Alpha(0.13))
+							if len(st.ExpiredCookieNames) > 0 {
+								c.Tooltip(fmt.Sprintf(tr("过期 Cookie：%s"), strings.Join(st.ExpiredCookieNames, ", ")))
+							}
+						}
 					})
-					ui.Text(cs.Origin).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
-					if st.LastError != "" {
+					if effSpec.Origin != "" {
+						ui.Text(effSpec.Origin).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
+					}
+					if st.Status == cred.StatusPendingLogin || st.Status == cred.StatusExpired || st.Status == cred.StatusError || exp.BackoffRemainingSec > 0 {
+						if why, _ := credExplainText(rec, exp); why != "" {
+							diagCol := p.warn
+							if st.Status == cred.StatusError || st.Status == cred.StatusExpired || st.Expired {
+								diagCol = p.up
+							}
+							ui.Text(why).Style(s.FontSize(fsTiny), s.TextColor(diagCol))
+						}
+					} else if st.LastError != "" {
 						ui.Text(st.LastError).Style(s.FontSize(fsTiny), s.TextColor(p.up))
 					}
 					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
 						if !isMobile() {
+							if exp.BackoffRemainingSec > 0 {
+								primaryBtn(tr("清除退避重试")).OnClick(func() {
+									a.clearBackoffAndRetry(effSpec)
+									a.bump()
+								})
+							}
+							useEgoPrimary := effSpec.Provider == cred.ProviderEgo || effSpec.Provider == cred.ProviderCDP
+							if useEgoPrimary {
+								egoLbl := tr("Ego/CDP 同步")
+								if uiBusy {
+									egoLbl = tr("登录中…")
+								}
+								primaryBtn(egoLbl).OnClick(func() {
+									if !uiBusy {
+										a.acquireCredentialAsync(effSpec, effSpec.Provider)
+										a.bump()
+									}
+								})
+							}
 							lbl := tr("内置登录")
-							if busy {
+							if uiBusy && !useEgoPrimary {
 								lbl = tr("登录中…")
 							}
-							primaryBtn(lbl).OnClick(func() {
-								if !busy {
-									a.acquireCredentialAsync(cs, "webview")
+							wvBtn := btn(lbl)
+							if !useEgoPrimary && exp.BackoffRemainingSec == 0 && effSpec.Provider != cred.ProviderManual {
+								wvBtn = primaryBtn(lbl)
+							}
+							wvBtn.OnClick(func() {
+								if !uiBusy {
+									a.acquireCredentialAsync(effSpec, cred.ProviderWebView)
+									a.bump()
 								}
 							})
 							btn(tr("浏览器授权")).OnClick(func() {
-								if !busy {
-									a.acquireCredentialAsync(cs, "browser")
+								if !uiBusy {
+									a.acquireCredentialAsync(effSpec, cred.ProviderBrowser)
+									a.bump()
 								}
 							})
+							if !useEgoPrimary && (effSpec.Type == "" || effSpec.Type == cred.TypeCookie) {
+								btn(tr("Ego/CDP 同步")).OnClick(func() {
+									if !uiBusy {
+										a.acquireCredentialAsync(effSpec, cred.ProviderEgo)
+										a.bump()
+									}
+								})
+							}
 						}
 						if busy {
 							btn(tr("终止")).OnClick(func() {
-								a.cancelCredential(cs)
+								a.cancelCredential(effSpec)
+								a.bump()
 							})
 						}
+						impLbl := tr("手动导入")
+						if a.credForm.importID == cs.ID {
+							impLbl = tr("收起导入")
+						}
+						impBtn := btn(impLbl)
+						if effSpec.Provider == cred.ProviderManual && exp.BackoffRemainingSec == 0 {
+							impBtn = primaryBtn(impLbl)
+						}
+						impBtn.OnClick(func() {
+							if a.credForm.importID == cs.ID {
+								a.credForm.importID = ""
+							} else {
+								a.credForm.importID = cs.ID
+								a.credForm.importFmtIdx = 0
+								a.credForm.importText = ""
+								a.credForm.importUser = ""
+								a.credForm.importPass = ""
+								a.credForm.importHName = effSpec.HeaderName
+								a.credForm.importHPref = effSpec.HeaderPrefix
+							}
+							a.bump()
+						})
 						btn(tr("去凭据管理")).OnClick(func() {
 							a.openCredentials()
 						})
 					})
+					if a.credForm.importID == cs.ID {
+						a.credImportPanel(p, effSpec, true)
+					}
 				})
 			}
 		})

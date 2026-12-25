@@ -122,6 +122,8 @@ func safeMediaURL(raw string) bool {
 
 func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
+	baseTh := st.themeFor(th)
+	isEn := isEnglishLang(opts.Lang)
 	var sidebarNode, detailNode *bar.Node
 	if len(n.Children) > 0 {
 		sidebarNode = n.Children[0]
@@ -143,11 +145,54 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	sidebarCollapsed := propBool(props, "sidebarCollapsed", false)
 	backLabel, _ := PropString(props, "backLabel")
 	if strings.TrimSpace(backLabel) == "" {
-		if strings.HasPrefix(strings.ToLower(opts.Lang), "en") {
+		if isEn {
 			backLabel = "Back"
 		} else {
 			backLabel = "返回"
 		}
+	}
+
+	// Right-pane async & UX state props.
+	detailLoading := propBool(props, "detailLoading", false)
+	detailRefreshing := propBool(props, "detailRefreshing", false)
+	detailSkeleton, _ := PropString(props, "detailSkeleton")
+	if strings.TrimSpace(detailSkeleton) == "" {
+		detailSkeleton = "article"
+	}
+	detailError, _ := PropString(props, "detailError")
+	detailError = strings.TrimSpace(detailError)
+	detailErrorAction, _ := PropString(props, "detailErrorAction")
+	detailErrorAction = strings.TrimSpace(detailErrorAction)
+	if detailErrorAction == "" {
+		if isEn {
+			detailErrorAction = "Retry"
+		} else {
+			detailErrorAction = "重试"
+		}
+	}
+	detailEmpty := propBool(props, "detailEmpty", false) || detailNode == nil
+	detailEmptyTitle, _ := PropString(props, "detailEmptyTitle")
+	if strings.TrimSpace(detailEmptyTitle) == "" {
+		if isEn {
+			detailEmptyTitle = "Select an item"
+		} else {
+			detailEmptyTitle = "选择一项查看详情"
+		}
+	}
+	detailEmptyDesc, _ := PropString(props, "detailEmptyDescription")
+	detailEmptyIcon, _ := PropString(props, "detailEmptyIcon")
+	if strings.TrimSpace(detailEmptyIcon) == "" {
+		detailEmptyIcon = "panel-right"
+	}
+	detailKey, _ := PropString(props, "detailKey")
+	if strings.TrimSpace(detailKey) == "" {
+		detailKey, _ = PropString(props, "selectedKey")
+	}
+	detailKey = strings.TrimSpace(detailKey)
+
+	retryActionID := n.OnRetryID
+	if retryActionID == "" {
+		retryActionID = n.OnClickID
 	}
 
 	c := ui.Current()
@@ -177,6 +222,142 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	childOpts := opts
 	if childOpts.DefaultImageMaxSide < DefaultDetailImageSide {
 		childOpts.DefaultImageMaxSide = DefaultDetailImageSide
+	}
+
+	renderDetailContent := func(detOpts RenderOptions) {
+		if detailKey != "" {
+			if detOpts.PageKey != "" {
+				detOpts.PageKey = detOpts.PageKey + ":split:" + detailKey
+			} else {
+				detOpts.PageKey = "split:" + key + ":" + detailKey
+			}
+		}
+
+		paneKey := "split-detail:" + key
+		if detailKey != "" {
+			paneKey = paneKey + ":" + detailKey
+		}
+
+		if detailLoading {
+			ui.Column().Key(paneKey + ":loading").Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.Height(mygostyle.Fill),
+				mygostyle.MinWidth(0),
+				mygostyle.MinHeight(0),
+				mygostyle.Padding(DetailCanvasPadding),
+			).Children(func() {
+				renderSkeleton(&bar.Node{
+					Type: "Skeleton",
+					Props: map[string]any{
+						"variant": detailSkeleton,
+					},
+				}, th, detOpts, st)
+			})
+			return
+		}
+
+		if detailError != "" {
+			ui.Column().Key(paneKey + ":error").Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.Height(mygostyle.Fill),
+				mygostyle.MinWidth(0),
+				mygostyle.MinHeight(0),
+				mygostyle.Align(mygostyle.Center),
+				mygostyle.Justify(mygostyle.Center),
+				mygostyle.Padding(DetailCanvasPadding),
+			).Children(func() {
+				errTitle := "加载失败"
+				if isEn {
+					errTitle = "Failed to load"
+				}
+				errNode := &bar.Node{
+					Type: "EmptyState",
+					Props: map[string]any{
+						"icon":          "alert-circle",
+						"title":         errTitle,
+						"description":   detailError,
+						"actionLabel":   detailErrorAction,
+						"actionVariant": "soft",
+					},
+					OnClickID: retryActionID,
+				}
+				renderEmptyState(errNode, th, detOpts, st)
+			})
+			return
+		}
+
+		if detailEmpty {
+			ui.Column().Key(paneKey + ":empty").Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.Height(mygostyle.Fill),
+				mygostyle.MinWidth(0),
+				mygostyle.MinHeight(0),
+				mygostyle.Align(mygostyle.Center),
+				mygostyle.Justify(mygostyle.Center),
+				mygostyle.Padding(DetailCanvasPadding),
+			).Children(func() {
+				emptyNode := &bar.Node{
+					Type: "EmptyState",
+					Props: map[string]any{
+						"icon":        detailEmptyIcon,
+						"title":       detailEmptyTitle,
+						"description": detailEmptyDesc,
+					},
+				}
+				renderEmptyState(emptyNode, th, detOpts, st)
+			})
+			return
+		}
+
+		ui.Column().Key(paneKey).Style(
+			mygostyle.Width(mygostyle.Fill),
+			mygostyle.Height(mygostyle.Fill),
+			mygostyle.MinWidth(0),
+			mygostyle.MinHeight(0),
+		).Children(func() {
+			if detailRefreshing {
+				ui.Row().Style(
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Padding(6, 12),
+					mygostyle.Align(mygostyle.Center),
+					mygostyle.Justify(mygostyle.Center),
+					mygostyle.NoShrink(true),
+				).Children(func() {
+					ui.Row().Style(
+						mygostyle.Padding(3, 10),
+						mygostyle.Radius(DetailRadiusPill),
+						mygostyle.Background(baseTh.SurfaceSubtle),
+						mygostyle.BorderWidth(1),
+						mygostyle.BorderColor(st.pal.Border),
+						mygostyle.Align(mygostyle.Center),
+						mygostyle.Gap(6),
+					).Children(func() {
+						if ic := detOpts.lookupIcon("refresh-cw"); ic != nil {
+							ui.Icon(ic).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(baseTh.Accent), mygostyle.NoShrink(true))
+						}
+						lbl := "刷新中…"
+						if isEn {
+							lbl = "Refreshing…"
+						}
+						ui.Text(lbl).Style(
+							mygostyle.FontSize(DetailFontLabel),
+							mygostyle.FontWeight(550),
+							mygostyle.TextColor(st.pal.TextMuted),
+							mygostyle.NoWrap(true),
+						)
+					})
+				})
+			}
+			ui.Column().Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.Grow(1),
+				mygostyle.Shrink(1),
+				mygostyle.MinWidth(0),
+				mygostyle.MinHeight(0),
+			).Children(func() {
+				renderNodeWith(detailNode, th, detOpts, st)
+			})
+		})
 	}
 
 	renderBackBar := func() {
@@ -251,17 +432,17 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				col.Children(func() {
 					narrowOpts := childOpts
 					narrowOpts.Width = availW
-					if activeDetail && detailNode != nil {
+					if activeDetail && (detailNode != nil || detailLoading || detailError != "" || detailEmpty) {
 						renderBackBar()
 						ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
-							renderNodeWith(detailNode, th, narrowOpts, st)
+							renderDetailContent(narrowOpts)
 						})
 						return
 					}
 					if sidebarNode != nil {
 						renderNodeWith(sidebarNode, th, narrowOpts, st)
-					} else if detailNode != nil {
-						renderNodeWith(detailNode, th, narrowOpts, st)
+					} else {
+						renderDetailContent(narrowOpts)
 					}
 				})
 				return
@@ -275,14 +456,14 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					mygostyle.MinWidth(0), mygostyle.MinHeight(0),
 				).Children(func() {
 					if !collapsible || n.OnViewChangeID == "" {
-						renderNodeWith(detailNode, th, detOpts, st)
+						renderDetailContent(detOpts)
 						return
 					}
 					label, iconName := "收起侧栏", "panel-left-close"
 					if sidebarCollapsed {
 						label, iconName = "展开侧栏", "panel-left-open"
 					}
-					if isEnglishLang(opts.Lang) {
+					if isEn {
 						label = "Hide sidebar"
 						if sidebarCollapsed {
 							label = "Show sidebar"
@@ -300,7 +481,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						ui.Text(label).Style(mygostyle.FontSize(DetailFontControl), mygostyle.TextColor(th.Text))
 					}).OnClick(func() { opts.fireActionArg(n.OnViewChangeID, !sidebarCollapsed) })
 					ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
-						renderNodeWith(detailNode, th, detOpts, st)
+						renderDetailContent(detOpts)
 					})
 				})
 			}

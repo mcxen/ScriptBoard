@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/feed"
@@ -364,22 +365,57 @@ func (a *app) topBarFullScene(p palette, path string) {
 		sp, _ := a.barSpecOf(sc)
 		title := a.scriptDisplayName(sc)
 		iconName := barIconName(sp.Icon)
+		hasCreds := len(sp.Credentials) > 0
 		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
-			ui.BackButton(a.router)
-			if iconName != "" {
-				widgetIcon(iconName, 14, p.muted).Style(style.NoShrink(true))
-			}
-			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
-			ui.Spacer()
-		})
-		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-			a.dataDetailButton(sc)
-			toolbarIconBtn("full-bar-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
-				a.refreshBar(sc.ID)
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.BackButton(a.router)
+				if iconName != "" {
+					widgetIcon(iconName, 14, p.muted).Style(style.NoShrink(true))
+				}
+				ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Spacer()
 			})
-			toolbarIconBtn("full-bar-studio:"+sc.ID, "settings", tr("组件管理"), false, false).OnClick(func() {
-				a.router.Push("/bar/" + sc.ID)
-				a.bump()
+			ui.Dynamic(func() {
+				a.trackBarComponentUI(sc.ID)
+				inst, snap, ok := a.barDetailChromeState(sc)
+				if !ok || snap.DetailChrome == nil || snap.DetailChrome.TopCapsule == nil {
+					return
+				}
+				if len(snap.DetailChrome.TopCapsule.Items) == 0 && snap.DetailChrome.TopCapsule.Label == "" {
+					return
+				}
+				th := barThemeFor(barThemeAuto)
+				opts := a.barDetailChromeOptions(sc.ID, "main", snap, inst)
+				ui.Row().Style(style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+					barui.RenderDetailCapsule(snap.DetailChrome.TopCapsule, th, opts, "tb-main-"+sc.ID)
+				})
+				ui.Spacer()
+			})
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Dynamic(func() {
+					a.trackBarComponentUI(sc.ID)
+					if hasCreds {
+						_ = a.ensureRev().Get()
+					}
+					if inst, snap, ok := a.barDetailChromeState(sc); ok && snap.DetailChrome != nil && len(snap.DetailChrome.TopActions) > 0 {
+						th := barThemeFor(barThemeAuto)
+						opts := a.barDetailChromeOptions(sc.ID, "main", snap, inst)
+						ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(5)).Children(func() {
+							barui.RenderDetailChromeActions(snap.DetailChrome.TopActions, th, opts, "tb-main-"+sc.ID)
+						})
+					}
+					if hasCreds {
+						a.barCredentialHealthPill(sc, "tb-main-"+sc.ID)
+					}
+				})
+				a.dataDetailButton(sc)
+				toolbarIconBtn("full-bar-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+					a.refreshBar(sc.ID)
+				})
+				toolbarIconBtn("full-bar-studio:"+sc.ID, "settings", tr("组件管理"), false, false).OnClick(func() {
+					a.router.Push("/bar/" + sc.ID)
+					a.bump()
+				})
 			})
 		})
 		return
@@ -990,22 +1026,7 @@ func (a *app) topBarCredentialsScene(p palette, _ string) {
 	})
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 		paperToolbarBtn(tr("+ 新建凭据"), true).Key("creds-top-add").OnClick(func() {
-			a.credForm.open = true
-			a.credForm.editing = ""
-			a.credForm.id = ""
-			a.credForm.name = ""
-			a.credForm.origin = ""
-			a.credForm.domains = ""
-			a.credForm.pickCookies = ""
-			a.credForm.loginURL = ""
-			a.credForm.readyURL = ""
-			a.credForm.readyCookies = ""
-			a.credForm.refreshOn = "401,403"
-			a.credForm.typeIdx = 0
-			a.credForm.providerIdx = 0
-			a.credForm.headerName = ""
-			a.credForm.headerPrefix = ""
-			a.credForm.cdpURL = ""
+			a.resetNewCredForm()
 			a.bump()
 		})
 	})
