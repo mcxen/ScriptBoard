@@ -825,12 +825,16 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	size := float32(16)
 	if fs, ok := PropFloat(props, "fontSize"); ok && fs > 0 {
 		size = fs
+	} else if side, ok := PropFloat(props, "size"); ok && side > 0 {
+		size = side
 	} else if w, ok := PropFloat(props, "width"); ok && w > 0 {
 		size = w
 	}
 	col := st.pal.Text
 	if tc, ok := PropString(props, "textColor"); ok {
 		col = th.Resolve(tc, colortheme.RoleText, st.pal, st.rawColor, st.pal.Text)
+	} else if tone, ok := PropString(props, "color"); ok {
+		col = th.Resolve(tone, colortheme.RoleAccent, st.pal, st.rawColor, st.pal.Text)
 	}
 	name, _ := PropString(props, "name")
 	if svg == nil && strings.HasPrefix(name, "kubai:") {

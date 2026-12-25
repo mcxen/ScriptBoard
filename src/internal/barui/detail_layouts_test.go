@@ -831,3 +831,159 @@ func TestSplitDynamicCollapseAndAuditMarkdownOnce(t *testing.T) {
 		t.Fatalf("AuditDetailSnapshot TextCount for single Markdown = %d, want 1", audit.TextCount)
 	}
 }
+
+func TestIconAcceptsColorAndSizeAliases(t *testing.T) {
+	th := ThemeFor(false, false)
+	node := &bar.Node{
+		Type: "Box",
+		Props: map[string]any{
+			"width": float64(48), "height": float64(48),
+			"alignItems": "center", "justifyContent": "center",
+			"background": "#FFFFFF",
+		},
+		Children: []*bar.Node{
+			{
+				Type: "Icon",
+				Props: map[string]any{
+					"name":  "alert-triangle",
+					"size":  float64(24),
+					"color": "warning",
+				},
+			},
+		},
+	}
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		RenderNode(node, th, RenderOptions{Lang: "zh"})
+	}, 48, 48)
+	tt.Frame()
+	tt.Frame()
+
+	img := tt.Image()
+	warmPixels := 0
+	for y := 0; y < 48; y++ {
+		for x := 0; x < 48; x++ {
+			c := img.RGBAAt(x, y)
+			// Warning amber pixels have noticeably higher R than B (unlike black/grey).
+			if c.R > 160 && int(c.R)-int(c.B) > 60 {
+				warmPixels++
+			}
+		}
+	}
+	if warmPixels < 15 {
+		t.Fatalf("expected warning-colored pixels for Icon with color=warning & size=24, got only %d", warmPixels)
+	}
+}
+
+func TestCollectionViewMixedGridAlignsTextAndMediaCards(t *testing.T) {
+	img1 := makeTestDataURL(160, 120, color.RGBA{45, 95, 145, 255}, color.RGBA{120, 175, 210, 255})
+	node := &bar.Node{
+		Type: "CollectionView",
+		Props: map[string]any{
+			"key":         "mixed-grid",
+			"title":       "Mixed",
+			"defaultView": "grid",
+			"grid": map[string]any{
+				"columns":     float64(2),
+				"aspectRatio": "4:3",
+				"gap":         "sm",
+				"lightbox":    false,
+			},
+			"items": []any{
+				map[string]any{"id": "a", "title": "Text Only Article", "subtitle": "Author A", "badge": "长文", "badgeTone": "accent", "trailing": "♥ 100"},
+				map[string]any{"id": "b", "title": "Photo Post", "subtitle": "Author B", "src": img1, "thumb": img1, "badge": "4图", "trailing": "♥ 200"},
+			},
+		},
+	}
+	th := ThemeFor(false, false)
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		RenderNode(node, th, RenderOptions{Width: 340, Lang: "zh", Offline: true})
+	}, 340, 360)
+	tt.Frame()
+	tt.Frame()
+
+	joined := strings.Join(tt.Texts(), "|")
+	for _, want := range []string{"Text Only Article", "Photo Post", "长文", "4图"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("mixed CollectionView grid missing %q in %s", want, joined)
+		}
+	}
+}
+
+func TestGalleryLightboxSeedsFromCachedLowerResAndPreloadsAdjacent(t *testing.T) {
+	ClearImageCache()
+	t.Cleanup(ClearImageCache)
+
+	// Build two PNG data URLs larger than barImageSyncDataMaxLen (24 KiB) so full-res decode is async.
+	makeLargeDataURL := func(seedR, seedG, seedB uint8) string {
+		const w, h = 240, 240
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				// High-entropy pattern prevents tiny PNG compression so len > 24 KiB.
+				n := uint8((x*37 ^ y*73 + x*y) & 0x3f)
+				img.SetRGBA(x, y, color.RGBA{
+					R: uint8(min(255, int(seedR)+int(n))),
+					G: uint8(min(255, int(seedG)+(int(n)>>1))),
+					B: uint8(min(255, int(seedB)+(int(n)>>2))),
+					A: 255,
+				})
+			}
+		}
+		var buf bytes.Buffer
+		_ = png.Encode(&buf, img)
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+	}
+	slide0 := makeLargeDataURL(20, 120, 200)
+	slide1 := makeLargeDataURL(200, 40, 40)
+	if len(slide0) <= barImageSyncDataMaxLen || len(slide1) <= barImageSyncDataMaxLen {
+		t.Fatalf("expected async-sized data URLs (>%d), got %d and %d", barImageSyncDataMaxLen, len(slide0), len(slide1))
+	}
+
+	// Simulate grid/thumb already having decoded both at lower resolution (e.g. maxSide=160).
+	if decodeDataURLImageSync(slide0, 160) == nil || decodeDataURLImageSync(slide1, 160) == nil {
+		t.Fatalf("failed to seed lower-res image cache")
+	}
+
+	openSig := ui.NewSignal(true)
+	idxSig := ui.NewSignal(0)
+	items := []galleryItem{
+		{Src: slide0, Thumb: slide0, Title: "Slide 0"},
+		{Src: slide1, Thumb: slide1, Title: "Slide 1"},
+	}
+
+	th := ThemeFor(true, false)
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		renderGalleryLightbox(openSig, items, idxSig, nil, th, RenderOptions{Lang: "zh", Offline: true}, renderState{pal: th.Palette(), imgSeq: new(int)}, map[string]any{})
+	}, 720, 520)
+	tt.Frame()
+
+	// Switch to slide 1 (reddish) and immediately inspect first frame without sleeping for async full-res decode.
+	idxSig.Set(1)
+	tt.Frame()
+	center := tt.Image().RGBAAt(360, 220)
+	if center.R < 150 || center.R <= center.B+60 {
+		t.Fatalf("expected slide 1 to render immediately from lower-res cache seed without placeholder flash, got center pixel %+v", center)
+	}
+
+	// Wait briefly for adjacent full-res preload to complete and verify cache contains full-res entry for slide 0 & 1.
+	fullKey0 := imageCacheKey(slide0, "", barImageFullMaxSide)
+	fullKey1 := imageCacheKey(slide1, "", barImageFullMaxSide)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		_, ok0 := lookupImageCache(fullKey0)
+		_, ok1 := lookupImageCache(fullKey1)
+		if ok0 && ok1 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if _, ok := lookupImageCache(fullKey0); !ok {
+		t.Fatalf("expected adjacent slide 0 to be preloaded at full resolution")
+	}
+	if _, ok := lookupImageCache(fullKey1); !ok {
+		t.Fatalf("expected active slide 1 to finish full-resolution decode")
+	}
+}

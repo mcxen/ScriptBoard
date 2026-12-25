@@ -334,11 +334,98 @@ func imageCacheKey(rawURL, referer string, maxSide int) string {
 	return imageCacheKeyScoped("", rawURL, referer, maxSide)
 }
 
-func imageCacheKeyScoped(scope, rawURL, referer string, maxSide int) string {
+func imageCacheKeyPrefix(scope, rawURL, referer string) string {
 	if scope == "" {
-		return rawURL + "\x00" + referer + "\x00" + strconv.Itoa(maxSide)
+		return rawURL + "\x00" + referer + "\x00"
 	}
-	return scope + "\x00" + rawURL + "\x00" + referer + "\x00" + strconv.Itoa(maxSide)
+	return scope + "\x00" + rawURL + "\x00" + referer + "\x00"
+}
+
+func imageCacheKeyScoped(scope, rawURL, referer string, maxSide int) string {
+	return imageCacheKeyPrefix(scope, rawURL, referer) + strconv.Itoa(maxSide)
+}
+
+// lookupCachedImageAnyRes returns the highest-resolution cached decoded bitmap
+// for (scope, rawURL, referer) regardless of maxSide, so high-res views like
+// the lightbox can show an already-decoded grid/thumb bitmap immediately while
+// the full-resolution decode finishes in the background.
+func lookupCachedImageAnyRes(scope, rawURL, referer string) (ui.ImageSource, bool) {
+	if strings.TrimSpace(rawURL) == "" {
+		return nil, false
+	}
+	prefix := imageCacheKeyPrefix(scope, rawURL, referer)
+	imgCacheMu.Lock()
+	defer imgCacheMu.Unlock()
+	var best ui.ImageSource
+	var bestPixels int64
+	for k, entry := range imgCache {
+		if !strings.HasPrefix(k, prefix) || entry.src == nil {
+			continue
+		}
+		if entry.bytes >= bestPixels {
+			best = entry.src
+			bestPixels = entry.bytes
+		}
+	}
+	return best, best != nil
+}
+
+// preloadBarImageAsync warms the in-memory decoded image cache asynchronously
+// (e.g. for adjacent lightbox slides) without blocking the UI thread.
+func preloadBarImageAsync(srcStr string, props map[string]any, opts RenderOptions) {
+	srcStr = strings.TrimSpace(srcStr)
+	if srcStr == "" {
+		return
+	}
+	maxSide := imageDecodeMaxSideWithDefault(props, opts.DefaultImageMaxSide)
+	isDataURL := strings.HasPrefix(srcStr, "data:image/")
+	isRemote := !isDataURL && isRemoteImageURL(srcStr)
+	if !isDataURL && !isRemote {
+		return
+	}
+	if isDataURL && len(srcStr) <= barImageSyncDataMaxLen {
+		return
+	}
+	var key, referer string
+	var extra map[string]string
+	var client *http.Client
+	var cacheDir string
+	if isRemote {
+		referer = imageRequestReferer(srcStr, props)
+		extra = imageRequestHeaders(props)
+		var scope string
+		var authErr error
+		client, cacheDir, scope, authErr = resolveImageAccess(srcStr, props, opts)
+		if authErr != nil {
+			return
+		}
+		if opts.Offline && cacheDir == "" {
+			return
+		}
+		key = imageCacheKeyScoped(scope, srcStr, referer, maxSide)
+	} else {
+		key = imageCacheKey(srcStr, "", maxSide)
+	}
+	if _, ok := lookupImageCache(key); ok {
+		return
+	}
+	if isRemote {
+		offline := opts.Offline
+		_ = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
+			return loadRemoteOrDiskBarImage(ctx, client, cacheDir, srcStr, referer, extra, maxSide, offline)
+		}, false, nil)
+	} else {
+		_ = requestAsyncBarImage(key, func(ctx context.Context) (ui.ImageSource, error) {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			raw := decodeDataURLBytes(srcStr)
+			if len(raw) == 0 {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return decodeBarImageBytes(raw, maxSide)
+		}, false, nil)
+	}
 }
 
 func resolveImageAccess(rawURL string, props map[string]any, opts RenderOptions) (client *http.Client, cacheDir, scope string, err error) {
@@ -987,6 +1074,7 @@ func renderImageWithDims(n *bar.Node, th Theme, opts RenderOptions, st renderSta
 		}
 	} else if asyncDecode {
 		var key string
+		var scope string
 		var referer string
 		var extra map[string]string
 		var client *http.Client
@@ -995,7 +1083,6 @@ func renderImageWithDims(n *bar.Node, th Theme, opts RenderOptions, st renderSta
 		if isRemote {
 			referer = imageRequestReferer(srcStr, props)
 			extra = imageRequestHeaders(props)
-			var scope string
 			var authErr error
 			client, cacheDir, scope, authErr = resolveImageAccess(srcStr, props, opts)
 			if authErr != nil {
@@ -1024,7 +1111,16 @@ func renderImageWithDims(n *bar.Node, th Theme, opts RenderOptions, st renderSta
 				initialFailed = true
 			} else {
 				var seed ui.ImageSource
-				if hasPrevSlot && prevSlot.img != nil {
+				if altCached, ok := lookupCachedImageAnyRes(scope, srcStr, referer); ok {
+					seed = altCached
+					seeded = true
+				} else if thumbSeed, ok := PropString(props, "thumbSrc"); ok && strings.TrimSpace(thumbSeed) != "" && strings.TrimSpace(thumbSeed) != srcStr {
+					if altThumb, ok := lookupCachedImageAnyRes(scope, strings.TrimSpace(thumbSeed), referer); ok {
+						seed = altThumb
+						seeded = true
+					}
+				}
+				if seed == nil && hasPrevSlot && prevSlot.img != nil {
 					seed = prevSlot.img
 					seeded = true
 				}

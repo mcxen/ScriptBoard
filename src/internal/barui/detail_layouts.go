@@ -618,6 +618,8 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 							cardAttrs := []mygostyle.Attr{
 								mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
 								mygostyle.Direction(mygostyle.Vertical),
+								mygostyle.Justify(mygostyle.Start),
+								mygostyle.Align(mygostyle.Stretch),
 								mygostyle.Radius(radius),
 								mygostyle.Overflow(mygostyle.Clip),
 								mygostyle.Background(bg),
@@ -643,6 +645,7 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 									}
 								})
 							}
+							hasMediaGrid := len(galleryItems) > 0
 							tile.Children(func() {
 								if it.Thumb != "" || it.Src != "" {
 									imgProps := make(map[string]any, len(imgBase)+7)
@@ -674,11 +677,49 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 											})
 										}
 									})
+								} else if hasMediaGrid {
+									// Keep text-only cards aligned with image cards in mixed media grids.
+									ui.Box().Style(
+										mygostyle.Width(mygostyle.Fill),
+										mygostyle.Height(imgH),
+										mygostyle.Background(baseTh.SurfaceSubtle),
+										mygostyle.BorderWidth(0, 0, 1, 0),
+										mygostyle.BorderColor(st.pal.Border),
+										mygostyle.Overflow(mygostyle.Clip),
+									).Children(func() {
+										ui.Column().Style(
+											mygostyle.Width(mygostyle.Fill),
+											mygostyle.Height(mygostyle.Fill),
+											mygostyle.Padding(12, 12),
+											mygostyle.Align(mygostyle.Center),
+											mygostyle.Justify(mygostyle.Center),
+											mygostyle.Gap(6),
+										).Children(func() {
+											icName := firstNonEmpty(it.Icon, "layers")
+											renderControlIcon(tile, icName, opts, 22, baseTh.TextFaint, false)
+										})
+										if it.Badge != "" {
+											bt := it.BadgeTone
+											if bt == "" {
+												bt = "neutral"
+											}
+											bfg, bbg := baseTh.toneColors(bt)
+											ui.Row().Style(
+												mygostyle.Position(mygostyle.Absolute),
+												mygostyle.Top(8), mygostyle.Right(8),
+												mygostyle.Padding(2, 8),
+												mygostyle.Radius(DetailRadiusPill),
+												mygostyle.Background(bbg),
+											).Children(func() {
+												ui.Text(it.Badge).Style(mygostyle.FontSize(10), mygostyle.FontWeight(600), mygostyle.TextColor(bfg), mygostyle.NoWrap(true))
+											})
+										}
+									})
 								}
 								if showCaption {
 									ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Padding(8, 10), mygostyle.Gap(3)).Children(func() {
 										ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Align(mygostyle.Center), mygostyle.Gap(6)).Children(func() {
-											if it.Icon != "" && it.Thumb == "" && it.Src == "" {
+											if it.Icon != "" && it.Thumb == "" && it.Src == "" && !hasMediaGrid {
 												if ic := opts.lookupIcon(it.Icon); ic != nil {
 													ui.Icon(ic).Style(mygostyle.FontSize(14), mygostyle.TextColor(baseTh.Accent), mygostyle.NoShrink(true))
 												}

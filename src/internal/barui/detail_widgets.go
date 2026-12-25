@@ -1266,13 +1266,25 @@ func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *u
 			ui.Dynamic(func() {
 				idx := max(0, min(len(items)-1, idxSig.Get()))
 				cur := items[idx]
+				// Warm adjacent slides at full resolution so next/prev switches avoid placeholder flash.
+				if len(items) > 1 {
+					prevIdx := (idx - 1 + len(items)) % len(items)
+					nextIdx := (idx + 1) % len(items)
+					preloadBarImageAsync(items[nextIdx].Src, fullProps, opts)
+					if prevIdx != nextIdx {
+						preloadBarImageAsync(items[prevIdx].Src, fullProps, opts)
+					}
+				}
 				ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0)).Children(func() {
 					mobile.Zoomable(zoomSig, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
-						imgProps := make(map[string]any, len(fullProps)+6)
+						imgProps := make(map[string]any, len(fullProps)+7)
 						for k, v := range fullProps {
 							imgProps[k] = v
 						}
 						imgProps["src"] = cur.Src
+						if cur.Thumb != "" {
+							imgProps["thumbSrc"] = cur.Thumb
+						}
 						imgProps["fit"] = "contain"
 						imgProps["fillWidth"] = true
 						imgProps["fillHeight"] = true
