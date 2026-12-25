@@ -56,9 +56,9 @@ func (a *app) homeEditFloatingBar(compact bool) {
 				)
 			}
 			pill.Children(func() {
-				msg := fmt.Sprintf(tr("拖动换位置 · 拖右下角调大小 · 按「%s」预设记住"), sizePresetLabel(a.cardSize))
+				msg := fmt.Sprintf(tr("拖动换位置，拖右下角调大小，按「%s」预设记住"), sizePresetLabel(a.cardSize))
 				if compact {
-					msg = fmt.Sprintf(tr("拖动换位置 · 按「%s」预设记住"), sizePresetLabel(a.cardSize))
+					msg = fmt.Sprintf(tr("拖动换位置，按「%s」预设记住"), sizePresetLabel(a.cardSize))
 				}
 				ui.Text(msg).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 				paperToolbarBtn(tr("完成"), true).Key("home-edit-done").Style(s.NoShrink(true)).OnClick(func() {

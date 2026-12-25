@@ -957,14 +957,21 @@ func (a *app) community(compact bool) {
 			header(tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
 				if a.comm.batchUpdating {
 					btn(fmt.Sprintf(tr("更新中 %d/%d"), a.comm.batchDone, a.comm.batchTotal))
+					btn(tr("发布组件")).OnClick(func() {
+						a.openPublishPage()
+					})
 				} else if updatableCount > 0 {
 					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).OnClick(func() {
 						a.updateAllCommunityWidgets()
 					})
+					btn(tr("发布组件")).OnClick(func() {
+						a.openPublishPage()
+					})
+				} else {
+					primaryBtn(tr("发布组件")).OnClick(func() {
+						a.openPublishPage()
+					})
 				}
-				primaryBtn(tr("发布组件")).OnClick(func() {
-					a.openPublishPage()
-				})
 				btn(tr("刷新")).OnClick(func() {
 					a.refreshCommunity()
 				})
@@ -1332,7 +1339,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 				case commStatusUpdating:
 					btn(tr("更新中…")).Key("comm-busy-" + w.ID)
 				case commStatusUpdateAvailable:
-					primaryBtn(tr("更新")).Key("comm-upd-" + w.ID).OnClick(func() {
+					btn(tr("更新")).Key("comm-upd-" + w.ID).OnClick(func() {
 						a.installCommunityWidget(w)
 					})
 				case commStatusUpToDate:
@@ -1344,7 +1351,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 						}
 					})
 				default:
-					primaryBtn(tr("安装")).Key("comm-inst-" + w.ID).OnClick(func() {
+					btn(tr("安装")).Key("comm-inst-" + w.ID).OnClick(func() {
 						a.installCommunityWidget(w)
 					})
 				}

@@ -466,7 +466,7 @@ func renderVisualScript(cfg visualConfig) string {
 	case "contrib":
 		body = `  return {
     title: CONFIG.name,
-    icon: CONFIG.icon || "sparkles",
+    icon: CONFIG.icon || "layout-grid",
     big: CONFIG.big || "",
     sub: CONFIG.sub || "",
     lines: [],
@@ -515,7 +515,7 @@ export function meta() {
     version: "1.0.0",
     platforms: %s,
     needs: [],
-    icon: CONFIG.icon || "sparkles",
+    icon: CONFIG.icon || "layout-grid",
     menubar: !!CONFIG.menubar,
     sources: {},
   };

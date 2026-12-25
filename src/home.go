@@ -188,27 +188,21 @@ func (a *app) home(compact bool) {
 func (a *app) homeWithContext(c *ui.Context, compact bool) {
 	p := pal()
 	homeHeader := func(actions func()) {
-		now := a.now()
 		activeView := a.activeHomeView()
 		viewTitle := tr("总览")
 		if activeView != nil {
 			viewTitle = homeViewTitle(*activeView)
 		}
-		scripts := a.activeHomeScripts()
-		subtitle := fmt.Sprintf(tr("%d月%d日 %s · %d 个组件"), int(now.Month()), now.Day(), tr(weekdays[now.Weekday()]), len(scripts))
 		if isMac() {
-			macHeader(viewTitle, subtitle, actions)
+			macHeader(viewTitle, "", actions)
 			return
 		}
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.End), style.Gap(8)).Children(func() {
-			ui.Column().Style(style.Gap(2), style.Grow(1), style.Shrink(1), style.MinWidth(0)).Children(func() {
-				ui.Text(subtitle).Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
-				titleSize := float32(26)
-				if compact {
-					titleSize = 22
-				}
-				ui.Text(viewTitle).Style(style.FontSize(titleSize), style.FontWeight(600), style.LetterSpacing(-0.65), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
-			})
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			titleSize := float32(26)
+			if compact {
+				titleSize = 22
+			}
+			ui.Text(viewTitle).Style(style.FontSize(titleSize), style.FontWeight(600), style.LetterSpacing(-0.65), style.TextColor(p.text), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 			if actions != nil {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6), style.NoShrink(true)).Children(actions)
 			}

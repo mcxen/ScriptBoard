@@ -605,7 +605,7 @@ func paperSegmented(sel *int, onChange func(), labels ...string) {
 				s.Height(24), s.Padding(0, 10), s.Radius(radControl - 1),
 				s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 			}
-			fg, weight := p.muted, s.Weight(500)
+			fg := p.muted
 			if active {
 				activeBG := p.card
 				if p.dark {
@@ -615,7 +615,7 @@ func paperSegmented(sel *int, onChange func(), labels ...string) {
 				if !p.dark {
 					attrs = append(attrs, s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(28, 25, 23, 0.05)}))
 				}
-				fg, weight = p.text, s.Weight(600)
+				fg = p.text
 			} else {
 				attrs = append(attrs, s.Hover(s.Background(p.hover)))
 			}
@@ -627,7 +627,7 @@ func paperSegmented(sel *int, onChange func(), labels ...string) {
 					}
 				}
 			}).Children(func() {
-				ui.Text(lbl).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
+				ui.Text(lbl).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(fg), s.NoWrap(true))
 			})
 		}
 	})
@@ -671,13 +671,13 @@ func iconBadge(name string, color s.Color, size float32) ui.Element {
 // navRow draws one Apple-native sidebar / settings navigation item.
 func navRow(key, iconName, label string, active bool, width float32, trailing func(), onClick func()) {
 	p := pal()
-	icCol, txtCol, weight := p.muted, p.text.Alpha(0.82), s.Weight(500)
+	icCol, txtCol := p.muted, p.text.Alpha(0.82)
 	attrs := []s.Attr{
 		s.Width(width), s.Height(32), s.Padding(0, 10), s.Radius(radControl),
 		s.Gap(9), s.Align(s.Center), s.Cursor(s.CursorPointer),
 	}
 	if active {
-		icCol, txtCol, weight = p.text, p.text, s.Weight(600)
+		icCol, txtCol = p.text, p.text
 		attrs = append(attrs, s.Background(p.rowSel))
 		if !p.dark {
 			attrs = append(attrs, s.BorderWidth(1), s.BorderColor(p.hairline))
@@ -691,7 +691,7 @@ func navRow(key, iconName, label string, active bool, width float32, trailing fu
 	}
 	b.Children(func() {
 		buttonIcon(b, iconName, 15, icCol)
-		ui.Text(label).Style(s.FontSize(fsBody), s.FontWeight(weight), s.TextColor(txtCol), s.SingleLine(true))
+		ui.Text(label).Style(s.FontSize(fsBody), s.FontWeight(500), s.TextColor(txtCol), s.SingleLine(true))
 		ui.Spacer()
 		if trailing != nil {
 			trailing()
@@ -779,11 +779,11 @@ func paperMenuRow(iconName string, svg *ui.SVG, label string, checked, danger bo
 		s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(hoverBG)),
 	).Label(label)
-	fg, icFg, weight := p.text, p.muted, s.Weight(500)
+	fg, icFg := p.text, p.muted
 	if danger {
 		fg, icFg = p.up, p.up
 	} else if checked {
-		fg, icFg, weight = p.accent, p.accent, s.Weight(600)
+		fg, icFg = p.accent, p.accent
 	}
 	leadSVG := svg
 	if leadSVG == nil && iconName != "" {
@@ -798,7 +798,7 @@ func paperMenuRow(iconName string, svg *ui.SVG, label string, checked, danger bo
 		} else {
 			ui.Box().Style(s.Width(13.5), s.Height(13.5), s.NoShrink(true))
 		}
-		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(weight), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(500), s.TextColor(fg), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		if leadSVG != nil && checked && checkSVG != nil {
 			ui.Icon(checkSVG).Style(s.FontSize(12.5), s.TextColor(p.accent), s.NoShrink(true))
 		}

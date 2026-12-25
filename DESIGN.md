@@ -116,10 +116,67 @@ Use this restrained archival sequence for multi-series charts, donuts, tags, and
 
 Before finalizing any UI view, widget, built-in script, or `.bar` component:
 
-- [ ] **No `✨ sparkles` in chrome or navigation**: never use `sparkles` for sliders, menubar navigation, or generic empty states.
+- [ ] **No `✨ sparkles` in chrome or navigation**: never use `sparkles` (`IconSparkles`) for sliders, menubar navigation, or generic empty states.
 - [ ] **No `iconBadge` colored-square clichés in headers**: use clean typography + hairline structure.
-- [ ] **No unrequested neon glow or candy rainbow**: default presets and built-in scripts use Paper & Ink / Archival Data Palette (`neon` / `matrix` are opt-in styles only).
-- [ ] **No cards-within-cards**: use hairlines and spacing, not grey rounded boxes nested inside white rounded cards.
-- [ ] **No loud primary buttons inside data cards**: secondary in-card inputs use outline/ghost controls.
+- [ ] **No unrequested neon glow, gradients, pulsing dots, or decorative icons**: default presets and built-in scripts use Paper & Ink / Archival Data Palette (`neon` / `matrix` are opt-in styles only).
+- [ ] **No cards-within-cards or nested borders**: use hairlines and spacing, never nested borders or colored left-border accents.
+- [ ] **No loud primary buttons inside data cards**: secondary in-card inputs use outline/ghost controls; at most one solid primary button per view.
 - [ ] **No naked ambiguous figures**: scripts displaying raw domain values (`USD / CNY`, `体重`, `天气`, `金价`) keep `layout: { title: "show" }` or clear internal labels.
-- [ ] **Visual QA passed**: inspect rendered PNG screenshots across Light desktop, Dark desktop, Rich widgets, and Compact phone widths (`390×844`) for alignment, clipping, and restraint.
+- [ ] **No eyebrow labels, zero-padded numbers (`01`, `02`), all-caps, or inline separators (`·`, `|`)**: use plain literal copy and proper layout spacing.
+- [ ] **Visual QA passed**: inspect rendered PNG screenshots across Light desktop, Dark desktop, Rich widgets, and Compact phone widths (`390×844`) for alignment, clipping, layout shift, and restraint.
+
+---
+
+## 7. UI/UX Copy, Layout & Interaction Discipline
+
+> The following rules tighten and extend the Paper & Ink philosophy for all UI copy, layout, and interaction work across ScriptBoard and ScriptBoard-Market.
+
+### Text & Copy
+- **Remove unnecessary text**: delete any copy the user does not need; avoid over-explaining, especially with sublabels.
+- **Customer-facing language**: use wording customers understand and stick to one term per concept per screen. Never leak codebase details or technical jargon into the UI.
+- **Tooltips for secondary context**: place helpful but secondary explanations inside tooltips rather than on-page sublabels or paragraphs.
+- **Single source per page**: show each piece of information only once per page.
+- **Form inputs**: use 1 label per HTML input; do not add sublabels unless displaying an error code.
+- **Literal, direct copy**: no slogans, cute titles, or "X, not Y" phrasing.
+- **Specific button labels**: name the exact action (e.g., "Create Widget" instead of "Submit").
+- **Clean typography**: no eyebrow labels, zero-padded numbering (`01`, `02`), or ALL CAPS.
+- **No inline word separators**: never join words with `·` or `|` (`word · word`, `a | b`); use layout and spacing appropriate to the content.
+
+### Less UI
+- **Minimal within reason**: pages must not feel cluttered or overwhelm the user with text or heavy chrome.
+- **Cut low-value data**: remove unnecessary counts, timestamps, KPI cards, and share bars unless the user can act on them.
+- **Minimal borders**: use borders sparingly, never nest borders, and never use colored left borders as accents.
+- **Meaningful badges & color**: use badges only for exceptions requiring attention—never for default states or routine metadata. Use color only to convey meaning.
+- **No decorative effects**: no glows, gradients, pulsing dots, or decorative icons. Never use `IconSparkles`; choose an icon that matches the meaning.
+- **Hide inapplicable sections**: only show an empty state with a call to action when the user can actually add the missing data.
+
+### Layout
+- **Proximity**: group related items closely and leave larger spacing between groups to create visual pauses.
+- **Local controls**: place every control directly next to the object it modifies.
+- **14-inch laptop & narrow widths**: keep primary content above the fold on a 14" laptop screen and verify behavior at narrow widths.
+- **One dominant element**: establish a single dominant focal element per view.
+- **Shared page container**: use a common page container; inside it, use available width before wrapping or truncating, without adding extra max-width caps to text.
+- **Alignment & sizing**: align items precisely and keep sibling controls the same size.
+- **Zero layout shift**: reserve space for loading, hover, and selected states; never change font weight on selection.
+
+### Behavior
+- **Full-row clickability**: make entire rows clickable and provide clear affordances visible before hover.
+- **Progressive disclosure**: show summaries first and collapse long lists behind "Show more".
+- **Single-pass skeletons**: use a skeleton layout matching the final layout; never chain multiple skeletons or flash empty states during loading.
+- **One primary button**: use at most one solid primary button per view.
+- **No nested modals**: never stack or nest modals; find or propose an alternative mechanism.
+- **URL state**: persist tabs and filters in the URL so views are shareable and survive refresh.
+
+### Consistency
+- **Reuse & propagate**: reuse existing components and apply every change across all sibling pages.
+- **Calm visual anchor**: keep pages clean without feeling flat by establishing one strong visual anchor.
+- **Logos over text**: use logos rather than text for brands, dependencies, and integrations wherever possible.
+- **Monospace discipline**: use monospace only for literal machine text (code, commands, IDs) and existing button/badge themes; dropdowns and menu options use body font.
+- **Charts**: draw charts with straight lines and square markers; always show isolated data points.
+
+### Design & Review Process
+- **Explore before coding (major redesigns)**: sketch ~3 structurally different options in a design tool (Paper/Figma/Subframe) and wait for selection before writing code.
+- **Reference research**: study Mobbin or alternatives for inspiration and established patterns.
+- **Self-critique & prune**: critique your own UI and cut even more before presenting it.
+- **Clean up dead code**: when removing UI, clean up obsolete underlying implementations and dead code where needed.
+

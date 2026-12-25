@@ -348,7 +348,7 @@ func (a *app) visualBasicFields(ro bool) {
 		})
 		curIcon := a.visual.metaIcon
 		if curIcon == "" {
-			curIcon = "sparkles"
+			curIcon = "layout-grid"
 		}
 		ui.Column().Style(s.Gap(6), s.NoShrink(true)).Children(func() {
 			label(tr("图标"))

@@ -503,13 +503,13 @@ func paint(p *ui.Painter, r ui.Rect, ch *engine.Chart, s scaled, style string, x
 	case "grid":
 		drawGridLine(p, r, s, xs, pl, spark)
 	case "area":
-		drawLines(p, r, s.series, true, chart.CurveMonotone)
+		drawLines(p, r, s.series, true, chart.CurveLinear)
 	case "step":
 		drawLines(p, r, s.series, false, chart.CurveStepAfter)
 	case "dot":
 		drawDots(p, r, s.series)
 	default: // line
-		drawLines(p, r, s.series, false, chart.CurveMonotone)
+		drawLines(p, r, s.series, false, chart.CurveLinear)
 	}
 }
 
@@ -538,12 +538,12 @@ func highlight(ch *engine.Chart, s scaled, xs []float32, i int, style string) {
 	}
 	chart.RuleX(xs[i], 1).Style(mygostyle.Background(pal().muted.Alpha(0.6)))
 	if ch.Type == "candle" {
-		chart.Point(xs[i], s.y.At(ch.Candles[i].C), 9, 9).Style(mygostyle.Radius(5), mygostyle.Background(mygostyle.Palette.Text))
+		chart.Point(xs[i], s.y.At(ch.Candles[i].C), 8, 8).Style(mygostyle.Radius(0), mygostyle.Background(mygostyle.Palette.Text))
 		return
 	}
 	for _, ln := range s.series {
 		if i < len(ln.ys) {
-			chart.Point(xs[i], ln.ys[i], 10, 10).Style(mygostyle.Radius(5), mygostyle.Background(ln.color))
+			chart.Point(xs[i], ln.ys[i], 8, 8).Style(mygostyle.Radius(0), mygostyle.Background(ln.color))
 		}
 	}
 }
@@ -638,6 +638,11 @@ func drawLines(p *ui.Painter, r ui.Rect, lines []seriesLine, fill bool, curve ch
 		if len(ln.xs) == 0 {
 			continue
 		}
+		if len(ln.xs) == 1 {
+			x, y := chart.X(r, ln.xs[0]), chart.Y(r, ln.ys[0])
+			p.Fill(ui.Rect{X: x - 3, Y: y - 3, W: 6, H: 6}, ln.color, 0)
+			continue
+		}
 		if ln.dashed {
 			drawDashed(p, r, ln)
 			continue
@@ -652,16 +657,16 @@ func drawLines(p *ui.Painter, r ui.Rect, lines []seriesLine, fill bool, curve ch
 	}
 }
 
-// drawDots paints one dot per point, with a faint line through them so that
+// drawDots paints one square marker per point, with a straight line through them so that
 // a few points still read as a trend.
 func drawDots(p *ui.Painter, r ui.Rect, lines []seriesLine) {
 	for _, ln := range lines {
 		if len(ln.xs) > 1 {
-			p.StrokePath(chart.Line(r, ln.xs, ln.ys, chart.CurveMonotone), 1.5, ln.color.Alpha(0.45))
+			p.StrokePath(chart.Line(r, ln.xs, ln.ys, chart.CurveLinear), 1.5, ln.color.Alpha(0.45))
 		}
 		for j := range ln.xs {
 			x, y := chart.X(r, ln.xs[j]), chart.Y(r, ln.ys[j])
-			p.Fill(ui.Rect{X: x - 4, Y: y - 4, W: 8, H: 8}, ln.color, 4)
+			p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, ln.color, 0)
 		}
 	}
 }
@@ -764,6 +769,11 @@ func drawGridLine(p *ui.Painter, r ui.Rect, s scaled, xs []float32, pl palette, 
 		if len(ln.xs) == 0 {
 			continue
 		}
+		if len(ln.xs) == 1 {
+			x, y := chart.X(plotR, ln.xs[0]), chart.Y(plotR, ln.ys[0])
+			p.Fill(ui.Rect{X: x - 3, Y: y - 3, W: 6, H: 6}, ln.color, 0)
+			continue
+		}
 		if ln.dashed {
 			drawDashed(p, plotR, ln)
 			continue
@@ -781,13 +791,13 @@ func drawGridLine(p *ui.Painter, r ui.Rect, s scaled, xs []float32, pl palette, 
 		if !spark && len(ln.xs) <= 20 {
 			for j := range ln.xs {
 				x, y := chart.X(plotR, ln.xs[j]), chart.Y(plotR, ln.ys[j])
-				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, ln.color, 2.5)
+				p.Fill(ui.Rect{X: x - 2.5, Y: y - 2.5, W: 5, H: 5}, ln.color, 0)
 			}
 		} else if n := len(ln.xs); n > 0 {
-			// Crisp latest-point indicator on spark / dense series.
+			// Crisp square latest-point indicator on spark / dense series.
 			lx, ly := chart.X(plotR, ln.xs[n-1]), chart.Y(plotR, ln.ys[n-1])
-			p.Fill(ui.Rect{X: lx - 3.5, Y: ly - 3.5, W: 7, H: 7}, ln.color.Alpha(0.28), 3.5)
-			p.Fill(ui.Rect{X: lx - 2.2, Y: ly - 2.2, W: 4.4, H: 4.4}, ln.color, 2.2)
+			p.Fill(ui.Rect{X: lx - 3.5, Y: ly - 3.5, W: 7, H: 7}, ln.color.Alpha(0.28), 0)
+			p.Fill(ui.Rect{X: lx - 2.2, Y: ly - 2.2, W: 4.4, H: 4.4}, ln.color, 0)
 		}
 	}
 }

@@ -114,6 +114,10 @@ func (a *app) view() {
 		case a.homeAddMenuOpen:
 			a.homeAddMenuOpen = false
 			a.bump()
+		case a.credForm.open:
+			a.credForm.open = false
+			a.credForm.editing = ""
+			a.bump()
 		case a.fullSwitcherOpen:
 			a.fullSwitcherOpen = false
 			a.bump()
@@ -196,6 +200,9 @@ func (a *app) view() {
 						}
 						if !strings.HasPrefix(path, "/full/") {
 							a.fullSwitcherOpen = false
+						}
+						if path != "/credentials" {
+							a.credForm.open = false
 						}
 						if !strings.HasPrefix(path, "/edit/") && (a.editorRouteID != "" || a.editorLastRoute != "") {
 							a.editorRouteID = ""
@@ -374,6 +381,9 @@ func (a *app) view() {
 					a.componentDeleteDialog(compact)
 					a.communityPermConfirmDialog(compact)
 					a.widgetShareDialog(compact)
+					if a.router.Path() == "/credentials" {
+						a.credEditFormCard(compact)
+					}
 				})
 			})
 		})
@@ -673,11 +683,7 @@ func (a *app) tabBar(p palette, path string) {
 			el := ui.Column().Key("tab:" + n.path).Style(attrs...)
 			el.Children(func() {
 				buttonIcon(el, n.icon, 20, fg)
-				tAttrs := []s.Attr{s.FontSize(fsTiny), s.TextColor(fg)}
-				if active {
-					tAttrs = append(tAttrs, s.FontWeight(s.Bold))
-				}
-				ui.Text(tr(n.label)).Style(tAttrs...)
+				ui.Text(tr(n.label)).Style(s.FontSize(fsTiny), s.TextColor(fg))
 			})
 			el.OnClick(func() {
 				if !active {

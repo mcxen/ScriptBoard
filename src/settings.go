@@ -211,11 +211,7 @@ func (a *app) settingsTabStrip(p palette, activeKey string) {
 					el := ui.ButtonBase().Key("stab:" + t.key).Style(attrs...)
 					el.Children(func() {
 						ui.Icon(icon(t.icon)).Style(s.FontSize(14), s.TextColor(icFg))
-						txtAttrs := []s.Attr{s.FontSize(fsSmall), s.TextColor(fg), s.NoWrap(true)}
-						if chosen {
-							txtAttrs = append(txtAttrs, s.FontWeight(600))
-						}
-						ui.Text(tr(t.label)).Style(txtAttrs...)
+						ui.Text(tr(t.label)).Style(s.FontSize(fsSmall), s.TextColor(fg), s.NoWrap(true))
 					}).OnClick(func() {
 						if a.settingsTab != t.key {
 							a.hapticSelection()
@@ -375,7 +371,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.saveSettings()
 				})
 			}},
-			row{title: tr("curl 数据源"), note: tr("每隔一段时间请求接口，存下数字，画按小时或按天的曲线") + " · " + tr("支持的协议：") + strings.Join(feed.Schemes(), " "), control: func() {
+			row{title: tr("curl 数据源"), note: tr("每隔一段时间请求接口，存下数字，画按小时或按天的曲线") + "（" + tr("支持的协议：") + strings.Join(feed.Schemes(), " ") + "）", control: func() {
 				btn(tr("管理")).OnClick(func() {
 					a.openFeeds()
 				})
