@@ -155,6 +155,15 @@ func (a *app) onCredentialChanged(ev cred.ChangeEvent) {
 			}
 		}
 		if !ready {
+			// Clear the previous account's displayed data without initiating a
+			// new login when the user explicitly signs out.
+			if ev.Source == "clear" {
+				for _, inst := range a.barInsts {
+					if inst != nil && len(inst.Spec().Sources) != 0 {
+						inst.RefreshRender()
+					}
+				}
+			}
 			if a.settingsWin != nil {
 				a.settingsWin.Update(func() {})
 			}

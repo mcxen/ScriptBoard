@@ -171,6 +171,8 @@ Chart(c, ChartProps{
 
 ## 菜单栏、`.bar` 组件与桌面悬浮条
 
+- **远程 JSON 接口**：用 `<sources>` 声明地址、凭据、超时、刷新和缓存策略，再从 `$metrix.sources` 读取数据。参见[远程数据源](remote-sources.md)和[远程待办示例](examples/remote-source.bar)。
+
 - **普通 JS 脚本**：在 `meta()` 中声明 `menubar: true`，返回 `menubar: { title, tooltip, mono, click }` 与 `menu: [...]`，支持浮动面板（`panel`）、原生下拉菜单（`menu`）和打开详情（`open`）。
 - **声明式 `.bar` XML 组件**：支持权限声明、输入参数（`select` / `boolean` / `text` / `password`）、凭据提供器、持久化存储、Cookie 会话、`$ui.navStack` 多级导航栈与 `$ui.worldMap` 离线矢量地图，详见 [`.bar` 菜单栏组件设计指南](bar-design-guide.md)。
 - **桌面悬浮条**：跨平台置顶精简胶囊条（Windows 默认开启，macOS / Linux 可在「设置 → 外观」启用），点击胶囊项弹出交互浮层。

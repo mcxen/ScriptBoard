@@ -311,6 +311,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		Theme:       themeName,
 		Offline:     a.set.Offline,
 		DataDir:     componentDir,
+		SourceCache: a.cache,
 		TaskDir:     componentDir,
 		Commands:    appCommandBridge{a},
 		Credentials: a.credMgr,
@@ -734,7 +735,11 @@ func (a *app) componentActive(sc store.Script) bool {
 
 func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 	for _, sc := range a.barScripts() {
-		if !a.componentActive(sc) {
+		active := a.componentActive(sc)
+		if inst := a.barInsts[sc.ID]; inst != nil {
+			inst.SetSourceTimersPaused(!active)
+		}
+		if !active {
 			delete(last, sc.ID)
 			continue
 		}

@@ -95,6 +95,12 @@ ScriptBoard's flagship visual aesthetic combines **Paper & Ink restraint** with 
 
 ---
 
+### Declarative remote JSON (optional)
+
+Declare §<permissions><network origin="https://api.example.com"/></permissions>§ and §<sources><source name="main" url="{{inputs.baseUrl}}/api/data" method="GET" timeout="15s" cache="5m" stale-if-error="true" refresh="1m" retries="1" network="auto"/></sources>§. Declare §baseUrl§ in §<inputs>§. Optional §credential§ references a matching §<credential id="...">§. See §bar_detail_schema§ → §manifest.sources§ for limits. Validate with §bar_check§ or §bar_detail_validate§, test with §bar_run§ and §mockFetch§.
+
+Read §const s = $metrix.sources.main§ in render: §s.data§, §s.loading§, §s.refreshing§, §s.error§ (null or {kind,message,status}), §s.fetchedAt§ (epoch ms), §s.cached§, §s.stale§. Use §$metrix.sourceStatus(s,{lang:env.lang})§ for status and actions. §s.refresh({force:true})§ returns a shared Promise; §s.login()§ is available with a credential. The host starts and schedules these requests; do not fetch from render. Optional synchronous §transformSource(name,data)§ on the default export validates and transforms fresh and restored JSON; throw to reject a business error without replacing the cache. §$metrix.format§ provides §percent(ratio,digits)§, §quota(used,total,unit)§, §money(amount,currency,digits)§, §resetTime(epochMs,nowMs)§, §updatedAt(epochMs)§. See §docs/remote-sources.md§.
+
 ## 3. Script Lifecycle & §env§
 
 Export default object:

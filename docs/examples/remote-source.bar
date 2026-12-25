@@ -1,0 +1,35 @@
+<bar protocol-version="0" version="1.0.0" id="remote-source" title="远程待办"
+     category="developer" icon="list-checks" material="glass"
+     description="读取一条公开待办，刷新失败时保留上次成功获取的内容。">
+  <permissions>
+    <network origin="https://jsonplaceholder.typicode.com" />
+  </permissions>
+  <inputs>
+    <input name="baseUrl" type="string" label="接口地址" default="https://jsonplaceholder.typicode.com"
+           help="服务地址必须在网络权限范围内，末尾不加斜杠。" />
+  </inputs>
+  <sources>
+    <source name="main" url="{{inputs.baseUrl}}/todos/1" timeout="15s" cache="5m"
+            stale-if-error="true" refresh="1m" network="auto" />
+  </sources>
+  <script><![CDATA[
+    export default {
+      transformSource(name, todo) {
+        if (!todo || typeof todo.title !== 'string' || typeof todo.completed !== 'boolean') {
+          throw new Error('无效待办');
+        }
+        return (todo.completed ? '已完成 · ' : '待完成 · ') + todo.title;
+      },
+      render(env) {
+        const source = $metrix.sources.main;
+        return {
+          tray: { title: '待办', tooltip: source.data || '远程待办' },
+          panel: h('Column', { preferredWidth: 300, padding: [10, 16, 16, 16], gap: 12, safeArea: true },
+            $metrix.sourceStatus(source, { title: '远程待办', icon: 'list-checks', lang: env.lang }),
+            source.data ? h('Text', { wrap: true }, source.data) : null
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>

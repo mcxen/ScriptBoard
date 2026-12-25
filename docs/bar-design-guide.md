@@ -4,6 +4,8 @@
 
 ---
 
+对接远程 JSON 时，优先使用[声明式数据源](remote-sources.md)和 `$metrix.sourceStatus(source, {lang: env.lang})`。加载、缓存、错误、更新时间和刷新按钮由同一个节点展示，不必再写一套状态机。参见[远程待办示例](examples/remote-source.bar)。
+
 ## 1. 核心审美：向内置「天气面板」看齐
 
 ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weather Bar）与 `world-clock-map` 为代表的 **无框毛玻璃分层（Frameless Glass Layering）**：

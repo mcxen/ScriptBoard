@@ -252,6 +252,7 @@ func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 	payload := map[string]any{
 		"ok":            ok,
 		"id":            sb.Spec.ID,
+		"sources":       sb.Spec.Sources,
 		"surfaces":      surfaces,
 		"detailSize":    detailSize,
 		"errors":        validation.Errors,

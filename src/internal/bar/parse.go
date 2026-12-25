@@ -50,6 +50,7 @@ type Spec struct {
 	CameraPreviewPerm bool        `json:"cameraPreview,omitempty"`
 	Credentials       []cred.Spec `json:"credentials,omitempty"`
 	Inputs            []InputSpec `json:"inputs,omitempty"`
+	Sources           []SourceSpec `json:"sources,omitempty"`
 	Script            string      `json:"-"`
 	ScriptAPIs        []string    `json:"scriptAPIs,omitempty"`
 }
@@ -101,6 +102,7 @@ type xmlBar struct {
 	Permissions        *xmlPermissions `xml:"permissions"`
 	Credentials     *xmlCredentials `xml:"credentials"`
 	Inputs          *xmlInputs      `xml:"inputs"`
+	Sources         []xmlSources    `xml:"sources"`
 	Script          xmlScript       `xml:"script"`
 }
 
@@ -466,6 +468,10 @@ func Parse(source string) (Spec, error) {
 			}
 			spec.Inputs = append(spec.Inputs, item)
 		}
+	}
+	spec.Sources, err = parseSources(doc.Sources, spec)
+	if err != nil {
+		return Spec{}, err
 	}
 	return spec, nil
 }
