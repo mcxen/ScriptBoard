@@ -88,6 +88,7 @@ var knownNodeTypes = map[string]bool{
 	// Layout
 	"Column": true, "Row": true, "Box": true, "Scroll": true,
 	"Spacer": true, "Divider": true, "Split": true,
+	"FloatingBar": true, "Collapsible": true, "Popover": true,
 	"List": true, "CollectionView": true, "CardGrid": true,
 	"CategoryRail": true, "CardRail": true,
 	// Content
@@ -100,6 +101,7 @@ var knownNodeTypes = map[string]bool{
 	"Button": true, "Select": true, "RadioGroup": true, "Segmented": true,
 	"Switch": true, "Checkbox": true, "Stepper": true, "NumberInput": true,
 	"Slider": true, "Input": true, "TextArea": true,
+	"Scrubber": true, "Transport": true,
 	// Visualization
 	"Progress": true, "Ring": true, "Chart": true, "Table": true,
 	"WorldMap": true, "StampCard": true, "PixelGrid": true,
@@ -779,6 +781,137 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 				}
 			}
 
+		case "Scrubber":
+			dur, hasDur := toFloat64(props["duration"])
+			if !hasDur || dur <= 0 || math.IsNaN(dur) || math.IsInf(dur, 0) {
+				addErr("invalid_numeric_range", path, n.Type, "Scrubber requires a positive duration")
+			}
+			checkBound := func(key string, val float64, ok bool) {
+				if !ok {
+					return
+				}
+				if math.IsNaN(val) || math.IsInf(val, 0) {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s %s must be numeric", n.Type, key))
+					return
+				}
+				if val < 0 || (hasDur && val > dur) {
+					addErr("value_out_of_range", path, n.Type, fmt.Sprintf("%s %s %.4g is outside [0, %.4g]", n.Type, key, val, dur))
+				}
+			}
+			if rawVal, exists := props["value"]; exists && rawVal != nil {
+				val, ok := toFloat64(rawVal)
+				if !ok {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s value must be numeric", n.Type))
+				} else {
+					checkBound("value", val, true)
+				}
+			}
+			if rawBuf, exists := props["buffered"]; exists && rawBuf != nil {
+				buf, ok := toFloat64(rawBuf)
+				if !ok {
+					addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("%s buffered must be numeric", n.Type))
+				} else {
+					checkBound("buffered", buf, true)
+				}
+			}
+			if rawStep, exists := props["step"]; exists && rawStep != nil {
+				if stp, ok := toFloat64(rawStep); !ok || stp <= 0 || math.IsNaN(stp) || math.IsInf(stp, 0) {
+					addErr("invalid_step", path, n.Type, fmt.Sprintf("%s step must be a positive number", n.Type))
+				}
+			}
+
+		case "Scroll":
+			if v := strings.ToLower(strings.TrimSpace(asString(props["scrollEdge"]))); v != "" && v != "none" && v != "soft" && v != "hard" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Scroll scrollEdge %q (allowed: none, soft, hard)", v))
+			}
+			if rawH, exists := props["edgeHeight"]; exists && rawH != nil {
+				if h, ok := toFloat64(rawH); !ok || h < 12 || h > 96 {
+					addErr("invalid_prop_range", path, n.Type, "Scroll edgeHeight must be between 12 and 96 DIP")
+				}
+			}
+
+		case "Column", "Row", "Box":
+			if v := strings.ToLower(strings.TrimSpace(asString(props["material"]))); v != "" &&
+				v != "none" && v != "glass" && v != "glassclear" && v != "scrolledgetop" && v != "scrolledgebottom" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid %s material %q (allowed: none, glass, glassClear, scrollEdgeTop, scrollEdgeBottom)", n.Type, v))
+			}
+
+		case "Collapsible":
+			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" && v != "plain" && v != "card" && v != "sidebar" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Collapsible variant %q (allowed: plain, card, sidebar)", v))
+			}
+			for _, bk := range []string{"open", "defaultOpen", "disabled"} {
+				if raw, exists := props[bk]; exists && raw != nil {
+					if _, ok := raw.(bool); !ok {
+						addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("Collapsible %s must be a boolean", bk))
+					}
+				}
+			}
+
+		case "Popover":
+			if len(n.Children) < 2 {
+				addErr("missing_popover_children", path, n.Type, "Popover requires 2 children: [triggerNode, contentNode]")
+			}
+			if v := strings.ToLower(strings.TrimSpace(asString(props["side"]))); v != "" && v != "top" && v != "bottom" && v != "left" && v != "right" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Popover side %q (allowed: top, bottom, left, right)", v))
+			}
+			if v := strings.ToLower(strings.TrimSpace(asString(props["align"]))); v != "" && v != "start" && v != "center" && v != "end" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Popover align %q (allowed: start, center, end)", v))
+			}
+			if rawOff, exists := props["offset"]; exists && rawOff != nil {
+				if off, ok := toFloat64(rawOff); !ok || off < 0 || off > 32 {
+					addErr("invalid_prop_range", path, n.Type, "Popover offset must be between 0 and 32 DIP")
+				}
+			}
+			if rawW, exists := props["width"]; exists && rawW != nil {
+				if w, ok := toFloat64(rawW); !ok || w < 48 || w > 560 {
+					addErr("invalid_prop_range", path, n.Type, "Popover width must be between 48 and 560 DIP")
+				}
+			}
+			if rawMH, exists := props["maxHeight"]; exists && rawMH != nil {
+				if mh, ok := toFloat64(rawMH); !ok || mh < 60 || mh > 600 {
+					addErr("invalid_prop_range", path, n.Type, "Popover maxHeight must be between 60 and 600 DIP")
+				}
+			}
+			for _, bk := range []string{"open", "disabled"} {
+				if raw, exists := props[bk]; exists && raw != nil {
+					if _, ok := raw.(bool); !ok {
+						addErr("invalid_prop_type", path, n.Type, fmt.Sprintf("Popover %s must be a boolean", bk))
+					}
+				}
+			}
+
+		case "FloatingBar":
+			if len(n.Children) < 2 {
+				addErr("missing_floating_bar_children", path, n.Type, "FloatingBar requires 2 children: [contentNode, barNode]")
+			}
+			if v := strings.ToLower(strings.TrimSpace(asString(props["position"]))); v != "" && v != "bottom" && v != "top" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid FloatingBar position %q (allowed: bottom, top)", v))
+			}
+			if v := strings.ToLower(strings.TrimSpace(asString(props["edge"]))); v != "" && v != "hard" && v != "soft" && v != "glass" && v != "none" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid FloatingBar edge %q (allowed: hard, soft, glass, none)", v))
+			}
+			if rawH, exists := props["height"]; exists && rawH != nil {
+				if h, ok := toFloat64(rawH); !ok || h < 32 || h > 240 {
+					addErr("invalid_prop_range", path, n.Type, "FloatingBar height must be between 32 and 240 DIP")
+				}
+			}
+			if rawSC, exists := props["scrollContent"]; exists && rawSC != nil {
+				if _, ok := rawSC.(bool); !ok {
+					addErr("invalid_prop_type", path, n.Type, "FloatingBar scrollContent must be a boolean")
+				}
+			}
+
+		case "Transport":
+			if v := strings.ToLower(strings.TrimSpace(asString(props["repeat"]))); v != "" && v != "off" && v != "all" && v != "one" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Transport repeat %q (allowed: off, all, one)", v))
+			}
+			if rawSize, exists := props["size"]; exists && rawSize != nil {
+				if sz, ok := toFloat64(rawSize); !ok || sz < 10 || sz > 40 {
+					addErr("invalid_prop_range", path, n.Type, "Transport size must be between 10 and 40 DIP")
+				}
+			}
+
 		case "Gallery":
 			items, ok := props["items"].([]any)
 			if !ok || len(items) == 0 {
@@ -847,6 +980,9 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 				if _, _, ok := ParseAspectRatio(rawTA); !ok {
 					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid List thumbAspect %q", asString(rawTA)))
 				}
+			}
+			if v := strings.ToLower(strings.TrimSpace(asString(props["autoScroll"]))); v != "" && v != "none" && v != "nearest" && v != "center" && v != "start" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid List autoScroll %q (allowed: none, nearest, center, start)", v))
 			}
 
 		case "CollectionView":
@@ -1336,6 +1472,8 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "radius", Type: "number", Description: "Corner radius in DIP."},
 				{Name: "borderWidth", Type: "number | number[]", Description: "Border thickness in DIP."},
 				{Name: "borderColor", Type: "string", Description: "Border semantic color token (e.g. border, borderStrong)."},
+				{Name: "material", Type: "string", Default: "none", Enum: []string{"none", "glass", "glassClear", "scrollEdgeTop", "scrollEdgeBottom"}, Description: "Optional MyGo native material overlay (Liquid Glass or frosted ScrollEdge)."},
+				{Name: "edgeHard", Type: "boolean", Default: true, Description: "When material is scrollEdgeTop/scrollEdgeBottom, true uses frosted blur with hairline; false uses a soft fade."},
 			},
 		},
 		{
@@ -1348,6 +1486,8 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "justify", Type: "string", Enum: []string{"start", "center", "end", "spaceBetween"}, Description: "Main-axis alignment."},
 				{Name: "wrap", Type: "boolean", Default: false, Description: "Allow children to wrap to new lines on narrow viewports."},
 				{Name: "fillWidth", Type: "boolean", Description: "Fill available width."},
+				{Name: "material", Type: "string", Default: "none", Enum: []string{"none", "glass", "glassClear", "scrollEdgeTop", "scrollEdgeBottom"}, Description: "Optional MyGo native material overlay (Liquid Glass or frosted ScrollEdge)."},
+				{Name: "edgeHard", Type: "boolean", Default: true, Description: "When material is scrollEdgeTop/scrollEdgeBottom, true uses frosted blur with hairline; false uses a soft fade."},
 			},
 		},
 		{
@@ -1359,16 +1499,71 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "background", Type: "string", Description: "Semantic color token or CSS color."},
 				{Name: "radius", Type: "number", Description: "Corner radius in DIP."},
 				{Name: "clip", Type: "boolean", Description: "Clip overflowing children."},
+				{Name: "material", Type: "string", Default: "none", Enum: []string{"none", "glass", "glassClear", "scrollEdgeTop", "scrollEdgeBottom"}, Description: "Optional MyGo native material overlay (Liquid Glass or frosted ScrollEdge)."},
+				{Name: "edgeHard", Type: "boolean", Default: true, Description: "When material is scrollEdgeTop/scrollEdgeBottom, true uses frosted blur with hairline; false uses a soft fade."},
 			},
 		},
 		{
 			Type: "Scroll", Category: "layout", Helper: "h('Scroll', ...)",
-			Summary: "Scrollable container that preserves scroll offset by key.",
+			Summary: "Scrollable container that preserves scroll offset by key and optionally overlays frosted or fading macOS-style scroll edges as content passes under them.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Stable scroll state key."},
+				{Name: "scrollEdge", Type: "string", Default: "none", Enum: []string{"none", "soft", "hard"}, Description: "Automatic scroll edge fade ('soft') or frosted blur with hairline ('hard') shown only when content scrolls past the top or bottom edge."},
+				{Name: "edgeHeight", Type: "number", Default: 28, Description: "Height of the top/bottom scroll edge overlay in DIP (12..96)."},
 				{Name: "fillWidth", Type: "boolean", Description: "Fill available width."},
 				{Name: "fillHeight", Type: "boolean", Description: "Fill available height."},
 			},
+		},
+		{
+			Type: "FloatingBar", Category: "layout", Helper: "$ui.floatingBar",
+			Summary: "Floating pinned top or bottom bar layered over scrolling content with reactive frosted scroll-edge treatment.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Stable scroll state key for the content area."},
+				{Name: "position", Type: "string", Default: "bottom", Enum: []string{"bottom", "top"}, Description: "Edge where the floating bar pins."},
+				{Name: "height", Type: "number", Default: 72, Description: "Reserved bar height in DIP (32..240) used to pad scrolling content so nothing rests hidden underneath."},
+				{Name: "edge", Type: "string", Default: "hard", Enum: []string{"hard", "soft", "glass", "none"}, Description: "Surface material behind the bar: frosted scroll edge ('hard'), fade ('soft'), Liquid Glass ('glass'), or plain ('none')."},
+				{Name: "scrollContent", Type: "boolean", Default: true, Description: "Wrap the first child in a scroll container with reserved bar padding so content scrolls smoothly under the bar."},
+				{Name: "fillWidth", Type: "boolean", Default: true, Description: "Fill available width."},
+				{Name: "fillHeight", Type: "boolean", Default: true, Description: "Fill available height."},
+			},
+			Notes: "Expects 2 children: [contentNode, barNode]. Adapted from the floating bar + scroll-edge pattern in egoist/mygo-music.",
+		},
+		{
+			Type: "Collapsible", Category: "layout", Helper: "$ui.collapsible",
+			Summary: "Accessible disclosure section with a toggle header and chevron indicator for grouping sidebar navigation, settings, or secondary detail content.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Unique action/state key."},
+				{Name: "title", Type: "string", Required: true, Description: "Header label displayed on the disclosure button."},
+				{Name: "subtitle", Type: "string", Description: "Optional muted secondary line beneath the title."},
+				{Name: "badge", Type: "string", Description: "Optional trailing pill badge (e.g. count)."},
+				{Name: "badgeTone", Type: "string", Default: "neutral", Enum: []string{"accent", "success", "warning", "danger", "purple", "cyan", "neutral"}, Description: "Tone for the optional badge."},
+				{Name: "icon", Type: "string", Description: "Optional leading icon name."},
+				{Name: "variant", Type: "string", Default: "plain", Enum: []string{"plain", "card", "sidebar"}, Description: "Visual framing preset."},
+				{Name: "open", Type: "boolean", Description: "Controlled expanded state. Omit to manage locally inside the renderer."},
+				{Name: "defaultOpen", Type: "boolean", Default: true, Description: "Initial expanded state when uncontrolled."},
+				{Name: "disabled", Type: "boolean", Default: false, Description: "Disable toggling."},
+			},
+			Events: []EventSchema{
+				{Name: "onChange", ArgType: "boolean", Description: "Optional callback invoked with the next expanded boolean state."},
+			},
+		},
+		{
+			Type: "Popover", Category: "layout", Helper: "$ui.popover",
+			Summary: "Lightweight anchored overlay panel with auto-flip positioning, Escape/outside-click dismissal, and keyboard focus restoration.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Unique action/state key."},
+				{Name: "side", Type: "string", Default: "top", Enum: []string{"top", "bottom", "left", "right"}, Description: "Preferred side relative to the trigger."},
+				{Name: "align", Type: "string", Default: "center", Enum: []string{"start", "center", "end"}, Description: "Alignment along the cross axis."},
+				{Name: "offset", Type: "number", Default: 8, Description: "Gap between trigger and panel in DIP (0..32)."},
+				{Name: "width", Type: "number", Description: "Optional fixed panel width in DIP (48..560)."},
+				{Name: "maxHeight", Type: "number", Description: "Optional maximum panel height in DIP (60..600); scrolls when exceeded."},
+				{Name: "open", Type: "boolean", Description: "Controlled open state. Omit to toggle locally on trigger click."},
+				{Name: "disabled", Type: "boolean", Default: false, Description: "Disable opening the popover."},
+			},
+			Events: []EventSchema{
+				{Name: "onChange", ArgType: "boolean", Description: "Optional callback invoked when the popover opens or closes."},
+			},
+			Notes: "Expects 2 children: [triggerNode, contentNode]. Useful for compact volume sliders, queue previews, quick filters, and contextual menus.",
 		},
 		{
 			Type: "Divider", Category: "layout", Helper: "$ui.divider",
@@ -1388,6 +1583,7 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "key", Type: "string", Description: "Unique action key for MCP/test targeting."},
 				{Name: "items", Type: "array", Required: true, Description: "Array of { id?, title, subtitle?, description?, icon?, iconColor?, iconBg?, iconPlain?, thumb?/thumbnail?/image?/src?, dot?, trailing?/value?, trailingColor?/valueColor?, meta?, badge?, badgeTone?, chevron?, active?, disabled? }."},
 				{Name: "density", Type: "string", Default: "standard", Enum: []string{"compact", "standard", "comfortable"}, Description: "Row height, padding, and thumbnail scale preset."},
+				{Name: "autoScroll", Type: "string", Default: "none", Enum: []string{"none", "nearest", "center", "start"}, Description: "Smoothly scroll the selected item into view when inside a Scroll container (useful for queues, live logs, and synced line lists)."},
 				{Name: "dividers", Type: "boolean", Default: true, Description: "Render 1px hairline dividers between rows."},
 				{Name: "bordered", Type: "boolean", Default: false, Description: "Wrap the list inside a surfaceCard rounded container with 1px border."},
 				{Name: "selected", Type: "string", Description: "Selected item id highlighted with accentSurface."},
@@ -1809,6 +2005,41 @@ func DetailNodeSchemas() []NodeSchema {
 			},
 			Events: []EventSchema{
 				{Name: "onChange", ArgType: "number", Description: "Invoked with the committed numeric value."},
+			},
+		},
+		{
+			Type: "Scrubber", Category: "interactive", Helper: "$ui.scrubber",
+			Summary: "Media seek bar with commit-on-release semantics: drag previews the target position, the track thickens and shows a knob under the pointer, and onChange fires once per committed edit (pointer release or keyboard step), never per drag frame.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Unique action key."},
+				{Name: "label", Type: "string", Description: "Optional label above the scrubber (also names it for assistive tech)."},
+				{Name: "description", Type: "string", Description: "Optional muted helper text."},
+				{Name: "value", Type: "number", Default: 0, Description: "Current playback position (seconds by convention), within [0, duration]."},
+				{Name: "duration", Type: "number", Required: true, Description: "Total length in seconds (> 0)."},
+				{Name: "buffered", Type: "number", Description: "Optional buffered/downloaded position within [0, duration], drawn as a lighter band under the fill."},
+				{Name: "showTimes", Type: "boolean", Default: true, Description: "Show the elapsed (left) and total/remaining (right) tabular timecodes."},
+				{Name: "showRemaining", Type: "boolean", Default: false, Description: "Right timecode counts down (-m:ss) instead of showing the total."},
+				{Name: "step", Type: "number", Default: 5, Description: "Keyboard arrow step in seconds (> 0)."},
+				{Name: "disabled", Type: "boolean", Default: false, Description: "Disable seeking while keeping the progress readout."},
+			},
+			Events: []EventSchema{
+				{Name: "onChange", ArgType: "number", Description: "Invoked with the committed position in [0, duration] on pointer release or keyboard step."},
+			},
+			Notes: "Like Slider the arrows step (Home/End jump to the ends); unlike Slider, pointer drags only commit when released — cancel reverts — which keeps live playback from seeking on every mouse move.",
+		},
+		{
+			Type: "Transport", Category: "interactive", Helper: "$ui.transport",
+			Summary: "Media transport button row (shuffle, previous, play/pause, next, repeat) with tuned glyph ratios, hover/pressed feedback, and accent tinting for active shuffle/repeat states.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Unique action key."},
+				{Name: "playing", Type: "boolean", Default: false, Description: "Show the pause glyph (playing) instead of the play glyph."},
+				{Name: "shuffle", Type: "boolean", Default: false, Description: "Tint the shuffle glyph with the accent color while on."},
+				{Name: "repeat", Type: "string", Default: "off", Enum: []string{"off", "all", "one"}, Description: "Repeat mode; 'one' swaps in the repeat-one glyph, 'all'/'one' tint with the accent."},
+				{Name: "size", Type: "number", Default: 18, Description: "Base icon size in DIP (10..40); play grows to 1.25×, prev/next to 0.85×, shuffle/repeat to 0.62×."},
+				{Name: "disabled", Type: "boolean", Default: false, Description: "Disable every control in the row."},
+			},
+			Events: []EventSchema{
+				{Name: "onAction", ArgType: "string", Description: "Invoked with the clicked control role: 'shuffle' | 'prev' | 'play' | 'next' | 'repeat'."},
 			},
 		},
 		{

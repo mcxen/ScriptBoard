@@ -254,6 +254,19 @@ $ui.skeleton({ variant: "grid", count: 6, columns: 3, aspectRatio: "4:3" })
 $ui.emptyState({ icon: "image", title: "暂无图片", description: "点击刷新拉取最新内容", actionLabel: "刷新", onAction: refresh })
 ```
 
+### 3.2.1 浮层、折叠与毛玻璃滚动边沿（借鉴 egoist/mygo-music）
+
+| 节点 | `$ui` 快捷函数 | 核心 Props | 回传参数 | 说明 |
+| --- | --- | --- | --- | --- |
+| `Scroll` | `h('Scroll', ...)` | `key`, `scrollEdge`(`none\|soft\|hard`), `edgeHeight`(`12..96`, 默认 `28`), `fillWidth`, `fillHeight` | — | 滚动容器；开启 `scrollEdge` 后在内容滚过顶/底边界时自动渐显 macOS 风格淡出（`soft`）或毛玻璃边沿（`hard`） |
+| `FloatingBar` | `$ui.floatingBar(opts, content, bar)` | `key`, `position`(`bottom\|top`), `height`(`32..240`, 默认 `72`), `edge`(`hard\|soft\|glass\|none`), `scrollContent`(默认 `true`) | — | 浮动顶/底栏容器（借鉴 MyGo Music `playerBar + ScrollEdge`）：要求 2 个子节点 `[content, bar]`，内容自动预留边沿内边距并在毛玻璃栏下方滚动 |
+| `Collapsible` | `$ui.collapsible(opts, ...children)` | `key`, `title`(必填), `subtitle`, `badge`, `badgeTone`, `icon`, `variant`(`plain\|card\|sidebar`), `open`, `defaultOpen`(默认 `true`), `disabled` | `onChange(open: boolean)` | 可折叠区块/侧栏分组（借鉴 MyGo Music `myPlaylists`）：原生 `RoleDisclosure` + `Expanded` 无障碍语义，支持受控与非受控模式 |
+| `Popover` | `$ui.popover(opts, trigger, content)` | `key`, `side`(`top\|bottom\|left\|right`), `align`(`start\|center\|end`), `offset`(`0..32`, 默认 `8`), `width`(`48..560`), `maxHeight`(`60..600`), `open`, `disabled` | `onChange(open: boolean)` | 轻量锚定浮层弹窗（借鉴 MyGo Music 音量/账户/队列弹层）：要求 2 个子节点 `[trigger, content]`，基于 `ui.PopoverBase` 自动翻转、`Esc`/外部点击关闭并恢复焦点 |
+
+容器通用材质属性（`Column` / `Row` / `Box`）：`material` 支持 `"none" | "glass" | "glassClear" | "scrollEdgeTop" | "scrollEdgeBottom"`（配合 `edgeHard: boolean`，默认 `true`），直接映射 MyGo 原生 `glass.Glass` / `glass.ScrollEdge`。
+
+`List` 自动滚动属性：`autoScroll` 支持 `"none" | "nearest" | "center" | "start"`（默认 `"none"`），在 `Scroll` 容器内选中项变化时调用原生 `ScrollIntoView` 平滑滚入可视区域，适用于播放队列、实时日志、同步歌词/字幕列表。
+
 ### 3.3 详情页交互控件（声明式 + Actions 回传 + 校验联动）
 
 所有交互控件均通过声明式属性渲染，值变化经现有 `actions`（`onChange` / `onClick` / `onSubmit` / `onSort`）回传给脚本；支持 `disabled`、深浅色、窄屏不溢出与键盘/焦点可达，建议设置唯一 `key`。
@@ -266,6 +279,8 @@ $ui.emptyState({ icon: "image", title: "暂无图片", description: "点击刷�
 | `Switch` | `$ui.switch` / `$ui.toggle` | `key`, `checked`, `label`, `description`, `color`(`accent`), `disabled` | `onChange(next: boolean)` | 无 `label` 渲染 `36×20` 紧凑开关；有 `label`/`description` 渲染整行设置项；原生 `SwitchBase` 支持 `Tab` + `Space`/`Enter` |
 | `Stepper` | `$ui.stepper` | `key`, `label`, `description`, `value`, `min`(0), `max`(100), `step`(1), `unit`, `disabled` | `onChange(next: number)` | 校验 `max > min`、`step > 0` 与 `value ∈ [min, max]`；到达边界自动禁用 `−`/`+`，支持 `←`/`↓`/`→`/`↑`/`Home`/`End` |
 | `Slider` | `$ui.slider` | `key`, `label`, `description`, `value`, `min`(0), `max`(100), `step`, `unit`, `showValue`, `disabled` | `onChange(next: number)` | 校验范围与正步长；支持拖拽与方向键/`Home`/`End` |
+| `Scrubber` | `$ui.scrubber` | `key`, `label`, `description`, `value`, `duration`(必填), `buffered`, `showTimes`(true), `showRemaining`(false), `step`(5), `disabled` | `onChange(next: number)` | 媒体进度条（借鉴 MyGo Music）：拖拽仅预览、松手提交、取消回滚；支持缓冲段、`tnum` 时间码与方向键/`Home`/`End` |
+| `Transport` | `$ui.transport` | `key`, `playing`, `shuffle`, `repeat`(`off\|all\|one`), `size`(18), `disabled` | `onAction(role: 'shuffle'\|'prev'\|'play'\|'next'\|'repeat')` | 标准播控按钮组（借鉴 MyGo Music）：图标比例 `0.62 / 0.85 / 1.25`、`shuffle`/`repeat` 激活着色、`repeat: "one"` 切换图标 |
 | `NumberInput` | `$ui.numberInput` | `key`, `label`, `description`, `value`, `min`(0), `max`(100), `step`(1), `disabled` | `onChange(next: number)` | 校验范围与正步长；支持直接输入、`Enter` 提交、上下键与步进按钮 |
 | `Checkbox` | `$ui.checkbox` | `key`, `label`, `description`, `checked`, `disabled` | `onChange(next: boolean)` | 校验 `checked` 为布尔值；支持 `Tab` + `Space` |
 | `Input` / `TextArea` | `$ui.input` / `$ui.textArea` | `key`, `label`, `description`, `value`, `placeholder`, `maxLength`, `type`(`text\|password`), `rows`(`1..12`), `disabled` | `onChange(text)` / `onSubmit(text)` | 跨渲染自动保持光标与选区；`password` 不输出到 MCP 快照 |
@@ -303,4 +318,4 @@ options: [
 | `bar_detail_snapshot` | 读取已保存或运行中组件的当前 Detail 快照（含 VDOM 树、可见文本、`detailActions`、`surfaces`、`validation`） | `id`, `lang`, `theme`, `includeTree` |
 | `bar_preview` | 也支持 `surface: "detail"`（与 `panel` / `card` 统一入口） | `surface: "panel" \| "card" \| "detail"` |
 
-参考可运行示例：[detail-controls-demo.bar](examples/detail-controls-demo.bar) · [anime-trending.bar](examples/anime-trending.bar)（`CollectionView` 网格/列表切换 + `List` + `CardGrid` + `KeyValue`） · [rail-demo.bar](examples/rail-demo.bar)（`CategoryRail` 分类栏双向联动 + `CardRail` 三种横向卡片变体）
+参考可运行示例：[detail-controls-demo.bar](examples/detail-controls-demo.bar) · [anime-trending.bar](examples/anime-trending.bar)（`CollectionView` 网格/列表切换 + `List` + `CardGrid` + `KeyValue`） · [rail-demo.bar](examples/rail-demo.bar)（`CategoryRail` 分类栏双向联动 + `CardRail` 三种横向卡片变体） · [mygo-music-demo.bar](examples/mygo-music-demo.bar)（**仅作平台能力示例演示，不作为正式组件发布**：展示 `Scrubber` + `Transport` 在 Panel 与 Split Detail 中的组合）

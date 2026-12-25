@@ -236,3 +236,75 @@ func TestMCPBarDetailSchemaAndValidateLayouts(t *testing.T) {
 		t.Fatalf("expected Gallery validator to reject bad maxItems/captionMode, err=%v raw=%s", err, galBadRaw)
 	}
 }
+
+func TestBarDetailMCPMyGoCapabilitiesSync(t *testing.T) {
+	srv := Server{}
+
+	// 1. bar_detail_schema exposes all new platform nodes and updated props.
+	for _, nt := range []string{"Scrubber", "Transport", "FloatingBar", "Collapsible", "Popover"} {
+		raw, _, err := srv.callBarDetail("bar_detail_schema", map[string]any{
+			"nodeType":      nt,
+			"includeTokens": false,
+		})
+		if err != nil || !strings.Contains(raw, `"type": "`+nt+`"`) {
+			t.Fatalf("bar_detail_schema missing %s: err=%v raw=%s", nt, err, raw)
+		}
+	}
+	scrollRaw, _, err := srv.callBarDetail("bar_detail_schema", map[string]any{
+		"nodeType":      "Scroll",
+		"includeTokens": false,
+	})
+	if err != nil || !strings.Contains(scrollRaw, `"scrollEdge"`) {
+		t.Fatalf("Scroll schema missing scrollEdge: err=%v raw=%s", err, scrollRaw)
+	}
+	listRaw, _, err := srv.callBarDetail("bar_detail_schema", map[string]any{
+		"nodeType":      "List",
+		"includeTokens": false,
+	})
+	if err != nil || !strings.Contains(listRaw, `"autoScroll"`) {
+		t.Fatalf("List schema missing autoScroll: err=%v raw=%s", err, listRaw)
+	}
+
+	// 2. app_info tool lists new nodes and helpers.
+	capsRaw, err := srv.call("app_info", json.RawMessage("{}"))
+	if err != nil {
+		t.Fatalf("app_info error: %v", err)
+	}
+	for _, want := range []string{`"Scrubber"`, `"Transport"`, `"FloatingBar"`, `"Collapsible"`, `"Popover"`, `"$ui.scrubber"`, `"$ui.transport"`, `"$ui.floatingBar"`, `"$ui.collapsible"`, `"$ui.popover"`} {
+		if !strings.Contains(capsRaw, want) {
+			t.Fatalf("app_info missing %s", want)
+		}
+	}
+
+	// 3. bar_detail_validate accepts valid composition using all new platform nodes.
+	validSrc := `<bar id="mcp-mygo-caps" title="MyGo Caps" surfaces="panel,detail" detail-layout="full">
+  <script><![CDATA[
+    export default {
+      render() {
+        return {
+          panel: $ui.scrubber({ key: "ps", value: 12, duration: 60 }),
+          detail: $ui.floatingBar({ key: "fb", position: "bottom", height: 72, edge: "hard" },
+            $ui.collapsible({ key: "sec", title: "Queue", variant: "sidebar" },
+              $ui.list({ items: [{ id: "1", title: "Track 1" }], selected: "1", autoScroll: "center" })
+            ),
+            h("Row", { fillWidth: true, padding: 12, alignItems: "center", justify: "spaceBetween" },
+              $ui.transport({ key: "tr", playing: true, repeat: "one" }),
+              $ui.popover({ key: "pp", side: "top" },
+                h("Button", { key: "btn" }, "More"),
+                h("Text", {}, "Details")
+              )
+            )
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	valRaw, _, err := srv.callBarDetail("bar_detail_validate", map[string]any{
+		"source": validSrc,
+		"strict": true,
+	})
+	if err != nil || !strings.Contains(valRaw, `"ok": true`) {
+		t.Fatalf("expected valid MyGo capabilities tree to pass strict validation, err=%v raw=%s", err, valRaw)
+	}
+}

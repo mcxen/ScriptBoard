@@ -1329,6 +1329,23 @@ const barUIKitJS = `(function () {
     toggle: switchControl,
     checkbox: function (props) { return h("Checkbox", props); },
     slider: function (props) { return h("Slider", props); },
+    scrubber: function (props) { return h("Scrubber", props); },
+    transport: function (props) { return h("Transport", props); },
+    collapsible: function (props) {
+      var kids = [];
+      for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+      return h("Collapsible", props || {}, kids);
+    },
+    popover: function (props) {
+      var kids = [];
+      for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+      return h("Popover", props || {}, kids);
+    },
+    floatingBar: function (props) {
+      var kids = [];
+      for (var i = 1; i < arguments.length; i++) kids.push(arguments[i]);
+      return h("FloatingBar", props || {}, kids);
+    },
     table: function (props) { return h("Table", props); },
     masterDetail: masterDetail,
     markdown: markdown,

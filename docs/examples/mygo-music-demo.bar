@@ -1,0 +1,419 @@
+<!--
+  NOTE / 示例声明：
+  本文件仅作为 docs/examples 平台能力演示示例（展示 Scrubber / Transport 等通用控件在 Panel 与 Split Detail 中的组合方式），
+  不作为正式音乐组件发布，也不会被打包进 ScriptWidgets 组件目录。
+  Reference example only — not a published component.
+-->
+<bar protocol-version="0"
+     version="1.0.0"
+     id="mygo-music-demo"
+     title="MyGo 播控能力示例"
+     category="media"
+     icon="music"
+     description="Example only (not a published component): demonstrates Scrubber and Transport platform controls adapted from egoist/mygo-music across Panel and split Detail surfaces."
+     surfaces="panel,detail"
+     detail-layout="split"
+     refresh="5m"
+     material="glass">
+  <permissions>
+    <storage />
+  </permissions>
+  <script><![CDATA[
+    const STORE_KEY = "mygo_music_demo_v1";
+
+    const TRACKS = [
+      {
+        id: "haruhikage",
+        title: "春日影 (Haruhikage)",
+        artist: "MyGO!!!!!",
+        album: "迷跡波",
+        duration: 248,
+        buffered: 212,
+        format: "FLAC 24-bit / 48 kHz",
+        bitrate: "1,642 kbps",
+        liked: true,
+        lyrics: [
+          { time: "0:18", text: "あたたかい陽だまりの中で", active: false },
+          { time: "0:26", text: "ふと浮かぶ面影が揺れた", active: false },
+          { time: "1:18", text: "失くしたくない言葉ばかりが", active: true },
+          { time: "1:28", text: "胸の奥で静かに鳴ってる", active: false },
+          { time: "1:42", text: "もう一度だけ届けたいから", active: false },
+          { time: "1:54", text: "この音を夜空に放つよ", active: false }
+        ]
+      },
+      {
+        id: "mayoiuta",
+        title: "迷星叫 (Mayoiuta)",
+        artist: "MyGO!!!!!",
+        album: "迷跡波",
+        duration: 224,
+        buffered: 186,
+        format: "FLAC 16-bit / 44.1 kHz",
+        bitrate: "998 kbps",
+        liked: true,
+        lyrics: [
+          { time: "0:14", text: "迷子でもいい、前へ進め", active: false },
+          { time: "0:28", text: "名前もないまま歌い続ける", active: true },
+          { time: "0:42", text: "傷だらけの指先で掴んだ", active: false },
+          { time: "0:58", text: "今だけの永遠を鳴らそう", active: false }
+        ]
+      },
+      {
+        id: "hekiten",
+        title: "碧天伴走 (Hekiten Bansou)",
+        artist: "MyGO!!!!!",
+        album: "迷跡波",
+        duration: 236,
+        buffered: 236,
+        format: "AAC 256 kbps",
+        bitrate: "256 kbps",
+        liked: false,
+        lyrics: [
+          { time: "0:20", text: "追い風に乗せて響かせる", active: false },
+          { time: "0:36", text: "同じ空の下で笑い合って", active: true },
+          { time: "0:51", text: "止まらない拍動のまま", active: false },
+          { time: "1:08", text: "明日の景色を見に行こう", active: false }
+        ]
+      },
+      {
+        id: "utakotoba",
+        title: "詩超絆 (Utakotoba)",
+        artist: "MyGO!!!!!",
+        album: "迷跡波",
+        duration: 263,
+        buffered: 140,
+        format: "Ogg Vorbis",
+        bitrate: "320 kbps",
+        liked: false,
+        lyrics: [
+          { time: "0:24", text: "声にならない想いを並べて", active: false },
+          { time: "0:45", text: "少しずつ旋律に変えていく", active: true },
+          { time: "1:04", text: "離れていても繋がっている", active: false },
+          { time: "1:20", text: "僕らの歌は終わらない", active: false }
+        ]
+      }
+    ];
+
+    const DEFAULT_STATE = {
+      trackIndex: 0,
+      position: 86,
+      playing: true,
+      shuffle: false,
+      repeat: "all",
+      volume: 72,
+      tab: "lyrics",
+      showRemaining: false,
+      likes: { haruhikage: true, mayoiuta: true }
+    };
+
+    function loadState() {
+      try {
+        const raw = $metrix.storage.get(STORE_KEY);
+        if (raw) {
+          return Object.assign({}, DEFAULT_STATE, JSON.parse(raw));
+        }
+      } catch (e) {}
+      return Object.assign({}, DEFAULT_STATE);
+    }
+
+    let state = loadState();
+    let lastEvent = "";
+
+    function saveState(patch, note) {
+      state = Object.assign({}, state, patch);
+      if (note) lastEvent = note;
+      try {
+        $metrix.storage.set(STORE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      $metrix.invalidate();
+    }
+
+    function currentTrack() {
+      const idx = ((state.trackIndex % TRACKS.length) + TRACKS.length) % TRACKS.length;
+      return TRACKS[idx];
+    }
+
+    function nextRepeat(cur) {
+      if (cur === "off") return "all";
+      if (cur === "all") return "one";
+      return "off";
+    }
+
+    function formatClock(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return m + ":" + (r < 10 ? "0" + r : r);
+    }
+
+    function handleTransport(role, t) {
+      if (role === "play") {
+        saveState({ playing: !state.playing }, !state.playing ? t("播放", "Play") : t("暂停", "Pause"));
+      } else if (role === "prev") {
+        const idx = (state.trackIndex - 1 + TRACKS.length) % TRACKS.length;
+        saveState({ trackIndex: idx, position: 0 }, t("上一首", "Previous"));
+      } else if (role === "next") {
+        const idx = (state.trackIndex + 1) % TRACKS.length;
+        saveState({ trackIndex: idx, position: 0 }, t("下一首", "Next"));
+      } else if (role === "shuffle") {
+        saveState({ shuffle: !state.shuffle }, t("随机切换", "Shuffle toggled"));
+      } else if (role === "repeat") {
+        const rep = nextRepeat(state.repeat);
+        saveState({ repeat: rep }, t("循环模式: ", "Repeat: ") + rep);
+      }
+    }
+
+    function toggleLike(id, t) {
+      const likes = Object.assign({}, state.likes || {});
+      likes[id] = !likes[id];
+      saveState({ likes: likes }, likes[id] ? t("已收藏", "Liked") : t("已取消收藏", "Unliked"));
+    }
+
+    export default {
+      render(env) {
+        const isEn = env && env.lang === "en";
+        const t = (zh, en) => (isEn ? en : zh);
+        const track = currentTrack();
+        const pos = Math.max(0, Math.min(track.duration, Number(state.position) || 0));
+        const isLiked = !!(state.likes && state.likes[track.id]);
+
+        const coverArt = (size) =>
+          h("Column", {
+            width: size,
+            height: size,
+            radius: size >= 72 ? 12 : 8,
+            background: "surfaceSubtle",
+            borderWidth: 1,
+            borderColor: "borderSubtle",
+            align: "center",
+            justify: "center"
+          },
+            h("Icon", { name: "music", size: Math.round(size * 0.4), color: "accent" })
+          );
+
+        const queueItems = TRACKS.map((tr, idx) => ({
+          id: tr.id,
+          title: tr.title,
+          subtitle: tr.artist + " · " + tr.album,
+          trailing: formatClock(tr.duration),
+          icon: idx === state.trackIndex ? (state.playing ? "pause" : "play") : "music"
+        }));
+
+        const panel = h("Column", {
+          preferredWidth: 340,
+          padding: [10, 16, 16, 16],
+          gap: 12,
+          fillWidth: true,
+          safeArea: true
+        },
+          $ui.topBar({
+            icon: "music",
+            title: "MyGo Music",
+            subtitle: t("播控示例 · 本地模拟", "Media demo · local mock")
+          }),
+          h("Row", { gap: 12, align: "center", fillWidth: true },
+            coverArt(52),
+            h("Column", { gap: 2, grow: 1, minWidth: 0 },
+              h("Text", { fontSize: 14, fontWeight: 600, maxLines: 1 }, track.title),
+              h("Text", { fontSize: 12, textColor: "textMuted", maxLines: 1 }, track.artist + " · " + track.album),
+              h("Text", { fontSize: 10.5, textColor: "textMuted", maxLines: 1 }, track.format)
+            ),
+            h("Button", {
+              key: "panel-like",
+              variant: isLiked ? "soft" : "ghost",
+              icon: "heart",
+              tooltip: t("收藏", "Like"),
+              onClick: () => toggleLike(track.id, t)
+            })
+          ),
+          h("Column", { gap: 6, fillWidth: true },
+            $ui.scrubber({
+              key: "panel-scrub",
+              value: pos,
+              duration: track.duration,
+              buffered: track.buffered,
+              showTimes: true,
+              showRemaining: !!state.showRemaining,
+              step: 5,
+              onChange: (next) => saveState({ position: next }, t("跳转至 ", "Seeked to ") + formatClock(next))
+            }),
+            $ui.transport({
+              key: "panel-transport",
+              playing: !!state.playing,
+              shuffle: !!state.shuffle,
+              repeat: state.repeat,
+              size: 18,
+              onAction: (role) => handleTransport(role, t)
+            })
+          ),
+          h("Row", { gap: 10, justify: "between", align: "center", fillWidth: true },
+            h("Text", { fontSize: 11, textColor: "textMuted", grow: 1, minWidth: 0, maxLines: 1 },
+              lastEvent || (state.playing ? t("正在播放 · 松手提交", "Playing · commit on release") : t("已暂停", "Paused"))
+            ),
+            h("Button", {
+              key: "open-detail",
+              variant: "soft",
+              onClick: () => $metrix.openDetail()
+            }, t("展开详情", "Open Detail"))
+          )
+        );
+
+        const sidebar = h("Column", { gap: 14, padding: 16, fillWidth: true },
+          h("Column", { gap: 4 },
+            h("Text", { fontSize: 15, fontWeight: 700 }, "MyGo Music"),
+            h("Text", { fontSize: 11.5, textColor: "textMuted" }, t("播放队列 · 4 首曲目", "Play queue · 4 tracks"))
+          ),
+          $ui.list({
+            key: "queue-list",
+            selected: track.id,
+            items: queueItems,
+            onSelect: (id) => {
+              const idx = TRACKS.findIndex((x) => x.id === id);
+              if (idx >= 0) {
+                saveState({ trackIndex: idx, position: 0, playing: true }, t("切换曲目", "Switched track"));
+              }
+            }
+          }),
+          h("Column", { gap: 8 },
+            $ui.switch({
+              key: "toggle-remaining",
+              label: t("显示剩余时间", "Show remaining"),
+              checked: !!state.showRemaining,
+              onChange: (next) => saveState({ showRemaining: next }, t("时间码已切换", "Timecode toggled"))
+            }),
+            $ui.slider({
+              key: "volume-slider",
+              label: t("音量", "Volume"),
+              value: state.volume,
+              min: 0,
+              max: 100,
+              step: 1,
+              unit: "%",
+              showValue: true,
+              onChange: (next) => saveState({ volume: next }, t("音量 ", "Volume ") + Math.round(next) + "%")
+            })
+          )
+        );
+
+        const tabItems = [
+          { value: "lyrics", label: t("歌词", "Lyrics") },
+          { value: "specs", label: t("信息", "Specs") },
+          { value: "notes", label: t("说明", "Notes") }
+        ];
+
+        let tabBody = null;
+        if (state.tab === "lyrics") {
+          tabBody = h("Column", { gap: 8, fillWidth: true },
+            ...track.lyrics.map((line) =>
+              h("Row", {
+                gap: 12,
+                padding: [8, 12, 8, 12],
+                radius: 8,
+                background: line.active ? "surfaceSubtle" : "transparent",
+                align: "center",
+                fillWidth: true
+              },
+                h("Text", { fontSize: 11, textColor: "textMuted", width: 38 }, line.time),
+                h("Text", {
+                  fontSize: line.active ? 15 : 13.5,
+                  fontWeight: line.active ? 700 : 400,
+                  textColor: line.active ? "accent" : "textMuted",
+                  grow: 1
+                }, line.text)
+              )
+            )
+          );
+        } else if (state.tab === "specs") {
+          tabBody = $ui.keyValue({
+            rows: [
+              { label: t("音频格式", "Format"), value: track.format },
+              { label: t("码率", "Bitrate"), value: track.bitrate },
+              { label: t("缓冲进度", "Buffered"), value: formatClock(track.buffered) + " / " + formatClock(track.duration) },
+              { label: t("循环模式", "Repeat"), value: state.repeat },
+              { label: t("随机播放", "Shuffle"), value: state.shuffle ? t("开启", "On") : t("关闭", "Off") },
+              { label: t("组件来源", "Adapted from"), value: "egoist/mygo-music" }
+            ]
+          });
+        } else {
+          tabBody = $ui.markdown({
+            text: t(
+              "### 借鉴自 `egoist/mygo-music` 的播控规范\n\n- **`Scrubber` 进度条**：静息轨道 `4 DIP`，悬停/拖拽时增粗至 `6 DIP` 并浮现 `12 DIP` 滑块；拖拽仅实时预览，松手时提交一次 `onChange`，取消回滚。\n- **`Transport` 播控行**：`shuffle`/`repeat` 为基准字号 `0.62×`，`prev`/`next` 为 `0.85×`，`play`/`pause` 为 `1.25×`；激活态使用语义强调色 `accent`，`repeat: \"one\"` 切换 `repeat-1` 图标。\n- **时间码排版**：统一使用等宽数字 `tnum`，避免播放秒数跳动造成左右抖动。",
+              "### Media controls adapted from `egoist/mygo-music`\n\n- **`Scrubber`**: `4 DIP` resting track thickens to `6 DIP` with a `12 DIP` knob on hover/drag; commits once on pointer release, reverts on cancel.\n- **`Transport`**: Glyph ratios `0.62×` (shuffle/repeat), `0.85×` (prev/next), `1.25×` (play/pause) with accent tinting and `repeat-1` icon swap.\n- **Timecodes**: Tabular numerals (`tnum`) prevent horizontal jitter while playing."
+            )
+          });
+        }
+
+        const detailMain = h("Column", { gap: 18, padding: 24, fillWidth: true },
+          h("Row", { gap: 18, align: "center", fillWidth: true },
+            coverArt(88),
+            h("Column", { gap: 4, grow: 1, minWidth: 0 },
+              h("Text", { fontSize: 22, fontWeight: 700, maxLines: 1 }, track.title),
+              h("Text", { fontSize: 14, textColor: "textMuted", maxLines: 1 }, track.artist + " — " + track.album),
+              h("Row", { gap: 8, align: "center" },
+                $ui.badge(track.format, "neutral"),
+                $ui.badge(state.playing ? t("播放中", "Playing") : t("已暂停", "Paused"), state.playing ? "accent" : "neutral")
+              )
+            ),
+            h("Button", {
+              key: "detail-like",
+              variant: isLiked ? "soft" : "default",
+              icon: "heart",
+              onClick: () => toggleLike(track.id, t)
+            }, isLiked ? t("已收藏", "Liked") : t("收藏", "Like"))
+          ),
+          $ui.card({},
+            h("Column", { gap: 10, fillWidth: true },
+              $ui.scrubber({
+                key: "detail-scrub",
+                value: pos,
+                duration: track.duration,
+                buffered: track.buffered,
+                showTimes: true,
+                showRemaining: !!state.showRemaining,
+                step: 5,
+                onChange: (next) => saveState({ position: next }, t("跳转至 ", "Seeked to ") + formatClock(next))
+              }),
+              $ui.transport({
+                key: "detail-transport",
+                playing: !!state.playing,
+                shuffle: !!state.shuffle,
+                repeat: state.repeat,
+                size: 20,
+                onAction: (role) => handleTransport(role, t)
+              })
+            )
+          ),
+          h("Row", { gap: 16, justify: "between", align: "center", fillWidth: true },
+            $ui.segmented({
+              key: "detail-tab",
+              variant: "text",
+              fillWidth: false,
+              value: state.tab,
+              options: tabItems,
+              onChange: (v) => saveState({ tab: v })
+            }),
+            h("Text", { fontSize: 11.5, textColor: "textMuted", grow: 1, minWidth: 0, maxLines: 1, align: "end" },
+              lastEvent || t("状态已持久化到 $metrix.storage", "State persisted via $metrix.storage")
+            )
+          ),
+          $ui.card({}, tabBody)
+        );
+
+        const detail = h("Split", {
+          layout: "split",
+          sidebarWidth: 272
+        }, sidebar, detailMain);
+
+        return {
+          tray: {
+            title: state.playing ? "♪ " + track.title.split(" ")[0] : "♪",
+            icon: "music",
+            tooltip: track.title + " — " + track.artist
+          },
+          panel: panel,
+          detail: detail
+        };
+      }
+    };
+  ]]></script>
+</bar>

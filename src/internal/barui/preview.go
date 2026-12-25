@@ -485,7 +485,7 @@ func AuditSnapshot(snap bar.Snapshot, spec bar.Spec) VisualAudit {
 		case "Table":
 			a.HasVisualization = true
 			a.HasInteractive = a.HasInteractive || n.OnSortID != "" || n.OnChangeID != ""
-		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper":
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "Scrubber", "Transport", "Collapsible", "Popover", "RadioGroup", "Stepper":
 			a.HasInteractive = true
 		}
 

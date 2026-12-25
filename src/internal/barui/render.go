@@ -613,6 +613,21 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider":
 		renderField(n, th, opts, st)
 		return
+	case "Scrubber":
+		renderScrubber(n, th, opts, st)
+		return
+	case "Transport":
+		renderTransport(n, th, opts, st)
+		return
+	case "Collapsible":
+		renderCollapsible(n, th, opts, st)
+		return
+	case "Popover":
+		renderPopover(n, th, opts, st)
+		return
+	case "FloatingBar":
+		renderFloatingBar(n, th, opts, st)
+		return
 	case "RadioGroup":
 		renderRadioGroup(n, th, opts, st)
 		return
@@ -683,6 +698,13 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "Row":
 		el = ui.Row()
 	case "Scroll":
+		if edge, ok := PropString(props, "scrollEdge"); ok {
+			em := strings.ToLower(strings.TrimSpace(edge))
+			if em == "soft" || em == "hard" {
+				renderScrollWithEdges(n, th, opts, st, em)
+				return
+			}
+		}
 		el = ui.ScrollView()
 		if opts.ScrollState != nil {
 			key := ""
@@ -2068,7 +2090,12 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 			bg = parseTintColor(ts, th, mygostyle.Transparent)
 			hasBG = true
 		}
-		if blurR > 0 {
+		if matEl, applied := applyContainerMaterial(el, props, bg); applied {
+			el = matEl
+			if bg.A > 0 {
+				childPal = st.pal.WithSurface(bg)
+			}
+		} else if blurR > 0 {
 			el = el.Material(backdropMaterial{
 				blur: glass.Blur{Radius: blurR},
 				tint: bg,

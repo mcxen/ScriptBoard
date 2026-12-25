@@ -92,6 +92,13 @@ func renderListCore(
 	showDividers := propBool(props, "dividers", true)
 	bordered := propBool(props, "bordered", false) || propBool(props, "card", false)
 	defaultChevron := propBool(props, "chevron", false)
+	autoScrollMode := "none"
+	if v, ok := PropString(props, "autoScroll"); ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "nearest", "center", "start":
+			autoScrollMode = strings.ToLower(strings.TrimSpace(v))
+		}
+	}
 	thumbBase := spec.ThumbSize
 	if ts, ok := PropFloat(props, "thumbSize"); ok && ts >= 20 {
 		thumbBase = clampF(ts, 20, 120)
@@ -161,6 +168,17 @@ func renderListCore(
 			}
 
 			row := ui.Row().Key("list-item-" + it.ID).Style(rowAttrs...)
+			if isSelected && autoScrollMode != "none" {
+				var align mygostyle.Alignment
+				switch autoScrollMode {
+				case "center":
+					align = mygostyle.Center
+				case "start":
+					align = mygostyle.Start
+				}
+				anim := ui.Smooth
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: align, Animation: &anim})
+			}
 			res := row.Children(func() {
 				if isSelected {
 					ui.Box().Style(

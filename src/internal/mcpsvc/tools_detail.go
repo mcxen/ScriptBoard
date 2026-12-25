@@ -42,10 +42,10 @@ func barDetailTools() []Tool {
 			Name: "bar_detail_schema",
 			Description: "List all supported .bar Detail VDOM node types, their props (types, defaults, enums), events, $ui helpers, " +
 				"detail-layout modes (centered|split|full), and shared design tokens (spacing, gap tiers, density tiers, breakpoints, typography, radii, semantic colors). " +
-				"Call this before authoring or modifying a component's detail view, including declarative layouts (CategoryRail, CardRail, Gallery, List, CollectionView, CardGrid, KeyValue, EmptyState, Skeleton) and interactive controls (Select, RadioGroup, Segmented, Switch, Stepper, Slider, NumberInput).",
+				"Call this before authoring or modifying a component's detail view, including declarative layouts (CategoryRail, CardRail, Gallery, List, CollectionView, CardGrid, KeyValue, EmptyState, Skeleton, FloatingBar, Collapsible, Popover) and interactive controls (Select, RadioGroup, Segmented, Switch, Stepper, Slider, Scrubber, Transport, NumberInput).",
 			InputSchema: obj(map[string]any{
 				"category":      strEnum("filter nodes by category (default all)", "all", "layout", "content", "media", "interactive", "visualization"),
-				"nodeType":      str("optional exact node type filter, e.g. CategoryRail, CardRail, Gallery, List, CollectionView, CardGrid, KeyValue, EmptyState, Skeleton, Select, RadioGroup, Stepper, Split"),
+				"nodeType":      str("optional exact node type filter, e.g. CategoryRail, CardRail, Gallery, List, CollectionView, CardGrid, KeyValue, EmptyState, Skeleton, FloatingBar, Collapsible, Popover, Select, RadioGroup, Stepper, Scrubber, Transport, Split"),
 				"includeTokens": boolProp("include layout mode specs and shared style tokens (default true)"),
 			}),
 		},
@@ -53,7 +53,7 @@ func barDetailTools() []Tool {
 			Name: "bar_detail_validate",
 			Description: "Validate a .bar component's Detail definition (by XML source or saved id) without saving or mutating disk. " +
 				"Checks manifest surfaces/detail-layout, compiles and executes initial render(env), validates every Detail node against the schema " +
-				"(including CategoryRail/CardRail/Gallery/List/CollectionView/CardGrid/KeyValue/EmptyState/Skeleton props & presets, strict enum value validation for Select/RadioGroup/Segmented, numeric bounds for Stepper/NumberInput/Slider, and Split/Video structure), " +
+				"(including CategoryRail/CardRail/Gallery/List/CollectionView/CardGrid/KeyValue/EmptyState/Skeleton/FloatingBar/Collapsible/Popover props & presets, Scroll scrollEdge/material, strict enum value validation for Select/RadioGroup/Segmented, numeric bounds for Stepper/NumberInput/Slider/Scrubber, Transport role/repeat validation, and Split/Video structure), " +
 				"and runs the Detail visual/contrast/accessibility audit. Returns structured errors, warnings, surfaces, detailSize, and actions.",
 			InputSchema: obj(map[string]any{
 				"source":  str(".bar XML source (optional if id is provided)"),

@@ -663,6 +663,13 @@ func (snap Snapshot) currentAction(current Snapshot, id string) string {
 func (action ActionInfo) ValidateArg(arg any) error {
 	node := action.node
 	if node == nil || action.Event == "click" || strings.HasPrefix(action.Event, "shortcut:") {
+		if node != nil && node.Type == "Transport" && action.Event == "click" {
+			role, isText := arg.(string)
+			if !isText || !slices.Contains([]string{"shuffle", "prev", "play", "next", "repeat"}, role) {
+				return fmt.Errorf("invalid argument %#v for %s", arg, action.Type)
+			}
+			return nil
+		}
 		if arg != nil {
 			return fmt.Errorf("%s takes no argument", action.Type)
 		}
@@ -671,8 +678,12 @@ func (action ActionInfo) ValidateArg(arg any) error {
 	text, isText := arg.(string)
 	valid := true
 	switch node.Type {
-	case "Switch", "Checkbox":
+	case "Switch", "Checkbox", "Collapsible", "Popover":
 		_, valid = arg.(bool)
+	case "Scrubber":
+		number, ok := toFloat64(arg)
+		dur, hasDur := toFloat64(node.Props["duration"])
+		valid = ok && hasDur && dur > 0 && number >= 0 && number <= dur
 	case "NumberInput", "Slider", "Stepper":
 		number, ok := toFloat64(arg)
 		lo, _ := toFloat64(node.Props["min"])
@@ -867,7 +878,13 @@ func CollectTexts(n *Node) []string {
 		if len(table.Rows) == 0 && table.Empty != "" {
 			out = append(out, table.Empty)
 		}
-	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider", "Switch", "Stepper":
+	case "Collapsible":
+		for _, k := range []string{"title", "subtitle", "badge"} {
+			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
+				out = append(out, s)
+			}
+		}
+	case "Input", "TextArea", "NumberInput", "Checkbox", "Slider", "Scrubber", "Switch", "Stepper":
 		for _, k := range []string{"label", "description"} {
 			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {
 				out = append(out, s)

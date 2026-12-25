@@ -180,7 +180,16 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 				a.Warnings = append(a.Warnings, "Split node expects two children (sidebar and detail pane)")
 			}
 			a.HasInteractive = true
-		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper":
+		case "Popover":
+			if len(n.Children) < 2 {
+				a.Warnings = append(a.Warnings, "Popover node expects two children (trigger and content)")
+			}
+			a.HasInteractive = true
+		case "FloatingBar":
+			if len(n.Children) < 2 {
+				a.Warnings = append(a.Warnings, "FloatingBar node expects two children (content and bar)")
+			}
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "Scrubber", "Transport", "Collapsible", "RadioGroup", "Stepper":
 			a.HasInteractive = true
 		}
 
