@@ -66,6 +66,27 @@ func (a *app) detailWindowDimensions(sc store.Script) (int, int) {
 	return winW, winH
 }
 
+// markDetailWinOpen records whether a standalone detail window is showing for id
+// so bar runtime callbacks can read it synchronously off the UI thread.
+func (a *app) markDetailWinOpen(id string, open bool) {
+	a.detailWinOpenMu.Lock()
+	defer a.detailWinOpenMu.Unlock()
+	if a.detailWinOpen == nil {
+		a.detailWinOpen = map[string]bool{}
+	}
+	if open {
+		a.detailWinOpen[id] = true
+	} else {
+		delete(a.detailWinOpen, id)
+	}
+}
+
+func (a *app) isDetailWinOpen(id string) bool {
+	a.detailWinOpenMu.Lock()
+	defer a.detailWinOpenMu.Unlock()
+	return a.detailWinOpen[id]
+}
+
 func (a *app) openDetailWindow(id string) {
 	if a.detailWins == nil {
 		a.detailWins = map[string]*mygo.Window{}
@@ -93,10 +114,12 @@ func (a *app) openDetailWindow(id string) {
 		Content:   ui.View(func() { a.detailWindowView(id) }),
 	}))
 	a.detailWins[id] = w
+	a.markDetailWinOpen(id, true)
 	a.post(func() {})
 	w.OnClosed(func() {
 		if a.detailWins[id] == w {
 			delete(a.detailWins, id)
+			a.markDetailWinOpen(id, false)
 			a.post(func() {})
 		}
 	})
@@ -105,6 +128,7 @@ func (a *app) openDetailWindow(id string) {
 func (a *app) closeDetailWindow(id string) {
 	if w, ok := a.detailWins[id]; ok {
 		delete(a.detailWins, id)
+		a.markDetailWinOpen(id, false)
 		if w != nil {
 			w.Close()
 		}
@@ -114,6 +138,7 @@ func (a *app) closeDetailWindow(id string) {
 func (a *app) closeDetailWindows() {
 	for id, w := range a.detailWins {
 		delete(a.detailWins, id)
+		a.markDetailWinOpen(id, false)
 		if w != nil {
 			w.Close()
 		}

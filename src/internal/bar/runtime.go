@@ -55,11 +55,12 @@ type Options struct {
 	Storage     *KVStore
 	Commands    CommandBridge
 	Credentials *cred.Manager
-	OnUpdate    func(Snapshot)
+	OnUpdate       func(Snapshot)
 	OnOpenURL      func(string)
 	OnCopyText     func(string)
 	OnDetail       func()
-	OnDetailParams func(params any)
+	OnDetailParams func(params any) bool
+	OnOpenSettings func(section string)
 	OnNotify       func(context.Context, notify.Message) <-chan error
 }
 
@@ -84,7 +85,8 @@ type Instance struct {
 	onOpenURL      func(string)
 	onCopyText     func(string)
 	onDetail       func()
-	onDetailParams func(params any)
+	onDetailParams func(params any) bool
+	onOpenSettings func(section string)
 	onNotify       func(context.Context, notify.Message) <-chan error
 
 	mu             sync.RWMutex
@@ -189,6 +191,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		onCopyText:     opts.OnCopyText,
 		onDetail:       opts.OnDetail,
 		onDetailParams: opts.OnDetailParams,
+		onOpenSettings: opts.OnOpenSettings,
 		onNotify:       opts.OnNotify,
 		inputs:     MergeInputs(spec, opts.Inputs),
 		lang:       opts.Lang,
@@ -341,8 +344,13 @@ func (inst *Instance) installGlobals() error {
 				inst.onOpenURL(raw)
 			}
 		},
-		func(params any) {
-			inst.handleOpenDetail(params)
+		func(params any) bool {
+			return inst.handleOpenDetail(params)
+		},
+		func(section string) {
+			if inst.onOpenSettings != nil {
+				inst.onOpenSettings(section)
+			}
 		},
 		func() {
 			if !inst.rendering {
@@ -353,9 +361,13 @@ func (inst *Instance) installGlobals() error {
 	)
 }
 
-func (inst *Instance) handleOpenDetail(params any) {
+// handleOpenDetail notifies the component's onDetail hook and the host bridge.
+// It reports whether the host considers a detail surface already active (e.g. a
+// standalone detail window is open), so scripts can decide between a quiet
+// master-detail link and their own lightweight preview.
+func (inst *Instance) handleOpenDetail(params any) bool {
 	if inst == nil {
-		return
+		return false
 	}
 	inst.mu.RLock()
 	defVal := inst.defObj
@@ -377,12 +389,12 @@ func (inst *Instance) handleOpenDetail(params any) {
 		}
 	}
 	if inst.onDetailParams != nil {
-		inst.onDetailParams(params)
-		return
+		return inst.onDetailParams(params)
 	}
 	if inst.onDetail != nil {
 		inst.onDetail()
 	}
+	return false
 }
 
 func (inst *Instance) inputsSnapshot() map[string]string {
@@ -605,7 +617,8 @@ func installBarGlobals(
 	onNotify func(notify.Message) (moejs.Value, error),
 	onCopy func(string),
 	onOpen func(string),
-	onDetail func(params any),
+	onDetail func(params any) bool,
+	onOpenSettings func(section string),
 	onInvalidate func(),
 	onLog func(string),
 ) error {
@@ -1345,6 +1358,42 @@ func installBarGlobals(
 			}
 			return moejs.Bool(creds.Cancel(target.ID)), nil
 		}),
+		"clear": rt.Function("clear", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if creds == nil {
+				return moejs.Bool(false), nil
+			}
+			target, err := findCredTarget(r, moejs.Arg(args, 0))
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			if err := creds.ClearSecret(target.ID); err != nil {
+				return moejs.Undefined(), err
+			}
+			var clearErr error
+			if cookies != nil {
+				clearHost := func(host string) {
+					if _, err := cookies.DeleteForHost(host, ""); err != nil && clearErr == nil {
+						clearErr = err
+					}
+				}
+				if u, perr := url.Parse(target.Origin); perr == nil && u.Hostname() != "" {
+					clearHost(u.Hostname())
+				}
+				for _, dom := range target.Domains {
+					d := strings.TrimPrefix(strings.TrimSpace(dom), ".")
+					if d != "" {
+						clearHost(d)
+					}
+				}
+			}
+			if onInvalidate != nil {
+				onInvalidate()
+			}
+			if clearErr != nil {
+				return moejs.Undefined(), clearErr
+			}
+			return moejs.Bool(true), nil
+		}),
 		"history": rt.Function("history", 2, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 			if creds == nil {
 				return rt.FromGo([]cred.AuthEvent{})
@@ -1422,7 +1471,19 @@ func installBarGlobals(
 				}
 			}
 			if onDetail != nil {
-				onDetail(params)
+				return moejs.Bool(onDetail(params)), nil
+			}
+			return moejs.Bool(false), nil
+		}),
+		"openSettings": rt.Function("openSettings", 1, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			section := ""
+			if len(args) > 0 && !args[0].IsUndefined() && !args[0].IsNull() {
+				if s, err := r.ToString(args[0]); err == nil {
+					section = strings.TrimSpace(s.GoString())
+				}
+			}
+			if onOpenSettings != nil {
+				onOpenSettings(section)
 			}
 			return moejs.Undefined(), nil
 		}),
@@ -2370,7 +2431,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if !sp.NotificationPerm && strings.Contains(sp.Script, "$metrix.notify") {
 		warnings = append(warnings, "$metrix.notify requires <permissions><notifications/></permissions>")
 	}
-	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
+	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
 	}); err != nil {
 		return sp, Snapshot{}, warnings, err

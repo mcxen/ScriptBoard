@@ -74,6 +74,10 @@ type app struct {
 	// detailWins holds standalone component detail windows opened from the menu bar
 	// so viewing details never forces the main window open.
 	detailWins map[string]*mygo.Window
+	// detailWinOpen mirrors detailWins for reads from bar runtime callbacks, which
+	// run off the UI thread and need a synchronous answer (see OnDetailParams).
+	detailWinOpenMu sync.Mutex
+	detailWinOpen   map[string]bool
 	// openSettingsHook, when non-nil in tests, intercepts opening the separate
 	// settings window so tests can assert desktop clicks do not route in-window.
 	openSettingsHook func()
@@ -293,6 +297,7 @@ type app struct {
 	barSplitStates        map[string]*ui.Signal[float32]
 	barViewStates         map[string]*ui.Signal[string]
 	barSelectionStates    map[string]*ui.Signal[string]
+	barPopoverStates      map[string]*ui.Signal[bool]
 	barCookieOpen         bool
 	barCookieOwner        string
 	barCookieURL          string

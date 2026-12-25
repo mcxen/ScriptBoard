@@ -278,12 +278,14 @@ func (th Theme) toneColors(tone string) (fg, surface mygostyle.Color) {
 }
 
 type renderState struct {
-	pal        colortheme.Palette
-	rawColor   bool
-	scrollSeq  *int
-	imgSeq     *int
-	chartSeq   *int
-	gallerySeq *int
+	pal          colortheme.Palette
+	rawColor     bool
+	scrollSeq    *int
+	imgSeq       *int
+	chartSeq     *int
+	gallerySeq   *int
+	popoverSeq   *int
+	popoverClose func()
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -376,6 +378,7 @@ type RenderOptions struct {
 	SplitState          func(key string) *ui.Signal[float32]
 	ViewState           func(key string) *ui.Signal[string]
 	SelectionState      func(key string) *ui.Signal[string]
+	PopoverState        func(key string) *ui.Signal[bool]
 	DisableLiveMedia    bool
 	Offline             bool
 	// PageKey is the navigation page a nav-stack panel is showing. When set,
@@ -490,7 +493,7 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 	if !opts.SkipBackdrop {
 		cardEl = backdrop.Apply(cardEl)
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int), popoverSeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
@@ -549,7 +552,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int), popoverSeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)
@@ -676,9 +679,22 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	case "Video":
 		renderVideo(n, th, opts, st)
 		return
+	case "Avatar":
+		renderAvatar(n, th, opts, st)
+		return
+	case "Popover":
+		renderPopover(n, th, opts, st)
+		return
+	case "Menu":
+		renderMenu(n, th, opts, st)
+		return
+	case "Pagination":
+		renderPagination(n, th, opts, st)
+		return
 	}
 
 	var el ui.Element
+	var scrollSS *ui.ScrollState
 	switch n.Type {
 	case "Row":
 		el = ui.Row()
@@ -698,9 +714,49 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				}
 				key = fmt.Sprintf("scroll:%d", seq)
 			}
-			if ss := opts.ScrollState(opts.pageScrollKey(key)); ss != nil {
-				el = el.TrackScroll(ss)
+			scrollSS = opts.ScrollState(opts.pageScrollKey(key))
+		}
+		if scrollSS == nil && (n.OnReachEndID != "" || n.OnStickyChangeID != "" || propBool(props, "bounce", false)) {
+			scrollSS = ui.NewScrollState()
+		}
+		if scrollSS != nil {
+			el = el.TrackScroll(scrollSS)
+		}
+		if n.OnReachEndID != "" && scrollSS != nil {
+			threshold := float32(120)
+			if t, ok := PropFloat(props, "reachEndThreshold"); ok && t >= 0 {
+				threshold = clampF(t, 0, 600)
+			} else if t, ok := PropFloat(props, "endReachedThreshold"); ok && t >= 0 {
+				threshold = clampF(t, 0, 600)
 			}
+			reachID := n.OnReachEndID
+			ss := scrollSS
+			// A rebuilt view inherits the last frame's scroll position. Only a
+			// transition into the end zone or new content should request more.
+			initial := true
+			ui.Watch(func() float32 {
+				maxY := ss.MaxY()
+				if maxY > 0 && ss.Y() >= maxY-threshold {
+					return maxY
+				}
+				return 0
+			}, func(end, prev float32) {
+				if !initial && end > prev {
+					opts.fireAction(reachID)
+				}
+				initial = false
+			})
+		}
+		if n.OnStickyChangeID != "" && scrollSS != nil {
+			stickyAt, _ := PropFloat(props, "stickyThreshold")
+			stickyID := n.OnStickyChangeID
+			initial := true
+			ui.Watch(func() bool { return scrollSS.Y() > max(0, stickyAt) }, func(passed, _ bool) {
+				if !initial {
+					opts.fireActionArg(stickyID, passed)
+				}
+				initial = false
+			})
 		}
 	case "Box":
 		el = ui.Box()
@@ -709,7 +765,8 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	el, childPal := applyBoxProps(el, props, th, st, n.OnClickID != "")
-	childState := renderState{pal: childPal, rawColor: st.rawColor, scrollSeq: st.scrollSeq, imgSeq: st.imgSeq, chartSeq: st.chartSeq}
+	childState := st
+	childState.pal = childPal
 
 	for keySpec, aid := range n.Shortcuts {
 		aid := aid
@@ -723,11 +780,72 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if n.OnClickID != "" {
 		el = el.Style(mygostyle.Cursor(mygostyle.CursorPointer))
 	}
-	res := el.Children(func() {
-		for _, ch := range n.Children {
-			renderNodeWith(ch, th, opts, childState)
+
+	wantBounce := n.Type == "Scroll" && propBool(props, "bounce", false) && scrollSS != nil
+	if wantBounce {
+		if c := ui.Current(); c != nil && c.Preferences().ReduceMotion {
+			wantBounce = false
 		}
-	})
+	}
+
+	var res ui.Element
+	if wantBounce {
+		bounceTarget := ui.NewSignal[float32](0)
+		bounceAnim := ui.Spring(bounceTarget.Get, ui.Snappy.Spring)
+		var cancelReset func()
+		c := ui.Current()
+		ss := scrollSS
+		el = el.OnScroll(func(ev ui.ScrollEvent) bool {
+			_, dy := ev.Distance()
+			if dy == 0 {
+				return false
+			}
+			y := ss.Y()
+			maxY := ss.MaxY()
+			atTop := dy < 0 && y <= 0.5
+			atBottom := dy > 0 && (maxY <= 0.5 || y >= maxY-0.5)
+			if atTop || atBottom {
+				next := clampF(bounceTarget.Peek()-dy*0.18, -28, 28)
+				bounceTarget.Set(next)
+				if cancelReset != nil {
+					cancelReset()
+				}
+				if c != nil {
+					cancelReset = c.After(110*time.Millisecond, func() {
+						bounceTarget.Set(0)
+					})
+				} else {
+					bounceTarget.Set(0)
+				}
+			}
+			return false
+		})
+		res = el.Children(func() {
+			// The translated column now lays out the scroll view's children.
+			content, _ := applyBoxProps(ui.Column(), map[string]any{
+				"gap": props["gap"], "alignItems": props["alignItems"],
+				"justify": props["justify"], "wrap": props["wrap"],
+			}, th, childState, false)
+			content.Style(
+				mygostyle.Width(mygostyle.Fill),
+				mygostyle.MinWidth(0),
+				mygostyle.NoShrink(true),
+				mygostyle.Dynamic(func() mygostyle.Attr {
+					return mygostyle.Translate(0, bounceAnim.Get())
+				}),
+			).Children(func() {
+				for _, ch := range n.Children {
+					renderNodeWith(ch, th, opts, childState)
+				}
+			})
+		})
+	} else {
+		res = el.Children(func() {
+			for _, ch := range n.Children {
+				renderNodeWith(ch, th, opts, childState)
+			}
+		})
+	}
 	if n.OnClickID != "" {
 		res.OnClick(func() {
 			opts.fireAction(n.OnClickID)

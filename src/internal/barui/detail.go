@@ -131,7 +131,7 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 		if depth > a.MaxDepth {
 			a.MaxDepth = depth
 		}
-		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID, n.OnSeriesChangeID, n.OnViewChangeID, n.OnBackID} {
+		for _, id := range []string{n.OnClickID, n.OnChangeID, n.OnSubmitID, n.OnSortID, n.OnSeriesChangeID, n.OnViewChangeID, n.OnBackID, n.OnReachEndID, n.OnStickyChangeID, n.OnLoadMoreID} {
 			if id != "" && !actionsSeen[id] {
 				actionsSeen[id] = true
 				a.ActionCount++
@@ -180,8 +180,13 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 				a.Warnings = append(a.Warnings, "Split node expects two children (sidebar and detail pane)")
 			}
 			a.HasInteractive = true
-		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper":
+		case "Button", "Segmented", "Switch", "ListRow", "Input", "TextArea", "NumberInput", "Select", "Checkbox", "Slider", "RadioGroup", "Stepper", "Popover", "Menu", "Pagination":
 			a.HasInteractive = true
+		case "Avatar":
+			a.HasVisualization = true
+			if n.OnClickID != "" {
+				a.HasInteractive = true
+			}
 		}
 
 		isRaw := inheritedRaw || propBool(n.Props, "rawColor", false)

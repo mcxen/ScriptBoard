@@ -138,6 +138,9 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		collapseW = clampF(cw, 360, 1200)
 	}
 	activeDetail := propBool(props, "activeDetail", false)
+	detailTitle, _ := PropString(props, "detailTitle")
+	collapsible := propBool(props, "collapsible", false)
+	sidebarCollapsed := propBool(props, "sidebarCollapsed", false)
 	backLabel, _ := PropString(props, "backLabel")
 	if strings.TrimSpace(backLabel) == "" {
 		if strings.HasPrefix(strings.ToLower(opts.Lang), "en") {
@@ -203,6 +206,17 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				ui.Text(backLabel).Style(mygostyle.FontSize(DetailFontControl), mygostyle.FontWeight(500), mygostyle.TextColor(th.Text))
 			})
 			backBtn.OnClick(func() { opts.fireAction(n.OnBackID) })
+			if strings.TrimSpace(detailTitle) != "" {
+				ui.Text(strings.TrimSpace(detailTitle)).Style(
+					mygostyle.FontSize(DetailFontControl),
+					mygostyle.FontWeight(600),
+					mygostyle.TextColor(th.Text),
+					mygostyle.SingleLine(true),
+					mygostyle.Ellipsis("…"),
+					mygostyle.Grow(1),
+					mygostyle.MinWidth(0),
+				)
+			}
 		})
 	}
 
@@ -253,6 +267,48 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				return
 			}
 
+			renderWideDetail := func(width float32) {
+				detOpts := childOpts
+				detOpts.Width = width
+				ui.Column().Style(
+					mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
+					mygostyle.MinWidth(0), mygostyle.MinHeight(0),
+				).Children(func() {
+					if !collapsible || n.OnViewChangeID == "" {
+						renderNodeWith(detailNode, th, detOpts, st)
+						return
+					}
+					label, iconName := "收起侧栏", "panel-left-close"
+					if sidebarCollapsed {
+						label, iconName = "展开侧栏", "panel-left-open"
+					}
+					if isEnglishLang(opts.Lang) {
+						label = "Hide sidebar"
+						if sidebarCollapsed {
+							label = "Show sidebar"
+						}
+					}
+					ui.ButtonBase().Style(
+						mygostyle.Padding(5, 8), mygostyle.Gap(DetailFieldLabelGap),
+						mygostyle.Align(mygostyle.Center), mygostyle.NoShrink(true),
+						mygostyle.Cursor(mygostyle.CursorPointer),
+						mygostyle.Hover(mygostyle.Background(th.SurfaceHover)),
+					).Children(func() {
+						if ic := opts.lookupIcon(iconName); ic != nil {
+							ui.Icon(ic).Style(mygostyle.FontSize(DetailFontBody), mygostyle.TextColor(th.TextMuted))
+						}
+						ui.Text(label).Style(mygostyle.FontSize(DetailFontControl), mygostyle.TextColor(th.Text))
+					}).OnClick(func() { opts.fireActionArg(n.OnViewChangeID, !sidebarCollapsed) })
+					ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
+						renderNodeWith(detailNode, th, detOpts, st)
+					})
+				})
+			}
+			if collapsible && sidebarCollapsed {
+				renderWideDetail(availW)
+				return
+			}
+
 			maxFirst := min(DetailSplitFirstMax, max(DetailSplitFirstMin, availW-DetailSplitSecondMin))
 			if cur := splitSig.Peek(); cur > maxFirst {
 				splitSig.Set(maxFirst)
@@ -262,8 +318,6 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			sideW := clampF(splitSig.Peek(), DetailSplitFirstMin, maxFirst)
 			sideOpts := childOpts
 			sideOpts.Width = sideW
-			detOpts := childOpts
-			detOpts.Width = max(DetailSplitSecondMin, availW-sideW-1)
 			ui.Split(splitSig, func() {
 				ui.Column().Style(
 					mygostyle.Width(mygostyle.Fill),
@@ -278,16 +332,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					}
 				})
 			}, func() {
-				ui.Column().Style(
-					mygostyle.Width(mygostyle.Fill),
-					mygostyle.Height(mygostyle.Fill),
-					mygostyle.MinWidth(0),
-					mygostyle.MinHeight(0),
-				).Children(func() {
-					if detailNode != nil {
-						renderNodeWith(detailNode, th, detOpts, st)
-					}
-				})
+				renderWideDetail(max(DetailSplitSecondMin, availW-sideW-1))
 			}).Reset(min(sidebarW, maxFirst)).Limits(ui.SplitLimits{
 				FirstMin:  DetailSplitFirstMin,
 				FirstMax:  maxFirst,

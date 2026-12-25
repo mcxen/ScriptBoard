@@ -332,9 +332,34 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 				go func(u string) { _ = mygo.Shell.OpenExternal(u) }(rawURL)
 			}
 		},
-		OnDetail: func() {
+		OnOpenSettings: func(section string) {
+			a.post(func() {
+				switch strings.ToLower(strings.TrimSpace(section)) {
+				case "credentials", "credential", "auth":
+					a.openCredentials()
+				default:
+					a.goTo("/settings")
+				}
+			})
+		},
+		OnDetailParams: func(params any) bool {
+			keepPanel := false
+			if pm, ok := params.(map[string]any); ok {
+				if b, ok := pm["keepPanel"].(bool); ok && b {
+					keepPanel = true
+				}
+			}
+			linked := a.isDetailWinOpen(id)
 			a.post(func() {
 				if _, ok := a.store.Script(id); !ok {
+					return
+				}
+				if keepPanel {
+					// keepPanel 联动：只更新/聚焦已打开的 Detail 窗口，
+					// 绝不销毁 Panel，也不新开窗口（未打开时由组件自行预览）。
+					if a.detailWins != nil && a.detailWins[id] != nil {
+						a.openDetailWindow(id)
+					}
 					return
 				}
 				if a.mainHidden || a.barFlyouts[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id) {
@@ -343,6 +368,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 				}
 				a.router.Push("/full/" + id)
 			})
+			return linked
 		},
 	})
 	if err != nil {
@@ -587,6 +613,11 @@ func (a *app) retireBar(id string) {
 	for key := range a.barSelectionStates {
 		if strings.HasPrefix(key, "barui:"+id+":") {
 			delete(a.barSelectionStates, key)
+		}
+	}
+	for key := range a.barPopoverStates {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barPopoverStates, key)
 		}
 	}
 	for key := range a.scrolls {

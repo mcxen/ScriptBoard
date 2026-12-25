@@ -97,6 +97,16 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 			}
 			return a.barSelectionStates[full]
 		}
+		opts.PopoverState = func(key string) *ui.Signal[bool] {
+			full := prefix + ":" + key
+			if a.barPopoverStates == nil {
+				a.barPopoverStates = map[string]*ui.Signal[bool]{}
+			}
+			if a.barPopoverStates[full] == nil {
+				a.barPopoverStates[full] = ui.NewSignal[bool](false)
+			}
+			return a.barPopoverStates[full]
+		}
 		opts.ChartState = func(key string) *barui.ChartState {
 			full := prefix + ":" + key
 			if a.barChartStates == nil {

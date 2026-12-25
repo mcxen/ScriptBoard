@@ -1314,6 +1314,37 @@ const barUIKitJS = `(function () {
     return h("Video", Object.assign({ src: srcOrOpts == null ? "" : String(srcOrOpts) }, props || {}));
   }
 
+  function avatar(opts) {
+    return h("Avatar", Object.assign({ size: 28, shape: "circle" }, opts || {}));
+  }
+
+  function popover(opts) {
+    opts = opts || {};
+    var props = Object.assign({}, opts);
+    var trigger = props.trigger || null;
+    var content = props.content || null;
+    delete props.trigger;
+    delete props.content;
+    if (props.placement == null) props.placement = "bottom-end";
+    return h("Popover", props, trigger, content);
+  }
+
+  function menu(itemsOrOpts, props) {
+    if (Array.isArray(itemsOrOpts)) {
+      var filtered = itemsOrOpts.filter(function (it) { return it !== null && it !== undefined && it !== false; });
+      return h("Menu", Object.assign({ items: filtered }, props || {}));
+    }
+    var merged = Object.assign({}, itemsOrOpts || {}, props || {});
+    if (Array.isArray(merged.items)) {
+      merged.items = merged.items.filter(function (it) { return it !== null && it !== undefined && it !== false; });
+    }
+    return h("Menu", merged);
+  }
+
+  function pagination(opts) {
+    return h("Pagination", Object.assign({ mode: "pagination", page: 1 }, opts || {}));
+  }
+
   globalThis.h = h;
   globalThis.$ui = {
     h: h,
@@ -1344,6 +1375,11 @@ const barUIKitJS = `(function () {
     infoRow: keyValue,
     emptyState: emptyState,
     video: video,
+    avatar: avatar,
+    popover: popover,
+    menu: menu,
+    pagination: pagination,
+    paginator: pagination,
     segmented: segmented,
     textSegmented: textSegmented,
     chart: chart,

@@ -93,13 +93,14 @@ var knownNodeTypes = map[string]bool{
 	// Content
 	"Text": true, "Icon": true, "Badge": true, "StatusDot": true,
 	"ListRow": true, "Markdown": true, "RichText": true,
-	"KeyValue": true, "EmptyState": true, "Skeleton": true,
+	"KeyValue": true, "EmptyState": true, "Skeleton": true, "Avatar": true,
 	// Media
 	"Image": true, "Gallery": true, "Video": true, "QRCode": true,
 	// Interactive
 	"Button": true, "Select": true, "RadioGroup": true, "Segmented": true,
 	"Switch": true, "Checkbox": true, "Stepper": true, "NumberInput": true,
 	"Slider": true, "Input": true, "TextArea": true,
+	"Popover": true, "Menu": true, "Pagination": true,
 	// Visualization
 	"Progress": true, "Ring": true, "Chart": true, "Table": true,
 	"WorldMap": true, "StampCard": true, "PixelGrid": true,
@@ -1107,8 +1108,10 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 			}
 
 		case "Skeleton":
-			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" && v != "lines" && v != "card" && v != "list" && v != "grid" && v != "hero" {
-				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Skeleton variant %q (allowed: lines, card, list, grid, hero)", v))
+			if v := strings.ToLower(strings.TrimSpace(asString(props["variant"]))); v != "" &&
+				v != "lines" && v != "card" && v != "list" && v != "grid" && v != "hero" &&
+				v != "article" && v != "reply" && v != "comment" && v != "feedrow" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Skeleton variant %q (allowed: lines, card, list, grid, hero, article, reply, comment, feedRow)", v))
 			}
 			if rawCnt, exists := props["count"]; exists && rawCnt != nil {
 				if cnt, ok := toFloat64(rawCnt); !ok || cnt < 1 || cnt > 12 {
@@ -1147,6 +1150,24 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 			}
 			if fit := strings.ToLower(strings.TrimSpace(asString(props["fit"]))); fit != "" && fit != "contain" && fit != "cover" && fit != "fill" {
 				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Image fit %q (allowed: contain, cover, fill)", fit))
+			}
+
+		case "Avatar":
+			if shape := strings.ToLower(strings.TrimSpace(asString(props["shape"]))); shape != "" && shape != "circle" && shape != "rounded" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Avatar shape %q (allowed: circle, rounded)", shape))
+			}
+			if st := strings.ToLower(strings.TrimSpace(asString(props["status"]))); st != "" && st != "online" && st != "offline" && st != "warning" && st != "danger" && st != "none" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Avatar status %q (allowed: online, offline, warning, danger, none)", st))
+			}
+
+		case "Popover":
+			if len(n.Children) != 2 {
+				addErr("popover_children_count", path, n.Type, fmt.Sprintf("Popover requires 2 children (trigger and content), got %d", len(n.Children)))
+			}
+
+		case "Pagination":
+			if m := strings.ToLower(strings.TrimSpace(asString(props["mode"]))); m != "" && m != "pagination" && m != "pages" && m != "loadmore" && m != "infinite" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Pagination mode %q (allowed: pagination, pages, loadMore, infinite)", m))
 			}
 
 		case "Markdown":
@@ -1315,11 +1336,15 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "collapseWidth", Type: "number", Default: 680, Description: "Viewport width threshold below which Split collapses to single-pane navigation (360..1200)."},
 				{Name: "activeDetail", Type: "boolean", Default: false, Description: "When collapsed on narrow viewports, true shows the second child (detail pane) with a back bar; false shows the sidebar."},
 				{Name: "backLabel", Type: "string", Default: "返回 / Back", Description: "Back button label shown in collapsed narrow-screen detail pane."},
+				{Name: "detailTitle", Type: "string", Description: "Optional single-line truncated title rendered next to the back button on narrow screens."},
+				{Name: "collapsible", Type: "boolean", Default: false, Description: "Allow collapsing the sidebar on wide viewports."},
+				{Name: "sidebarCollapsed", Type: "boolean", Default: false, Description: "Controlled collapsed state for the wide-screen sidebar."},
 				{Name: "preferredWidth", Type: "number", Description: "Preferred detail window width (320..1440)."},
 				{Name: "preferredHeight", Type: "number", Description: "Preferred detail window height (240..1080)."},
 			},
 			Events: []EventSchema{
 				{Name: "onBack", ArgType: "none", Description: "Invoked when user clicks the narrow-screen back button."},
+				{Name: "onToggleSidebar", ArgType: "boolean", Description: "Invoked when wide-screen sidebar collapse state toggles."},
 			},
 			Notes: "Requires exactly 2 children: [sidebarNode, detailPaneNode].",
 		},
@@ -1363,11 +1388,18 @@ func DetailNodeSchemas() []NodeSchema {
 		},
 		{
 			Type: "Scroll", Category: "layout", Helper: "h('Scroll', ...)",
-			Summary: "Scrollable container that preserves scroll offset by key.",
+			Summary: "Scrollable container that preserves scroll offset by key and supports edge bounce, end-reached detection, and sticky header thresholds.",
 			Props: []PropSchema{
 				{Name: "key", Type: "string", Description: "Stable scroll state key."},
 				{Name: "fillWidth", Type: "boolean", Description: "Fill available width."},
 				{Name: "fillHeight", Type: "boolean", Description: "Fill available height."},
+				{Name: "bounce", Type: "boolean", Default: false, Description: "Enable restrained rubber-band overscroll feedback (respects ReduceMotion)."},
+				{Name: "reachEndThreshold", Type: "number", Default: 120, Description: "Distance in DIP from bottom at which onReachEnd fires."},
+				{Name: "stickyThreshold", Type: "number", Default: 0, Description: "Scroll Y threshold in DIP for onStickyChange boolean flip notifications."},
+			},
+			Events: []EventSchema{
+				{Name: "onReachEnd", ArgType: "none", Description: "Invoked once when scrolling within reachEndThreshold of the bottom (alias: onEndReached)."},
+				{Name: "onStickyChange", ArgType: "boolean", Description: "Invoked when scroll Y crosses stickyThreshold."},
 			},
 		},
 		{
@@ -1624,15 +1656,74 @@ func DetailNodeSchemas() []NodeSchema {
 		},
 		{
 			Type: "Skeleton", Category: "content", Helper: "$ui.skeleton",
-			Summary: "Declarative loading skeleton placeholder supporting text lines, cards, list rows, responsive image grids, and hero presets.",
+			Summary: "Declarative loading skeleton placeholder supporting text lines, cards, list rows, responsive image grids, hero, article, reply/comment, and feedRow presets.",
 			Props: []PropSchema{
-				{Name: "variant", Type: "string", Default: "lines", Enum: []string{"lines", "card", "list", "grid", "hero"}, Description: "Skeleton silhouette matching target layout."},
+				{Name: "variant", Type: "string", Default: "lines", Enum: []string{"lines", "card", "list", "grid", "hero", "article", "reply", "comment", "feedRow"}, Description: "Skeleton silhouette matching target layout."},
 				{Name: "count", Type: "number", Default: 3, Description: "Number of placeholder items/rows (1..12; alias: rows)."},
 				{Name: "columns", Type: "number", Default: 3, Description: "Grid/card column count (1..6), responsive on narrow viewports."},
 				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio for variant='grid'."},
 				{Name: "gap", Type: "number | string", Default: "sm", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Spacing between skeleton items."},
 				{Name: "radius", Type: "number", Default: 10, Description: "Corner radius in DIP."},
 				{Name: "animate", Type: "boolean", Default: true, Description: "Subtle pulse animation (respects OS Reduce Motion)."},
+			},
+		},
+		{
+			Type: "Avatar", Category: "content", Helper: "$ui.avatar",
+			Summary: "Circular or rounded user avatar with native cached image loading, initials fallback, and optional status indicator dot.",
+			Props: []PropSchema{
+				{Name: "src", Type: "string", Description: "Avatar image URL or data URL."},
+				{Name: "name", Type: "string", Description: "Display name used for initials fallback and accessibility."},
+				{Name: "size", Type: "number", Default: 28, Description: "Avatar width and height in DIP (18..72)."},
+				{Name: "shape", Type: "string", Default: "circle", Enum: []string{"circle", "rounded"}, Description: "Corner geometry."},
+				{Name: "status", Type: "string", Enum: []string{"online", "offline", "warning", "danger", "none"}, Description: "Optional bottom-right status dot."},
+				{Name: "icon", Type: "string", Description: "Fallback icon name when both src and name are empty."},
+				{Name: "tooltip", Type: "string", Description: "Hover tooltip."},
+			},
+			Events: []EventSchema{
+				{Name: "onClick", ArgType: "none", Description: "Optional click handler."},
+			},
+		},
+		{
+			Type: "Popover", Category: "interactive", Helper: "$ui.popover",
+			Summary: "Anchored floating overlay panel backed by native PopoverBase with click-outside and Escape dismissal.",
+			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Stable key to persist open state across re-renders."},
+				{Name: "placement", Type: "string", Default: "bottom-end", Enum: []string{"bottom-start", "bottom-end", "bottom", "top-start", "top-end", "top", "left", "right"}, Description: "Preferred overlay placement relative to trigger."},
+				{Name: "open", Type: "boolean", Description: "Optional controlled open state."},
+				{Name: "width", Type: "number", Description: "Preferred popover width in DIP."},
+				{Name: "maxWidth", Type: "number", Default: 320, Description: "Maximum popover width in DIP."},
+			},
+			Events: []EventSchema{
+				{Name: "onOpenChange", ArgType: "boolean", Description: "Invoked when popover opens or closes."},
+			},
+		},
+		{
+			Type: "Menu", Category: "interactive", Helper: "$ui.menu",
+			Summary: "Structured action menu with optional headers, icons, badges, separators, and destructive tones.",
+			Props: []PropSchema{
+				{Name: "items", Type: "array", Required: true, Description: "Array of { id?, type?: 'item'|'header'|'separator', label?, title?, subtitle?, icon?, badge?, badgeTone?, tone?, disabled? }."},
+			},
+			Events: []EventSchema{
+				{Name: "onSelect", ArgType: "string", Description: "Invoked with selected item id."},
+			},
+		},
+		{
+			Type: "Pagination", Category: "interactive", Helper: "$ui.pagination / $ui.paginator",
+			Summary: "Unified pagination control supporting classic page numbers, load-more button, and infinite-scroll status footer with optional mode switching.",
+			Props: []PropSchema{
+				{Name: "mode", Type: "string", Default: "pagination", Enum: []string{"pagination", "pages", "loadMore", "infinite"}, Description: "Pagination interaction mode."},
+				{Name: "page", Type: "number", Default: 1, Description: "Current 1-indexed page number."},
+				{Name: "totalPages", Type: "number", Description: "Known total pages (optional when streaming)."},
+				{Name: "hasMore", Type: "boolean", Default: false, Description: "Whether additional pages are available."},
+				{Name: "loadedCount", Type: "number", Description: "Total items loaded so far (shown in loadMore/infinite modes)."},
+				{Name: "loading", Type: "boolean", Default: false, Description: "Show loading indicator."},
+				{Name: "error", Type: "string", Description: "Optional error message with retry trigger."},
+				{Name: "compact", Type: "boolean", Default: false, Description: "Compact padding for narrow sidebars."},
+			},
+			Events: []EventSchema{
+				{Name: "onPageChange", ArgType: "number", Description: "Invoked with target page number."},
+				{Name: "onLoadMore", ArgType: "none", Description: "Invoked when user requests the next batch."},
+				{Name: "onModeChange", ArgType: "string", Description: "Invoked when user switches pagination mode inline."},
 			},
 		},
 

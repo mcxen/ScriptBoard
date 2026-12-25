@@ -175,6 +175,9 @@ type Node struct {
 	OnSeriesChangeID string            `json:"onSeriesChangeID,omitempty"`
 	OnViewChangeID   string            `json:"onViewChangeID,omitempty"`
 	OnBackID         string            `json:"onBackID,omitempty"`
+	OnReachEndID     string            `json:"onReachEndID,omitempty"`
+	OnStickyChangeID string            `json:"onStickyChangeID,omitempty"`
+	OnLoadMoreID     string            `json:"onLoadMoreID,omitempty"`
 	Shortcuts        map[string]string `json:"shortcuts,omitempty"`
 	passwordValue    string
 }
@@ -311,7 +314,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 			props := make(map[string]any, len(pm))
 			for k, pv := range pm {
 				switch k {
-				case "onClick", "onAction", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onViewChange", "onModeChange", "onBack", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
+				case "onClick", "onAction", "onChange", "onSelect", "onPointClick", "onRowClick", "onSubmit", "onSort", "onSeriesChange", "onViewChange", "onModeChange", "onBack", "onReachEnd", "onEndReached", "onStickyChange", "onLoadMore", "onPageChange", "onOpenChange", "onToggleSidebar", "shortcuts", "renderTooltip", "tooltipContent", "tooltipNodes":
 					continue
 				}
 				if clean := sanitizeProp(pv); clean != nil {
@@ -324,7 +327,7 @@ func parseNode(raw any, ac *actionCollector) *Node {
 				} else if id, ok := ac.register(pm["onAction"]); ok {
 					n.OnClickID = id
 				}
-				for _, event := range []string{"onChange", "onSelect", "onPointClick", "onRowClick"} {
+				for _, event := range []string{"onChange", "onSelect", "onPointClick", "onRowClick", "onPageChange", "onOpenChange"} {
 					if id, ok := ac.register(pm[event]); ok {
 						n.OnChangeID = id
 						break
@@ -337,8 +340,17 @@ func parseNode(raw any, ac *actionCollector) *Node {
 					n.OnViewChangeID = id
 				} else if id, ok := ac.register(pm["onModeChange"]); ok {
 					n.OnViewChangeID = id
+				} else if id, ok := ac.register(pm["onToggleSidebar"]); ok {
+					n.OnViewChangeID = id
 				}
 				n.OnBackID, _ = ac.register(pm["onBack"])
+				if id, ok := ac.register(pm["onReachEnd"]); ok {
+					n.OnReachEndID = id
+				} else if id, ok := ac.register(pm["onEndReached"]); ok {
+					n.OnReachEndID = id
+				}
+				n.OnStickyChangeID, _ = ac.register(pm["onStickyChange"])
+				n.OnLoadMoreID, _ = ac.register(pm["onLoadMore"])
 				if shortcuts, ok := pm["shortcuts"].(map[string]any); ok {
 					n.Shortcuts = make(map[string]string)
 					for _, key := range slices.Sorted(maps.Keys(shortcuts)) {
@@ -662,7 +674,7 @@ func (snap Snapshot) currentAction(current Snapshot, id string) string {
 
 func (action ActionInfo) ValidateArg(arg any) error {
 	node := action.node
-	if node == nil || action.Event == "click" || strings.HasPrefix(action.Event, "shortcut:") {
+	if node == nil || action.Event == "click" || action.Event == "reachEnd" || action.Event == "loadMore" || strings.HasPrefix(action.Event, "shortcut:") {
 		if arg != nil {
 			return fmt.Errorf("%s takes no argument", action.Type)
 		}
@@ -671,6 +683,10 @@ func (action ActionInfo) ValidateArg(arg any) error {
 	text, isText := arg.(string)
 	valid := true
 	switch node.Type {
+	case "Scroll":
+		if action.Event == "stickyChange" {
+			_, valid = arg.(bool)
+		}
 	case "Switch", "Checkbox":
 		_, valid = arg.(bool)
 	case "NumberInput", "Slider", "Stepper":
@@ -807,6 +823,9 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		add(n.OnSeriesChangeID, "series", ".onSeriesChange")
 		add(n.OnViewChangeID, "viewChange", ".onViewChange")
 		add(n.OnBackID, "back", ".onBack")
+		add(n.OnReachEndID, "reachEnd", ".onReachEnd")
+		add(n.OnStickyChangeID, "stickyChange", ".onStickyChange")
+		add(n.OnLoadMoreID, "loadMore", ".onLoadMore")
 		for _, shortcut := range slices.Sorted(maps.Keys(n.Shortcuts)) {
 			add(n.Shortcuts[shortcut], "shortcut:"+shortcut, ".shortcuts."+shortcut)
 		}

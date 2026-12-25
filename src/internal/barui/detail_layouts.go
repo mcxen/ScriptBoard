@@ -1484,7 +1484,7 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	variant := "lines"
 	if v, ok := PropString(props, "variant"); ok {
 		switch strings.ToLower(strings.TrimSpace(v)) {
-		case "lines", "card", "list", "grid", "hero":
+		case "lines", "card", "list", "grid", "hero", "article", "reply", "comment", "feedrow":
 			variant = strings.ToLower(strings.TrimSpace(v))
 		}
 	}
@@ -1508,6 +1508,11 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		radius = r
 	}
 	animate := propBool(props, "animate", true)
+	if animate {
+		if c := ui.Current(); c != nil && c.Preferences().ReduceMotion {
+			animate = false
+		}
+	}
 
 	pulseOpacity := func() mygostyle.Attr {
 		return mygostyle.Opacity(1)
@@ -1556,6 +1561,64 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					barBox(mygostyle.Width(mygostyle.Fill), mygostyle.Height(14), mygostyle.Radius(4))
 				}
 			})
+		})
+	case "feedrow":
+		wrap.Style(mygostyle.Gap(2)).Children(func() {
+			for i := 0; i < count; i++ {
+				ui.Row().Style(
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Align(mygostyle.Center),
+					mygostyle.Gap(10),
+					mygostyle.Padding(9, 6),
+					mygostyle.BorderWidth(0, 0, 1, 0),
+					mygostyle.BorderColor(st.pal.Border),
+				).Children(func() {
+					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(6)).Children(func() {
+						w1 := float32(88 - (i%3)*10)
+						w2 := float32(64 - (i%2)*14)
+						barBox(mygostyle.Width(mygostyle.Percent(w1)), mygostyle.Height(13), mygostyle.Radius(4))
+						barBox(mygostyle.Width(mygostyle.Percent(w2)), mygostyle.Height(12), mygostyle.Radius(4))
+						barBox(mygostyle.Width(mygostyle.Percent(42)), mygostyle.Height(9.5), mygostyle.Radius(4))
+					})
+					if i%3 != 2 {
+						barBox(mygostyle.Width(44), mygostyle.Height(44), mygostyle.Radius(DetailRadiusItem), mygostyle.NoShrink(true))
+					}
+				})
+			}
+		})
+	case "article":
+		wrap.Style(mygostyle.Gap(12)).Children(func() {
+			barBox(mygostyle.Width(mygostyle.Percent(92)), mygostyle.Height(13), mygostyle.Radius(4))
+			barBox(mygostyle.Width(mygostyle.Percent(100)), mygostyle.Height(13), mygostyle.Radius(4))
+			barBox(mygostyle.Width(mygostyle.Percent(78)), mygostyle.Height(13), mygostyle.Radius(4))
+			barBox(mygostyle.Width(mygostyle.Fill), mygostyle.Height(148), mygostyle.Radius(DetailRadiusMedia))
+			barBox(mygostyle.Width(mygostyle.Percent(95)), mygostyle.Height(13), mygostyle.Radius(4))
+			barBox(mygostyle.Width(mygostyle.Percent(66)), mygostyle.Height(13), mygostyle.Radius(4))
+		})
+	case "reply", "comment":
+		wrap.Style(mygostyle.Gap(4)).Children(func() {
+			for i := 0; i < count; i++ {
+				ui.Row().Style(
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Align(mygostyle.Start),
+					mygostyle.Gap(10),
+					mygostyle.Padding(10, 2),
+					mygostyle.BorderWidth(0, 0, 1, 0),
+					mygostyle.BorderColor(st.pal.Border),
+				).Children(func() {
+					barBox(mygostyle.Width(28), mygostyle.Height(28), mygostyle.Radius(14), mygostyle.NoShrink(true))
+					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(6)).Children(func() {
+						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Justify(mygostyle.SpaceBetween)).Children(func() {
+							barBox(mygostyle.Width(92), mygostyle.Height(11), mygostyle.Radius(4))
+							barBox(mygostyle.Width(48), mygostyle.Height(10), mygostyle.Radius(4))
+						})
+						w1 := float32(92 - (i%3)*8)
+						w2 := float32(62 - (i%2)*14)
+						barBox(mygostyle.Width(mygostyle.Percent(w1)), mygostyle.Height(12), mygostyle.Radius(4))
+						barBox(mygostyle.Width(mygostyle.Percent(w2)), mygostyle.Height(12), mygostyle.Radius(4))
+					})
+				})
+			}
 		})
 	case "list":
 		wrap.Children(func() {
