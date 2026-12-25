@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -324,6 +325,7 @@ func (a *app) view() {
 						a.barShortcutOverlay(pal())
 						a.homeOverlays(compact)
 						a.componentDeleteDialog(compact)
+						a.communityPermConfirmDialog(compact)
 						a.widgetShareDialog(compact)
 					})
 					return
@@ -370,6 +372,7 @@ func (a *app) view() {
 					a.barShortcutOverlay(pal())
 					a.homeOverlays(compact)
 					a.componentDeleteDialog(compact)
+					a.communityPermConfirmDialog(compact)
 					a.widgetShareDialog(compact)
 				})
 			})
@@ -442,6 +445,7 @@ func (a *app) sidebar(p palette, path string) {
 	if isMac() {
 		borderCol = macBlack
 	}
+	_, commUpdatable := a.communityCounts()
 	ui.Column().Style(
 		s.Width(sidebarWidth), s.Background(p.sidebar), s.BorderColor(borderCol),
 		s.Padding(8, 10, 12, 10), s.Gap(3), s.BorderWidth(0, 1, 0, 0),
@@ -449,7 +453,19 @@ func (a *app) sidebar(p palette, path string) {
 		if isMac() {
 			for _, n := range mainNavItems {
 				n := n
-				macSidebarItem(tr(n.label), n.icon, n.active(path), sidebarWidth-20, nil, func() {
+				var trailing func()
+				if n.path == "/community" && commUpdatable > 0 {
+					cnt := commUpdatable
+					active := n.active(path)
+					trailing = func() {
+						fg := macAccent
+						if active {
+							fg = macWhite
+						}
+						ui.Text(fmt.Sprintf("%d", cnt)).Style(s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(fg))
+					}
+				}
+				macSidebarItem(tr(n.label), n.icon, n.active(path), sidebarWidth-20, trailing, func() {
 					a.goTo(n.path)
 				})
 			}
@@ -481,7 +497,14 @@ func (a *app) sidebar(p palette, path string) {
 		}
 		for _, n := range mainNavItems {
 			n := n
-			navRow("nav:"+n.path, n.icon, tr(n.label), n.active(path), sidebarWidth-20, nil, func() {
+			var trailing func()
+			if n.path == "/community" && commUpdatable > 0 {
+				cnt := commUpdatable
+				trailing = func() {
+					chip(fmt.Sprintf("%d", cnt), p.warn, p.warn.Alpha(0.18))
+				}
+			}
+			navRow("nav:"+n.path, n.icon, tr(n.label), n.active(path), sidebarWidth-20, trailing, func() {
 				a.goTo(n.path)
 			})
 		}

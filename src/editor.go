@@ -8,9 +8,59 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
+
+func (a *app) componentStorageAndCommunityRow(sc store.Script) {
+	if sc.ID == "" {
+		return
+	}
+	p := pal()
+	cacheBytes := a.componentCacheSize(sc)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 10), s.Radius(radControl), s.Background(p.chip.Alpha(0.55))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Text(fmt.Sprintf(tr("组件缓存：%s"), formatBytes(cacheBytes))).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
+			btn(tr("清理组件缓存")).OnClick(func() {
+				if err := a.clearComponentCache(sc); err != nil {
+					a.pushToast(tr("清除失败：")+err.Error(), "", "error", "", nil)
+				} else {
+					a.pushToast(tr("已清理组件缓存"), "", "success", "", nil)
+				}
+				a.bump()
+			})
+		})
+		if sc.CommunityID != "" {
+			marketByID := a.communityWidgetMap()
+			installedByComm := a.installedCommunityMap()
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ver := a.localCommunityVersion(sc)
+				lbl := tr("来自社区")
+				if ver != "" {
+					lbl = fmt.Sprintf(tr("来自社区 · v%s"), ver)
+				}
+				ui.Text(lbl).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
+				if w, ok := marketByID[sc.CommunityID]; ok {
+					st, _, _ := a.communityWidgetState(w, installedByComm)
+					switch st {
+					case commStatusUpdating:
+						chip(tr("更新中…"), p.accent, p.accentSoft)
+					case commStatusUpdateAvailable:
+						primaryBtn(tr("立即更新")).OnClick(func() {
+							a.installCommunityWidget(w)
+						})
+					case commStatusUpToDate:
+						chip(tr("已最新"), p.down, p.down.Alpha(0.14))
+					}
+				}
+				btn(tr("在社区中查看")).OnClick(func() {
+					a.openCommunityDetailPage(sc.CommunityID)
+				})
+			})
+		}
+	})
+}
 
 // draftDirty reports whether a.draft differs from the saved script in store.
 func (a *app) draftDirty() bool {
@@ -366,6 +416,8 @@ func (a *app) componentListPage(compact bool) {
 				}
 				filtered := a.filteredComponents()
 				groups := a.categorizeScripts(filtered)
+				marketByID := a.communityWidgetMap()
+				installedByComm := a.installedCommunityMap()
 
 				a.transferPanel()
 
@@ -417,7 +469,7 @@ func (a *app) componentListPage(compact bool) {
 									ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
 										for j := 0; j < cols; j++ {
 											if i+j < len(g.scripts) {
-												a.componentGridCard(p, g.scripts[i+j])
+												a.componentGridCard(p, g.scripts[i+j], marketByID, installedByComm)
 											} else {
 												ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
 											}
@@ -433,7 +485,7 @@ func (a *app) componentListPage(compact bool) {
 	})
 }
 
-func (a *app) componentGridCard(p palette, sc store.Script) {
+func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
 	meta, _ := a.metaOf(sc)
 	iconName := meta.Icon
 	if iconName == "" {
@@ -519,13 +571,28 @@ func (a *app) componentGridCard(p palette, sc store.Script) {
 						chip(tr("数据接口"), p.muted, p.chip)
 					}
 				}
+				if sc.CommunityID != "" {
+					if w, ok := marketByID[sc.CommunityID]; ok {
+						st, _, _ := a.communityWidgetState(w, installedByComm)
+						switch st {
+						case commStatusUpdateAvailable:
+							chip(tr("可更新"), p.warn, p.warn.Alpha(0.18))
+						case commStatusUpdating:
+							chip(tr("更新中…"), p.accent, p.accentSoft)
+						default:
+							chip(tr("社区"), p.muted, p.chip)
+						}
+					} else {
+						chip(tr("社区"), p.muted, p.chip)
+					}
+				}
 			})
 		})
 	})
-	a.editorCardContextMenu(sc, meta, el)
+	a.editorCardContextMenu(sc, meta, el, marketByID, installedByComm)
 }
 
-func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Element) {
+func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Element, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
 	c := ui.Current()
 	p := pal()
 	open := a.cardMenuOpen("edit:" + sc.ID)
@@ -591,6 +658,18 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 				item(tr("在数据工厂中打开"), false, func() {
 					a.setBarStageMode(sc.ID, 1)
 					a.router.Push("/bar/" + sc.ID)
+				})
+			}
+			if sc.CommunityID != "" {
+				if w, ok := marketByID[sc.CommunityID]; ok {
+					if st, _, _ := a.communityWidgetState(w, installedByComm); st == commStatusUpdateAvailable {
+						item(tr("立即更新"), false, func() {
+							a.installCommunityWidget(w)
+						})
+					}
+				}
+				item(tr("在社区中查看"), false, func() {
+					a.openCommunityDetailPage(sc.CommunityID)
 				})
 			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
@@ -769,6 +848,7 @@ func (a *app) componentDetailShell(compact bool) {
 						a.bump()
 					})
 				})
+				a.componentStorageAndCommunityRow(a.draft)
 			})
 			a.barInspectorSections(a.draft.ID, true)
 		}
@@ -844,6 +924,7 @@ func (a *app) componentDetailShell(compact bool) {
 		a.specInfoAlerts(a.draft)
 		if a.editMode == 0 {
 			a.specSummaryCaption(a.draft)
+			a.componentStorageAndCommunityRow(a.draft)
 			a.visualScriptEditor(compact, draftMeta, draftMetaErr)
 		} else {
 			field(tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {

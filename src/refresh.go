@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -299,31 +300,56 @@ func (a *app) refreshScript(sc store.Script) {
 	a.beginRefresh(sc.ID, total)
 
 	run := func() {
-		var feedErr string
-		step := 0
-		if !offline {
+		var (
+			mu      sync.Mutex
+			feedErr string
+			step    int
+		)
+		if !offline && (len(matched) > 0 || len(matchedCmds) > 0) {
+			sem := make(chan struct{}, 4)
+			var wg sync.WaitGroup
 			for _, src := range matched {
-				if _, err := a.runner.Poll(context.Background(), src); err != nil && feedErr == "" {
-					feedErr = err.Error()
-				}
-				step++
-				curStep, fe := step, feedErr
-				a.post(func() { a.advanceRefresh(sc.ID, curStep, fe) })
+				src := src
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					_, err := a.runner.Poll(context.Background(), src)
+					mu.Lock()
+					if err != nil && feedErr == "" {
+						feedErr = err.Error()
+					}
+					step++
+					curStep, fe := step, feedErr
+					mu.Unlock()
+					a.post(func() { a.advanceRefresh(sc.ID, curStep, fe) })
+				}()
 			}
 			for _, csp := range matchedCmds {
-				rec, err := a.cmdRunner.Run(context.Background(), csp, nil, "script")
-				if err != nil && feedErr == "" {
-					feedErr = err.Error()
-				} else if err == nil && !rec.OK && feedErr == "" {
-					feedErr = rec.Error
-					if feedErr == "" {
-						feedErr = fmt.Sprintf("command %s exited %d", csp.ID, rec.ExitCode)
+				csp := csp
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					rec, err := a.cmdRunner.Run(context.Background(), csp, nil, "script")
+					mu.Lock()
+					if err != nil && feedErr == "" {
+						feedErr = err.Error()
+					} else if err == nil && !rec.OK && feedErr == "" {
+						feedErr = rec.Error
+						if feedErr == "" {
+							feedErr = fmt.Sprintf("command %s exited %d", csp.ID, rec.ExitCode)
+						}
 					}
-				}
-				step++
-				curStep, fe := step, feedErr
-				a.post(func() { a.advanceRefresh(sc.ID, curStep, fe) })
+					step++
+					curStep, fe := step, feedErr
+					mu.Unlock()
+					a.post(func() { a.advanceRefresh(sc.ID, curStep, fe) })
+				}()
 			}
+			wg.Wait()
 		}
 		a.post(func() {
 			if st, ok := a.refreshStates[sc.ID]; ok && feedErr != "" && st.feedErr == "" {

@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -152,9 +153,12 @@ type app struct {
 	transferText string
 	transferErr  string
 
-	// Settings. set is the working copy; it is saved on every change.
-	set         store.Settings
-	settingsTab string // active left-sidebar tab key in the settings UI
+	// Settings. set is the working copy; high-frequency changes coalesce onto disk.
+	set                store.Settings
+	settingsFlushMu    sync.Mutex
+	settingsFlushTimer *time.Timer
+	settingsDirty      bool
+	settingsTab        string // active left-sidebar tab key in the settings UI
 	langIdx     int    // the language row of the settings: 0 auto, 1 中文, 2 English
 	skinIdx     int    // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
@@ -258,6 +262,7 @@ type app struct {
 	barSpecs              map[string]bar.Spec
 	barTrays              map[string]*mygo.Tray
 	barTraySig            map[string]string
+	barFlyoutHeightCache  map[string]int
 	barTrayIconSig        map[string]string
 	barFlyouts            map[string]*mygo.Window
 	barFlyoutActive       map[string]bool
@@ -529,6 +534,8 @@ func (a *app) attach(w *mygo.Window) {
 	go a.feedLoop()
 	go a.barLoop()
 	go a.liveLoop()
+	go a.cacheMaintenanceLoop()
+	go a.checkCommunityUpdatesBackground()
 	if !isMobile() {
 		go a.watchPlugins()
 		go a.commandLoop()
@@ -1182,27 +1189,33 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 			expandedHeaders[name] = hdrs
 		}
 	}
-	if jar, err := bar.NewCookieJar(bar.CookiesPath(a.dataDir, sc.ID)); err == nil && jar.Count() > 0 {
-		for name, r := range reqs {
-			if hdr := jar.HeaderFor(r.URL); hdr != "" {
-				if r.Headers == nil {
-					r.Headers = map[string]string{}
-				}
-				if _, exists := r.Headers["Cookie"]; !exists {
-					r.Headers["Cookie"] = hdr
+	if len(reqs) > 0 && a.dataDir != "" {
+		if cookiesPath := bar.CookiesPath(a.dataDir, sc.ID); cookiesPath != "" {
+			if _, statErr := os.Stat(cookiesPath); statErr == nil {
+				if jar, err := bar.NewCookieJar(cookiesPath); err == nil && jar.Count() > 0 {
+					for name, r := range reqs {
+						if hdr := jar.HeaderFor(r.URL); hdr != "" {
+							if r.Headers == nil {
+								r.Headers = map[string]string{}
+							}
+							if _, exists := r.Headers["Cookie"]; !exists {
+								r.Headers["Cookie"] = hdr
+							}
+						}
+						for j := range r.Fallbacks {
+							if hdr := jar.HeaderFor(r.Fallbacks[j].URL); hdr != "" {
+								if r.Fallbacks[j].Headers == nil {
+									r.Fallbacks[j].Headers = map[string]string{}
+								}
+								if _, exists := r.Fallbacks[j].Headers["Cookie"]; !exists {
+									r.Fallbacks[j].Headers["Cookie"] = hdr
+								}
+							}
+						}
+						reqs[name] = r
+					}
 				}
 			}
-			for j := range r.Fallbacks {
-				if hdr := jar.HeaderFor(r.Fallbacks[j].URL); hdr != "" {
-					if r.Fallbacks[j].Headers == nil {
-						r.Fallbacks[j].Headers = map[string]string{}
-					}
-					if _, exists := r.Fallbacks[j].Headers["Cookie"]; !exists {
-						r.Fallbacks[j].Headers["Cookie"] = hdr
-					}
-				}
-			}
-			reqs[name] = r
 		}
 	}
 	sources, info := engine.FetchRequests(context.Background(), httpClient, reqs, now, opt)
@@ -1221,7 +1234,7 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 		netProbe, npAt, npStale = a.netProbeInput(*s.Meta.NetProbe, force, now)
 	}
 	var metrics map[string][]engine.Point
-	if a.store != nil {
+	if a.store != nil && (len(s.Meta.Inputs) > 0 || strings.Contains(sc.Source, "metrics")) {
 		metrics = a.store.Metrics()
 	}
 	res, err := s.Run(context.Background(), engine.Input{
@@ -1329,12 +1342,44 @@ func sanitizeScriptLogURL(raw string) string {
 	return u.String()
 }
 
-// persistSettings writes the working settings copy to disk and redraws both
-// windows without invalidating cached script runs. Use saveSettings instead when
-// a setting changes what scripts compute or display.
+const settingsDebounceDelay = 200 * time.Millisecond
+
+// flushSettings immediately writes any debounced settings change to disk.
+func (a *app) flushSettings() {
+	if a == nil || a.store == nil {
+		return
+	}
+	a.settingsFlushMu.Lock()
+	if a.settingsFlushTimer != nil {
+		a.settingsFlushTimer.Stop()
+		a.settingsFlushTimer = nil
+	}
+	dirty := a.settingsDirty
+	a.settingsDirty = false
+	a.settingsFlushMu.Unlock()
+	if dirty {
+		_ = a.store.Flush()
+	}
+}
+
+// persistSettings updates settings in memory immediately and coalesces disk
+// writes (200 ms debounce in live windows; synchronous in headless tests).
 func (a *app) persistSettings() {
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	if a.win == nil {
+		if err := a.store.SetSettings(a.set); err != nil {
+			a.set = a.store.Settings()
+		}
+	} else {
+		a.store.SetSettingsMemory(a.set)
+		a.settingsFlushMu.Lock()
+		a.settingsDirty = true
+		if a.settingsFlushTimer != nil {
+			a.settingsFlushTimer.Stop()
+		}
+		a.settingsFlushTimer = time.AfterFunc(settingsDebounceDelay, func() {
+			a.flushSettings()
+		})
+		a.settingsFlushMu.Unlock()
 	}
 	// A setting may be changed in either window: redraw both.
 	a.post(func() {})
@@ -1344,10 +1389,24 @@ func (a *app) persistSettings() {
 	a.redrawDetailWindows()
 }
 
-// saveSettings writes the working copy and drops every run, since the
-// settings can change what scripts show.
+// saveSettings writes the working copy immediately and drops every run, since
+// the settings can change what scripts show.
 func (a *app) saveSettings() {
-	a.persistSettings()
+	a.settingsFlushMu.Lock()
+	if a.settingsFlushTimer != nil {
+		a.settingsFlushTimer.Stop()
+		a.settingsFlushTimer = nil
+	}
+	a.settingsDirty = false
+	a.settingsFlushMu.Unlock()
+	if err := a.store.SetSettings(a.set); err != nil {
+		a.set = a.store.Settings()
+	}
+	a.post(func() {})
+	if a.settingsWin != nil {
+		a.settingsWin.Update(func() {})
+	}
+	a.redrawDetailWindows()
 	a.syncMonitorOffline()
 	a.invalidateAll()
 	a.bumpBar()
@@ -1413,15 +1472,15 @@ func isRetiredUnmodified(id, source string) bool {
 // does not have yet, refreshes unmodified built-ins to the latest version, and
 // removes unmodified retired built-ins that were replaced by modern ones.
 func (a *app) ensureBuiltins() error {
+	var toDelete []string
+	var toUpsert []store.Script
 	for id := range retiredBuiltins {
 		sc, ok := a.store.Script(id)
 		if !ok {
 			continue
 		}
 		if (sc.Origin == store.OriginBuiltin || sc.Origin == "") && isRetiredUnmodified(id, sc.Source) {
-			if err := a.store.DeleteScript(id); err != nil {
-				return err
-			}
+			toDelete = append(toDelete, id)
 		}
 	}
 	for _, b := range engine.Builtins() {
@@ -1433,9 +1492,7 @@ func (a *app) ensureBuiltins() error {
 			// A script saved before origins existed learns that it is built in.
 			if sc.Origin == "" {
 				sc.Origin = store.OriginBuiltin
-				if err := a.store.SaveScript(sc); err != nil {
-					return err
-				}
+				toUpsert = append(toUpsert, sc)
 			}
 			continue
 		}
@@ -1451,11 +1508,9 @@ func (a *app) ensureBuiltins() error {
 				size = sc.Size
 			}
 		}
-		if err := a.store.SaveScript(store.Script{ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: home, Origin: store.OriginBuiltin, Size: size}); err != nil {
-			return err
-		}
+		toUpsert = append(toUpsert, store.Script{ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: home, Origin: store.OriginBuiltin, Size: size})
 	}
-	return nil
+	return a.store.ApplyScriptChanges(toDelete, toUpsert)
 }
 
 // refreshBuiltin is true when a stored builtin is an old version of the one

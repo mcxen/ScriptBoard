@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -310,11 +311,66 @@ func opSinkFile(_ context.Context, call *OpCall) (any, error) {
 	if err := os.WriteFile(fullPath, raw, 0o600); err != nil {
 		return nil, err
 	}
+	PruneOutputDir(call.Service.dataDir)
 	return map[string]any{
 		"written": true,
 		"file":    filename,
 		"bytes":   len(raw),
 	}, nil
+}
+
+const (
+	fabricOutMaxBytes = 64 << 20
+	fabricOutMaxAge   = 14 * 24 * time.Hour
+)
+
+// PruneOutputDir removes expired (>14d) files and trims oldest files in
+// <dataDir>/fabric-out/ so total size stays within 64 MiB.
+func PruneOutputDir(dataDir string) {
+	if strings.TrimSpace(dataDir) == "" {
+		return
+	}
+	outDir := filepath.Join(dataDir, "fabric-out")
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		return
+	}
+	type item struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	now := time.Now()
+	var items []item
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		p := filepath.Join(outDir, e.Name())
+		if now.Sub(fi.ModTime()) > fabricOutMaxAge {
+			_ = os.Remove(p)
+			continue
+		}
+		items = append(items, item{path: p, size: fi.Size(), mod: fi.ModTime()})
+		total += fi.Size()
+	}
+	if total <= fabricOutMaxBytes {
+		return
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
+	for _, it := range items {
+		if total <= fabricOutMaxBytes {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+		}
+	}
 }
 
 // --- shared conversion helpers ---

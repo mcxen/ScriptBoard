@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/store"
 )
@@ -1069,6 +1072,16 @@ func (a *app) cleanupDeletedScript(id string) {
 	for k := range a.shown {
 		if k == id || strings.HasPrefix(k, id+"|") {
 			delete(a.shown, k)
+		}
+	}
+	a.forgetBitmapsForOwner(id)
+	if a.cache != nil {
+		_ = a.cache.ForgetOwner(id)
+	}
+	if a.dataDir != "" {
+		if cookiesPath := bar.CookiesPath(a.dataDir, id); cookiesPath != "" {
+			_ = os.Remove(cookiesPath)
+			_ = os.Remove(filepath.Dir(cookiesPath))
 		}
 	}
 	clearScriptTicks(id)

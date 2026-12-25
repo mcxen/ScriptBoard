@@ -60,6 +60,34 @@ func (a *app) clearBitmapCache() {
 	}
 }
 
+// forgetBitmapsForOwner drops decoded bitmaps whose path lives inside the
+// deleted component's image blob directory.
+func (a *app) forgetBitmapsForOwner(owner string) {
+	if a.cache == nil || owner == "" || len(a.bitmaps) == 0 {
+		return
+	}
+	dir := a.cache.OwnerImgDir(owner)
+	if dir == "" {
+		return
+	}
+	prefix := dir + string(filepath.Separator)
+	var kept []string
+	for _, key := range a.bitmapOrder {
+		if strings.Contains(key, prefix) {
+			delete(a.bitmaps, key)
+			delete(a.bitmapLoading, key)
+		} else {
+			kept = append(kept, key)
+		}
+	}
+	a.bitmapOrder = kept
+	for key := range a.bitmaps {
+		if strings.Contains(key, prefix) {
+			delete(a.bitmaps, key)
+		}
+	}
+}
+
 func (a *app) touchBitmapKey(key string) {
 	n := len(a.bitmapOrder)
 	if n > 0 && a.bitmapOrder[n-1] == key {

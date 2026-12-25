@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -28,9 +29,74 @@ import (
 )
 
 const (
-	barVideoMaxBytes   = 128 << 20 // 128 MiB max cached authenticated video
-	barVideoFetchLimit = 60 * time.Second
+	barVideoMaxBytes      = 128 << 20 // 128 MiB max cached authenticated video
+	barVideoMaxTotalBytes = 256 << 20 // 256 MiB max total cached videos per dir
+	barVideoMaxFiles      = 5         // max cached video files per dir
+	barVideoTTL           = 24 * time.Hour
+	barVideoFetchLimit    = 60 * time.Second
 )
+
+// PruneAuthVideoCache deletes expired (> 24h) videos and trims oldest files so
+// the directory stays within barVideoMaxFiles and barVideoMaxTotalBytes.
+func PruneAuthVideoCache(cacheDir string) {
+	pruneAuthVideoCache(cacheDir, "", barVideoMaxTotalBytes, barVideoMaxFiles, barVideoTTL)
+}
+
+func pruneAuthVideoCache(cacheDir, keepPath string, maxBytes int64, maxFiles int, ttl time.Duration) {
+	if strings.TrimSpace(cacheDir) == "" {
+		return
+	}
+	entries, err := os.ReadDir(cacheDir)
+	if err != nil {
+		return
+	}
+	type item struct {
+		path string
+		size int64
+		mod  time.Time
+		keep bool
+	}
+	now := time.Now()
+	var items []item
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		p := filepath.Join(cacheDir, e.Name())
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if p != keepPath && ttl > 0 && now.Sub(fi.ModTime()) > ttl {
+			_ = os.Remove(p)
+			continue
+		}
+		items = append(items, item{path: p, size: fi.Size(), mod: fi.ModTime(), keep: p == keepPath})
+		total += fi.Size()
+	}
+	if (maxFiles <= 0 || len(items) <= maxFiles) && (maxBytes <= 0 || total <= maxBytes) {
+		return
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].keep != items[j].keep {
+			return !items[i].keep
+		}
+		return items[i].mod.Before(items[j].mod)
+	})
+	remaining := len(items)
+	for _, it := range items {
+		overFiles := maxFiles > 0 && remaining > maxFiles
+		overBytes := maxBytes > 0 && total > maxBytes
+		if !overFiles && !overBytes {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+			remaining--
+		}
+	}
+}
 
 func safeExternalURL(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -1480,7 +1546,7 @@ func downloadAuthVideo(ctx context.Context, client *http.Client, cacheDir, rawUR
 		}
 	}
 	dst := filepath.Join(cacheDir, hex.EncodeToString(sum[:16])+ext)
-	if fi, err := os.Stat(dst); err == nil && fi.Size() > 0 && time.Since(fi.ModTime()) < 24*time.Hour {
+	if fi, err := os.Stat(dst); err == nil && fi.Size() > 0 && time.Since(fi.ModTime()) < barVideoTTL {
 		return dst, nil
 	}
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
@@ -1521,6 +1587,7 @@ func downloadAuthVideo(ctx context.Context, client *http.Client, cacheDir, rawUR
 		_ = os.Remove(tmpName)
 		return "", err
 	}
+	pruneAuthVideoCache(cacheDir, dst, barVideoMaxTotalBytes, barVideoMaxFiles, barVideoTTL)
 	return dst, nil
 }
 

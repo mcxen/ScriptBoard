@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -190,6 +191,13 @@ func (a *app) barFlyoutViewport(inst *bar.Instance, material string, defaultHeig
 		dark = true
 	}
 	th := barui.ThemeFor(dark, vibrant)
+	cacheKey := fmt.Sprintf("%s|%d|%d|%d|%v|%v|%s", inst.Spec().ID, snap.RefreshSeq, snap.UpdatedAt.UnixNano(), view.width, dark, vibrant, material)
+	if a.barFlyoutHeightCache != nil {
+		if cachedH, ok := a.barFlyoutHeightCache[cacheKey]; ok && cachedH > 0 {
+			view.height = cachedH
+			return view
+		}
+	}
 	opts := a.barRenderOptions("", snap.Panel, nil)
 	opts.Width = float32(view.width)
 	opts.Material = material
@@ -199,6 +207,10 @@ func (a *app) barFlyoutViewport(inst *bar.Instance, material string, defaultHeig
 	applyBarSpecBackdrop(&opts, inst)
 	if measured := barui.MeasurePanelHeight(snap, th, opts); measured > 0 {
 		view.height = measured
+		if a.barFlyoutHeightCache == nil || len(a.barFlyoutHeightCache) >= 64 {
+			a.barFlyoutHeightCache = map[string]int{}
+		}
+		a.barFlyoutHeightCache[cacheKey] = measured
 	}
 	return view
 }

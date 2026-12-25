@@ -47,6 +47,11 @@ type Entry struct {
 	Body json.RawMessage `json:"body"`
 }
 
+type srcCacheEntry struct {
+	entry Entry
+	path  string
+}
+
 type resCacheKey struct {
 	owner string
 	key   string
@@ -55,7 +60,19 @@ type resCacheKey struct {
 type resCacheEntry struct {
 	at   time.Time
 	data []byte
+	path string
 }
+
+type histMeta struct {
+	last  Entry
+	count int
+	size  int64
+	valid bool
+}
+
+// ownedDirs are the subdirectories managed by Store. Other sibling folders
+// under dir (such as bar-images) manage their own budgets and TTLs.
+var ownedDirs = []string{"src", "hist", "res", "img"}
 
 // Store is the cache in one folder. It is safe for concurrent use.
 type Store struct {
@@ -63,8 +80,11 @@ type Store struct {
 	mu        sync.Mutex
 	sizeBytes int64
 	sizeValid bool
-	srcCache  map[string]Entry
+	srcCache  map[string]srcCacheEntry
+	srcOrder  []string
 	resCache  map[resCacheKey]resCacheEntry
+	resOrder  []resCacheKey
+	histCache map[string]histMeta
 }
 
 // Open returns the cache in dir, which is created when it is first written.
@@ -138,18 +158,81 @@ func (s *Store) removeTrackedLocked(path string) error {
 	return nil
 }
 
-func (s *Store) cacheSrcLocked(url string, e Entry) {
-	if s.srcCache == nil || len(s.srcCache) >= maxMemEntries {
-		s.srcCache = make(map[string]Entry, 32)
+func (s *Store) cacheSrcLocked(url string, e Entry, path string) {
+	if s.srcCache == nil {
+		s.srcCache = make(map[string]srcCacheEntry, 32)
 	}
-	s.srcCache[url] = Entry{At: e.At, Body: bytes.Clone(e.Body)}
+	if _, exists := s.srcCache[url]; exists {
+		for i, k := range s.srcOrder {
+			if k == url {
+				copy(s.srcOrder[i:], s.srcOrder[i+1:])
+				s.srcOrder[len(s.srcOrder)-1] = url
+				break
+			}
+		}
+	} else {
+		if len(s.srcOrder) >= maxMemEntries {
+			ev := s.srcOrder[0]
+			copy(s.srcOrder, s.srcOrder[1:])
+			s.srcOrder = s.srcOrder[:len(s.srcOrder)-1]
+			delete(s.srcCache, ev)
+		}
+		s.srcOrder = append(s.srcOrder, url)
+	}
+	s.srcCache[url] = srcCacheEntry{entry: Entry{At: e.At, Body: bytes.Clone(e.Body)}, path: path}
 }
 
-func (s *Store) cacheResLocked(owner, key string, data []byte, at time.Time) {
-	if s.resCache == nil || len(s.resCache) >= maxMemEntries {
+func (s *Store) deleteSrcCacheLocked(url string) {
+	if _, exists := s.srcCache[url]; !exists {
+		return
+	}
+	delete(s.srcCache, url)
+	for i, k := range s.srcOrder {
+		if k == url {
+			copy(s.srcOrder[i:], s.srcOrder[i+1:])
+			s.srcOrder = s.srcOrder[:len(s.srcOrder)-1]
+			break
+		}
+	}
+}
+
+func (s *Store) cacheResLocked(owner, key string, data []byte, at time.Time, path string) {
+	if s.resCache == nil {
 		s.resCache = make(map[resCacheKey]resCacheEntry, 32)
 	}
-	s.resCache[resCacheKey{owner: owner, key: key}] = resCacheEntry{at: at, data: bytes.Clone(data)}
+	rk := resCacheKey{owner: owner, key: key}
+	if _, exists := s.resCache[rk]; exists {
+		for i, k := range s.resOrder {
+			if k == rk {
+				copy(s.resOrder[i:], s.resOrder[i+1:])
+				s.resOrder[len(s.resOrder)-1] = rk
+				break
+			}
+		}
+	} else {
+		if len(s.resOrder) >= maxMemEntries {
+			ev := s.resOrder[0]
+			copy(s.resOrder, s.resOrder[1:])
+			s.resOrder = s.resOrder[:len(s.resOrder)-1]
+			delete(s.resCache, ev)
+		}
+		s.resOrder = append(s.resOrder, rk)
+	}
+	s.resCache[rk] = resCacheEntry{at: at, data: bytes.Clone(data), path: path}
+}
+
+func (s *Store) deleteResCacheLocked(rk resCacheKey) {
+	if _, exists := s.resCache[rk]; !exists {
+		return
+	}
+	delete(s.resCache, rk)
+	for i, k := range s.resOrder {
+		if k == rk {
+			copy(s.resOrder[i:], s.resOrder[i+1:])
+			s.resOrder = s.resOrder[:len(s.resOrder)-1]
+			break
+		}
+	}
 }
 
 // Get is the latest response cached for url.
@@ -158,10 +241,11 @@ func (s *Store) Get(url string) (Entry, bool) {
 	defer s.mu.Unlock()
 	if s.srcCache != nil {
 		if e, ok := s.srcCache[url]; ok {
-			return Entry{At: e.At, Body: bytes.Clone(e.Body)}, true
+			return Entry{At: e.entry.At, Body: bytes.Clone(e.entry.Body)}, true
 		}
 	}
-	b, err := os.ReadFile(s.path("src", url, ".json"))
+	p := s.path("src", url, ".json")
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return Entry{}, false
 	}
@@ -172,7 +256,7 @@ func (s *Store) Get(url string) (Entry, bool) {
 	if json.Unmarshal(b, &rec) != nil || rec.URL != url {
 		return Entry{}, false
 	}
-	s.cacheSrcLocked(url, rec.Entry)
+	s.cacheSrcLocked(url, rec.Entry, p)
 	return rec.Entry, true
 }
 
@@ -192,15 +276,69 @@ func (s *Store) Put(url string, body []byte, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := s.writeTrackedLocked(s.path("src", url, ".json"), rec); err != nil {
+	srcPath := s.path("src", url, ".json")
+	if err := s.writeTrackedLocked(srcPath, rec); err != nil {
 		return err
 	}
-	s.cacheSrcLocked(url, Entry{At: at, Body: body})
-	return s.appendHistory(url, Entry{At: at, Body: body})
+	s.cacheSrcLocked(url, Entry{At: at, Body: body}, srcPath)
+	if err := s.appendHistory(url, Entry{At: at, Body: body}); err != nil {
+		return err
+	}
+	return s.pruneLocked(MaxTotalBytes, srcPath, s.path("hist", url, ".jsonl"))
 }
 
 func (s *Store) appendHistory(url string, e Entry) error {
 	path := s.path("hist", url, ".jsonl")
+	if s.histCache == nil {
+		s.histCache = make(map[string]histMeta, 32)
+	}
+	meta, ok := s.histCache[url]
+	if !ok || !meta.valid {
+		entries := readHistory(path)
+		meta = histMeta{valid: true, count: len(entries)}
+		for _, x := range entries {
+			meta.size += int64(len(x.Body) + 32)
+		}
+		if n := len(entries); n > 0 {
+			meta.last = entries[n-1]
+		}
+	}
+	if meta.count > 0 && e.At.Sub(meta.last.At) < HistoryEvery && bytes.Equal(meta.last.Body, e.Body) {
+		s.histCache[url] = meta
+		return nil
+	}
+
+	line, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+	estAdd := int64(len(e.Body) + 32)
+
+	// Fast path: O_APPEND when within count and byte limits.
+	if meta.count < MaxHistoryEntries && meta.size+estAdd <= MaxHistoryBytes {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			_, werr := f.Write(line)
+			cerr := f.Close()
+			if werr == nil && cerr == nil {
+				if s.sizeValid {
+					s.sizeBytes += int64(len(line))
+				}
+				meta.count++
+				meta.size += estAdd
+				meta.last = Entry{At: e.At, Body: bytes.Clone(e.Body)}
+				meta.valid = true
+				s.histCache[url] = meta
+				return nil
+			}
+		}
+	}
+
+	// Compaction path: read, trim oldest entries, rewrite atomically.
 	entries := readHistory(path)
 	if n := len(entries); n > 0 {
 		last := entries[n-1]
@@ -209,28 +347,36 @@ func (s *Store) appendHistory(url string, e Entry) error {
 		}
 	}
 	entries = append(entries, e)
-	// The oldest go first, by count and by size.
 	if len(entries) > MaxHistoryEntries {
 		entries = entries[len(entries)-MaxHistoryEntries:]
 	}
-	size := 0
+	size := int64(0)
 	for _, x := range entries {
-		size += len(x.Body) + 32
+		size += int64(len(x.Body) + 32)
 	}
 	for len(entries) > 1 && size > MaxHistoryBytes {
-		size -= len(entries[0].Body) + 32
+		size -= int64(len(entries[0].Body) + 32)
 		entries = entries[1:]
 	}
 	var buf bytes.Buffer
 	for _, x := range entries {
-		line, err := json.Marshal(x)
+		l, err := json.Marshal(x)
 		if err != nil {
 			continue
 		}
-		buf.Write(line)
+		buf.Write(l)
 		buf.WriteByte('\n')
 	}
-	return s.writeTrackedLocked(path, buf.Bytes())
+	if err := s.writeTrackedLocked(path, buf.Bytes()); err != nil {
+		return err
+	}
+	s.histCache[url] = histMeta{
+		last:  Entry{At: e.At, Body: bytes.Clone(e.Body)},
+		count: len(entries),
+		size:  size,
+		valid: true,
+	}
+	return nil
 }
 
 func readHistory(path string) []Entry {
@@ -287,7 +433,8 @@ func (s *Store) GetResultOf(owner, key string) ([]byte, time.Time, bool) {
 			return bytes.Clone(e.data), e.at, true
 		}
 	}
-	b, err := os.ReadFile(s.resultPath(owner, key))
+	p := s.resultPath(owner, key)
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil, time.Time{}, false
 	}
@@ -299,7 +446,7 @@ func (s *Store) GetResultOf(owner, key string) ([]byte, time.Time, bool) {
 	if json.Unmarshal(b, &rec) != nil || rec.Key != key {
 		return nil, time.Time{}, false
 	}
-	s.cacheResLocked(owner, key, rec.Data, rec.At)
+	s.cacheResLocked(owner, key, rec.Data, rec.At, p)
 	return rec.Data, rec.At, true
 }
 
@@ -319,24 +466,77 @@ func (s *Store) PutResultOf(owner, key string, data []byte, at time.Time) error 
 	if err != nil {
 		return err
 	}
-	if err := s.writeTrackedLocked(s.resultPath(owner, key), rec); err != nil {
+	resPath := s.resultPath(owner, key)
+	if err := s.writeTrackedLocked(resPath, rec); err != nil {
 		return err
 	}
-	s.cacheResLocked(owner, key, data, at)
-	return s.pruneLocked(MaxTotalBytes)
+	s.cacheResLocked(owner, key, data, at, resPath)
+	return s.pruneLocked(MaxTotalBytes, resPath)
 }
 
 // Forget drops what is cached for url: its latest response and its history.
 func (s *Store) Forget(url string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.srcCache, url)
+	s.deleteSrcCacheLocked(url)
+	delete(s.histCache, url)
 	for _, p := range []string{s.path("src", url, ".json"), s.path("hist", url, ".jsonl")} {
 		if err := s.removeTrackedLocked(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
 	return nil
+}
+
+// ForgetPrefix drops every cached source response and history whose URL begins
+// with prefix, both in memory and on disk.
+func (s *Store) ForgetPrefix(prefix string) int {
+	if prefix == "" {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := 0
+	for u := range s.srcCache {
+		if hasPrefix(u, prefix) {
+			s.deleteSrcCacheLocked(u)
+		}
+	}
+	for u := range s.histCache {
+		if hasPrefix(u, prefix) {
+			delete(s.histCache, u)
+		}
+	}
+	srcDir := filepath.Join(s.dir, "src")
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		return removed
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
+			continue
+		}
+		p := filepath.Join(srcDir, e.Name())
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var rec struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal(b, &rec) != nil || !hasPrefix(rec.URL, prefix) {
+			continue
+		}
+		if s.removeTrackedLocked(p) == nil {
+			removed++
+		}
+		_ = s.removeTrackedLocked(s.path("hist", rec.URL, ".jsonl"))
+	}
+	return removed
+}
+
+func hasPrefix(s, prefix string) bool {
+	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }
 
 // ForgetOwner drops every saved result and picture of owner.
@@ -346,16 +546,50 @@ func (s *Store) ForgetOwner(owner string) error {
 	if owner == "" {
 		return nil
 	}
+	var drop []resCacheKey
 	for k := range s.resCache {
 		if k.owner == owner {
-			delete(s.resCache, k)
+			drop = append(drop, k)
 		}
+	}
+	for _, k := range drop {
+		s.deleteResCacheLocked(k)
 	}
 	s.sizeValid = false
 	if err := os.RemoveAll(filepath.Join(s.dir, "res", name(owner))); err != nil {
 		return err
 	}
 	return os.RemoveAll(filepath.Join(s.dir, "img", name(owner)))
+}
+
+// OwnerSize reports how many bytes of cached results and blobs belong to owner.
+func (s *Store) OwnerSize(owner string) int64 {
+	if owner == "" {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var total int64
+	for _, sub := range []string{"res", "img"} {
+		dir := filepath.Join(s.dir, sub, name(owner))
+		_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if info, err := d.Info(); err == nil {
+					total += info.Size()
+				}
+			}
+			return nil
+		})
+	}
+	return total
+}
+
+// OwnerImgDir returns the directory where owner's image blobs live.
+func (s *Store) OwnerImgDir(owner string) string {
+	if owner == "" {
+		return ""
+	}
+	return filepath.Join(s.dir, "img", name(owner))
 }
 
 // blobPath is where the picture under key of owner is kept.
@@ -377,6 +611,9 @@ func (s *Store) PutBlob(owner, key string, data []byte) (string, error) {
 	path := s.blobPath(owner, key)
 	if err := s.writeTrackedLocked(path, data); err != nil {
 		return "", err
+	}
+	if err := s.pruneLocked(MaxTotalBytes, path); err != nil {
+		return path, err
 	}
 	return path, nil
 }
@@ -407,14 +644,16 @@ const MaxBlobBytes = 8 << 20
 
 func (s *Store) scanSizeLocked() int64 {
 	var n int64
-	filepath.WalkDir(s.dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if info, err := d.Info(); err == nil {
-				n += info.Size()
+	for _, sub := range ownedDirs {
+		_ = filepath.WalkDir(filepath.Join(s.dir, sub), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if info, err := d.Info(); err == nil {
+					n += info.Size()
+				}
 			}
-		}
-		return nil
-	})
+			return nil
+		})
+	}
 	s.sizeBytes = n
 	s.sizeValid = true
 	return n
@@ -430,22 +669,29 @@ func (s *Store) Size() int64 {
 	return s.scanSizeLocked()
 }
 
-// Clear deletes the cache.
+// Clear deletes the cache (all owned subdirectories).
 func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := os.RemoveAll(s.dir); err != nil {
-		return err
+	var firstErr error
+	for _, sub := range ownedDirs {
+		if err := os.RemoveAll(filepath.Join(s.dir, sub)); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
 	s.sizeBytes = 0
 	s.sizeValid = true
 	s.srcCache = nil
+	s.srcOrder = nil
 	s.resCache = nil
-	return nil
+	s.resOrder = nil
+	s.histCache = nil
+	return firstErr
 }
 
 // pruneLocked deletes the oldest files until the cache is at most max bytes.
-func (s *Store) pruneLocked(max int64) error {
+// keepPaths, if provided, are spared unless no other files remain.
+func (s *Store) pruneLocked(max int64, keepPaths ...string) error {
 	if s.sizeValid && s.sizeBytes <= max {
 		return nil
 	}
@@ -453,40 +699,75 @@ func (s *Store) pruneLocked(max int64) error {
 		path string
 		size int64
 		mod  time.Time
+		keep bool
+	}
+	keepSet := make(map[string]bool, len(keepPaths))
+	for _, kp := range keepPaths {
+		if kp != "" {
+			keepSet[kp] = true
+		}
 	}
 	var files []file
 	var total int64
-	filepath.WalkDir(s.dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	for _, sub := range ownedDirs {
+		_ = filepath.WalkDir(filepath.Join(s.dir, sub), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				files = append(files, file{p, info.Size(), info.ModTime(), keepSet[p]})
+				total += info.Size()
+			}
 			return nil
-		}
-		if info, err := d.Info(); err == nil {
-			files = append(files, file{p, info.Size(), info.ModTime()})
-			total += info.Size()
-		}
-		return nil
-	})
+		})
+	}
 	if total <= max {
 		s.sizeBytes = total
 		s.sizeValid = true
 		return nil
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
-	evicted := false
+	sort.SliceStable(files, func(i, j int) bool {
+		if files[i].keep != files[j].keep {
+			return !files[i].keep
+		}
+		return files[i].mod.Before(files[j].mod)
+	})
+	evictedPaths := map[string]bool{}
 	for _, f := range files {
 		if total <= max {
 			break
 		}
 		if os.Remove(f.path) == nil {
 			total -= f.size
-			evicted = true
+			evictedPaths[f.path] = true
 		}
 	}
 	s.sizeBytes = total
 	s.sizeValid = true
-	if evicted {
-		s.srcCache = nil
-		s.resCache = nil
+	if len(evictedPaths) > 0 {
+		var dropSrc []string
+		for u, e := range s.srcCache {
+			if evictedPaths[e.path] {
+				dropSrc = append(dropSrc, u)
+			}
+		}
+		for _, u := range dropSrc {
+			s.deleteSrcCacheLocked(u)
+		}
+		var dropRes []resCacheKey
+		for rk, e := range s.resCache {
+			if evictedPaths[e.path] {
+				dropRes = append(dropRes, rk)
+			}
+		}
+		for _, rk := range dropRes {
+			s.deleteResCacheLocked(rk)
+		}
+		for u := range s.histCache {
+			if evictedPaths[s.path("hist", u, ".jsonl")] {
+				delete(s.histCache, u)
+			}
+		}
 	}
 	return nil
 }

@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	"image/png"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +31,12 @@ import (
 	"scriptboard/src/internal/store"
 )
 
+const (
+	commCacheMaxBytes     = 32 << 20 // 32 MiB max disk budget for community-cache/
+	commCacheMaxAge       = 30 * 24 * time.Hour
+	commPreviewCacheLimit = 40 // max decoded community card previews in RAM LRU
+)
+
 var commRenderMu sync.Mutex
 
 type commPreviewEntry struct {
@@ -38,8 +44,6 @@ type commPreviewEntry struct {
 	err       string
 	light     ui.ImageSource
 	dark      ui.ImageSource
-	lightPNG  []byte
-	darkPNG   []byte
 	fromCache bool
 }
 
@@ -91,24 +95,35 @@ func (a *app) commCacheDir() string {
 		return ""
 	}
 	dir := filepath.Join(a.dataDir, "community-cache")
-	_ = os.MkdirAll(dir, 0o755)
+	if !a.comm.cacheDirReady || a.comm.cacheDirPath != dir {
+		_ = os.MkdirAll(dir, 0o755)
+		a.comm.cacheDirReady = true
+		a.comm.cacheDirPath = dir
+	}
 	return dir
 }
 
-func (a *app) readCommCacheIndex() (community.IndexResponse, bool) {
+func (a *app) readCommCacheIndex() (community.IndexResponse, time.Time, bool) {
 	dir := a.commCacheDir()
 	if dir == "" {
-		return community.IndexResponse{}, false
+		return community.IndexResponse{}, time.Time{}, false
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "index.json"))
+	p := filepath.Join(dir, "index.json")
+	raw, err := os.ReadFile(p)
 	if err != nil {
-		return community.IndexResponse{}, false
+		return community.IndexResponse{}, time.Time{}, false
 	}
 	var idx community.IndexResponse
 	if err := json.Unmarshal(raw, &idx); err != nil {
-		return community.IndexResponse{}, false
+		return community.IndexResponse{}, time.Time{}, false
 	}
-	return idx, len(idx.Widgets) > 0
+	var fetchedAt time.Time
+	if idx.FetchedAt > 0 {
+		fetchedAt = time.Unix(idx.FetchedAt, 0)
+	} else if fi, err := os.Stat(p); err == nil {
+		fetchedAt = fi.ModTime()
+	}
+	return idx, fetchedAt, len(idx.Widgets) > 0
 }
 
 func (a *app) writeCommCacheIndex(idx community.IndexResponse) {
@@ -116,11 +131,143 @@ func (a *app) writeCommCacheIndex(idx community.IndexResponse) {
 	if dir == "" {
 		return
 	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
+	if idx.FetchedAt <= 0 {
+		idx.FetchedAt = now.Unix()
+	}
 	b, err := json.Marshal(idx)
 	if err != nil {
 		return
 	}
 	_ = os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644)
+}
+
+func isHexDigest12(s string) bool {
+	if len(s) != 12 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+// cleanOldCommCacheDigest removes cached detail JSON and preview images of older
+// digests for widget id while keeping keepDigest and never colliding with other
+// widget IDs that share a prefix (e.g. "gold" vs "gold-kv").
+func (a *app) cleanOldCommCacheDigest(id, keepDigest string) {
+	dir := a.commCacheDir()
+	if dir == "" || id == "" || keepDigest == "" {
+		return
+	}
+	prefix := sanitizeCacheKey(id) + "-"
+	keepSan := sanitizeCacheKey(keepDigest)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(name, prefix)
+		var digestPart string
+		switch {
+		case strings.HasSuffix(rest, ".json"):
+			digestPart = strings.TrimSuffix(rest, ".json")
+		case strings.Contains(rest, "-light."):
+			digestPart, _, _ = strings.Cut(rest, "-light.")
+		case strings.Contains(rest, "-dark."):
+			digestPart, _, _ = strings.Cut(rest, "-dark.")
+		default:
+			continue
+		}
+		if isHexDigest12(digestPart) && digestPart != keepSan {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
+}
+
+func (a *app) communityCacheSize() int64 {
+	if strings.TrimSpace(a.dataDir) == "" {
+		return 0
+	}
+	return dirBytes(filepath.Join(a.dataDir, "community-cache"))
+}
+
+func (a *app) clearCommunityCache() error {
+	if len(a.comm.previews) > 0 {
+		clear(a.comm.previews)
+	}
+	a.comm.previewOrder = a.comm.previewOrder[:0]
+	a.comm.cacheDirReady = false
+	a.comm.lastFetchedAt = time.Time{}
+	if strings.TrimSpace(a.dataDir) == "" {
+		return nil
+	}
+	return os.RemoveAll(filepath.Join(a.dataDir, "community-cache"))
+}
+
+// pruneCommunityCache deletes community-cache files older than maxAge and trims
+// oldest files (excluding index.json) until total size is at most maxBytes.
+func (a *app) pruneCommunityCache(maxBytes int64, maxAge time.Duration) {
+	if strings.TrimSpace(a.dataDir) == "" {
+		return
+	}
+	dir := filepath.Join(a.dataDir, "community-cache")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
+	type item struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var items []item
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == "index.json" {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if maxAge > 0 && now.Sub(fi.ModTime()) > maxAge {
+			_ = os.Remove(p)
+			continue
+		}
+		items = append(items, item{path: p, size: fi.Size(), mod: fi.ModTime()})
+		total += fi.Size()
+	}
+	if maxBytes <= 0 || total <= maxBytes {
+		return
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
+	for _, it := range items {
+		if total <= maxBytes {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+		}
+	}
 }
 
 func (a *app) commDetailCachePath(id, digest string) string {
@@ -156,7 +303,9 @@ func (a *app) writeCommCacheDetail(detail community.WidgetDetail, digest string)
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(p, b, 0o644)
+	if os.WriteFile(p, b, 0o644) == nil {
+		a.cleanOldCommCacheDigest(detail.Manifest.ID, digest)
+	}
 }
 
 func detectPreviewImageExt(raw []byte) string {
@@ -205,15 +354,23 @@ func (a *app) readCommCachePreviewPNGs(id, digest string) (light, dark []byte, o
 }
 
 func (a *app) writeCommCachePreviewPNGs(id, digest string, light, dark []byte) {
+	wrote := false
 	if len(light) > 0 {
 		if lp := a.commPreviewPath(id, digest, false, detectPreviewImageExt(light)); lp != "" {
-			_ = os.WriteFile(lp, light, 0o644)
+			if os.WriteFile(lp, light, 0o644) == nil {
+				wrote = true
+			}
 		}
 	}
 	if len(dark) > 0 {
 		if dp := a.commPreviewPath(id, digest, true, detectPreviewImageExt(dark)); dp != "" {
-			_ = os.WriteFile(dp, dark, 0o644)
+			if os.WriteFile(dp, dark, 0o644) == nil {
+				wrote = true
+			}
 		}
+	}
+	if wrote {
+		a.cleanOldCommCacheDigest(id, digest)
 	}
 }
 
@@ -406,7 +563,7 @@ func (a *app) hydrateCommunitySnapshot(force bool) bool {
 		return false
 	}
 
-	if existingIdx, ok := a.readCommCacheIndex(); !ok || force {
+	if existingIdx, _, ok := a.readCommCacheIndex(); !ok || force {
 		a.writeCommCacheIndex(idx)
 	} else if len(existingIdx.Widgets) == 0 {
 		a.writeCommCacheIndex(idx)
@@ -466,23 +623,32 @@ func (a *app) renderSandboxWidgetPNGs(kind, name, src string, live bool) (lightI
 }
 
 func (a *app) renderSandboxWidgetWithMock(kind, name, src string, mockJSON []byte, live bool) (lightImg, darkImg []byte, err error) {
-	var rawL, rawD []byte
 	if kind == "bar" || bar.IsBarSource(src) {
-		rawL, rawD, err = a.renderBarSandboxPNGs(src, mockJSON, live)
-	} else {
-		rawL, rawD, err = a.renderJSSandboxPNGs(name, src, mockJSON, live)
+		rawL, rawD, err := a.renderBarSandboxPNGs(src, mockJSON, live)
+		if err != nil {
+			return nil, nil, err
+		}
+		if compL, cErr := compressPreviewBytes(rawL, 480, 84); cErr == nil && len(compL) > 0 {
+			rawL = compL
+		}
+		if compD, cErr := compressPreviewBytes(rawD, 480, 84); cErr == nil && len(compD) > 0 {
+			rawD = compD
+		}
+		return rawL, rawD, nil
 	}
+	imgL, imgD, err := a.renderJSSandboxImages(name, src, mockJSON, live)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Compress into compact JPEG thumbnails for fast storage, sync, and snapshots.
-	if compL, cErr := compressPreviewBytes(rawL, 480, 84); cErr == nil && len(compL) > 0 {
-		rawL = compL
+	compL, err := encodeCompressedJPEG(imgL, 480, 84)
+	if err != nil {
+		return nil, nil, err
 	}
-	if compD, cErr := compressPreviewBytes(rawD, 480, 84); cErr == nil && len(compD) > 0 {
-		rawD = compD
+	compD, err := encodeCompressedJPEG(imgD, 480, 84)
+	if err != nil {
+		return nil, nil, err
 	}
-	return rawL, rawD, nil
+	return compL, compD, nil
 }
 
 func (a *app) renderBarSandboxPNGs(src string, mockJSON []byte, live bool) ([]byte, []byte, error) {
@@ -607,7 +773,7 @@ func newSandboxApp(nowFn func() time.Time, offline bool) *app {
 	}
 }
 
-func (a *app) renderJSSandboxPNGs(name, src string, mockJSON []byte, live bool) ([]byte, []byte, error) {
+func (a *app) renderJSSandboxImages(name, src string, mockJSON []byte, live bool) (image.Image, image.Image, error) {
 	lang := curLang()
 	s, err := engine.CompileLang(name, src, lang)
 	if err != nil {
@@ -637,31 +803,48 @@ func (a *app) renderJSSandboxPNGs(name, src string, mockJSON []byte, live bool) 
 	}
 
 	sc := store.Script{
-		ID:     "preview-sandbox",
+		ID:     "preview-sandbox-" + commBytesDigest([]byte(src)),
 		Name:   name,
 		Source: src,
 		Home:   true,
 	}
+	themeDependent := strings.Contains(src, "theme")
+	var sharedRes engine.Result
+	var sharedVals map[string]float64
+	hasSharedRes := false
 
-	renderOne := func(dark bool) ([]byte, error) {
+	renderOne := func(dark bool) (image.Image, error) {
 		themeStr := "light"
 		if dark {
 			themeStr = "dark"
 		}
 		scratch := newSandboxApp(time.Now, true)
-		_, vals := scratch.viewOf(sc.ID, meta.Dims)
-		_, tzOff := time.Now().Zone()
-		res, runErr := s.Run(ctx, engine.Input{
-			Sources:  off,
-			NetProbe: netProbeData,
-			Now:      time.Now(),
-			TZOffset: tzOff,
-			Lang:     lang,
-			Theme:    themeStr,
-			View:     vals,
-		})
-		if runErr != nil {
-			return nil, runErr
+		var res engine.Result
+		var vals map[string]float64
+		if !themeDependent && hasSharedRes {
+			res = sharedRes
+			vals = sharedVals
+		} else {
+			_, vals = scratch.viewOf(sc.ID, meta.Dims)
+			_, tzOff := time.Now().Zone()
+			var runErr error
+			res, runErr = s.Run(ctx, engine.Input{
+				Sources:  off,
+				NetProbe: netProbeData,
+				Now:      time.Now(),
+				TZOffset: tzOff,
+				Lang:     lang,
+				Theme:    themeStr,
+				View:     vals,
+			})
+			if runErr != nil {
+				return nil, runErr
+			}
+			if !themeDependent {
+				sharedRes = res
+				sharedVals = vals
+				hasSharedRes = true
+			}
 		}
 
 		// Match the script's natural footprint (Bento/wide vs standard Medium card).
@@ -709,22 +892,35 @@ func (a *app) renderJSSandboxPNGs(name, src string, mockJSON []byte, live bool) 
 		if img == nil {
 			return nil, fmt.Errorf("failed to encode preview image")
 		}
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
-			return nil, err
-		}
-		return buf.Bytes(), nil
+		return img, nil
 	}
 
-	lightPNG, err := renderOne(false)
+	lightImg, err := renderOne(false)
 	if err != nil {
 		return nil, nil, err
 	}
-	darkPNG, err := renderOne(true)
+	darkImg, err := renderOne(true)
 	if err != nil {
 		return nil, nil, err
 	}
-	return lightPNG, darkPNG, nil
+	return lightImg, darkImg, nil
+}
+
+func (a *app) touchCommPreviewKey(key string) {
+	for i, k := range a.comm.previewOrder {
+		if k == key {
+			copy(a.comm.previewOrder[i:], a.comm.previewOrder[i+1:])
+			a.comm.previewOrder[len(a.comm.previewOrder)-1] = key
+			return
+		}
+	}
+	a.comm.previewOrder = append(a.comm.previewOrder, key)
+	for len(a.comm.previewOrder) > commPreviewCacheLimit {
+		ev := a.comm.previewOrder[0]
+		copy(a.comm.previewOrder, a.comm.previewOrder[1:])
+		a.comm.previewOrder = a.comm.previewOrder[:len(a.comm.previewOrder)-1]
+		delete(a.comm.previews, ev)
+	}
 }
 
 // ensureCommunityPreview resolves Light & Dark preview images from:
@@ -742,16 +938,16 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 	digest := commSourceDigest(w)
 	key := w.ID + "@" + digest
 	if e, ok := a.comm.previews[key]; ok {
+		a.touchCommPreviewKey(key)
 		return e
 	}
 
 	e := &commPreviewEntry{loading: true}
 	a.comm.previews[key] = e
+	a.touchCommPreviewKey(key)
 
 	// Fast path: already cached on disk.
 	if lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest); ok {
-		e.lightPNG = lb
-		e.darkPNG = db
 		e.light = decodePNGImage(lb)
 		e.dark = decodePNGImage(db)
 		if e.light != nil || e.dark != nil {
@@ -763,8 +959,6 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 
 	// Second fast path: embedded offline market snapshot.
 	if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok {
-		e.lightPNG = lb
-		e.darkPNG = db
 		e.light = decodePNGImage(lb)
 		e.dark = decodePNGImage(db)
 		if e.light != nil || e.dark != nil {
@@ -819,8 +1013,6 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 			a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
 			a.post(func() {
 				e.loading = false
-				e.lightPNG = lb
-				e.darkPNG = db
 				e.light = decodePNGImage(lb)
 				e.dark = decodePNGImage(db)
 			})
@@ -867,8 +1059,6 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 		a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
 		a.post(func() {
 			e.loading = false
-			e.lightPNG = lb
-			e.darkPNG = db
 			e.light = decodePNGImage(lb)
 			e.dark = decodePNGImage(db)
 		})
@@ -918,7 +1108,8 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 	} else if len(detail.Mock) > 0 {
 		liveStr = "mock"
 	}
-	key := caps.OS() + "|" + detail.Manifest.ID + "|" + commBytesDigest([]byte(detail.Source)) + "|" + commBytesDigest(detail.Mock) + "|" + liveStr
+	digest := commSourceDigest(detail.Manifest)
+	key := fmt.Sprintf("%s|%s|%s|%d|%d|%s", caps.OS(), detail.Manifest.ID, digest, len(detail.Source), len(detail.Mock), liveStr)
 	if a.comm.sandboxKey == key && (a.comm.sandboxBarInst != nil || a.comm.sandboxJSScript != nil || a.comm.sandboxJSLoading || a.comm.sandboxJSErr != "") {
 		return
 	}

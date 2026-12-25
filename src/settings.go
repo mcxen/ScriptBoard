@@ -307,19 +307,60 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 		)
 
 	case "data":
+		cb := a.cacheStats()
 		group(singleTitle("数据"), compact,
 			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), control: func() {
 				toggle(&a.set.Offline, func() {
 					a.saveSettings()
 				})
 			}},
-			row{title: tr("本地缓存"), note: fmt.Sprintf(tr("脚本请求过的数据、历史和上次的结果，保存在本机，离线时也能打开；占用 %s"), a.cacheSize()), control: func() {
-				btn(tr("清除缓存")).OnClick(func() {
+			row{title: tr("本地缓存"), note: fmt.Sprintf(tr("本机缓存总占用 %s；支持自动清理过期与超限文件"), formatBytes(cb.totalBytes)), control: func() {
+				btn(tr("全部清除")).OnClick(func() {
 					if err := a.clearCache(); err != nil {
 						a.status = err.Error()
 						c.Toast(a.status)
 					} else {
 						a.status = tr("已清除")
+						c.Toast(tr("已清除"))
+					}
+					a.bump()
+				})
+			}},
+			row{title: tr("脚本与结果缓存"), note: fmt.Sprintf(tr("接口响应、历史与卡片快照（上限 64 MB），当前占用 %s"), formatBytes(cb.scriptBytes)), control: func() {
+				btn(tr("清除")).OnClick(func() {
+					if err := a.clearScriptCache(); err != nil {
+						c.Toast(err.Error())
+					} else {
+						c.Toast(tr("已清除"))
+					}
+					a.bump()
+				})
+			}},
+			row{title: tr("社区市场缓存"), note: fmt.Sprintf(tr("组件源码与明暗缩略图（30 天 / 32 MB 自动清理），当前占用 %s"), formatBytes(cb.communityBytes)), control: func() {
+				btn(tr("清除")).OnClick(func() {
+					if err := a.clearCommunityCache(); err != nil {
+						c.Toast(err.Error())
+					} else {
+						c.Toast(tr("已清除"))
+					}
+					a.bump()
+				})
+			}},
+			row{title: tr("媒体与图片缓存"), note: fmt.Sprintf(tr(".bar 图片与鉴权视频缓存（7 天 / 24h 自动清理），当前占用 %s"), formatBytes(cb.mediaBytes)), control: func() {
+				btn(tr("清除")).OnClick(func() {
+					if err := a.clearMediaCache(); err != nil {
+						c.Toast(err.Error())
+					} else {
+						c.Toast(tr("已清除"))
+					}
+					a.bump()
+				})
+			}},
+			row{title: tr("数据源历史"), note: fmt.Sprintf(tr("curl / tcp / 命令采样记录（自动保留近 35 天），当前占用 %s"), formatBytes(cb.feedBytes)), control: func() {
+				btn(tr("清除")).OnClick(func() {
+					if err := a.clearFeedHistory(); err != nil {
+						c.Toast(err.Error())
+					} else {
 						c.Toast(tr("已清除"))
 					}
 					a.bump()

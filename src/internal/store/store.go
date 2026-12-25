@@ -44,6 +44,9 @@ type Script struct {
 	CommunityID        string `json:"communityID,omitempty"`
 	CommunityPlatforms string `json:"communityPlatforms,omitempty"`
 	CommunityMenuOnly  bool   `json:"communityMenuOnly,omitempty"`
+	CommunityVersion   string `json:"communityVersion,omitempty"`
+	CommunitySHA256    string `json:"communitySHA256,omitempty"`
+	CommunityUpdatedAt int64  `json:"communityUpdatedAt,omitempty"`
 	// Position is where a plugin's card sits on the home page (1 is first), and
 	// Size its default size (mini, small, medium, large, wide); both come from the
 	// plugin's manifest.
@@ -504,6 +507,57 @@ func (s *Store) SaveComponent(sc Script, settings *Settings) error {
 	return s.commitLocked(next)
 }
 
+// CommunityScripts returns a map of communityID -> Script without deep-cloning
+// unrelated table scripts.
+func (s *Store) CommunityScripts() map[string]Script {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]Script)
+	for _, sc := range s.f.Scripts {
+		if sc.CommunityID != "" {
+			if _, exists := out[sc.CommunityID]; !exists {
+				out[sc.CommunityID] = sc.own()
+			}
+		}
+	}
+	return out
+}
+
+// ApplyScriptChanges deletes deleteIDs and upserts upsert in a single atomic
+// commit, avoiding repeated full-file rewrites during startup migrations.
+func (s *Store) ApplyScriptChanges(deleteIDs []string, upsert []Script) error {
+	if len(deleteIDs) == 0 && len(upsert) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.f
+	next.Scripts = slices.Clone(next.Scripts)
+	if len(deleteIDs) > 0 {
+		delSet := make(map[string]bool, len(deleteIDs))
+		for _, id := range deleteIDs {
+			delSet[id] = true
+			next.Settings.RemoveComponent(id)
+		}
+		next.Scripts = slices.DeleteFunc(next.Scripts, func(sc Script) bool { return delSet[sc.ID] })
+	}
+	for _, sc := range upsert {
+		sc = sc.own()
+		replaced := false
+		for i := range next.Scripts {
+			if next.Scripts[i].ID == sc.ID {
+				next.Scripts[i] = sc
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			next.Scripts = append(next.Scripts, sc)
+		}
+	}
+	return s.commitLocked(next)
+}
+
 // DeleteScript removes the script with id, if there is one.
 func (s *Store) DeleteScript(id string) error {
 	s.mu.Lock()
@@ -654,7 +708,7 @@ func (s *Store) Settings() Settings {
 	return s.f.Settings
 }
 
-// SetSettings replaces the settings.
+// SetSettings replaces the settings and writes immediately to disk.
 func (s *Store) SetSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -663,12 +717,27 @@ func (s *Store) SetSettings(v Settings) error {
 	return s.commitLocked(next)
 }
 
+// SetSettingsMemory updates the in-memory settings immediately without writing
+// to disk; callers schedule Flush to coalesce high-frequency UI changes.
+func (s *Store) SetSettingsMemory(v Settings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.f.Settings = v
+}
+
+// Flush writes the current in-memory store state to disk atomically.
+func (s *Store) Flush() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.commitLocked(s.f)
+}
+
 func (s *Store) saveLocked() error {
 	return s.commitLocked(s.f)
 }
 
 func (s *Store) commitLocked(next file) error {
-	b, err := json.MarshalIndent(next, "", "  ")
+	b, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}

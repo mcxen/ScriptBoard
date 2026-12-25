@@ -62,11 +62,14 @@ func (a *app) syncPlugins() {
 	}
 }
 
-// watchPlugins checks the plugin and icon folders once a second, and syncs on
-// the main thread when something changed.
+// watchPlugins checks the plugin and icon folders periodically while the app is
+// active, and syncs on the main thread when something changed.
 func (a *app) watchPlugins() {
 	last := plugins.Fingerprint(a.dataDir)
-	for range time.Tick(time.Second) {
+	for range time.Tick(5 * time.Second) {
+		if a.isPaused() {
+			continue
+		}
 		fp := plugins.Fingerprint(a.dataDir)
 		if fp == last {
 			continue

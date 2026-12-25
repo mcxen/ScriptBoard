@@ -756,10 +756,14 @@ func (a *app) topBarBarScene(p palette, _ string) {
 // --- Scene 6: Community Market ("/community", "/community/{id}", "/community/publish") ---
 
 func (a *app) topBarCommunityScene(p palette, _ string) {
+	_, updatable := a.communityCounts()
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.Text(tr("社区市场")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		if len(a.comm.items) > 0 {
 			chip(fmt.Sprintf(tr("%d 个组件"), len(a.comm.items)), p.muted, p.chip)
+		}
+		if updatable > 0 {
+			chip(fmt.Sprintf(tr("可更新 %d"), updatable), p.warn, p.warn.Alpha(0.16))
 		}
 		if a.communityOfflineBlocked() && len(a.comm.items) > 0 {
 			chip(tr("离线快照"), p.warn, p.warn.Alpha(0.14))
@@ -767,6 +771,13 @@ func (a *app) topBarCommunityScene(p palette, _ string) {
 		ui.Spacer()
 	})
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+		if a.comm.batchUpdating {
+			paperToolbarBtn(fmt.Sprintf(tr("更新中 %d/%d"), a.comm.batchDone, a.comm.batchTotal), false).Key("comm-top-updating")
+		} else if updatable > 0 {
+			paperToolbarBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatable), false).Key("comm-top-update-all").OnClick(func() {
+				a.updateAllCommunityWidgets()
+			})
+		}
 		if !isMobile() {
 			toolbarIconBtn("comm-top-zip", "download", tr("导入组件包"), false, false).OnClick(func() {
 				a.pickImportWidgetZip()
@@ -803,6 +814,9 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 	})
 	if a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
 		w := a.comm.detail.Manifest
+		if idxW, ok := a.findCommunityWidget(id); ok {
+			w = idxW
+		}
 		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if a.canShareWidget(id) {
 				actionIcon(lucideShare2(), tr("分享组件"), false).OnClick(func() { a.showWidgetShare(w) })
@@ -816,8 +830,11 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 				hint(tr("此设备不支持"))
 				return
 			}
-			localSc, installed := a.installedCommunityScript(w.ID)
-			if installed {
+			status, localSc, _ := a.communityWidgetState(w, a.installedCommunityMap())
+			switch status {
+			case commStatusUpdating:
+				paperToolbarBtn(tr("更新中…"), false).Key("comm-top-busy:" + id)
+			case commStatusUpdateAvailable:
 				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
 					if localSc.IsBar() {
 						a.router.Push("/bar/" + localSc.ID)
@@ -826,15 +843,20 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 					}
 				})
 				paperToolbarBtn(tr("更新"), true).Key("comm-top-update:" + id).OnClick(func() {
-					if !a.comm.busy {
-						a.installCommunityWidget(w)
+					a.installCommunityWidget(w)
+				})
+			case commStatusUpToDate:
+				chip(tr("已最新"), p.down, p.down.Alpha(0.14))
+				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
+					if localSc.IsBar() {
+						a.router.Push("/bar/" + localSc.ID)
+					} else {
+						a.router.Push("/edit/" + localSc.ID)
 					}
 				})
-			} else {
+			default:
 				paperToolbarBtn(tr("安装到本地"), true).Key("comm-top-install:" + id).OnClick(func() {
-					if !a.comm.busy {
-						a.installCommunityWidget(w)
-					}
+					a.installCommunityWidget(w)
 				})
 			}
 		})
@@ -858,11 +880,11 @@ func (a *app) topBarCommunityPublishScene(p palette, _ string) {
 			}
 		})
 		pubLbl := tr("直接发布")
-		if a.comm.busy {
+		if a.comm.pubBusy {
 			pubLbl = tr("发布中…")
 		}
 		paperToolbarBtn(pubLbl, true).Key("comm-top-submit").OnClick(func() {
-			if !a.comm.busy {
+			if !a.comm.pubBusy {
 				a.submitPublish()
 			}
 		})

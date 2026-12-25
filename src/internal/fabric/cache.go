@@ -18,6 +18,8 @@ type inflightCall struct {
 	err  error
 }
 
+const fabricMemCacheLimit = 512
+
 // DataCache wraps ScriptBoard's cache.Store with TTL validation, secret-safe
 // cache keys, and single-flight deduplication across concurrent callers.
 type DataCache struct {
@@ -26,13 +28,63 @@ type DataCache struct {
 
 	mu            sync.Mutex
 	mem           map[string]cachedValue
+	memOrder      []string
 	clearedPrefix map[string]time.Time
 	inflight      map[string]*inflightCall
 }
 
 type cachedValue struct {
-	Data      any       `json:"data"`
-	FetchedAt time.Time `json:"fetchedAt"`
+	Data      any             `json:"data"`
+	Raw       json.RawMessage `json:"-"`
+	FetchedAt time.Time       `json:"fetchedAt"`
+}
+
+func (c *DataCache) putMemLocked(key string, val cachedValue) {
+	if c.mem == nil {
+		c.mem = map[string]cachedValue{}
+	}
+	if _, exists := c.mem[key]; exists {
+		for i, k := range c.memOrder {
+			if k == key {
+				copy(c.memOrder[i:], c.memOrder[i+1:])
+				c.memOrder[len(c.memOrder)-1] = key
+				break
+			}
+		}
+	} else {
+		if len(c.memOrder) >= fabricMemCacheLimit {
+			ev := c.memOrder[0]
+			copy(c.memOrder, c.memOrder[1:])
+			c.memOrder = c.memOrder[:len(c.memOrder)-1]
+			delete(c.mem, ev)
+		}
+		c.memOrder = append(c.memOrder, key)
+	}
+	c.mem[key] = val
+}
+
+func (c *DataCache) deleteMemLocked(key string) {
+	if _, exists := c.mem[key]; !exists {
+		return
+	}
+	delete(c.mem, key)
+	for i, k := range c.memOrder {
+		if k == key {
+			copy(c.memOrder[i:], c.memOrder[i+1:])
+			c.memOrder = c.memOrder[:len(c.memOrder)-1]
+			break
+		}
+	}
+}
+
+func decodeRawOrClone(e cachedValue) any {
+	if len(e.Raw) > 0 {
+		var out any
+		if json.Unmarshal(e.Raw, &out) == nil {
+			return out
+		}
+	}
+	return deepCloneJSON(e.Data)
 }
 
 // NewDataCache creates a DataCache backed by an optional persistent cache.Store.
@@ -67,7 +119,7 @@ func (c *DataCache) Get(key string, ttl time.Duration) (any, time.Time, bool) {
 	if e, ok := c.mem[key]; ok {
 		c.mu.Unlock()
 		if now.Sub(e.FetchedAt) < ttl {
-			return deepCloneJSON(e.Data), e.FetchedAt, true
+			return decodeRawOrClone(e), e.FetchedAt, true
 		}
 		return nil, e.FetchedAt, false
 	}
@@ -84,10 +136,11 @@ func (c *DataCache) Get(key string, ttl time.Duration) (any, time.Time, bool) {
 	if err := json.Unmarshal(entry.Body, &decoded); err != nil {
 		return nil, time.Time{}, false
 	}
+	rawCopy := append(json.RawMessage(nil), entry.Body...)
 	c.mu.Lock()
-	c.mem[key] = cachedValue{Data: decoded, FetchedAt: entry.At}
+	c.putMemLocked(key, cachedValue{Data: decoded, Raw: rawCopy, FetchedAt: entry.At})
 	c.mu.Unlock()
-	return deepCloneJSON(decoded), entry.At, true
+	return decodeRawOrClone(cachedValue{Data: decoded, Raw: rawCopy}), entry.At, true
 }
 
 // Put stores data in memory and persists it into cache.Store (with history).
@@ -98,18 +151,19 @@ func (c *DataCache) Put(key string, data any, at time.Time) {
 	if at.IsZero() {
 		at = c.now()
 	}
-	cloned := deepCloneJSON(data)
-	c.mu.Lock()
-	if len(c.mem) >= 512 {
-		c.mem = map[string]cachedValue{}
+	raw, marshalErr := json.Marshal(data)
+	var cloned any
+	if marshalErr == nil {
+		_ = json.Unmarshal(raw, &cloned)
+	} else {
+		cloned = deepCloneJSON(data)
 	}
-	c.mem[key] = cachedValue{Data: cloned, FetchedAt: at}
+	c.mu.Lock()
+	c.putMemLocked(key, cachedValue{Data: cloned, Raw: raw, FetchedAt: at})
 	c.mu.Unlock()
 
-	if c.store != nil {
-		if raw, err := json.Marshal(cloned); err == nil && len(raw) <= cache.MaxBodyBytes {
-			_ = c.store.Put(key, raw, at)
-		}
+	if c.store != nil && marshalErr == nil && len(raw) <= cache.MaxBodyBytes {
+		_ = c.store.Put(key, raw, at)
 	}
 }
 
@@ -135,7 +189,7 @@ func (c *DataCache) peek(key string, ttl time.Duration, clone bool) (data any, f
 		c.mu.Unlock()
 		isStale := ttl > 0 && now.Sub(e.FetchedAt) >= ttl
 		if clone {
-			return deepCloneJSON(e.Data), e.FetchedAt, isStale, true
+			return decodeRawOrClone(e), e.FetchedAt, isStale, true
 		}
 		return e.Data, e.FetchedAt, isStale, true
 	}
@@ -152,12 +206,13 @@ func (c *DataCache) peek(key string, ttl time.Duration, clone bool) (data any, f
 	if err := json.Unmarshal(entry.Body, &decoded); err != nil {
 		return nil, time.Time{}, false, false
 	}
+	rawCopy := append(json.RawMessage(nil), entry.Body...)
 	c.mu.Lock()
-	c.mem[key] = cachedValue{Data: decoded, FetchedAt: entry.At}
+	c.putMemLocked(key, cachedValue{Data: decoded, Raw: rawCopy, FetchedAt: entry.At})
 	c.mu.Unlock()
 	isStale := ttl > 0 && now.Sub(entry.At) >= ttl
 	if clone {
-		return deepCloneJSON(decoded), entry.At, isStale, true
+		return decodeRawOrClone(cachedValue{Data: decoded, Raw: rawCopy}), entry.At, isStale, true
 	}
 	return decoded, entry.At, isStale, true
 }
@@ -197,29 +252,39 @@ func (c *DataCache) latestByPrefix(prefix string, ttl time.Duration, clone bool)
 	}
 	isStale := ttl > 0 && now.Sub(best.FetchedAt) >= ttl
 	if clone {
-		return deepCloneJSON(best.Data), best.FetchedAt, isStale, true
+		return decodeRawOrClone(best), best.FetchedAt, isStale, true
 	}
 	return best.Data, best.FetchedAt, isStale, true
 }
 
-// DeletePrefix removes all in-memory cache entries matching prefix, marks the
-// prefix as cleared so older persisted disk entries are ignored, and returns
+// DeletePrefix removes all in-memory and on-disk cache entries matching prefix,
+// marks the prefix as cleared so any older entries are ignored, and returns
 // how many entries were cleared.
 func (c *DataCache) DeletePrefix(prefix string) int {
 	if c == nil || prefix == "" {
 		return 0
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.clearedPrefix == nil {
 		c.clearedPrefix = map[string]time.Time{}
 	}
 	c.clearedPrefix[prefix] = c.now()
-	removed := 0
+	var drop []string
 	for k := range c.mem {
 		if strings.HasPrefix(k, prefix) {
-			delete(c.mem, k)
-			removed++
+			drop = append(drop, k)
+		}
+	}
+	for _, k := range drop {
+		c.deleteMemLocked(k)
+	}
+	removed := len(drop)
+	st := c.store
+	c.mu.Unlock()
+	if st != nil {
+		diskRemoved := st.ForgetPrefix(prefix)
+		if diskRemoved > removed {
+			removed = diskRemoved
 		}
 	}
 	return removed

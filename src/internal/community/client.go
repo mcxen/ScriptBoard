@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -55,6 +56,7 @@ type IndexResponse struct {
 	Repo      string   `json:"repo"`
 	Branch    string   `json:"branch,omitempty"`
 	UpdatedAt int64    `json:"updated_at"`
+	FetchedAt int64    `json:"fetched_at,omitempty"`
 	Widgets   []Widget `json:"widgets"`
 }
 
@@ -103,14 +105,36 @@ type PublishResult struct {
 type Client struct {
 	BaseURL string
 	HTTP    *http.Client
+	// RawBaseURL optionally overrides "https://raw.githubusercontent.com" (primarily for tests).
+	RawBaseURL string
+}
+
+var sharedCommunityTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	MaxIdleConns:          32,
+	MaxIdleConnsPerHost:   8,
+	IdleConnTimeout:       60 * time.Second,
+	TLSHandshakeTimeout:   8 * time.Second,
+	ResponseHeaderTimeout: 15 * time.Second,
+	ForceAttemptHTTP2:     true,
 }
 
 // New returns a client for baseURL. A trailing slash is dropped.
 func New(baseURL string) *Client {
 	return &Client{
 		BaseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
-		HTTP:    &http.Client{Timeout: 20 * time.Second},
+		HTTP: &http.Client{
+			Timeout:   20 * time.Second,
+			Transport: sharedCommunityTransport,
+		},
 	}
+}
+
+func (c *Client) rawHost() string {
+	if s := strings.TrimRight(strings.TrimSpace(c.RawBaseURL), "/"); s != "" {
+		return s
+	}
+	return "https://raw.githubusercontent.com"
 }
 
 // Configured reports whether a community address is set.
@@ -147,11 +171,11 @@ func (c *Client) readRepo() (string, bool) {
 	return c.githubRepo()
 }
 
-func decorateGitHubWidget(w *Widget, repo string) {
+func (c *Client) decorateGitHubWidget(w *Widget, repo string) {
 	if w.GitHubURL == "" {
 		w.GitHubURL = "https://github.com/" + repo + "/tree/main/widgets/" + w.ID
 	}
-	baseRaw := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(w.ID)
+	baseRaw := c.rawHost() + "/" + repo + "/main/widgets/" + url.PathEscape(w.ID)
 	if w.Preview != "" && w.PreviewURL == "" {
 		w.PreviewURL = baseRaw + "/" + url.PathEscape(w.Preview)
 	}
@@ -164,7 +188,7 @@ func decorateGitHubWidget(w *Widget, repo string) {
 func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 	var out IndexResponse
 	if repo, ok := c.readRepo(); ok {
-		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/index.json"
+		rawURL := c.rawHost() + "/" + repo + "/main/index.json"
 		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/json")
 		if err != nil {
 			return out, err
@@ -176,7 +200,7 @@ func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 			out.Repo = repo
 		}
 		for i := range out.Widgets {
-			decorateGitHubWidget(&out.Widgets[i], repo)
+			c.decorateGitHubWidget(&out.Widgets[i], repo)
 		}
 		return out, nil
 	}
@@ -186,15 +210,26 @@ func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 	return out, nil
 }
 
-// Get fetches a widget's manifest and full source code (.js or .bar).
+// Get fetches a widget's manifest, full source code (.js or .bar), and optional
+// README / CHANGELOG / mock.json in parallel.
 func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
+	return c.getWidget(ctx, id, true)
+}
+
+// GetForInstall fetches a widget's manifest and source code (skipping README
+// and CHANGELOG on raw GitHub repositories for faster installation/updates).
+func (c *Client) GetForInstall(ctx context.Context, id string) (WidgetDetail, error) {
+	return c.getWidget(ctx, id, false)
+}
+
+func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (WidgetDetail, error) {
 	var out WidgetDetail
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return out, errors.New("组件 ID 不能为空")
 	}
 	if repo, ok := c.readRepo(); ok {
-		base := "https://raw.githubusercontent.com/" + repo + "/main/widgets/" + url.PathEscape(id)
+		base := c.rawHost() + "/" + repo + "/main/widgets/" + url.PathEscape(id)
 		mData, err := c.fetchURL(ctx, http.MethodGet, base+"/manifest.json", nil, "application/json")
 		if err != nil {
 			return out, err
@@ -210,21 +245,57 @@ func (c *Client) Get(ctx context.Context, id string) (WidgetDetail, error) {
 				file = "widget.js"
 			}
 		}
-		sData, err := c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil, "text/plain, */*")
-		if err != nil {
-			return out, err
+
+		// Stage 2: fetch source and optional auxiliary files concurrently.
+		var (
+			wg      sync.WaitGroup
+			srcData []byte
+			srcErr  error
+			rmData  []byte
+			clData  []byte
+			mkData  []byte
+		)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			srcData, srcErr = c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil, "text/plain, */*")
+		}()
+		if includeDocs {
+			wg.Add(3)
+			go func() {
+				defer wg.Done()
+				if d, err := c.fetchURL(ctx, http.MethodGet, base+"/README.md", nil, "text/plain, */*"); err == nil {
+					rmData = d
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				if d, err := c.fetchURL(ctx, http.MethodGet, base+"/CHANGELOG.md", nil, "text/plain, */*"); err == nil {
+					clData = d
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				if d, err := c.fetchURL(ctx, http.MethodGet, base+"/mock.json", nil, "application/json, */*"); err == nil && json.Valid(d) {
+					mkData = d
+				}
+			}()
 		}
-		out.Source = string(sData)
-		if rmData, err := c.fetchURL(ctx, http.MethodGet, base+"/README.md", nil, "text/plain, */*"); err == nil {
+		wg.Wait()
+		if srcErr != nil {
+			return out, srcErr
+		}
+		out.Source = string(srcData)
+		if len(rmData) > 0 {
 			out.Readme = string(rmData)
 		}
-		if clData, err := c.fetchURL(ctx, http.MethodGet, base+"/CHANGELOG.md", nil, "text/plain, */*"); err == nil {
+		if len(clData) > 0 {
 			out.Changelog = string(clData)
 		}
-		if mkData, err := c.fetchURL(ctx, http.MethodGet, base+"/mock.json", nil, "application/json, */*"); err == nil && json.Valid(mkData) {
+		if len(mkData) > 0 {
 			out.Mock = json.RawMessage(mkData)
 		}
-		decorateGitHubWidget(&out.Manifest, repo)
+		c.decorateGitHubWidget(&out.Manifest, repo)
 		out.GitHubURL = out.Manifest.GitHubURL
 		return out, nil
 	}
@@ -240,7 +311,7 @@ func (c *Client) SnapshotZip(ctx context.Context) ([]byte, error) {
 		return nil, errors.New("还没有设置社区地址")
 	}
 	if repo, ok := c.readRepo(); ok {
-		rawURL := "https://raw.githubusercontent.com/" + repo + "/main/market-snapshot.zip"
+		rawURL := c.rawHost() + "/" + repo + "/main/market-snapshot.zip"
 		return c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/zip, application/octet-stream, */*")
 	}
 	return c.fetchURL(ctx, http.MethodGet, c.BaseURL+"/api/market/snapshot.zip", nil, "application/zip, application/octet-stream, */*")

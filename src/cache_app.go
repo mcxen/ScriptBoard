@@ -5,6 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -12,8 +15,11 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/fabric"
 	"scriptboard/src/internal/store"
 )
 
@@ -136,12 +142,10 @@ func (a *app) saveResult(sc store.Script, run string, m engine.Meta, res engine.
 	}
 }
 
-// cacheSize says how much the cache takes, for the settings.
-func (a *app) cacheSize() string {
-	if a.cache == nil {
+func formatBytes(n int64) string {
+	if n <= 0 {
 		return "0 B"
 	}
-	n := a.cache.Size()
 	switch {
 	case n < 1<<10:
 		return fmt.Sprintf("%d B", n)
@@ -151,16 +155,208 @@ func (a *app) cacheSize() string {
 	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 }
 
-// clearCache forgets every saved response, history and result.
-func (a *app) clearCache() error {
-	if a.cache == nil {
-		a.forgetNetProbe()
-		return nil
+func dirBytes(dir string) int64 {
+	if strings.TrimSpace(dir) == "" {
+		return 0
 	}
-	err := a.cache.Clear()
+	var total int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
+
+type cacheBreakdown struct {
+	scriptBytes    int64
+	communityBytes int64
+	mediaBytes     int64
+	feedBytes      int64
+	totalBytes     int64
+}
+
+func (a *app) mediaCacheSize() int64 {
+	var total int64
+	if dir := a.barImageCacheDir(); dir != "" {
+		total += dirBytes(dir)
+	}
+	if a.dataDir != "" {
+		barsDir := filepath.Join(a.dataDir, "bars")
+		if entries, err := os.ReadDir(barsDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					total += dirBytes(filepath.Join(barsDir, e.Name(), "media-cache"))
+				}
+			}
+		}
+	}
+	return total
+}
+
+func (a *app) feedHistorySize() int64 {
+	if a.dataDir == "" {
+		return 0
+	}
+	return dirBytes(filepath.Join(a.dataDir, "feeds"))
+}
+
+func (a *app) cacheStats() cacheBreakdown {
+	var cb cacheBreakdown
+	if a.cache != nil {
+		cb.scriptBytes = a.cache.Size()
+	}
+	cb.communityBytes = a.communityCacheSize()
+	cb.mediaBytes = a.mediaCacheSize()
+	cb.feedBytes = a.feedHistorySize()
+	cb.totalBytes = cb.scriptBytes + cb.communityBytes + cb.mediaBytes + cb.feedBytes
+	return cb
+}
+
+// cacheSize says how much the cache takes in total, for the settings.
+func (a *app) cacheSize() string {
+	return formatBytes(a.cacheStats().totalBytes)
+}
+
+func (a *app) clearScriptCache() error {
+	var err error
+	if a.cache != nil {
+		err = a.cache.Clear()
+	}
+	a.clearBitmapCache()
 	a.forgetNetProbe()
 	a.invalidateAll()
 	return err
+}
+
+func (a *app) clearMediaCache() error {
+	var firstErr error
+	if dir := a.barImageCacheDir(); dir != "" {
+		if err := os.RemoveAll(dir); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if a.dataDir != "" {
+		barsDir := filepath.Join(a.dataDir, "bars")
+		if entries, err := os.ReadDir(barsDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					if err := os.RemoveAll(filepath.Join(barsDir, e.Name(), "media-cache")); err != nil && firstErr == nil {
+						firstErr = err
+					}
+				}
+			}
+		}
+	}
+	barui.ClearImageCache()
+	a.bumpBar()
+	return firstErr
+}
+
+func (a *app) clearFeedHistory() error {
+	if a.samples == nil || a.store == nil {
+		return nil
+	}
+	var firstErr error
+	for _, src := range a.store.Feeds() {
+		if err := a.samples.Reset(src.ID); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	a.invalidateAll()
+	return firstErr
+}
+
+// clearCache forgets every saved response, history, result, community cache,
+// and media cache.
+func (a *app) clearCache() error {
+	var firstErr error
+	if err := a.clearScriptCache(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	if err := a.clearCommunityCache(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	if err := a.clearMediaCache(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	return firstErr
+}
+
+// componentCacheSize reports bytes of cache (results, blobs, media-cache) held
+// on disk for a single component.
+func (a *app) componentCacheSize(sc store.Script) int64 {
+	var total int64
+	if a.cache != nil {
+		total += a.cache.OwnerSize(sc.ID)
+	}
+	if sc.IsBar() && a.dataDir != "" {
+		total += dirBytes(filepath.Join(bar.ComponentDataDir(a.dataDir, sc.ID), "media-cache"))
+	}
+	return total
+}
+
+// clearComponentCache drops cached results, image blobs, and media cache for
+// one component without touching its user settings or persistent KV storage.
+func (a *app) clearComponentCache(sc store.Script) error {
+	var firstErr error
+	if a.cache != nil {
+		if err := a.cache.ForgetOwner(sc.ID); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	a.forgetBitmapsForOwner(sc.ID)
+	if sc.IsBar() && a.dataDir != "" {
+		mc := filepath.Join(bar.ComponentDataDir(a.dataDir, sc.ID), "media-cache")
+		if err := os.RemoveAll(mc); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		barui.ClearImageCache()
+		a.bumpBarFor(sc.ID)
+	}
+	a.invalidate(sc.ID)
+	return firstErr
+}
+
+// runCacheMaintenance enforces TTL and byte budgets across all auxiliary cache
+// folders (community-cache, bar-images, per-bar media-cache & videos, fabric-out,
+// and feed histories).
+func (a *app) runCacheMaintenance() {
+	a.pruneCommunityCache(commCacheMaxBytes, commCacheMaxAge)
+	if dir := a.barImageCacheDir(); dir != "" {
+		barui.PruneDiskCache(dir, 120, 64<<20, 7*24*time.Hour)
+	}
+	if a.dataDir != "" {
+		barsDir := filepath.Join(a.dataDir, "bars")
+		if entries, err := os.ReadDir(barsDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				mc := filepath.Join(barsDir, e.Name(), "media-cache")
+				barui.PruneDiskCache(mc, 80, 32<<20, 7*24*time.Hour)
+				barui.PruneAuthVideoCache(filepath.Join(mc, "videos"))
+			}
+		}
+		fabric.PruneOutputDir(a.dataDir)
+	}
+	a.pruneFeeds()
+}
+
+func (a *app) cacheMaintenanceLoop() {
+	time.Sleep(10 * time.Second)
+	if !a.isPaused() {
+		a.runCacheMaintenance()
+	}
+	for range time.Tick(6 * time.Hour) {
+		if a.isPaused() {
+			continue
+		}
+		a.runCacheMaintenance()
+	}
 }
 
 // ageText says how long ago ms was, for the chip of a card that shows old data.

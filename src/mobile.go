@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/store"
 )
@@ -28,9 +29,11 @@ func (a *app) isPaused() bool {
 // the embedded snapshot and reload lazily on demand.
 func (a *app) onMemoryWarning() {
 	a.clearBitmapCache()
+	barui.ClearImageCache()
 	if len(a.comm.previews) > 0 {
 		clear(a.comm.previews)
 	}
+	a.comm.previewOrder = a.comm.previewOrder[:0]
 	if a.router == nil || !strings.HasPrefix(a.router.Path(), "/community/") {
 		a.closeCommunitySandbox()
 	}
@@ -132,6 +135,7 @@ type savedMobileState struct {
 }
 
 func (a *app) encodeAppState() []byte {
+	a.flushSettings()
 	data, err := json.Marshal(savedMobileState{
 		Path:        a.router.Path(),
 		SettingsTab: a.settingsTab,

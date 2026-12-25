@@ -193,3 +193,77 @@ func TestConcurrentPuts(t *testing.T) {
 		}
 	}
 }
+
+func TestPutBlobEnforcesMaxTotalBytes(t *testing.T) {
+	s := Open(t.TempDir())
+	chunk := make([]byte, 8<<20) // 8 MiB (MaxBlobBytes)
+	for i := 0; i < 9; i++ {
+		chunk[0] = byte(i + 1)
+		if _, err := s.PutBlob("wallpaper", fmt.Sprintf("img-%d", i), chunk); err != nil {
+			t.Fatalf("PutBlob %d: %v", i, err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := s.Size(); got > MaxTotalBytes {
+		t.Fatalf("cache size after 9x8MiB blobs = %d bytes (> MaxTotalBytes %d)", got, MaxTotalBytes)
+	}
+	if _, ok := s.BlobPath("wallpaper", "img-8"); !ok {
+		t.Fatalf("latest blob was unexpectedly evicted")
+	}
+}
+
+func TestForgetOwnerAndOwnerSize(t *testing.T) {
+	s := Open(t.TempDir())
+	if err := s.PutResultOf("comp-a", "k1", []byte(`{"v":1}`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutBlob("comp-a", "b1", []byte("0123456789abcdef")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutResultOf("comp-b", "k2", []byte(`{"v":2}`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if s.OwnerSize("comp-a") == 0 {
+		t.Fatalf("expected non-zero OwnerSize for comp-a")
+	}
+	if err := s.ForgetOwner("comp-a"); err != nil {
+		t.Fatal(err)
+	}
+	if s.OwnerSize("comp-a") != 0 {
+		t.Fatalf("expected 0 OwnerSize after ForgetOwner, got %d", s.OwnerSize("comp-a"))
+	}
+	if _, _, ok := s.GetResultOf("comp-a", "k1"); ok {
+		t.Fatalf("comp-a result survived ForgetOwner")
+	}
+	if _, ok := s.BlobPath("comp-a", "b1"); ok {
+		t.Fatalf("comp-a blob survived ForgetOwner")
+	}
+	if _, _, ok := s.GetResultOf("comp-b", "k2"); !ok {
+		t.Fatalf("comp-b result was unexpectedly removed")
+	}
+}
+
+func TestForgetPrefixDeletesDiskAndMemory(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	if err := s.Put("fabric:alpha:list:1:aaa", []byte(`{"x":1}`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("fabric:beta:list:1:bbb", []byte(`{"x":2}`), t0); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.ForgetPrefix("fabric:alpha:"); n != 1 {
+		t.Fatalf("ForgetPrefix removed %d, want 1", n)
+	}
+	if _, ok := s.Get("fabric:alpha:list:1:aaa"); ok {
+		t.Fatalf("alpha survived in memory")
+	}
+	// Reopen from disk to prove deleted entry does not resurrect.
+	s2 := Open(dir)
+	if _, ok := s2.Get("fabric:alpha:list:1:aaa"); ok {
+		t.Fatalf("alpha resurrected from disk after reopen")
+	}
+	if _, ok := s2.Get("fabric:beta:list:1:bbb"); !ok {
+		t.Fatalf("beta was unexpectedly deleted")
+	}
+}

@@ -51,20 +51,33 @@ var publishCategories = []commCategory{
 // commState holds the open GitHub-backed marketplace state, local disk cache
 // handles, and detail/publish sandbox runtime.
 type commState struct {
-	loaded  bool
-	loading bool
-	repo    string
-	items   []community.Widget
-	err     string
-	busy    bool
+	loaded        bool
+	loading       bool
+	lastFetchedAt time.Time
+	lastAttemptAt time.Time
+	repo          string
+	items         []community.Widget
+	err           string
+	pubBusy       bool
+	busyIDs       map[string]bool
+	itemFeedback  map[string]commItemFeedback
+	batchUpdating bool
+	batchDone     int
+	batchTotal    int
+	batchFailed   int
+	permConfirm   commPermConfirm
 
 	// Client-side filters.
-	search   string
-	kindIdx  int // 0=all, 1=js, 2=bar
-	category string
+	search       string
+	kindIdx      int // 0=all, 1=js, 2=bar
+	statusFilter int // 0=all, 1=installed, 2=updatable
+	category     string
 
-	// Local cache + autonomously rendered PNG previews keyed by "id@sha12".
-	previews map[string]*commPreviewEntry
+	// Local cache + autonomously rendered previews keyed by "id@sha12".
+	cacheDirReady bool
+	cacheDirPath  string
+	previews      map[string]*commPreviewEntry
+	previewOrder  []string
 
 	// Dedicated detail page (/community/{id}).
 	shareOpen         bool
@@ -160,19 +173,31 @@ func (a *app) communityOfflineBlocked() bool {
 
 // loadCommunity hydrates cached catalog entries immediately (falling back to
 // the embedded offline snapshot when uncached), then syncs the latest open
-// marketplace index once per refresh cycle.
+// marketplace index when uncached or older than commAutoCheckTTL.
 func (a *app) loadCommunity() {
 	if len(a.comm.items) == 0 {
-		if idx, ok := a.readCommCacheIndex(); ok {
+		if idx, fetchedAt, ok := a.readCommCacheIndex(); ok {
 			a.comm.repo = idx.Repo
 			a.comm.items = communityCatalog(idx.Widgets)
+			if a.comm.lastFetchedAt.IsZero() {
+				a.comm.lastFetchedAt = fetchedAt
+			}
 		}
 	}
 	if len(a.comm.items) == 0 && !a.communityOfflineBlocked() {
 		a.hydrateCommunitySnapshot(false)
 	}
 	cl := a.communityClient()
-	if !cl.Configured() || a.comm.loading || a.comm.loaded {
+	if !cl.Configured() || a.comm.loading {
+		return
+	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
+	fresh := a.comm.loaded && !a.comm.lastFetchedAt.IsZero() && now.Sub(a.comm.lastFetchedAt) < commAutoCheckTTL
+	recentAttempt := a.comm.loaded && !a.comm.lastAttemptAt.IsZero() && now.Sub(a.comm.lastAttemptAt) < commAutoCheckTTL
+	if fresh || recentAttempt {
 		return
 	}
 	if a.communityOfflineBlocked() {
@@ -182,12 +207,18 @@ func (a *app) loadCommunity() {
 	}
 	a.comm.loading = true
 	a.comm.loaded = true
+	a.comm.lastAttemptAt = now
 	a.comm.err = ""
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		idx, err := cl.List(ctx)
+		fetchedAt := time.Now()
+		if a.now != nil {
+			fetchedAt = a.now()
+		}
 		if err == nil {
+			idx.FetchedAt = fetchedAt.Unix()
 			a.writeCommCacheIndex(idx)
 		}
 		a.post(func() {
@@ -202,6 +233,7 @@ func (a *app) loadCommunity() {
 				return
 			}
 			a.comm.err = ""
+			a.comm.lastFetchedAt = fetchedAt
 			a.comm.repo = idx.Repo
 			a.comm.items = communityCatalog(idx.Widgets)
 		})
@@ -215,6 +247,8 @@ func (a *app) loadCommunity() {
 
 func (a *app) refreshCommunity() {
 	a.comm.loaded = false
+	a.comm.lastFetchedAt = time.Time{}
+	a.comm.lastAttemptAt = time.Time{}
 	a.comm.err = ""
 	a.loadCommunity()
 }
@@ -364,67 +398,58 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 	go run()
 }
 
-// installCommunityWidget installs or updates a widget quietly without squeezing
-// top layout or hijacking the current page; emits a unified bottom Toast.
+// installCommunityWidget installs or updates a widget with per-item busy state
+// and feedback so concurrent clicks on different widgets never silently drop.
 func (a *app) installCommunityWidget(w community.Widget) {
-	if a.comm.busy {
+	if w.ID == "" || a.isCommWidgetBusy(w.ID) {
 		return
 	}
 	if resolved := communityIndexSpec(w); !resolved.SupportsOS(caps.OS()) {
-		a.pushToast(errUnsupported(resolved).Error(), "", "error", "", nil)
+		msg := errUnsupported(resolved).Error()
+		a.setCommItemFeedback(w.ID, "error", msg)
+		a.pushToast(msg, "", "error", "", nil)
 		return
 	}
 	cl := a.communityClient()
-	a.comm.busy = true
+	a.setCommWidgetBusy(w.ID, true)
+	a.setCommItemFeedback(w.ID, "", "")
+	a.bump()
 
-	finishInstall := func(detail community.WidgetDetail) {
-		a.comm.busy = false
-		if detail.Manifest.ID != w.ID {
-			a.pushToast(tr("组件标识不匹配"), "", "error", "", nil)
-			return
-		}
-		sc, updated, err := a.saveCommunityWidget(detail)
-		if err != nil {
-			a.pushToast(tr("安装失败：")+err.Error(), "", "error", "", nil)
-			return
-		}
-		a.writeCommCacheDetail(detail, commSourceDigest(detail.Manifest))
-		a.syncMenuBar()
-		a.syncDesktopWidgets()
-		title := fmt.Sprintf(tr("已安装「%s」"), detail.Manifest.Name)
-		if updated {
-			title = fmt.Sprintf(tr("已更新「%s」"), detail.Manifest.Name)
-		}
-		targetRoute := "/edit/" + sc.ID
-		if sc.IsBar() {
-			targetRoute = "/bar/" + sc.ID
-		}
-		a.pushToast(title, "", "success", tr("查看"), func() {
-			a.router.Push(targetRoute)
-		})
-	}
-
-	// If detail source is already cached/loaded, install instantaneously!
-	if a.comm.detail != nil && a.comm.detail.Manifest.ID == w.ID && strings.TrimSpace(a.comm.detail.Source) != "" {
-		finishInstall(*a.comm.detail)
+	wantDigest := commSourceDigest(w)
+	// Reuse already-loaded detail or disk cache ONLY when its digest matches w.
+	if a.comm.detail != nil && a.comm.detail.Manifest.ID == w.ID &&
+		strings.TrimSpace(a.comm.detail.Source) != "" &&
+		commSourceDigest(a.comm.detail.Manifest) == wantDigest {
+		a.finishCommunityInstall(w, *a.comm.detail, false)
 		return
 	}
-	if cached, ok := a.readCommCacheDetail(w.ID, commSourceDigest(w)); ok {
-		finishInstall(cached)
+	if cached, ok := a.readCommCacheDetail(w.ID, wantDigest); ok && commSourceDigest(cached.Manifest) == wantDigest {
+		a.finishCommunityInstall(w, cached, false)
+		return
+	}
+
+	if a.communityOfflineBlocked() {
+		a.setCommWidgetBusy(w.ID, false)
+		msg := tr("离线模式下无法下载该组件")
+		a.setCommItemFeedback(w.ID, "error", msg)
+		a.pushToast(msg, "", "error", "", nil)
+		a.bump()
 		return
 	}
 
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		detail, err := cl.Get(ctx, w.ID)
+		detail, err := cl.GetForInstall(ctx, w.ID)
 		a.post(func() {
 			if err != nil {
-				a.comm.busy = false
+				a.setCommWidgetBusy(w.ID, false)
+				a.setCommItemFeedback(w.ID, "error", err.Error())
 				a.pushToast(tr("安装失败：")+err.Error(), "", "error", "", nil)
+				a.bump()
 				return
 			}
-			finishInstall(detail)
+			a.finishCommunityInstall(w, detail, false)
 		})
 	}
 	if a.win == nil {
@@ -432,6 +457,71 @@ func (a *app) installCommunityWidget(w community.Widget) {
 		return
 	}
 	go run()
+}
+
+func (a *app) finishCommunityInstall(w community.Widget, detail community.WidgetDetail, skipPermConfirm bool) {
+	a.setCommWidgetBusy(w.ID, false)
+	if detail.Manifest.ID != w.ID {
+		msg := tr("组件标识不匹配")
+		a.setCommItemFeedback(w.ID, "error", msg)
+		a.pushToast(msg, "", "error", "", nil)
+		a.bump()
+		return
+	}
+	// If index manifest carried version/SHA256 that detail omitted, merge them.
+	if detail.Manifest.Version == "" && w.Version != "" {
+		detail.Manifest.Version = w.Version
+	}
+	if detail.Manifest.SHA256 == "" && w.SHA256 != "" {
+		detail.Manifest.SHA256 = w.SHA256
+	}
+	// Ask for confirmation if updating an installed widget introduces new dangerous permissions.
+	if !skipPermConfirm {
+		if existing, ok := a.installedCommunityScript(w.ID); ok {
+			if added := a.addedDangerousPermissions(existing, detail); len(added) > 0 {
+				a.comm.permConfirm = commPermConfirm{
+					open:       true,
+					widget:     w,
+					detail:     detail,
+					addedPerms: added,
+				}
+				a.bump()
+				return
+			}
+		}
+	}
+	sc, updated, err := a.saveCommunityWidget(detail)
+	if err != nil {
+		a.setCommItemFeedback(w.ID, "error", err.Error())
+		a.pushToast(tr("安装失败：")+err.Error(), "", "error", "", nil)
+		a.bump()
+		return
+	}
+	a.writeCommCacheDetail(detail, commSourceDigest(detail.Manifest))
+	if a.comm.detail != nil && a.comm.detail.Manifest.ID == w.ID {
+		d := detail
+		a.comm.detail = &d
+	}
+	a.syncMenuBar()
+	a.syncDesktopWidgets()
+	title := fmt.Sprintf(tr("已安装「%s」"), detail.Manifest.Name)
+	fbMsg := tr("已安装")
+	if updated {
+		title = fmt.Sprintf(tr("已更新「%s」"), detail.Manifest.Name)
+		fbMsg = tr("已更新")
+		if detail.Manifest.Version != "" {
+			title = fmt.Sprintf(tr("已更新「%s」到 v%s"), detail.Manifest.Name, detail.Manifest.Version)
+		}
+	}
+	a.setCommItemFeedback(w.ID, "ok", fbMsg)
+	targetRoute := "/edit/" + sc.ID
+	if sc.IsBar() {
+		targetRoute = "/bar/" + sc.ID
+	}
+	a.pushToast(title, "", "success", tr("查看"), func() {
+		a.router.Push(targetRoute)
+	})
+	a.bump()
 }
 
 func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Script, updated bool, err error) {
@@ -448,23 +538,45 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	if hasExisting {
 		applyCommunityLimits(&existing, resolved)
 	}
+	ver := strings.TrimSpace(detail.Manifest.Version)
+	sha := strings.ToLower(strings.TrimSpace(detail.Manifest.SHA256))
+	if sha == "" {
+		sha = sourceSHA256(src)
+	}
+	nowUnix := time.Now().Unix()
+	if a.now != nil {
+		nowUnix = a.now().Unix()
+	}
 
 	if detail.Manifest.Kind == "bar" || bar.IsBarSource(src) {
 		sp, _, err := bar.CompileCheck(src)
 		if err != nil {
 			return store.Script{}, false, err
 		}
+		if ver == "" {
+			ver = strings.TrimSpace(sp.Version)
+		}
 		if hasExisting && existing.IsBar() {
 			if old, err := bar.Parse(existing.Source); existing.Name == "" || err == nil && existing.Name == old.Title {
 				existing.Name = sp.Title
 			}
 			existing.Source = src
+			existing.CommunityVersion = ver
+			existing.CommunitySHA256 = sha
+			existing.CommunityUpdatedAt = nowUnix
 			if err := a.saveBarScript(existing, sp); err != nil {
 				return store.Script{}, false, err
 			}
 			return existing, true, nil
 		}
-		component := store.Script{Source: src, Origin: store.OriginCommunity, CommunityID: id}
+		component := store.Script{
+			Source:             src,
+			Origin:             store.OriginCommunity,
+			CommunityID:        id,
+			CommunityVersion:   ver,
+			CommunitySHA256:    sha,
+			CommunityUpdatedAt: nowUnix,
+		}
 		applyCommunityLimits(&component, resolved)
 		sc, err := a.importBarScript(component, isMobile())
 		return sc, false, err
@@ -477,9 +589,17 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	if detail.Manifest.Name != "" {
 		parsed.Name = detail.Manifest.Name
 	}
+	if ver == "" {
+		if m, err := a.metaOf(parsed); err == nil {
+			ver = strings.TrimSpace(m.Version)
+		}
+	}
 	if hasExisting && !existing.IsBar() && !existing.IsTable() {
 		existing.Name = parsed.Name
 		existing.Source = parsed.Source
+		existing.CommunityVersion = ver
+		existing.CommunitySHA256 = sha
+		existing.CommunityUpdatedAt = nowUnix
 		if err := a.store.SaveScript(existing); err != nil {
 			return store.Script{}, false, err
 		}
@@ -490,6 +610,9 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	parsed.ID = fmt.Sprintf("comm-%s-%d", id, a.now().UnixNano()%100000)
 	parsed.Origin = store.OriginCommunity
 	parsed.CommunityID = id
+	parsed.CommunityVersion = ver
+	parsed.CommunitySHA256 = sha
+	parsed.CommunityUpdatedAt = nowUnix
 	applyCommunityLimits(&parsed, resolved)
 	parsed.Home = !resolved.MenuOnly
 	if resolved.MenuOnly {
@@ -622,7 +745,7 @@ func inferCategoryIndex(id, name string) int {
 }
 
 func (a *app) submitPublish() {
-	if a.comm.busy {
+	if a.comm.pubBusy {
 		return
 	}
 	cl := a.communityClient()
@@ -681,13 +804,13 @@ func (a *app) submitPublish() {
 		}
 	}
 
-	a.comm.busy = true
+	a.comm.pubBusy = true
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		res, err := cl.Publish(ctx, req)
 		a.post(func() {
-			a.comm.busy = false
+			a.comm.pubBusy = false
 			if err != nil {
 				a.pushToast(err.Error(), "", "error", "", nil)
 				return
@@ -721,6 +844,10 @@ func (a *app) submitPublish() {
 }
 
 func (a *app) filteredCommunityItems() []community.Widget {
+	return a.filteredCommunityItemsWith(a.installedCommunityMap())
+}
+
+func (a *app) filteredCommunityItemsWith(installed map[string]store.Script) []community.Widget {
 	q := strings.ToLower(strings.TrimSpace(a.comm.search))
 	wantKind := ""
 	if a.comm.kindIdx == 1 {
@@ -738,6 +865,15 @@ func (a *app) filteredCommunityItems() []community.Widget {
 		}
 		if wantCat != "" && w.Category != wantCat {
 			continue
+		}
+		if a.comm.statusFilter > 0 {
+			st, _, _ := a.communityWidgetState(w, installed)
+			if a.comm.statusFilter == 1 && st == commStatusNotInstalled {
+				continue
+			}
+			if a.comm.statusFilter == 2 && st != commStatusUpdateAvailable {
+				continue
+			}
 		}
 		if q != "" {
 			hay := strings.ToLower(w.ID + " " + w.Name + " " + w.Description + " " + w.Author + " " + w.Category)
@@ -801,10 +937,31 @@ func (a *app) community(compact bool) {
 	p := pal()
 	cl := a.communityClient()
 	a.loadCommunity()
+	installed := a.installedCommunityMap()
+	installedCount, updatableCount := 0, 0
+	for _, w := range a.comm.items {
+		st, _, _ := a.communityWidgetState(w, installed)
+		switch st {
+		case commStatusUpToDate, commStatusUpdating:
+			installedCount++
+		case commStatusUpdateAvailable:
+			installedCount++
+			if communityIndexSpec(w).SupportsOS(caps.OS()) {
+				updatableCount++
+			}
+		}
+	}
 
 	scrollEl := a.pageTracked("community:list", compact, func() {
 		if compact {
 			header(tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
+				if a.comm.batchUpdating {
+					btn(fmt.Sprintf(tr("更新中 %d/%d"), a.comm.batchDone, a.comm.batchTotal))
+				} else if updatableCount > 0 {
+					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).OnClick(func() {
+						a.updateAllCommunityWidgets()
+					})
+				}
 				primaryBtn(tr("发布组件")).OnClick(func() {
 					a.openPublishPage()
 				})
@@ -815,12 +972,12 @@ func (a *app) community(compact bool) {
 		}
 
 		// Search & filter bar (no banner above it, so installing never shifts top layout).
-		a.communityFilterBar(compact)
+		a.communityFilterBar(compact, installedCount, updatableCount)
 
 		if a.comm.err != "" {
 			ui.Text(a.comm.err).Style(style.FontSize(fsSmall), style.TextColor(p.up))
 		}
-		filtered := a.filteredCommunityItems()
+		filtered := a.filteredCommunityItemsWith(installed)
 		switch {
 		case a.communityOfflineBlocked() && len(a.comm.items) == 0:
 			card().Children(func() {
@@ -860,7 +1017,7 @@ func (a *app) community(compact bool) {
 			w := (a.contentW() - cardGap*float32(cols-1)) / float32(cols)
 			ui.Row().Style(style.Wrap(true), style.Gap(cardGap)).Children(func() {
 				for _, item := range filtered {
-					a.communityCard(item, w)
+					a.communityCard(item, w, installed)
 				}
 			})
 		}
@@ -883,7 +1040,7 @@ func (a *app) community(compact bool) {
 	})
 }
 
-func (a *app) communityFilterBar(compact bool) {
+func (a *app) communityFilterBar(compact bool, installedCount, updatableCount int) {
 	p := pal()
 	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 		if compact {
@@ -957,14 +1114,76 @@ func (a *app) communityFilterBar(compact bool) {
 		} else {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(renderCats)
 		}
+
+		// Status filter & batch update row (below categories so category Y never shifts).
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+			statusOpts := []struct {
+				idx   int
+				label string
+				warn  bool
+			}{
+				{0, tr("所有状态"), false},
+				{1, fmt.Sprintf(tr("已安装 (%d)"), installedCount), false},
+				{2, fmt.Sprintf(tr("可更新 (%d)"), updatableCount), updatableCount > 0},
+			}
+			for _, opt := range statusOpts {
+				opt := opt
+				active := a.comm.statusFilter == opt.idx
+				fg, bg := p.muted, p.chip
+				if opt.warn && !active {
+					fg, bg = p.warn, p.warn.Alpha(0.14)
+				}
+				if active {
+					fg, bg = p.accent, p.accentSoft
+					if opt.warn {
+						fg, bg = p.warn, p.warn.Alpha(0.22)
+					}
+				}
+				r := float32(radControl)
+				if isMac() {
+					r = 0
+					if active {
+						fg, bg = macWhite, macAccent
+					} else {
+						fg, bg = macBlack, macFace
+					}
+				}
+				bAttrs := []style.Attr{
+					style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
+					style.Background(bg), style.Cursor(style.CursorPointer),
+				}
+				if isMac() {
+					bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
+				}
+				ui.ButtonBase().Key(fmt.Sprintf("comm-status-%d", opt.idx)).
+					Style(bAttrs...).
+					Label(opt.label).
+					Children(func() {
+						ui.Text(opt.label).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
+					}).OnClick(func() {
+					a.comm.statusFilter = opt.idx
+					a.bump()
+				})
+			}
+			ui.Spacer()
+			if a.comm.batchUpdating {
+				chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
+			} else if updatableCount > 0 {
+				primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
+					a.updateAllCommunityWidgets()
+				})
+			}
+		})
 	})
 }
 
-func (a *app) communityCard(w community.Widget, width float32) {
+func (a *app) communityCard(w community.Widget, width float32, installedMap map[string]store.Script) {
 	p := pal()
 	resolved := communityIndexSpec(w)
 	available := resolved.SupportsOS(caps.OS())
-	_, installed := a.installedCommunityScript(w.ID)
+	status, localSc, localVer := a.communityWidgetState(w, installedMap)
+	installed := status != commStatusNotInstalled
+	fb, hasFB := a.commItemFeedbackOf(w.ID)
 	kindTag := ".js"
 	if w.Kind == "bar" {
 		kindTag = ".bar"
@@ -1045,7 +1264,9 @@ func (a *app) communityCard(w community.Widget, width float32) {
 						if sub == "" {
 							sub = tr("匿名开发者")
 						}
-						if w.Version != "" {
+						if status == commStatusUpdateAvailable && localVer != "" && w.Version != "" && localVer != w.Version {
+							sub = "v" + localVer + " → v" + w.Version + " · " + sub
+						} else if w.Version != "" {
 							sub = "v" + w.Version + " · " + sub
 						}
 						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
@@ -1061,46 +1282,89 @@ func (a *app) communityCard(w community.Widget, width float32) {
 			a.openCommunityDetailPage(w.ID)
 		})
 
-		// Category + permissions + action footer (separate from body click target).
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			ui.Row().Style(style.Grow(1), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-				chip(categoryLabel(w.Category), p.muted, p.chip)
-				if label := platformLabel(resolved); label != "" && !(resolved.MenuOnly && resolved.Supports(caps.Desktop)) {
-					chip(label, p.warn, p.warn.Alpha(0.14))
+		// Category + permissions + version status badges.
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			chip(categoryLabel(w.Category), p.muted, p.chip)
+			if label := platformLabel(resolved); label != "" && !(resolved.MenuOnly && resolved.Supports(caps.Desktop)) {
+				chip(label, p.warn, p.warn.Alpha(0.14))
+			}
+			if resolved.MenuOnly {
+				chip(tr("仅菜单栏"), p.muted, p.chip)
+			}
+			for _, perm := range w.Permissions {
+				lbl, danger := permissionLabel(perm)
+				if danger {
+					chip(lbl, p.warn, p.warn.Alpha(0.16))
+				} else {
+					chip(lbl, p.muted, p.chip)
 				}
-				if resolved.MenuOnly {
-					chip(tr("仅菜单栏"), p.muted, p.chip)
+			}
+			switch status {
+			case commStatusUpdating:
+				chip(tr("更新中…"), p.accent, p.accentSoft)
+			case commStatusUpdateAvailable:
+				lbl := tr("可更新")
+				if localVer != "" && w.Version != "" && localVer != w.Version {
+					lbl = fmt.Sprintf(tr("可更新 v%s → v%s"), localVer, w.Version)
 				}
-				for _, perm := range w.Permissions {
-					lbl, danger := permissionLabel(perm)
-					if danger {
-						chip(lbl, p.warn, p.warn.Alpha(0.16))
-					} else {
-						chip(lbl, p.muted, p.chip)
-					}
+				chip(lbl, p.warn, p.warn.Alpha(0.18))
+			case commStatusUpToDate:
+				chip(tr("已最新"), p.down, p.down.Alpha(0.14))
+				if !a.isCommunityComponentEnabled(localSc) {
+					chip(tr("已停用"), p.muted, p.chip)
 				}
-				if installed {
-					chip(tr("已安装"), p.down, p.down.Alpha(0.14))
-				}
-			})
+			}
+			if hasFB && fb.status == "error" {
+				chip(tr("更新失败"), p.up, p.up.Alpha(0.15))
+			}
+		})
+
+		if hasFB && fb.status == "error" && fb.msg != "" {
+			ui.Text(fb.msg).Style(style.FontSize(fsTiny), style.TextColor(p.up), style.SingleLine(true), style.Ellipsis("…"))
+		}
+
+		// Action footer (separate from body click target).
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if !available {
 				ui.Text(tr("此设备不支持")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
-			} else if installed {
-				btn(tr("更新")).OnClick(func() {
-					if !a.comm.busy {
-						a.installCommunityWidget(w)
-						a.bump()
-					}
-				})
 			} else {
-				primaryBtn(tr("安装")).OnClick(func() {
-					if !a.comm.busy {
+				switch status {
+				case commStatusUpdating:
+					btn(tr("更新中…")).Key("comm-busy-" + w.ID)
+				case commStatusUpdateAvailable:
+					primaryBtn(tr("更新")).Key("comm-upd-" + w.ID).OnClick(func() {
 						a.installCommunityWidget(w)
-						a.bump()
-					}
-				})
+					})
+				case commStatusUpToDate:
+					btn(tr("打开")).Key("comm-openlocal-" + w.ID).OnClick(func() {
+						if localSc.IsBar() {
+							a.router.Push("/bar/" + localSc.ID)
+						} else {
+							a.router.Push("/edit/" + localSc.ID)
+						}
+					})
+				default:
+					primaryBtn(tr("安装")).Key("comm-inst-" + w.ID).OnClick(func() {
+						a.installCommunityWidget(w)
+					})
+				}
 			}
-			btn(tr("详情")).OnClick(func() {
+			ui.Spacer()
+			if installed && status != commStatusUpdating {
+				toggleLbl := tr("停用")
+				if !a.isCommunityComponentEnabled(localSc) {
+					toggleLbl = tr("启用")
+				}
+				btn(toggleLbl).Key("comm-toggle-" + w.ID).OnClick(func() {
+					a.toggleCommunityComponentEnabled(localSc)
+				})
+				if a.canDelete(localSc) {
+					toolbarIconBtn("comm-del-"+w.ID, "trash-2", tr("卸载"), false, true).OnClick(func() {
+						a.askDelete(localSc)
+					})
+				}
+			}
+			btn(tr("详情")).Key("comm-detail-" + w.ID).OnClick(func() {
 				a.openCommunityDetailPage(w.ID)
 			})
 		})
@@ -1304,55 +1568,114 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					})
 				}
 
-				// On desktop, the traffic-light top bar already holds Install/Update,
-				// Open, and Export .zip; keep secondary link here and full stack on mobile.
-				if compact {
-					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
-					localSc, installed := a.installedCommunityScript(m.ID)
-					ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-						btnLabel := tr("安装到本地")
-						if installed {
-							btnLabel = tr("更新到最新")
+				// Version status & primary actions (available on both desktop sidebar and mobile).
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
+				installedMap := a.installedCommunityMap()
+				wForStatus := m
+				if idxW, ok := a.findCommunityWidget(m.ID); ok {
+					wForStatus = idxW
+				}
+				status, localSc, localVer := a.communityWidgetState(wForStatus, installedMap)
+				installed := status != commStatusNotInstalled
+				fb, hasFB := a.commItemFeedbackOf(m.ID)
+
+				ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+					// Version comparison status row.
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
+						switch status {
+						case commStatusUpdating:
+							chip(tr("更新中…"), p.accent, p.accentSoft)
+						case commStatusUpdateAvailable:
+							verText := tr("可更新")
+							if localVer != "" && wForStatus.Version != "" && localVer != wForStatus.Version {
+								verText = fmt.Sprintf(tr("本地 v%s → 市场 v%s"), localVer, wForStatus.Version)
+							}
+							chip(verText, p.warn, p.warn.Alpha(0.18))
+						case commStatusUpToDate:
+							verText := tr("已最新")
+							if localVer != "" {
+								verText = fmt.Sprintf(tr("已最新 v%s"), localVer)
+							}
+							chip(verText, p.down, p.down.Alpha(0.14))
+							if !a.isCommunityComponentEnabled(localSc) {
+								chip(tr("已停用"), p.muted, p.chip)
+							}
+						default:
+							if wForStatus.Version != "" {
+								ui.Text(fmt.Sprintf(tr("市场版本 v%s"), wForStatus.Version)).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+							}
 						}
-						if a.comm.detailUnavailable == "" {
-							primaryBtn(btnLabel).Style(style.Width(style.Fill)).OnClick(func() {
-								if !a.comm.busy {
-									a.installCommunityWidget(m)
-									a.bump()
-								}
+						if status == commStatusUpdateAvailable && strings.TrimSpace(detail.Changelog) != "" {
+							ui.Spacer()
+							btn(tr("查看更新日志")).OnClick(func() {
+								a.comm.detailTab = 3
+								a.bump()
 							})
 						}
-						if a.canShareWidget(m.ID) {
-							btn(tr("分享组件")).Style(style.Width(style.Fill)).OnClick(func() { a.showWidgetShare(m) })
+					})
+
+					if hasFB && fb.status == "error" && fb.msg != "" {
+						ui.Row().Style(style.Width(style.Fill), style.Padding(6, 10), style.Radius(radControl), style.Background(p.up.Alpha(0.12))).Children(func() {
+							ui.Text(tr("上次操作失败：")+fb.msg).Style(style.FontSize(fsTiny), style.TextColor(p.up), style.Wrap(true))
+						})
+					}
+
+					if a.comm.detailUnavailable == "" {
+						switch status {
+						case commStatusUpdating:
+							btn(tr("更新中…")).Style(style.Width(style.Fill))
+						case commStatusUpdateAvailable:
+							primaryBtn(tr("更新到最新")).Style(style.Width(style.Fill)).OnClick(func() {
+								a.installCommunityWidget(wForStatus)
+							})
+						case commStatusUpToDate:
+							btn(tr("重新安装")).Style(style.Width(style.Fill)).OnClick(func() {
+								a.installCommunityWidget(wForStatus)
+							})
+						default:
+							primaryBtn(tr("安装到本地")).Style(style.Width(style.Fill)).OnClick(func() {
+								a.installCommunityWidget(wForStatus)
+							})
 						}
-						if installed {
-							btn(tr("在组件中打开")).Style(style.Width(style.Fill)).OnClick(func() {
+					}
+					if installed && status != commStatusUpdating {
+						ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+							btn(tr("在组件中打开")).Style(style.Grow(1)).OnClick(func() {
 								if localSc.IsBar() {
 									a.router.Push("/bar/" + localSc.ID)
 								} else {
 									a.router.Push("/edit/" + localSc.ID)
 								}
 							})
-						}
-						if detail.GitHubURL != "" {
-							btn(tr("复制 GitHub 地址")).Style(style.Width(style.Fill)).OnClick(func() {
-								copyText(detail.GitHubURL)
-								c.Toast(tr("已复制 GitHub 源码地址"))
+							toggleLbl := tr("停用")
+							if !a.isCommunityComponentEnabled(localSc) {
+								toggleLbl = tr("启用")
+							}
+							btn(toggleLbl).OnClick(func() {
+								a.toggleCommunityComponentEnabled(localSc)
 							})
-						}
-						if !isMobile() {
-							btn(tr("导出组件包 (.zip)")).Style(style.Width(style.Fill)).OnClick(func() {
-								a.exportCommunityWidgetZip(detail)
-							})
-						}
-					})
-				} else if detail.GitHubURL != "" {
-					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
-					btn(tr("复制 GitHub 地址")).Style(style.Width(style.Fill)).OnClick(func() {
-						copyText(detail.GitHubURL)
-						c.Toast(tr("已复制 GitHub 源码地址"))
-					})
-				}
+							if a.canDelete(localSc) {
+								btn(tr("卸载")).OnClick(func() {
+									a.askDelete(localSc)
+								})
+							}
+						})
+					}
+					if compact && a.canShareWidget(m.ID) {
+						btn(tr("分享组件")).Style(style.Width(style.Fill)).OnClick(func() { a.showWidgetShare(m) })
+					}
+					if detail.GitHubURL != "" {
+						btn(tr("复制 GitHub 地址")).Style(style.Width(style.Fill)).OnClick(func() {
+							copyText(detail.GitHubURL)
+							c.Toast(tr("已复制 GitHub 源码地址"))
+						})
+					}
+					if compact && !isMobile() {
+						btn(tr("导出组件包 (.zip)")).Style(style.Width(style.Fill)).OnClick(func() {
+							a.exportCommunityWidgetZip(detail)
+						})
+					}
+				})
 			})
 		}
 
@@ -1723,11 +2046,11 @@ func (a *app) communityPublishPage(compact bool) {
 				if compact {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						pubLabel := tr("直接发布")
-						if a.comm.busy {
+						if a.comm.pubBusy {
 							pubLabel = tr("发布中…")
 						}
 						primaryBtn(pubLabel).OnClick(func() {
-							if !a.comm.busy {
+							if !a.comm.pubBusy {
 								a.submitPublish()
 								a.bump()
 							}
@@ -1982,10 +2305,8 @@ func (a *app) exportCommunityWidgetZip(detail community.WidgetDetail) {
 	m := detail.Manifest
 	digest := commSourceDigest(m)
 	lb, db, _ := a.readCommCachePreviewPNGs(m.ID, digest)
-	if len(lb) == 0 && (a.comm.previews != nil) {
-		if e := a.comm.previews[m.ID+"@"+digest]; e != nil {
-			lb, db = e.lightPNG, e.darkPNG
-		}
+	if len(lb) == 0 {
+		lb, db, _ = a.hydrateWidgetFromSnapshot(m.ID, digest)
 	}
 	zipBytes, err := community.PackWidgetZip(community.WidgetBundle{
 		Detail:       detail,

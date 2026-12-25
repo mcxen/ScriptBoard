@@ -140,12 +140,32 @@ func (a *app) refreshFeed(id string) {
 	}
 }
 
+// pruneFeeds trims each feed's JSONL history to the last 35 days so files do
+// not grow without bound.
+func (a *app) pruneFeeds() {
+	if a.samples == nil || a.store == nil {
+		return
+	}
+	cutoff := a.now().AddDate(0, 0, -35)
+	for _, src := range a.store.Feeds() {
+		_ = a.samples.Prune(src.ID, cutoff)
+	}
+}
+
 // feedLoop polls the due sources every few seconds while the window is open.
 // Polling runs only while the app runs; the platform decides about background
 // work.
 func (a *app) feedLoop() {
+	var lastPrune time.Time
 	for range time.Tick(5 * time.Second) {
-		if a.set.Offline || a.isPaused() {
+		if a.isPaused() {
+			continue
+		}
+		if lastPrune.IsZero() || time.Since(lastPrune) >= 6*time.Hour {
+			lastPrune = time.Now()
+			a.pruneFeeds()
+		}
+		if a.set.Offline {
 			continue
 		}
 		// Several at a time: a slow endpoint must not hold up the rest.

@@ -35,17 +35,29 @@ const (
 	barImageCacheLimit     = 96       // max decoded images in RAM LRU
 	barImageCacheMaxBytes  = 64 << 20 // 64 MiB max decoded pixel memory in RAM LRU
 	barImageDiskMaxFiles   = 120      // max cached files on disk
+	barImageDiskMaxBytes   = 64 << 20 // 64 MiB max cached files on disk
 	barImageDiskTTL        = 7 * 24 * time.Hour
 	barImageTimeout        = 10 * time.Second
 	barImageFailBackoff    = 30 * time.Second
-	barImageMaxConcurrent  = 4 // max simultaneous network/disk decode workers
+	barImageFailCacheLimit = 512      // cap failed-URL backoff map
+	barImageMaxConcurrent  = 4        // max simultaneous network/disk decode workers
 	barImageMaxSide        = 640
 	barImageFullMaxSide    = 1600
-	barImageSyncDataMaxLen = 24 * 1024 // larger data URLs decode asynchronously off UI thread
+	barImageSyncDataMaxLen = 4 * 1024 // larger data URLs decode asynchronously off UI thread
 	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 	barImageSlotLimit      = 48
 	barImageSlotMaxBytes   = 24 << 20 // 24 MiB max decoded pixel memory in slots
 )
+
+// normalizeImageKey turns potentially large inline data:image/ URLs into a
+// fixed-size SHA-256 digest so maps never retain hundreds of KB of base64 keys.
+func normalizeImageKey(src string) string {
+	if strings.HasPrefix(src, "data:image/") {
+		sum := sha256.Sum256([]byte(src))
+		return "data-sha256:" + hex.EncodeToString(sum[:16])
+	}
+	return src
+}
 
 type cachedBarImage struct {
 	src   ui.ImageSource
@@ -92,6 +104,7 @@ func putImageSlot(key string, src string, img ui.ImageSource) {
 	if key == "" || img == nil {
 		return
 	}
+	src = normalizeImageKey(src)
 	imageSlotMu.Lock()
 	defer imageSlotMu.Unlock()
 	bytes := estimateImageBytes(img)
@@ -169,6 +182,31 @@ var (
 	}
 )
 
+func recordImageFailLocked(key string, now time.Time) {
+	if len(imgFailedAt) >= barImageFailCacheLimit {
+		for k, at := range imgFailedAt {
+			if now.Sub(at) >= barImageFailBackoff {
+				delete(imgFailedAt, k)
+			}
+		}
+		if len(imgFailedAt) >= barImageFailCacheLimit {
+			// Evict oldest entry when still at cap.
+			var oldestKey string
+			var oldestAt time.Time
+			for k, at := range imgFailedAt {
+				if oldestKey == "" || at.Before(oldestAt) {
+					oldestKey = k
+					oldestAt = at
+				}
+			}
+			if oldestKey != "" {
+				delete(imgFailedAt, oldestKey)
+			}
+		}
+	}
+	imgFailedAt[key] = now
+}
+
 // ClearImageCache resets the in-memory decoded image cache (primarily for tests).
 func ClearImageCache() {
 	imgCacheMu.Lock()
@@ -194,11 +232,12 @@ func recordImageDimensions(src string, img ui.ImageSource) (int, int) {
 	if w <= 0 || h <= 0 || src == "" {
 		return w, h
 	}
+	norm := normalizeImageKey(src)
 	imgCacheMu.Lock()
 	if len(imgDimCache) > 512 {
 		clear(imgDimCache)
 	}
-	imgDimCache[src] = [2]int{w, h}
+	imgDimCache[norm] = [2]int{w, h}
 	imgCacheMu.Unlock()
 	return w, h
 }
@@ -210,8 +249,9 @@ func lookupImageDimensions(src string, props map[string]any, opts RenderOptions)
 	if src == "" {
 		return 0, 0, false
 	}
+	norm := normalizeImageKey(src)
 	imgCacheMu.Lock()
-	if d, ok := imgDimCache[src]; ok && d[0] > 0 && d[1] > 0 {
+	if d, ok := imgDimCache[norm]; ok && d[0] > 0 && d[1] > 0 {
 		imgCacheMu.Unlock()
 		return d[0], d[1], true
 	}
@@ -335,10 +375,11 @@ func imageCacheKey(rawURL, referer string, maxSide int) string {
 }
 
 func imageCacheKeyPrefix(scope, rawURL, referer string) string {
+	norm := normalizeImageKey(rawURL)
 	if scope == "" {
-		return rawURL + "\x00" + referer + "\x00"
+		return norm + "\x00" + referer + "\x00"
 	}
-	return scope + "\x00" + rawURL + "\x00" + referer + "\x00"
+	return scope + "\x00" + norm + "\x00" + referer + "\x00"
 }
 
 func imageCacheKeyScoped(scope, rawURL, referer string, maxSide int) string {
@@ -621,34 +662,64 @@ func writeDiskCache(cacheDir, rawURL, referer string, raw []byte) {
 	}
 }
 
-func pruneDiskCache(cacheDir string) {
+// PruneDiskCache removes expired .img files and enforces both maxFiles and
+// maxBytes limits on cacheDir, deleting oldest files first.
+func PruneDiskCache(cacheDir string, maxFiles int, maxBytes int64, ttl time.Duration) {
+	if strings.TrimSpace(cacheDir) == "" {
+		return
+	}
 	entries, err := os.ReadDir(cacheDir)
-	if err != nil || len(entries) <= barImageDiskMaxFiles {
+	if err != nil {
 		return
 	}
 	type item struct {
 		path string
+		size int64
 		mod  time.Time
 	}
+	now := time.Now()
 	var items []item
+	var total int64
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".img") {
 			continue
 		}
-		if fi, err := e.Info(); err == nil {
-			items = append(items, item{
-				path: filepath.Join(cacheDir, e.Name()),
-				mod:  fi.ModTime(),
-			})
+		fi, err := e.Info()
+		if err != nil {
+			continue
 		}
+		p := filepath.Join(cacheDir, e.Name())
+		if ttl > 0 && now.Sub(fi.ModTime()) > ttl {
+			_ = os.Remove(p)
+			continue
+		}
+		items = append(items, item{
+			path: p,
+			size: fi.Size(),
+			mod:  fi.ModTime(),
+		})
+		total += fi.Size()
 	}
-	if len(items) <= barImageDiskMaxFiles {
+	if (maxFiles <= 0 || len(items) <= maxFiles) && (maxBytes <= 0 || total <= maxBytes) {
 		return
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].mod.Before(items[j].mod) })
-	for i := 0; i < len(items)-barImageDiskMaxFiles; i++ {
-		_ = os.Remove(items[i].path)
+	remaining := len(items)
+	for _, it := range items {
+		overFiles := maxFiles > 0 && remaining > maxFiles
+		overBytes := maxBytes > 0 && total > maxBytes
+		if !overFiles && !overBytes {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+			remaining--
+		}
 	}
+}
+
+func pruneDiskCache(cacheDir string) {
+	PruneDiskCache(cacheDir, barImageDiskMaxFiles, barImageDiskMaxBytes, barImageDiskTTL)
 }
 
 type httpError struct{ status int }
@@ -800,7 +871,7 @@ func requestAsyncBarImage(key string, work func(ctx context.Context) (ui.ImageSo
 			delete(imgFailedAt, key)
 			putImageCacheLocked(key, decoded)
 		} else if !errors.Is(err, errOfflineCacheMiss) && !abandoned {
-			imgFailedAt[key] = time.Now()
+			recordImageFailLocked(key, time.Now())
 		}
 		imgCacheMu.Unlock()
 
@@ -1060,7 +1131,7 @@ func renderImageWithDims(n *bar.Node, th Theme, opts RenderOptions, st renderSta
 		initialFailed = true
 	} else if isDataURL && !asyncDecode {
 		initial = decodeDataURLImageSync(srcStr, maxSide)
-		if initial == nil && hasPrevSlot && prevSlot.src == srcStr {
+		if initial == nil && hasPrevSlot && prevSlot.src == normalizeImageKey(srcStr) {
 			initial = prevSlot.img
 		}
 		if initial != nil {

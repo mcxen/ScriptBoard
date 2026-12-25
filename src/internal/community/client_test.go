@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestClientListGetPublish(t *testing.T) {
@@ -125,6 +127,57 @@ func TestGitHubRepoDetection(t *testing.T) {
 	repo, ok := cl.githubRepo()
 	if !ok || repo != "mcxen/ScriptBoard-Market" {
 		t.Fatalf("got repo=%q ok=%v", repo, ok)
+	}
+}
+
+func TestClientGetParallelRawFetch(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		switch r.URL.Path {
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo/manifest.json":
+			_, _ = w.Write([]byte(`{"id":"demo","kind":"js","name":"Demo","version":"1.2.0","file":"widget.js"}`))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo/widget.js":
+			_, _ = w.Write([]byte(`export function meta(){return {name:"Demo"};}`))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo/README.md":
+			_, _ = w.Write([]byte(`# Demo`))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo/CHANGELOG.md":
+			_, _ = w.Write([]byte(`## v1.2.0`))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo/mock.json":
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cl := New(DefaultBaseURL)
+	cl.RawBaseURL = srv.URL
+
+	start := time.Now()
+	detail, err := cl.Get(context.Background(), "demo")
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if detail.Manifest.Version != "1.2.0" || detail.Source == "" || detail.Readme != "# Demo" || detail.Changelog != "## v1.2.0" || len(detail.Mock) == 0 {
+		t.Fatalf("incomplete detail: %+v", detail)
+	}
+	if elapsed >= 210*time.Millisecond {
+		t.Fatalf("expected parallel Get (<210ms), took %v", elapsed)
+	}
+
+	hits.Store(0)
+	detail2, err := cl.GetForInstall(context.Background(), "demo")
+	if err != nil {
+		t.Fatalf("GetForInstall: %v", err)
+	}
+	if detail2.Source == "" {
+		t.Fatalf("GetForInstall missing source")
+	}
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("GetForInstall made %d HTTP requests, want 2", got)
 	}
 }
 
