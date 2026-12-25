@@ -47,6 +47,24 @@ type Theme struct {
 	CyanSurface     mygostyle.Color
 	Border          mygostyle.Color
 	BorderStrong    mygostyle.Color
+	PastelPink           mygostyle.Color
+	PastelPinkBorder     mygostyle.Color
+	PastelPinkInk        mygostyle.Color
+	PastelCream          mygostyle.Color
+	PastelCreamBorder    mygostyle.Color
+	PastelCreamInk       mygostyle.Color
+	PastelMint           mygostyle.Color
+	PastelMintBorder     mygostyle.Color
+	PastelMintInk        mygostyle.Color
+	PastelLavender       mygostyle.Color
+	PastelLavenderBorder mygostyle.Color
+	PastelLavenderInk    mygostyle.Color
+	PastelSky            mygostyle.Color
+	PastelSkyBorder      mygostyle.Color
+	PastelSkyInk         mygostyle.Color
+	PastelSand           mygostyle.Color
+	PastelSandBorder     mygostyle.Color
+	PastelSandInk        mygostyle.Color
 }
 
 // ThemeFor constructs the default light or dark Paper & Ink Theme.
@@ -54,31 +72,49 @@ type Theme struct {
 func ThemeFor(dark, vibrancy bool) Theme {
 	if dark {
 		th := Theme{
-			Dark:            true,
-			Vibrancy:        vibrancy,
-			Surface:         mygostyle.Hex("#1C1C1F"),
-			SurfaceCard:     mygostyle.RGBA(255, 255, 255, 0.055),
-			SurfaceElevated: mygostyle.RGBA(255, 255, 255, 0.10),
-			SurfaceSubtle:   mygostyle.RGBA(255, 255, 255, 0.042),
-			SurfaceHover:    mygostyle.Hex("#27272B"),
-			SurfacePressed:  mygostyle.Hex("#323238"),
-			Text:            mygostyle.Hex("#F0EFEA"),
-			TextMuted:       mygostyle.Hex("#9D9A93"),
-			TextFaint:       mygostyle.Hex("#6E6B65"),
-			Accent:          mygostyle.Hex("#3F76AD"),
-			AccentSurface:   mygostyle.RGBA(63, 118, 173, 0.17),
-			Success:         mygostyle.Hex("#4AA884"),
-			SuccessSurface:  mygostyle.RGBA(74, 168, 132, 0.17),
-			Warning:         mygostyle.Hex("#D99B43"),
-			WarningSurface:  mygostyle.RGBA(217, 155, 67, 0.17),
-			Danger:          mygostyle.Hex("#DC6B6B"),
-			DangerSurface:   mygostyle.RGBA(220, 107, 107, 0.17),
-			Purple:          mygostyle.Hex("#8B8EC4"),
-			PurpleSurface:   mygostyle.RGBA(139, 142, 196, 0.17),
-			Cyan:            mygostyle.Hex("#5EA3AA"),
-			CyanSurface:     mygostyle.RGBA(94, 163, 170, 0.17),
-			Border:          mygostyle.RGBA(255, 255, 255, 0.085),
-			BorderStrong:    mygostyle.RGBA(255, 255, 255, 0.16),
+			Dark:                 true,
+			Vibrancy:             vibrancy,
+			Surface:              mygostyle.Hex("#1C1C1F"),
+			SurfaceCard:          mygostyle.RGBA(255, 255, 255, 0.055),
+			SurfaceElevated:      mygostyle.RGBA(255, 255, 255, 0.10),
+			SurfaceSubtle:        mygostyle.RGBA(255, 255, 255, 0.042),
+			SurfaceHover:         mygostyle.Hex("#27272B"),
+			SurfacePressed:       mygostyle.Hex("#323238"),
+			Text:                 mygostyle.Hex("#F0EFEA"),
+			TextMuted:            mygostyle.Hex("#9D9A93"),
+			TextFaint:            mygostyle.Hex("#6E6B65"),
+			Accent:               mygostyle.Hex("#3F76AD"),
+			AccentSurface:        mygostyle.RGBA(63, 118, 173, 0.17),
+			Success:              mygostyle.Hex("#4AA884"),
+			SuccessSurface:       mygostyle.RGBA(74, 168, 132, 0.17),
+			Warning:              mygostyle.Hex("#D99B43"),
+			WarningSurface:       mygostyle.RGBA(217, 155, 67, 0.17),
+			Danger:               mygostyle.Hex("#DC6B6B"),
+			DangerSurface:        mygostyle.RGBA(220, 107, 107, 0.17),
+			Purple:               mygostyle.Hex("#8B8EC4"),
+			PurpleSurface:        mygostyle.RGBA(139, 142, 196, 0.17),
+			Cyan:                 mygostyle.Hex("#5EA3AA"),
+			CyanSurface:          mygostyle.RGBA(94, 163, 170, 0.17),
+			Border:               mygostyle.RGBA(255, 255, 255, 0.085),
+			BorderStrong:         mygostyle.RGBA(255, 255, 255, 0.16),
+			PastelPink:           mygostyle.Hex("#2F1E25"),
+			PastelPinkBorder:     mygostyle.Hex("#4A2E3A"),
+			PastelPinkInk:        mygostyle.Hex("#F48FB1"),
+			PastelCream:          mygostyle.Hex("#2E2718"),
+			PastelCreamBorder:    mygostyle.Hex("#4A3E24"),
+			PastelCreamInk:       mygostyle.Hex("#F5C443"),
+			PastelMint:           mygostyle.Hex("#192C24"),
+			PastelMintBorder:     mygostyle.Hex("#28473A"),
+			PastelMintInk:        mygostyle.Hex("#4ADE80"),
+			PastelLavender:       mygostyle.Hex("#241F33"),
+			PastelLavenderBorder: mygostyle.Hex("#3B3254"),
+			PastelLavenderInk:    mygostyle.Hex("#A78BFA"),
+			PastelSky:            mygostyle.Hex("#192634"),
+			PastelSkyBorder:      mygostyle.Hex("#294158"),
+			PastelSkyInk:         mygostyle.Hex("#4DA8FF"),
+			PastelSand:           mygostyle.Hex("#22242A"),
+			PastelSandBorder:     mygostyle.Hex("#31343D"),
+			PastelSandInk:        mygostyle.Hex("#94A3B8"),
 		}
 		if vibrancy {
 			th.SurfaceCard = mygostyle.RGBA(255, 255, 255, 0.05)
@@ -90,31 +126,49 @@ func ThemeFor(dark, vibrancy bool) Theme {
 		return th
 	}
 	th := Theme{
-		Dark:            false,
-		Vibrancy:        vibrancy,
-		Surface:         mygostyle.Hex("#FFFFFF"),
-		SurfaceCard:     mygostyle.RGBA(28, 25, 23, 0.032),
-		SurfaceElevated: mygostyle.Hex("#FFFFFF"),
-		SurfaceSubtle:   mygostyle.RGBA(28, 25, 23, 0.048),
-		SurfaceHover:    mygostyle.Hex("#ECEAE4"),
-		SurfacePressed:  mygostyle.Hex("#E0DDD5"),
-		Text:            mygostyle.Hex("#181715"),
-		TextMuted:       mygostyle.Hex("#625F59"),
-		TextFaint:       mygostyle.Hex("#8F8B82"),
-		Accent:          mygostyle.Hex("#23537A"),
-		AccentSurface:   mygostyle.RGBA(35, 83, 122, 0.11),
-		Success:         mygostyle.Hex("#1F7A5A"),
-		SuccessSurface:  mygostyle.RGBA(31, 122, 90, 0.12),
-		Warning:         mygostyle.Hex("#B46914"),
-		WarningSurface:  mygostyle.RGBA(180, 105, 20, 0.12),
-		Danger:          mygostyle.Hex("#C53D3D"),
-		DangerSurface:   mygostyle.RGBA(197, 61, 61, 0.11),
-		Purple:          mygostyle.Hex("#5B5F97"),
-		PurpleSurface:   mygostyle.RGBA(91, 95, 151, 0.11),
-		Cyan:            mygostyle.Hex("#3D7A80"),
-		CyanSurface:     mygostyle.RGBA(61, 122, 128, 0.11),
-		Border:          mygostyle.RGBA(28, 25, 23, 0.085),
-		BorderStrong:    mygostyle.RGBA(28, 25, 23, 0.16),
+		Dark:                 false,
+		Vibrancy:             vibrancy,
+		Surface:              mygostyle.Hex("#FFFFFF"),
+		SurfaceCard:          mygostyle.RGBA(28, 25, 23, 0.032),
+		SurfaceElevated:      mygostyle.Hex("#FFFFFF"),
+		SurfaceSubtle:        mygostyle.RGBA(28, 25, 23, 0.048),
+		SurfaceHover:         mygostyle.Hex("#ECEAE4"),
+		SurfacePressed:       mygostyle.Hex("#E0DDD5"),
+		Text:                 mygostyle.Hex("#181715"),
+		TextMuted:            mygostyle.Hex("#625F59"),
+		TextFaint:            mygostyle.Hex("#8F8B82"),
+		Accent:               mygostyle.Hex("#23537A"),
+		AccentSurface:        mygostyle.RGBA(35, 83, 122, 0.11),
+		Success:              mygostyle.Hex("#1F7A5A"),
+		SuccessSurface:       mygostyle.RGBA(31, 122, 90, 0.12),
+		Warning:              mygostyle.Hex("#B46914"),
+		WarningSurface:       mygostyle.RGBA(180, 105, 20, 0.12),
+		Danger:               mygostyle.Hex("#C53D3D"),
+		DangerSurface:        mygostyle.RGBA(197, 61, 61, 0.11),
+		Purple:               mygostyle.Hex("#5B5F97"),
+		PurpleSurface:        mygostyle.RGBA(91, 95, 151, 0.11),
+		Cyan:                 mygostyle.Hex("#3D7A80"),
+		CyanSurface:          mygostyle.RGBA(61, 122, 128, 0.11),
+		Border:               mygostyle.RGBA(28, 25, 23, 0.085),
+		BorderStrong:         mygostyle.RGBA(28, 25, 23, 0.16),
+		PastelPink:           mygostyle.Hex("#FDF0F4"),
+		PastelPinkBorder:     mygostyle.Hex("#F8DCE5"),
+		PastelPinkInk:        mygostyle.Hex("#EB7CA0"),
+		PastelCream:          mygostyle.Hex("#FEF9E4"),
+		PastelCreamBorder:    mygostyle.Hex("#F5E9B8"),
+		PastelCreamInk:       mygostyle.Hex("#E6B422"),
+		PastelMint:           mygostyle.Hex("#ECFAF2"),
+		PastelMintBorder:     mygostyle.Hex("#CBEFD9"),
+		PastelMintInk:        mygostyle.Hex("#34C37A"),
+		PastelLavender:       mygostyle.Hex("#F3EEFF"),
+		PastelLavenderBorder: mygostyle.Hex("#E1D6FC"),
+		PastelLavenderInk:    mygostyle.Hex("#8E72EE"),
+		PastelSky:            mygostyle.Hex("#EDF6FF"),
+		PastelSkyBorder:      mygostyle.Hex("#CDE3FB"),
+		PastelSkyInk:         mygostyle.Hex("#3B9BFF"),
+		PastelSand:           mygostyle.Hex("#F7F7F5"),
+		PastelSandBorder:     mygostyle.Hex("#E9E7E1"),
+		PastelSandInk:        mygostyle.Hex("#8B9BB2"),
 	}
 	if vibrancy {
 		th.SurfaceCard = mygostyle.RGBA(255, 255, 255, 0.56)
@@ -194,6 +248,117 @@ func (th Theme) semanticColor(s string) (mygostyle.Color, bool) {
 		return th.TextMuted, true
 	case "neutralSurface":
 		return th.SurfaceSubtle, true
+	case "pastelPink", "pastelRose":
+		return th.PastelPink, true
+	case "pastelPinkBorder", "pastelRoseBorder":
+		return th.PastelPinkBorder, true
+	case "pastelPinkInk", "pastelRoseInk":
+		return th.PastelPinkInk, true
+	case "pastelCream", "pastelAmber", "pastelYellow":
+		return th.PastelCream, true
+	case "pastelCreamBorder", "pastelAmberBorder", "pastelYellowBorder":
+		return th.PastelCreamBorder, true
+	case "pastelCreamInk", "pastelAmberInk", "pastelYellowInk":
+		return th.PastelCreamInk, true
+	case "pastelMint", "pastelGreen":
+		return th.PastelMint, true
+	case "pastelMintBorder", "pastelGreenBorder":
+		return th.PastelMintBorder, true
+	case "pastelMintInk", "pastelGreenInk":
+		return th.PastelMintInk, true
+	case "pastelLavender", "pastelPurple":
+		return th.PastelLavender, true
+	case "pastelLavenderBorder", "pastelPurpleBorder":
+		return th.PastelLavenderBorder, true
+	case "pastelLavenderInk", "pastelPurpleInk":
+		return th.PastelLavenderInk, true
+	case "pastelSky", "pastelBlue":
+		return th.PastelSky, true
+	case "pastelSkyBorder", "pastelBlueBorder":
+		return th.PastelSkyBorder, true
+	case "pastelSkyInk", "pastelBlueInk":
+		return th.PastelSkyInk, true
+	case "pastelSand", "pastelNeutral":
+		return th.PastelSand, true
+	case "pastelSandBorder", "pastelNeutralBorder":
+		return th.PastelSandBorder, true
+	case "pastelSandInk", "pastelNeutralInk":
+		return th.PastelSandInk, true
+	case "vividBlueFrom":
+		if th.Dark {
+			return mygostyle.Hex("#2373C2"), true
+		}
+		return mygostyle.Hex("#4CB3FF"), true
+	case "vividBlueTo":
+		if th.Dark {
+			return mygostyle.Hex("#184F8D"), true
+		}
+		return mygostyle.Hex("#2B8CF6"), true
+	case "vividBlueBorder":
+		if th.Dark {
+			return mygostyle.Hex("#3489DC"), true
+		}
+		return mygostyle.Hex("#3CA3FA"), true
+	case "vividGreenFrom":
+		if th.Dark {
+			return mygostyle.Hex("#2C8E4B"), true
+		}
+		return mygostyle.Hex("#5CD058"), true
+	case "vividGreenTo":
+		if th.Dark {
+			return mygostyle.Hex("#1D6636"), true
+		}
+		return mygostyle.Hex("#39B54A"), true
+	case "vividGreenBorder":
+		if th.Dark {
+			return mygostyle.Hex("#3FA660"), true
+		}
+		return mygostyle.Hex("#4CC454"), true
+	case "vividAmberFrom":
+		if th.Dark {
+			return mygostyle.Hex("#B8791F"), true
+		}
+		return mygostyle.Hex("#FFB84D"), true
+	case "vividAmberTo":
+		if th.Dark {
+			return mygostyle.Hex("#8B5312"), true
+		}
+		return mygostyle.Hex("#F08A24"), true
+	case "vividAmberBorder":
+		if th.Dark {
+			return mygostyle.Hex("#D49438"), true
+		}
+		return mygostyle.Hex("#F5A033"), true
+	case "vividRoseFrom":
+		if th.Dark {
+			return mygostyle.Hex("#B34268"), true
+		}
+		return mygostyle.Hex("#FF7597"), true
+	case "vividRoseTo":
+		if th.Dark {
+			return mygostyle.Hex("#872B4B"), true
+		}
+		return mygostyle.Hex("#E84B78"), true
+	case "vividRoseBorder":
+		if th.Dark {
+			return mygostyle.Hex("#CC587F"), true
+		}
+		return mygostyle.Hex("#F26087"), true
+	case "vividPurpleFrom":
+		if th.Dark {
+			return mygostyle.Hex("#644EB3"), true
+		}
+		return mygostyle.Hex("#9B82FF"), true
+	case "vividPurpleTo":
+		if th.Dark {
+			return mygostyle.Hex("#463487"), true
+		}
+		return mygostyle.Hex("#7356E8"), true
+	case "vividPurpleBorder":
+		if th.Dark {
+			return mygostyle.Hex("#7D66CC"), true
+		}
+		return mygostyle.Hex("#876BF2"), true
 	case "transparent":
 		return mygostyle.Color{}, true
 	}
@@ -964,6 +1129,19 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 		options := kubai.Options{Size: size, Color: col, Variant: asPropStr(props["variant"]), Animation: asPropStr(props["animation"]), Active: propBool(props, "active", false), Label: asPropStr(props["label"])}
 		if element := kubai.View(name, options); element.Valid() {
+			var kAttrs []mygostyle.Attr
+			if op, ok := PropFloat(props, "opacity"); ok {
+				kAttrs = append(kAttrs, mygostyle.Opacity(op))
+			}
+			if rot, ok := PropFloat(props, "rotate"); ok && rot != 0 {
+				kAttrs = append(kAttrs, mygostyle.Rotate(rot))
+			}
+			if sc, ok := PropFloat(props, "scale"); ok && sc > 0 {
+				kAttrs = append(kAttrs, mygostyle.Scale(sc))
+			}
+			if len(kAttrs) > 0 {
+				element = element.Style(kAttrs...)
+			}
 			applySizeProps(element, props)
 			return
 		}
@@ -975,6 +1153,12 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		return
 	}
 	attrs := []mygostyle.Attr{mygostyle.FontSize(size), mygostyle.TextColor(col)}
+	if op, ok := PropFloat(props, "opacity"); ok {
+		attrs = append(attrs, mygostyle.Opacity(op))
+	}
+	if sc, ok := PropFloat(props, "scale"); ok && sc > 0 {
+		attrs = append(attrs, mygostyle.Scale(sc))
+	}
 	if kf, ok := props["keyframes"].(map[string]any); ok {
 		durMs := float32(900)
 		if d, ok := PropFloat(kf, "duration"); ok && d > 0 {
@@ -993,6 +1177,8 @@ func renderIcon(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			{At: time.Duration(durMs) * time.Millisecond, Value: 360},
 		}, ui.KeyframeOptions{Repeat: rep})
 		attrs = append(attrs, mygostyle.Rotate(deg.Get))
+	} else if rot, ok := PropFloat(props, "rotate"); ok && rot != 0 {
+		attrs = append(attrs, mygostyle.Rotate(rot))
 	}
 	el := ui.Icon(svg).Style(attrs...)
 	if ct := parseContentTransition(props["contentTransition"]); ct != nil {
@@ -2100,6 +2286,12 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 	}
 	if op, ok := PropFloat(props, "opacity"); ok {
 		attrs = append(attrs, mygostyle.Opacity(op))
+	}
+	if rot, ok := PropFloat(props, "rotate"); ok && rot != 0 {
+		attrs = append(attrs, mygostyle.Rotate(rot))
+	}
+	if sc, ok := PropFloat(props, "scale"); ok && sc > 0 {
+		attrs = append(attrs, mygostyle.Scale(sc))
 	}
 	if propBool(props, "absolute", false) {
 		attrs = append(attrs, mygostyle.Position(mygostyle.Absolute))

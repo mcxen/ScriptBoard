@@ -666,11 +666,237 @@ const barUIKitJS = `(function () {
     );
   }
 
-  function statGrid(items, cols, opts) {
-    items = Array.isArray(items) ? items : [];
-    cols = cols && cols > 0 ? cols : 2;
+  var TILE_PRESETS = {
+    pink:          { bg: "pastelPink",     border: "pastelPinkBorder",     wm: "pastelPinkInk",     vivid: false },
+    rose:          { bg: "pastelPink",     border: "pastelPinkBorder",     wm: "pastelPinkInk",     vivid: false },
+    cream:         { bg: "pastelCream",    border: "pastelCreamBorder",    wm: "pastelCreamInk",    vivid: false },
+    amber:         { bg: "pastelCream",    border: "pastelCreamBorder",    wm: "pastelCreamInk",    vivid: false },
+    yellow:        { bg: "pastelCream",    border: "pastelCreamBorder",    wm: "pastelCreamInk",    vivid: false },
+    mint:          { bg: "pastelMint",     border: "pastelMintBorder",     wm: "pastelMintInk",     vivid: false },
+    green:         { bg: "pastelMint",     border: "pastelMintBorder",     wm: "pastelMintInk",     vivid: false },
+    lavender:      { bg: "pastelLavender", border: "pastelLavenderBorder", wm: "pastelLavenderInk", vivid: false },
+    purple:        { bg: "pastelLavender", border: "pastelLavenderBorder", wm: "pastelLavenderInk", vivid: false },
+    sky:           { bg: "pastelSky",      border: "pastelSkyBorder",      wm: "pastelSkyInk",      vivid: false },
+    blue:          { bg: "pastelSky",      border: "pastelSkyBorder",      wm: "pastelSkyInk",      vivid: false },
+    sand:          { bg: "pastelSand",     border: "pastelSandBorder",     wm: "pastelSandInk",     vivid: false },
+    neutral:       { bg: "pastelSand",     border: "pastelSandBorder",     wm: "pastelSandInk",     vivid: false },
+    "blue-vivid":  { gradient: { from: "vividBlueFrom",   to: "vividBlueTo",   angle: 145, oklab: true }, border: "vividBlueBorder",   wm: "#FFFFFF", vivid: true },
+    "vivid-blue":  { gradient: { from: "vividBlueFrom",   to: "vividBlueTo",   angle: 145, oklab: true }, border: "vividBlueBorder",   wm: "#FFFFFF", vivid: true },
+    "green-vivid": { gradient: { from: "vividGreenFrom",  to: "vividGreenTo",  angle: 145, oklab: true }, border: "vividGreenBorder",  wm: "#FFFFFF", vivid: true },
+    "vivid-green": { gradient: { from: "vividGreenFrom",  to: "vividGreenTo",  angle: 145, oklab: true }, border: "vividGreenBorder",  wm: "#FFFFFF", vivid: true },
+    "amber-vivid": { gradient: { from: "vividAmberFrom",  to: "vividAmberTo",  angle: 145, oklab: true }, border: "vividAmberBorder",  wm: "#FFFFFF", vivid: true },
+    "vivid-amber": { gradient: { from: "vividAmberFrom",  to: "vividAmberTo",  angle: 145, oklab: true }, border: "vividAmberBorder",  wm: "#FFFFFF", vivid: true },
+    "rose-vivid":  { gradient: { from: "vividRoseFrom",   to: "vividRoseTo",   angle: 145, oklab: true }, border: "vividRoseBorder",   wm: "#FFFFFF", vivid: true },
+    "vivid-rose":  { gradient: { from: "vividRoseFrom",   to: "vividRoseTo",   angle: 145, oklab: true }, border: "vividRoseBorder",   wm: "#FFFFFF", vivid: true },
+    "purple-vivid":{ gradient: { from: "vividPurpleFrom", to: "vividPurpleTo", angle: 145, oklab: true }, border: "vividPurpleBorder", wm: "#FFFFFF", vivid: true },
+    "vivid-purple":{ gradient: { from: "vividPurpleFrom", to: "vividPurpleTo", angle: 145, oklab: true }, border: "vividPurpleBorder", wm: "#FFFFFF", vivid: true }
+  };
+
+  function resolveTilePreset(name) {
+    if (!name) return null;
+    var key = String(name).toLowerCase().trim();
+    return TILE_PRESETS[key] || null;
+  }
+
+  function colorTile(opts) {
     opts = opts || {};
-    var bordered = !!opts.bordered;
+    var kids = [];
+    for (var i = 1; i < arguments.length; i++) {
+      var arg = arguments[i];
+      if (Array.isArray(arg)) {
+        flatten(arg, kids);
+      } else if (arg !== null && arg !== undefined && arg !== false) {
+        kids.push(arg);
+      }
+    }
+    var preset = resolveTilePreset(opts.preset || opts.style);
+    var isVivid = !!(preset && preset.vivid) || !!opts.vivid;
+    var radius = opts.radius != null ? opts.radius : 14;
+
+    var boxProps = {
+      radius: radius,
+      clip: true
+    };
+    if (opts.key != null) boxProps.key = opts.key;
+    if (opts.fillWidth) boxProps.fillWidth = true;
+    if (opts.fillHeight) boxProps.fillHeight = true;
+    if (opts.fill) boxProps.fill = true;
+    if (opts.grow != null) boxProps.grow = opts.grow;
+    if (opts.shrink != null) boxProps.shrink = opts.shrink;
+    if (opts.basis != null) boxProps.basis = opts.basis;
+    if (opts.width != null) boxProps.width = opts.width;
+    if (opts.height != null) boxProps.height = opts.height;
+    if (opts.minWidth != null) boxProps.minWidth = opts.minWidth;
+    if (opts.minHeight != null) boxProps.minHeight = opts.minHeight;
+    if (opts.maxWidth != null) boxProps.maxWidth = opts.maxWidth;
+    if (opts.maxHeight != null) boxProps.maxHeight = opts.maxHeight;
+    if (opts.shadow != null) boxProps.shadow = opts.shadow;
+    if (opts.tooltip) boxProps.tooltip = String(opts.tooltip);
+    if (opts.onClick) boxProps.onClick = opts.onClick;
+    if (opts.hover) boxProps.hover = opts.hover;
+    if (opts.pressed) boxProps.pressed = opts.pressed;
+    if (opts.rawColor) boxProps.rawColor = true;
+    if (opts.adaptColors === false) boxProps.adaptColors = false;
+
+    if (opts.gradient) {
+      boxProps.gradient = opts.gradient;
+    } else if (opts.background) {
+      boxProps.background = opts.background;
+    } else if (preset && preset.gradient) {
+      boxProps.gradient = preset.gradient;
+    } else if (preset && preset.bg) {
+      boxProps.background = preset.bg;
+    } else {
+      boxProps.background = "pastelSand";
+    }
+
+    var bordered = opts.bordered !== false;
+    var borderCol = opts.borderColor || (preset && preset.border) || (bordered ? "border" : "");
+    if (bordered && borderCol) {
+      boxProps.borderWidth = opts.borderWidth != null ? opts.borderWidth : 1;
+      boxProps.borderColor = borderCol;
+    } else if (opts.borderWidth != null && opts.borderWidth > 0) {
+      boxProps.borderWidth = opts.borderWidth;
+      if (borderCol) boxProps.borderColor = borderCol;
+    }
+
+    var wmNode = null;
+    if (opts.watermarkSvg || opts.watermarkIcon) {
+      var wmSize = opts.watermarkSize != null ? opts.watermarkSize : 54;
+      var wmColor = opts.watermarkColor || (preset && preset.wm) || (isVivid ? "#FFFFFF" : "accent");
+      var wmOpacity = opts.watermarkOpacity != null ? opts.watermarkOpacity : (isVivid ? 0.20 : 0.20);
+      var wmBoxProps = {
+        absolute: true,
+        opacity: wmOpacity
+      };
+      if (opts.watermarkTop != null) wmBoxProps.top = opts.watermarkTop;
+      if (opts.watermarkLeft != null) wmBoxProps.left = opts.watermarkLeft;
+      if (opts.watermarkTop == null && opts.watermarkBottom == null) {
+        wmBoxProps.bottom = -8;
+      } else if (opts.watermarkBottom != null) {
+        wmBoxProps.bottom = opts.watermarkBottom;
+      }
+      if (opts.watermarkLeft == null && opts.watermarkRight == null) {
+        wmBoxProps.right = -6;
+      } else if (opts.watermarkRight != null) {
+        wmBoxProps.right = opts.watermarkRight;
+      }
+      if (opts.watermarkRotate != null && opts.watermarkRotate !== 0) {
+        wmBoxProps.rotate = opts.watermarkRotate;
+      }
+      var wmIconProps = {
+        size: wmSize,
+        width: wmSize,
+        height: wmSize,
+        textColor: wmColor,
+        rawColor: true
+      };
+      if (opts.watermarkSvg) {
+        wmIconProps.svg = String(opts.watermarkSvg);
+      } else {
+        wmIconProps.name = String(opts.watermarkIcon);
+      }
+      wmNode = h("Box", wmBoxProps, h("Icon", wmIconProps));
+    }
+
+    var pad = opts.padding != null ? opts.padding : [10, 12];
+    var isHoriz = opts.layout === "horizontal" || opts.direction === "horizontal";
+
+    if (kids.length > 0) {
+      var innerType = isHoriz ? "Row" : "Column";
+      var innerProps = {
+        fillWidth: true,
+        padding: pad,
+        gap: opts.gap != null ? opts.gap : (isHoriz ? 10 : 4)
+      };
+      if (opts.alignItems) innerProps.alignItems = opts.alignItems;
+      if (opts.justify) innerProps.justify = opts.justify;
+      return h("Box", boxProps, wmNode, h(innerType, innerProps, kids));
+    }
+
+    var fg = opts.textColor || (isVivid ? "#FFFFFF" : "text");
+    var subFg = opts.subColor || (isVivid ? "rgba(255,255,255,0.84)" : "textMuted");
+    var kickerFg = opts.kickerColor || (isVivid ? "rgba(255,255,255,0.88)" : "textMuted");
+    var valSize = opts.valueSize || opts.fontSize || 19;
+    var rawText = isVivid || !!opts.rawColor;
+
+    var headNode = null;
+    if (opts.kicker || opts.dot || opts.icon || opts.badge) {
+      headNode = h("Row", { fillWidth: true, alignItems: "center", gap: 5 },
+        opts.dot ? dot(opts.dot, !!opts.pulse, 6) : null,
+        opts.icon ? h("Icon", { name: opts.icon, fontSize: 12, width: 12, height: 12, shrink: 0, textColor: kickerFg, rawColor: rawText }) : null,
+        opts.kicker ? h("Text", { fontSize: 11.5, fontWeight: 600, textColor: kickerFg, singleLine: true, grow: 1, shrink: 1, rawColor: rawText }, String(opts.kicker)) : null,
+        opts.badge ? badge(opts.badge, opts.badgeTone || "accent") : null
+      );
+    }
+
+    var valNode = (opts.value !== undefined && opts.value !== null)
+      ? h("Row", { alignItems: "end", gap: 3 },
+          h("Text", {
+            fontSize: valSize,
+            fontWeight: 700,
+            letterSpacing: valSize >= 24 ? -0.8 : -0.4,
+            fontFeatures: "tnum",
+            font: opts.mono ? "mono" : undefined,
+            textColor: opts.tone || fg,
+            singleLine: true,
+            rawColor: rawText
+          }, String(opts.value)),
+          opts.unit ? h("Text", {
+            fontSize: 11,
+            fontWeight: 600,
+            padding: [0, 0, 2, 0],
+            textColor: subFg,
+            singleLine: true,
+            rawColor: rawText
+          }, String(opts.unit)) : null
+        )
+      : null;
+
+    var labelNode = opts.label
+      ? h("Text", { fontSize: 11.5, fontWeight: 600, textColor: fg, singleLine: true, rawColor: rawText }, String(opts.label))
+      : null;
+    var subNode = opts.sub
+      ? h("Text", { fontSize: 10.5, textColor: subFg, singleLine: true, rawColor: rawText }, String(opts.sub))
+      : null;
+
+    if (isHoriz) {
+      return h("Box", boxProps,
+        wmNode,
+        h("Row", { fillWidth: true, padding: pad, alignItems: "center", gap: opts.gap != null ? opts.gap : 10 },
+          valNode,
+          h("Column", { grow: 1, shrink: 1, minWidth: 0, gap: 2 },
+            headNode,
+            labelNode,
+            subNode
+          )
+        )
+      );
+    }
+
+    return h("Box", boxProps,
+      wmNode,
+      h("Column", { fillWidth: true, padding: pad, gap: opts.gap != null ? opts.gap : 2 },
+        headNode,
+        valNode,
+        labelNode,
+        subNode
+      )
+    );
+  }
+
+  function tileGrid(items, colsOrOpts, opts) {
+    items = Array.isArray(items) ? items : [];
+    var cols = 2;
+    var cfg = opts || {};
+    if (typeof colsOrOpts === "number" && colsOrOpts > 0) {
+      cols = colsOrOpts;
+    } else if (colsOrOpts && typeof colsOrOpts === "object") {
+      cfg = colsOrOpts;
+      if (cfg.cols > 0) cols = cfg.cols;
+      else if (cfg.columns > 0) cols = cfg.columns;
+    }
+    var gap = cfg.gap != null ? cfg.gap : 8;
     var rows = [];
     for (var i = 0; i < items.length; i += cols) {
       var cells = [];
@@ -678,6 +904,48 @@ const barUIKitJS = `(function () {
         var it = items[i + c];
         if (!it) {
           cells.push(h("Box", { grow: 1, shrink: 1, basis: 0, minWidth: 0 }));
+          continue;
+        }
+        var merged = Object.assign({
+          grow: 1,
+          shrink: 1,
+          basis: 0,
+          minWidth: 0
+        }, cfg.tileProps || {}, it);
+        if (cfg.radius != null && it.radius == null) merged.radius = cfg.radius;
+        if (cfg.layout && !it.layout) merged.layout = cfg.layout;
+        cells.push(colorTile(merged));
+      }
+      rows.push(h("Row", { fillWidth: true, gap: gap, alignItems: "stretch" }, cells));
+    }
+    return h("Column", { fillWidth: true, gap: gap }, rows);
+  }
+
+  function statGrid(items, cols, opts) {
+    items = Array.isArray(items) ? items : [];
+    cols = cols && cols > 0 ? cols : 2;
+    opts = opts || {};
+    var bordered = !!opts.bordered;
+    var gap = opts.gap != null ? opts.gap : 8;
+    var rows = [];
+    for (var i = 0; i < items.length; i += cols) {
+      var cells = [];
+      for (var c = 0; c < cols; c++) {
+        var it = items[i + c];
+        if (!it) {
+          cells.push(h("Box", { grow: 1, shrink: 1, basis: 0, minWidth: 0 }));
+          continue;
+        }
+        var hasCustomTile = !!(it.preset || it.background || it.gradient || it.watermarkIcon || it.watermarkSvg || opts.preset);
+        if (hasCustomTile) {
+          var tileOpts = Object.assign({
+            grow: 1,
+            shrink: 1,
+            basis: 0,
+            minWidth: 0,
+            radius: opts.radius != null ? opts.radius : 14
+          }, opts.preset ? { preset: opts.preset } : {}, it);
+          cells.push(colorTile(tileOpts));
           continue;
         }
         var head = h("Row", { fillWidth: true, alignItems: "center", gap: 5 },
@@ -702,7 +970,7 @@ const barUIKitJS = `(function () {
           basis: 0,
           minWidth: 0,
           background: bordered ? "surfaceCard" : "surfaceSubtle",
-          radius: bordered ? 11 : 10,
+          radius: opts.radius != null ? opts.radius : (bordered ? 11 : 10),
           padding: [9, 10],
           gap: 3
         };
@@ -710,15 +978,18 @@ const barUIKitJS = `(function () {
           cellProps.borderWidth = 1;
           cellProps.borderColor = "border";
         }
+        if (it.onClick) {
+          cellProps.onClick = it.onClick;
+        }
         cells.push(h("Column", cellProps,
           head,
           valRow,
           it.sub ? h("Text", { fontSize: 10, textColor: "textMuted", singleLine: true }, String(it.sub)) : null
         ));
       }
-      rows.push(h("Row", { fillWidth: true, gap: 8, alignItems: "stretch" }, cells));
+      rows.push(h("Row", { fillWidth: true, gap: gap, alignItems: "stretch" }, cells));
     }
-    return h("Column", { fillWidth: true, gap: 8 }, rows);
+    return h("Column", { fillWidth: true, gap: gap }, rows);
   }
 
   function kv(label, value, opts) {
@@ -1394,6 +1665,9 @@ const barUIKitJS = `(function () {
     staleError: staleError,
     iconButton: iconButton,
     metric: metric,
+    colorTile: colorTile,
+    tile: colorTile,
+    tileGrid: tileGrid,
     statGrid: statGrid,
     kv: kv,
     badge: badge,

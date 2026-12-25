@@ -200,7 +200,8 @@ Images crossfade by default (220 ms) whenever their §src§ changes. Tune or dis
 - §$ui.card(props, ...children)§ — container defaulting to §background: "surfaceCard"§, 1px hairline §"border"§, §radius: 12§, §padding: 12§, §gap: 8§ (use sparingly on glass).
 - §$ui.section(title, ...children)§ — muted 11px tracked section header + content column.
 - §$ui.metric({ label, value, unit, delta, deltaTone, tone, mono, fontSize, fontWeight, down, sub })§ — tabular-numerals (§tnum§) KPI display with §contentTransition: { numeric: true }§ (auto-light 300 weight at §fontSize >= 36§).
-- §$ui.statGrid(items, cols = 2, { bordered })§ — frameless §surfaceSubtle§ multi-column Bento grid (pass §{ bordered: true }§ to restore card borders); each item supports §{ label, value, unit, sub, tone, dot, pulse, icon, mono }§.
+- §$ui.colorTile(opts, ...children)§ (alias §$ui.tile§) & §$ui.tileGrid(items, cols = 2, opts)§ — rounded pastel or vibrant-gradient Bento card with optional clipped bottom-right watermark icon/SVG. Built-in Light/Dark adaptive §preset§ values: pastels (§"pink"§, §"cream"§, §"mint"§, §"lavender"§, §"sky"§, §"sand"§) and vivid gradients (§"blue-vivid"§, §"green-vivid"§, §"amber-vivid"§, §"rose-vivid"§, §"purple-vivid"§). Supports §watermarkIcon§ / §watermarkSvg§, §watermarkSize§, §watermarkOpacity§, §watermarkRotate§, §layout: "vertical" | "horizontal"§, §radius§, §onClick§, or custom §children§.
+- §$ui.statGrid(items, cols = 2, { bordered, preset, radius, gap })§ — frameless §surfaceSubtle§ multi-column Bento grid (or colorful watermarked tiles when items pass §preset§ / §background§ / §gradient§ / §watermarkIcon§ / §watermarkSvg§); each item supports §{ label, value, unit, sub, tone, dot, pulse, icon, mono, onClick }§.
 - §$ui.kv(label, value, { valueColor, badge, badgeTone, mono })§ — aligned key-value row with §tnum§ right value.
 - §$ui.badge(text, tone, props)§ (supports §dot: true, dotAnimation: "pulse"|"ripple"|"dots"|"wave"|"orbit"|"blink"|"matrix"§) & §$ui.dot(color, pulseOrAnimOrOpts, size)§ & §$ui.dotAnim({ color, animation, count, size, speed })§
 - §$ui.commandDot(resolvedField, opts?)§, §$ui.commandValue(resolvedField, opts?)§ & §$ui.commandFieldStrip(resolvedCmd, opts?)§ — generic host-styled return value & dot animation renderers driven by §$metrix.command.resolve(id, record?)§
@@ -263,12 +264,13 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 - **Surfaces**: §surface§, §surfaceCard§ (soft card on top of surface/glass), §surfaceElevated§ (raised active pill/card), §surfaceSubtle§, §surfaceHover§, §surfacePressed§
 - **Text**: §text§, §textMuted§, §textFaint§
 - **Semantic Accents & Soft Surfaces**: §accent§ / §accentSurface§, §success§ / §successSurface§, §warning§ / §warningSurface§, §danger§ / §dangerSurface§, §purple§ / §purpleSurface§, §cyan§ / §cyanSurface§, §neutral§ / §neutralSurface§
+- **Pastel Bento Blocks (Auto Light/Dark)**: §pastelPink§, §pastelCream§, §pastelMint§, §pastelLavender§, §pastelSky§, §pastelSand§ (each with matching §*Border§ and §*Ink§ watermark tokens); vivid gradient stop pairs: §vividBlueFrom/To/Border§, §vividGreenFrom/To/Border§, §vividAmberFrom/To/Border§, §vividRoseFrom/To/Border§, §vividPurpleFrom/To/Border§.
 - **Borders**: §border§, §borderStrong§, §transparent§
 - Custom CSS colors also supported: §#RGB§, §#RGBA§, §#RRGGBB§, §#RRGGBBAA§, §rgb(r,g,b)§, §rgba(r,g,b,a)§.
 
 ### Rich Styling Props
 - **Typography (§Text§)**: §fontSize§, §fontWeight§, §letterSpacing§, §font: "mono" | "sans"§, §fontFeatures: "tnum"§ (use §tnum§ for all numbers/timers/percentages!), §contentTransition: { numeric: true, down?: bool, morph?: bool }§, §textColor§, §textAlign§, §textShadow: { x, y, blur, color }§, §padding§, §singleLine§, §wrap§, §opacity§.
-- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ + §stableSize§ (fixed menu footprint; overflow scrolls), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§, §wrap§, §clip§, §opacity§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§.
+- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ + §stableSize§ (fixed menu footprint; overflow scrolls), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§ (scalar or §[tl,tr,br,bl]§), §wrap§, §clip§, §opacity§, §rotate§ (degrees), §scale§, §absolute§ + §top/right/bottom/left§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§.
 
 ---
 
@@ -276,7 +278,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 
 - **Layout**: §Column§, §Row§, §Box§, §Scroll§, §Spacer§, §Divider§.
 - **Text & Media**:
-  - §Text§, §Icon§ (§name§ from §icon_catalog§ or inline §svg§, optional spin §keyframes§), §Image§ (§src: "https://..."§ or §"data:image/png;base64,..."§, optional §referer§ / §headers§, §width§, §height§, §radius§, §fit: "contain" | "cover"§, async cached with disk+RAM LRU).
+  - §Text§, §Icon§ (§name§ from §icon_catalog§ or inline §svg§, optional §opacity§, static §rotate§/§scale§, or spin §keyframes§), §Image§ (§src: "https://..."§ or §"data:image/png;base64,..."§, optional §referer§ / §headers§, §width§, §height§, §radius§, §fit: "contain" | "cover"§, async cached with disk+RAM LRU).
   - For native motion use §h("Icon",{name:"kubai:camera",size:20,variant:"line",color:"textMuted",animation:"hover"})§. Modes: hover (default), loop (busy status only), none. Styles: line, duotone, color, soft. Search with §icon_catalog({library:"kubai",query:"camera"})§, preview with §kubai_preview({icon:"kubai:camera"})§. Button.icon and ListRow.icon accept qualified names.
 - **Status & Visualization**:
   - §Badge§: §tone§ (§"accent"§|§"success"§|§"warning"§|§"danger"§|§"purple"§|§"cyan"§|§"neutral"§) auto-selects matched soft background + high-contrast text, §dot: true§, §dotAnimation§, §pulse§, optional §background§/§textColor§.
