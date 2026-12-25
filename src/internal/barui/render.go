@@ -278,11 +278,12 @@ func (th Theme) toneColors(tone string) (fg, surface mygostyle.Color) {
 }
 
 type renderState struct {
-	pal       colortheme.Palette
-	rawColor  bool
-	scrollSeq *int
-	imgSeq    *int
-	chartSeq  *int
+	pal        colortheme.Palette
+	rawColor   bool
+	scrollSeq  *int
+	imgSeq     *int
+	chartSeq   *int
+	gallerySeq *int
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -329,24 +330,43 @@ func barUITheme(th Theme) *ui.Theme {
 	return &out
 }
 
+// GalleryState persists a Gallery node's active slide index and lightbox open
+// flag across component re-renders (e.g. background image loading updates).
+type GalleryState struct {
+	Index        *ui.Signal[int]
+	LightboxOpen *ui.Signal[bool]
+	LastPropSel  int
+	HasPropSel   bool
+	LastFirstSrc string
+}
+
+// NewGalleryState creates a GalleryState initialized to index 0, lightbox closed.
+func NewGalleryState() *GalleryState {
+	return &GalleryState{
+		Index:        ui.NewSignal(0),
+		LightboxOpen: ui.NewSignal(false),
+	}
+}
+
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
-	Width          float32
-	OnPanelHeight  func(int)
-	Frameless      bool
-	SkipBackdrop   bool
-	KeyPrefix      string
-	Material       string
-	PanelOpacity   *float64
-	BackgroundTint string
-	BlurRadius     *float64
-	LoadingText    string
-	IconLookup    func(name string) *ui.SVG
-	OnAction      func(actionID string)
-	OnActionArg   func(actionID string, arg any)
-	FieldFocus    *FieldFocus
-	ScrollState   func(key string) *ui.ScrollState
-	ChartState    func(key string) *ChartState
+	Width               float32
+	OnPanelHeight       func(int)
+	Frameless           bool
+	SkipBackdrop        bool
+	KeyPrefix           string
+	Material            string
+	PanelOpacity        *float64
+	BackgroundTint      string
+	BlurRadius          *float64
+	LoadingText         string
+	IconLookup          func(name string) *ui.SVG
+	OnAction            func(actionID string)
+	OnActionArg         func(actionID string, arg any)
+	FieldFocus          *FieldFocus
+	ScrollState         func(key string) *ui.ScrollState
+	ChartState          func(key string) *ChartState
+	GalleryState        func(key string) *GalleryState
 	Lang                string
 	ImageClient         *http.Client
 	ImageCacheDir       string
@@ -470,7 +490,7 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 	if !opts.SkipBackdrop {
 		cardEl = backdrop.Apply(cardEl)
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
 	return cardEl.Children(func() {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
@@ -529,7 +549,7 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 	if n == nil {
 		return
 	}
-	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int)}
+	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int)}
 	if c != nil && c.Theme().Dark != th.Dark {
 		ui.Themed(barUITheme(th)).Children(func() {
 			renderNodeWith(n, th, opts, st)

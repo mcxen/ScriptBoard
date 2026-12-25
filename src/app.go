@@ -284,6 +284,7 @@ type app struct {
 	inputDrafts           map[string]*inputDraft
 	barFieldFocus         map[string]*barui.FieldFocus
 	barChartStates        map[string]*barui.ChartState
+	barGalleryStates      map[string]*barui.GalleryState
 	barSplitStates        map[string]*ui.Signal[float32]
 	barViewStates         map[string]*ui.Signal[string]
 	barSelectionStates    map[string]*ui.Signal[string]

@@ -2,12 +2,16 @@ package main
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
 )
 
 const (
@@ -35,6 +39,33 @@ func (a *app) openTrayDetail(id string) {
 	a.openDetailWindow(id)
 }
 
+func (a *app) detailWindowDimensions(sc store.Script) (int, int) {
+	winW, winH := detailWindowWidth, detailWindowHeight
+	if sc.IsBar() {
+		sp, spErr := a.barSpecOf(sc)
+		var snap bar.Snapshot
+		if inst := a.barInsts[sc.ID]; inst != nil {
+			snap = inst.Snapshot()
+		} else if inst, _, err := a.ensureBarInstance(sc); err == nil && inst != nil {
+			snap = inst.Snapshot()
+		}
+		if spErr == nil {
+			ds := barui.DetailSizing(snap, sp)
+			if ds.Width > 0 {
+				winW = int(math.Ceil(float64(ds.Width)))
+			}
+			if ds.Height > 0 {
+				winH = int(math.Ceil(float64(ds.Height)))
+			}
+			return winW, winH
+		}
+	}
+	if _, _, layout := a.barDetailInfo(sc); layout == "split" || layout == "full" {
+		winW, winH = 980, 680
+	}
+	return winW, winH
+}
+
 func (a *app) openDetailWindow(id string) {
 	if a.detailWins == nil {
 		a.detailWins = map[string]*mygo.Window{}
@@ -51,10 +82,7 @@ func (a *app) openDetailWindow(id string) {
 	if !ok {
 		return
 	}
-	winW, winH := detailWindowWidth, detailWindowHeight
-	if _, _, layout := a.barDetailInfo(sc); layout == "split" || layout == "full" {
-		winW, winH = 980, 680
-	}
+	winW, winH := a.detailWindowDimensions(sc)
 	w := mygo.NewWindow(framedOptions(mygo.WindowOptions{
 		Title:     a.scriptDisplayName(sc),
 		Width:     winW,
@@ -255,7 +283,21 @@ func (a *app) detailWindowView(id string) {
 				}
 				if k.isBar {
 					ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-						a.barFullDetailView(id, false)
+						ui.DynamicOn(func() bool {
+							if c != nil {
+								if sz := c.Size().Get(); sz.Width > 0 {
+									return sz.Width < compactWidth
+								}
+							}
+							return false
+						}, func(winCompact bool) {
+							a.barFullDetailViewIn(id, barDetailHost{
+								scope:       "win",
+								scrollKey:   "detwin:bar:" + id,
+								compact:     winCompact,
+								showSubhead: false,
+							})
+						})
 					})
 					return
 				}
@@ -272,6 +314,7 @@ func (a *app) detailWindowView(id string) {
 								winW, winH = sz.Width, sz.Height
 							}
 						}
+						winCompact := winW < compactWidth
 						sc, ok := a.store.Script(id)
 						if !ok {
 							return
@@ -283,8 +326,13 @@ func (a *app) detailWindowView(id string) {
 							st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
 							a.watchLive(sc.ID, meta)
 						}
-						bodyW := max(winW-48, 260)
-						chartH := clampF(winH-260, 260, 480)
+						padX := float32(24)
+						if winCompact {
+							padX = 14
+						}
+						bodyW := max(winW-2*padX, 240)
+						bodyH := max(winH-titleRow, 240)
+						chartH := clampF(bodyH-220, 240, 480)
 						comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
 						compSpec := engine.WidgetSpec{}
 						if comp != nil {
@@ -295,8 +343,8 @@ func (a *app) detailWindowView(id string) {
 						if !plot {
 							chartH = 300
 						}
-						ui.Column().Style(s.Width(s.Fill), s.Padding(16, 24, 24, 24), s.Gap(gapSection)).Children(func() {
-							a.fullViewBody(sc, meta, st, bodyW, chartH, false)
+						ui.Column().Style(s.Width(s.Fill), s.Padding(16, padX, 24, padX), s.Gap(gapSection)).Children(func() {
+							a.fullViewBodySized(sc, meta, st, bodyW, bodyH, chartH, winCompact, true)
 						})
 						a.handleFullViewChartKeys(root, sc, st)
 					})

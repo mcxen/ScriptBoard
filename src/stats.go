@@ -131,20 +131,61 @@ type tileData struct {
 	color            s.Color
 }
 
-// tileRow draws tiles of equal width, cols across, wrapping to more rows. The
-// statistics of a line chart and those of a gauge or bars are drawn by it.
+// tileRow draws tiles of equal width, adapting column count to the measured
+// container width so standalone detail windows and preview overlays never
+// overflow or rely on the main window's width.
 func (a *app) tileRow(cols int, tiles []tileData) {
+	if len(tiles) == 0 {
+		return
+	}
+	if cols < 1 {
+		cols = 1
+	}
 	p := pal()
-	const gap = 12
-	w := (a.contentW() - gap*float32(cols-1)) / float32(cols)
-	ui.Row().Style(s.Wrap(true), s.Gap(gap)).Children(func() {
-		for _, t := range tiles {
-			card().Style(s.Width(w), s.Overflow(s.Clip), s.Padding(14), s.Gap(3)).Children(func() {
-				ui.Text(t.name).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
-				ui.Text(t.value).Style(s.FontSize(fsCount), s.FontWeight(500), s.LetterSpacing(-0.5), s.FontFeatures("tnum"), s.TextColor(t.color), s.SingleLine(true), s.Ellipsis("…"))
-				ui.Text(t.sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+	const gap = float32(12)
+	const minTileW = float32(128)
+	outer := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+	measured := outer.Size()
+	outer.Children(func() {
+		ui.Dynamic(func() {
+			availW := measured.Get().Width
+			if availW <= 0 {
+				if c := ui.Current(); c != nil {
+					if w := c.Size().Peek().Width; w > 0 {
+						availW = w
+					}
+				}
+			}
+			if availW <= 0 {
+				availW = a.contentW()
+			}
+			effCols := cols
+			if availW < compactWidth && effCols > 2 {
+				effCols = 2
+			}
+			maxFit := max(1, int((availW+gap)/(minTileW+gap)))
+			if effCols > maxFit {
+				effCols = maxFit
+			}
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(gap)).Children(func() {
+				for start := 0; start < len(tiles); start += effCols {
+					end := min(len(tiles), start+effCols)
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(gap), s.Align(s.Stretch)).Children(func() {
+						for i := start; i < end; i++ {
+							t := tiles[i]
+							card().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Padding(14), s.Gap(3)).Children(func() {
+								ui.Text(t.name).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+								ui.Text(t.value).Style(s.FontSize(fsCount), s.FontWeight(500), s.LetterSpacing(-0.5), s.FontFeatures("tnum"), s.TextColor(t.color), s.SingleLine(true), s.Ellipsis("…"))
+								ui.Text(t.sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
+							})
+						}
+						for pad := end - start; pad < effCols; pad++ {
+							ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
+						}
+					})
+				}
 			})
-		}
+		})
 	})
 }
 

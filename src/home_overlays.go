@@ -229,7 +229,7 @@ func (a *app) homePreviewModal(compact bool) {
 			}
 			ui.ScrollView().Key("modal-scroll:"+sc.ID).TrackScroll(a.scrollState("modal:full:"+sc.ID)).Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill), s.Background(p.canvas)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16, padX, 20, padX), s.Gap(gapSection)).Children(func() {
-					a.fullViewBody(sc, meta, st, bodyW, chartH, compact)
+					a.fullViewBodySized(sc, meta, st, bodyW, maxH, chartH, compact, true)
 				})
 			})
 		})

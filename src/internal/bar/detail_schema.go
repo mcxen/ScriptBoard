@@ -810,6 +810,14 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 					addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Gallery gap %q (use number 0..64 or none|xs|sm|md|lg)", asString(rawGap)))
 				}
 			}
+			if rawMax, exists := props["maxItems"]; exists && rawMax != nil {
+				if mi, ok := toFloat64(rawMax); !ok || mi < 0 || mi > 100 {
+					addErr("invalid_prop_range", path, n.Type, "Gallery maxItems must be between 0 and 100")
+				}
+			}
+			if cm := strings.ToLower(strings.TrimSpace(asString(props["captionMode"]))); cm != "" && cm != "overlay" && cm != "below" && cm != "none" {
+				addErr("invalid_prop_enum", path, n.Type, fmt.Sprintf("invalid Gallery captionMode %q (allowed: overlay, below, none)", cm))
+			}
 
 		case "List":
 			if _, exists := props["items"]; !exists {
@@ -1643,20 +1651,23 @@ func DetailNodeSchemas() []NodeSchema {
 		},
 		{
 			Type: "Gallery", Category: "media", Helper: "$ui.gallery",
-			Summary: "Responsive multi-image grid, carousel, or horizontal strip with automatic container-width breakpoints, aspect-ratio cropping, loading/error placeholders, and zoomable fullscreen lightbox.",
+			Summary: "Responsive multi-image grid, carousel, or horizontal strip with item-count-balanced breakpoints (1/2/3/4/9-photo grids), natural aspect-ratio preservation, +N overflow truncation, long/wide badges, loading/error placeholders, and keyboard/mouse zoomable fullscreen lightbox with thumbnail strip.",
 			Props: []PropSchema{
+				{Name: "key", Type: "string", Description: "Optional stable key to persist active index and lightbox open state across component re-renders."},
 				{Name: "items", Type: "array", Required: true, Description: "Array of image URLs or { src?/url?, thumb?, title?, caption?, alt?, width?, height?, aspectRatio? }."},
 				{Name: "layout", Type: "string", Default: "grid", Enum: []string{"grid", "carousel", "strip"}, Description: "Presentation mode."},
-				{Name: "selected", Type: "number", Default: 0, Description: "Initial active index."},
+				{Name: "selected", Type: "number", Default: 0, Description: "Initial or controlled active index."},
 				{Name: "height", Type: "number", Default: 300, Description: "Stage height (carousel) or item height (strip)."},
-				{Name: "columns", Type: "number", Description: "Target grid column count (1..6); automatically clamped down on narrow screens. Omit for automatic breakpoint columns from minColumnWidth."},
+				{Name: "columns", Type: "number", Description: "Target grid column count (1..6); automatically clamped down on narrow screens. Omit for automatic breakpoint columns with balanced 1/2/3/4/9-photo layouts."},
 				{Name: "minColumnWidth", Type: "number", Default: 160, Description: "Minimum column width in DIP (60..600) driving responsive breakpoint columns in grid layout."},
-				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio ('1:1', '4:3', '3:2', '16:9', '3:4', '2:3', 'auto', or numeric ratio 0.2..5)."},
+				{Name: "maxItems", Type: "number", Default: 0, Description: "Optional max visible tiles in grid layout (1..100, 0 = unlimited). Excess photos show a +N overlay on the last visible tile while remaining browsable in the lightbox."},
+				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio ('1:1', '4:3', '3:2', '16:9', '3:4', '2:3', 'auto', or numeric ratio 0.2..5). Single-image grids automatically preserve natural aspect ratios when omitted or 'auto'."},
 				{Name: "fit", Type: "string", Default: "cover", Enum: []string{"cover", "contain", "fill"}, Description: "Image crop/scaling mode (defaults to 'cover' for grid/strip, 'contain' for carousel)."},
 				{Name: "gap", Type: "number | string", Default: "sm", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Spacing between items in DIP or semantic tier (none=0, xs=4, sm=8, md=12, lg=16)."},
 				{Name: "radius", Type: "number", Default: 10, Description: "Tile/stage corner radius in DIP."},
-				{Name: "lightbox", Type: "boolean", Default: true, Description: "Open zoomable fullscreen lightbox when an item is clicked."},
+				{Name: "lightbox", Type: "boolean", Default: true, Description: "Open zoomable fullscreen lightbox (Esc / ← / → / Home / End / + / - / 0 + zoom bar + thumbnail strip) when an item is clicked."},
 				{Name: "showCaptions", Type: "boolean", Default: true, Description: "Render title/caption overlays or footers when present on items."},
+				{Name: "captionMode", Type: "string", Default: "overlay", Enum: []string{"overlay", "below", "none"}, Description: "Caption placement in grid layout: high-contrast bottom gradient overlay, cleanly below each tile, or hidden."},
 				{Name: "itemWidth", Type: "number", Description: "Legacy fixed tile width override in DIP (backward compatible)."},
 				{Name: "itemHeight", Type: "number", Description: "Legacy fixed tile height override in DIP (backward compatible)."},
 				{Name: "auth", Type: "string", Enum: []string{"none", "component"}, Description: "Use component credentials/cookies."},

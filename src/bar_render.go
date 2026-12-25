@@ -106,6 +106,16 @@ func (a *app) barRenderOptions(prefix string, node *bar.Node, action func(string
 			}
 			return a.barChartStates[full]
 		}
+		opts.GalleryState = func(key string) *barui.GalleryState {
+			full := prefix + ":" + key
+			if a.barGalleryStates == nil {
+				a.barGalleryStates = map[string]*barui.GalleryState{}
+			}
+			if a.barGalleryStates[full] == nil {
+				a.barGalleryStates[full] = barui.NewGalleryState()
+			}
+			return a.barGalleryStates[full]
+		}
 		if a.barFieldFocus == nil {
 			a.barFieldFocus = map[string]*barui.FieldFocus{}
 		}
@@ -270,8 +280,11 @@ func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, actio
 	barui.RenderNode(node, th, a.barRenderOptions(prefix, node, action))
 }
 
-func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {
+func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, width float32, action func(string, any)) {
 	opts := a.barRenderOptions(prefix, node, action)
+	if width > 0 {
+		opts.Width = width
+	}
 	opts.DefaultImageMaxSide = barui.DefaultDetailImageSide
 	barui.RenderNode(node, th, opts)
 }

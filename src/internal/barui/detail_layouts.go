@@ -470,12 +470,17 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 	lightboxOpen := ui.NewSignal(false)
 	lightboxIdx := ui.NewSignal(0)
 	var galleryItems []galleryItem
+	galleryIndexOf := make([]int, len(items))
+	for i := range galleryIndexOf {
+		galleryIndexOf[i] = -1
+	}
 	if !hasCustomChildren {
-		for _, it := range items {
+		for i, it := range items {
 			if it.Src != "" || it.Thumb != "" {
+				galleryIndexOf[i] = len(galleryItems)
 				galleryItems = append(galleryItems, galleryItem{
-					Src:     it.Src,
-					Thumb:   it.Thumb,
+					Src:     firstNonEmpty(it.Src, it.Thumb),
+					Thumb:   firstNonEmpty(it.Thumb, it.Src),
 					Title:   it.Title,
 					Caption: firstNonEmpty(it.Caption, it.Subtitle, it.Description),
 					Alt:     firstNonEmpty(it.Alt, it.Title),
@@ -632,10 +637,8 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 							if !it.Disabled {
 								tile.OnClick(func() {
 									setSelection(it.ID)
-									if openLBOnClick && len(galleryItems) > 0 && (it.Src != "" || it.Thumb != "") {
-										if idx < len(galleryItems) {
-											lightboxIdx.Set(idx)
-										}
+									if openLBOnClick && idx < len(galleryIndexOf) && galleryIndexOf[idx] >= 0 {
+										lightboxIdx.Set(galleryIndexOf[idx])
 										lightboxOpen.Set(true)
 									}
 								})
@@ -867,7 +870,7 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 	})
 
 	if len(galleryItems) > 0 {
-		renderGalleryLightbox(lightboxOpen, galleryItems, lightboxIdx, th, opts, st, imgBase)
+		renderGalleryLightbox(lightboxOpen, galleryItems, lightboxIdx, nil, th, opts, st, imgBase)
 	}
 }
 
@@ -1012,17 +1015,15 @@ func renderCardGrid(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 											dotCol := th.Resolve(it.Dot, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Success)
 											ui.Box().Style(mygostyle.Width(7), mygostyle.Height(7), mygostyle.Radius(4), mygostyle.Background(dotCol), mygostyle.NoShrink(true))
 										}
-										if it.Icon != "" {
-											icCol := st.pal.TextMuted
-											if it.IconColor != "" {
-												icCol = th.Resolve(it.IconColor, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Accent)
-											} else if it.Tone != "" {
-												icCol = th.Resolve(it.Tone, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Accent)
+											if it.Icon != "" {
+												icCol := st.pal.TextMuted
+												if it.IconColor != "" {
+													icCol = th.Resolve(it.IconColor, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Accent)
+												} else if it.Tone != "" {
+													icCol = th.Resolve(it.Tone, colortheme.RoleAccent, st.pal, st.rawColor, baseTh.Accent)
+												}
+												renderControlIcon(ui.Element{}, it.Icon, opts, 14, icCol, false)
 											}
-											if ic := opts.lookupIcon(it.Icon); ic != nil {
-												ui.Icon(ic).Style(mygostyle.FontSize(14), mygostyle.TextColor(icCol), mygostyle.NoShrink(true))
-											}
-										}
 										ui.Text(it.Title).Style(
 											mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0),
 											mygostyle.FontSize(DetailFontControl),
@@ -1160,9 +1161,7 @@ func renderKeyValue(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						if it.IconColor != "" {
 							icCol = th.Resolve(it.IconColor, colortheme.RoleAccent, st.pal, st.rawColor, icCol)
 						}
-						if ic := opts.lookupIcon(it.Icon); ic != nil {
-							ui.Icon(ic).Style(mygostyle.FontSize(12), mygostyle.TextColor(icCol), mygostyle.NoShrink(true))
-						}
+						renderControlIcon(ui.Element{}, it.Icon, opts, 12, icCol, false)
 					}
 					ui.Text(it.Label).Style(
 						mygostyle.FontSize(DetailFontLabel),
@@ -1221,9 +1220,7 @@ func renderKeyValue(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					if it.IconColor != "" {
 						icCol = th.Resolve(it.IconColor, colortheme.RoleAccent, st.pal, st.rawColor, icCol)
 					}
-					if ic := opts.lookupIcon(it.Icon); ic != nil {
-						ui.Icon(ic).Style(mygostyle.FontSize(13), mygostyle.TextColor(icCol), mygostyle.NoShrink(true))
-					}
+					renderControlIcon(ui.Element{}, it.Icon, opts, 13, icCol, false)
 				}
 				ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(1)).Children(func() {
 					ui.Text(it.Label).Style(

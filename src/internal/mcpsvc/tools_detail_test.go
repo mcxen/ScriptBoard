@@ -210,4 +210,29 @@ func TestMCPBarDetailSchemaAndValidateLayouts(t *testing.T) {
 	if err != nil || !strings.Contains(railPrevRaw, `"lightPath"`) {
 		t.Fatalf("expected narrow CategoryRail preview to succeed, err=%v raw=%s", err, railPrevRaw)
 	}
+
+	// 6. Gallery schema exposes maxItems and captionMode, and validator enforces bounds/enums.
+	galRaw, _, err := srv.callBarDetail("bar_detail_schema", map[string]any{
+		"nodeType":      "Gallery",
+		"includeTokens": false,
+	})
+	if err != nil || !strings.Contains(galRaw, `"maxItems"`) || !strings.Contains(galRaw, `"captionMode"`) {
+		t.Fatalf("Gallery schema missing maxItems/captionMode: err=%v raw=%s", err, galRaw)
+	}
+	galBadSrc := `<bar id="mcp-gal-bad" title="Bad Gallery" surfaces="panel,detail">
+  <script><![CDATA[
+    export default {
+      render() {
+        return {
+          panel: h("Text", {}, "ok"),
+          detail: h("Gallery", { items: ["https://example.com/1.jpg"], maxItems: 200, captionMode: "floating" })
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	galBadRaw, _, err := srv.callBarDetail("bar_detail_validate", map[string]any{"source": galBadSrc})
+	if err != nil || !strings.Contains(galBadRaw, "maxItems") || !strings.Contains(galBadRaw, "captionMode") {
+		t.Fatalf("expected Gallery validator to reject bad maxItems/captionMode, err=%v raw=%s", err, galBadRaw)
+	}
 }

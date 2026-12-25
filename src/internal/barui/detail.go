@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"unicode/utf8"
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
@@ -197,11 +196,6 @@ func AuditDetailSnapshot(snap bar.Snapshot, sp bar.Spec) VisualAudit {
 						a.Warnings = append(a.Warnings, fmt.Sprintf("hardcoded %q color %q breaks Light/Dark adaptation; prefer semantic tokens (surfaceCard, text, textMuted, accent)", key, raw))
 					}
 				}
-			}
-		}
-		if n.Type == "Markdown" {
-			if txt, ok := PropString(n.Props, "text"); ok && utf8.RuneCountInString(txt) > 0 {
-				a.TextCount++
 			}
 		}
 		for _, ch := range n.Children {

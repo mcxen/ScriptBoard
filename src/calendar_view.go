@@ -413,12 +413,20 @@ func zodiacLine(day calendar.Day, lang string) string {
 }
 
 func calFullH(a *app, compact bool) float32 {
+	var hostH float32
+	if a != nil {
+		hostH = a.height
+	}
+	return calFullHFor(hostH, compact)
+}
+
+func calFullHFor(hostH float32, compact bool) float32 {
 	if compact {
 		return 300
 	}
 	h := float32(420)
-	if a != nil && a.height > 0 {
-		h = max(360, a.height-240)
+	if hostH > 0 {
+		h = max(360, hostH-240)
 	}
 	return min(h, 560)
 }
@@ -426,9 +434,26 @@ func calFullH(a *app, compact bool) float32 {
 // calendarPage is the full-screen calendar: the month on the left, the
 // chosen day on the right, with no chart chrome.
 func (a *app) calendarPage(sel *int, compact bool) {
+	a.calendarPageIn(sel, a.contentW(), a.height, compact)
+}
+
+func (a *app) calendarPageIn(sel *int, availW, availH float32, compact bool) {
 	now := a.now()
-	side := !compact && a.contentW() >= 760
-	h := calFullH(a, compact)
+	w := availW
+	if w <= 0 {
+		w = a.contentW()
+	}
+	hHost := availH
+	if hHost <= 0 {
+		if c := ui.Current(); c != nil {
+			hHost = c.Size().Peek().Height
+		}
+	}
+	if hHost <= 0 {
+		hHost = a.height
+	}
+	side := !compact && w >= 760
+	h := calFullHFor(hHost, compact)
 	v := calView{Sel: sel, OnChange: a.bump, Now: now, Height: h, Nav: true, Headers: true, Captions: true, Clickable: true}
 	card().Style(style.Padding(compactPad(compact)), style.Gap(gapItem)).Children(func() {
 		if side {

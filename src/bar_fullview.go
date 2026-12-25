@@ -9,13 +9,73 @@ import (
 
 const barDetailMaxWidth float32 = 1120
 
-// barFullDetailView is the full-window page of a .bar component. A component
-// that returns `detail` owns the page (split/full layouts use the whole
-// viewport; centered defaults to 1120px maxWidth); otherwise its panel is
-// clearly labeled as an enlarged fallback.
+type barDetailHost struct {
+	scope       string  // "main" or "win"
+	scrollKey   string  // per-host outer scroll state key
+	compact     bool
+	showSubhead bool    // compact main window renders subheader; detail window has its own title bar
+	availW      float32 // 0 = derive from current context / main window contentW
+	availH      float32 // 0 = derive from current context / main window height
+}
+
+// barFullDetailView is the full-window page of a .bar component in the main
+// window. A component that returns `detail` owns the page (split/full layouts
+// use the whole viewport; centered defaults to 1120px maxWidth); otherwise its
+// panel is clearly labeled as an enlarged fallback.
 func (a *app) barFullDetailView(id string, compact bool) {
+	a.barFullDetailViewIn(id, barDetailHost{
+		scope:       "main",
+		scrollKey:   "full:bar:" + id,
+		compact:     compact,
+		showSubhead: compact,
+	})
+}
+
+func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 	a.ensureRev()
-	a.pageFullTracked("full:bar:"+id, compact, func() {
+	if host.scope == "" {
+		host.scope = "main"
+	}
+	if host.scrollKey == "" {
+		host.scrollKey = "full:bar:" + id
+	}
+	prefix := "barui:" + id + ":detail:" + host.scope
+
+	resolveHostDims := func(compact bool) (float32, float32) {
+		var ctxW, ctxH float32
+		if c := ui.Current(); c != nil {
+			if sz := c.Size().Get(); sz.Width > 0 {
+				ctxW, ctxH = sz.Width, sz.Height
+			}
+		}
+		w := host.availW
+		if w <= 0 {
+			if host.scope == "win" && ctxW > 0 {
+				w = ctxW
+			} else if a.width > 0 {
+				w = a.contentW()
+			} else if ctxW > 0 {
+				w = max(240, ctxW-2*pad(compact))
+			} else {
+				w = 860
+			}
+		}
+		h := host.availH
+		if h <= 0 {
+			if host.scope == "win" && ctxH > 0 {
+				h = max(240, ctxH-titleRow)
+			} else if ctxH > 0 {
+				h = ctxH
+			} else if a.height > 0 {
+				h = a.height
+			} else {
+				h = 640
+			}
+		}
+		return w, h
+	}
+
+	renderBody := func(fullViewport bool) {
 		ui.Dynamic(func() {
 			a.trackBarComponentUI(id)
 			sc, ok := a.store.Script(id)
@@ -25,7 +85,7 @@ func (a *app) barFullDetailView(id string, compact bool) {
 				})
 				return
 			}
-			if compact {
+			if host.showSubhead {
 				subheader(a, a.scriptDisplayName(sc), tr("组件详情"), func() { a.dataDetailButton(sc) })
 			}
 			if !a.barPlacement(id).Enabled {
@@ -42,6 +102,7 @@ func (a *app) barFullDetailView(id string, compact bool) {
 			snap := inst.Snapshot()
 			th := barThemeFor(barThemeAuto)
 			ds := barui.DetailSizing(snap, sp)
+			availW, availH := resolveHostDims(host.compact)
 
 			detail := snap.Detail
 			if detail == nil && snap.Panel == nil {
@@ -49,12 +110,22 @@ func (a *app) barFullDetailView(id string, compact bool) {
 			}
 			if detail != nil {
 				if ds.Layout == "split" || ds.Layout == "full" {
-					boxH := max(float32(360), a.height-110)
-					if compact {
-						boxH = max(float32(320), a.height-130)
+					if fullViewport {
+						ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+							a.barRenderDetailNode(detail, th, prefix, availW, inst.ActionsFor(snap))
+						})
+						return
+					}
+					chromeH := float32(110)
+					if host.compact {
+						chromeH = 130
+					}
+					boxH := max(float32(320), availH-chromeH)
+					if !host.compact {
+						boxH = max(float32(360), boxH)
 					}
 					ui.Column().Style(style.Width(style.Fill), style.Height(boxH), style.MinHeight(0)).Children(func() {
-						a.barRenderDetailNode(detail, th, "barui:"+id+":detail", inst.ActionsFor(snap))
+						a.barRenderDetailNode(detail, th, prefix, availW, inst.ActionsFor(snap))
 					})
 					return
 				}
@@ -62,25 +133,59 @@ func (a *app) barFullDetailView(id string, compact bool) {
 				if maxW <= 0 {
 					maxW = barDetailMaxWidth
 				}
+				contentW := min(availW, maxW)
+				if fullViewport {
+					ui.ScrollView().TrackScroll(a.scrollState(host.scrollKey)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(pad(host.compact))).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+							ui.Column().Style(
+								style.Width(style.Fill),
+								style.MaxWidth(maxW),
+								style.Gap(gapSection),
+							).Children(func() {
+								a.barRenderDetailNode(detail, th, prefix, max(240, contentW-2*pad(host.compact)), inst.ActionsFor(snap))
+							})
+						})
+					})
+					return
+				}
 				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 					ui.Column().Style(
 						style.Width(style.Fill),
 						style.MaxWidth(maxW),
 						style.Gap(gapSection),
 					).Children(func() {
-						a.barRenderDetailNode(detail, th, "barui:"+id+":detail", inst.ActionsFor(snap))
+						a.barRenderDetailNode(detail, th, prefix, contentW, inst.ActionsFor(snap))
 					})
 				})
 				return
 			}
 
-			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(420), style.Gap(gapItem)).Children(func() {
-					ui.Text(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。")).
-						Style(style.FontSize(fsCaption), style.TextColor(pal().muted), style.TextAlign(style.Center))
-					a.barRenderPanel(snap, th, 0, sp.Material, "barui:"+id+":fullpanel", inst)
+			ps := barui.PanelSizing(snap)
+			fallbackMaxW := max(float32(420), ps.Width)
+			fallbackContent := func() {
+				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.MaxWidth(fallbackMaxW), style.Gap(gapItem)).Children(func() {
+						ui.Text(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。")).
+							Style(style.FontSize(fsCaption), style.TextColor(pal().muted), style.TextAlign(style.Center))
+						a.barRenderPanel(snap, th, 0, sp.Material, "barui:"+id+":fullpanel:"+host.scope, inst)
+					})
 				})
-			})
+			}
+			if fullViewport {
+				ui.ScrollView().TrackScroll(a.scrollState(host.scrollKey)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(pad(host.compact))).Children(fallbackContent)
+				return
+			}
+			fallbackContent()
 		})
+	}
+
+	if host.scope == "win" {
+		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+			renderBody(true)
+		})
+		return
+	}
+	a.pageFullTracked(host.scrollKey, host.compact, func() {
+		renderBody(false)
 	})
 }

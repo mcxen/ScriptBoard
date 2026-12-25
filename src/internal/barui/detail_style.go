@@ -22,8 +22,11 @@ const (
 	DetailGapSM              float32 = 8
 	DetailGapMD              float32 = 12
 	DetailGapLG              float32 = 16
-	DetailGalleryMinColWidth float32 = 160
-	DetailCardMinColWidth    float32 = 200
+	DetailGalleryMinColWidth     float32 = 160
+	DetailGalleryMinTileHeight   float32 = 72
+	DetailGalleryMaxTileHeight   float32 = 380
+	DetailGalleryMaxSingleHeight float32 = 440
+	DetailCardMinColWidth        float32 = 200
 	DetailSplitSidebarWidth  float32 = 300
 	DetailSplitCollapseWidth float32 = 680
 	DetailSplitFirstMin      float32 = 180
@@ -110,10 +113,10 @@ func detailChrome() detailChromePalette {
 		OverlayHover:  mygostyle.RGBA(255, 255, 255, 0.14),
 		OverlayBorder: mygostyle.RGBA(255, 255, 255, 0.20),
 		OverlaySubtle: mygostyle.RGBA(255, 255, 255, 0.12),
-		CaptionBG:     mygostyle.RGBA(12, 14, 18, 0.56),
+		CaptionBG:     mygostyle.RGBA(10, 12, 16, 0.74),
 		Text:          mygostyle.Hex("#FFFFFF"),
-		TextPrimary:   mygostyle.Hex("#F0EFEA"),
-		TextMuted:     mygostyle.Hex("#9D9A93"),
+		TextPrimary:   mygostyle.Hex("#F5F4F0"),
+		TextMuted:     mygostyle.Hex("#C8C5BE"),
 		TrackBG:       mygostyle.RGBA(255, 255, 255, 0.22),
 		Danger:        mygostyle.Hex("#DC6B6B"),
 	}
@@ -301,6 +304,42 @@ func ComputeResponsiveColumns(availW float32, explicitCols int, minColW float32,
 			return fit
 		}
 		return want
+	}
+	return fit
+}
+
+// ComputeGalleryColumns calculates balanced grid columns for a Gallery of
+// itemCount images inside availW. When explicitCols == 0 (auto mode), it never
+// pads empty columns beyond itemCount and balances common social/editorial photo
+// counts (4 -> 2x2 when 3 cols would leave an orphan; 6 and 9 -> 3-col grids
+// instead of 5+1 or 4+4+1) while collapsing cleanly on narrow screens.
+func ComputeGalleryColumns(availW float32, itemCount int, explicitCols int, minColW float32, maxCols int, gap float32) int {
+	fit := ComputeResponsiveColumns(availW, explicitCols, minColW, maxCols, gap)
+	if itemCount <= 0 {
+		return fit
+	}
+	if explicitCols > 0 {
+		return fit
+	}
+	if itemCount == 1 {
+		return 1
+	}
+	if fit > itemCount {
+		fit = itemCount
+	}
+	switch itemCount {
+	case 4:
+		if fit == 3 {
+			return 2
+		}
+	case 6:
+		if fit == 4 || fit == 5 {
+			return 3
+		}
+	case 9:
+		if fit == 4 || fit == 5 {
+			return 3
+		}
 	}
 	return fit
 }

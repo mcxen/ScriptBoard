@@ -32,8 +32,8 @@ import (
 
 const (
 	barImageMaxBytes       = 6 << 20  // 6 MiB max download per remote image
-	barImageCacheLimit     = 64       // max decoded images in RAM LRU
-	barImageCacheMaxBytes  = 24 << 20 // 24 MiB max decoded pixel memory in RAM LRU
+	barImageCacheLimit     = 96       // max decoded images in RAM LRU
+	barImageCacheMaxBytes  = 64 << 20 // 64 MiB max decoded pixel memory in RAM LRU
 	barImageDiskMaxFiles   = 120      // max cached files on disk
 	barImageDiskTTL        = 7 * 24 * time.Hour
 	barImageTimeout        = 10 * time.Second
@@ -43,8 +43,8 @@ const (
 	barImageFullMaxSide    = 1600
 	barImageSyncDataMaxLen = 24 * 1024 // larger data URLs decode asynchronously off UI thread
 	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-	barImageSlotLimit      = 32
-	barImageSlotMaxBytes   = 12 << 20 // 12 MiB max decoded pixel memory in slots
+	barImageSlotLimit      = 48
+	barImageSlotMaxBytes   = 24 << 20 // 24 MiB max decoded pixel memory in slots
 )
 
 type cachedBarImage struct {
@@ -113,9 +113,14 @@ func putImageSlot(key string, src string, img ui.ImageSource) {
 }
 
 // imageSlotKey names one Image in a render tree: its explicit key when the
-// component sets one, else its order among the images of the panel.
+// component sets one, else its order among the images of the panel. Unscoped
+// renders (empty KeyPrefix, e.g. headless previews) skip the shared slot map
+// so separate renders never crossfade against each other's images.
 func imageSlotKey(opts RenderOptions, st renderState, props map[string]any) string {
 	prefix := strings.TrimSpace(opts.KeyPrefix)
+	if prefix == "" {
+		return ""
+	}
 	if k, ok := props["key"]; ok && k != nil && fmt.Sprint(k) != "" {
 		return prefix + "|key:" + fmt.Sprint(k)
 	}
@@ -146,6 +151,7 @@ var (
 	imgCacheBytes int64
 	imgInFlight   = map[string]*imgInFlightEntry{}
 	imgFailedAt   = map[string]time.Time{}
+	imgDimCache   = map[string][2]int{}
 	imgDiskWrites int
 	imgFetchSem   = make(chan struct{}, barImageMaxConcurrent)
 
@@ -170,12 +176,71 @@ func ClearImageCache() {
 	imgCacheOrder = nil
 	imgCacheBytes = 0
 	imgFailedAt = map[string]time.Time{}
+	imgDimCache = map[string][2]int{}
 	imgCacheMu.Unlock()
 	imageSlotMu.Lock()
 	imageSlots = map[string]imageSlot{}
 	imageSlotOrder = nil
 	imageSlotBytes = 0
 	imageSlotMu.Unlock()
+}
+
+func recordImageDimensions(src string, img ui.ImageSource) (int, int) {
+	if img == nil {
+		return 0, 0
+	}
+	wf, hf := ui.ImageSize(img)
+	w, h := int(wf), int(hf)
+	if w <= 0 || h <= 0 || src == "" {
+		return w, h
+	}
+	imgCacheMu.Lock()
+	if len(imgDimCache) > 512 {
+		clear(imgDimCache)
+	}
+	imgDimCache[src] = [2]int{w, h}
+	imgCacheMu.Unlock()
+	return w, h
+}
+
+// lookupImageDimensions returns cached or synchronously decodable natural pixel
+// dimensions for src so Gallery can preserve aspect ratios without distortion.
+func lookupImageDimensions(src string, props map[string]any, opts RenderOptions) (int, int, bool) {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return 0, 0, false
+	}
+	imgCacheMu.Lock()
+	if d, ok := imgDimCache[src]; ok && d[0] > 0 && d[1] > 0 {
+		imgCacheMu.Unlock()
+		return d[0], d[1], true
+	}
+	imgCacheMu.Unlock()
+
+	maxSide := imageDecodeMaxSideWithDefault(props, opts.DefaultImageMaxSide)
+	if strings.HasPrefix(src, "data:image/") && len(src) <= barImageSyncDataMaxLen {
+		if decoded := decodeDataURLImageSync(src, maxSide); decoded != nil {
+			w, h := recordImageDimensions(src, decoded)
+			if w > 0 && h > 0 {
+				return w, h, true
+			}
+		}
+		return 0, 0, false
+	}
+	if isRemoteImageURL(src) {
+		referer := imageRequestReferer(src, props)
+		_, _, scope, err := resolveImageAccess(src, props, opts)
+		if err == nil {
+			key := imageCacheKeyScoped(scope, src, referer, maxSide)
+			if cached, ok := lookupImageCache(key); ok {
+				w, h := recordImageDimensions(src, cached)
+				if w > 0 && h > 0 {
+					return w, h, true
+				}
+			}
+		}
+	}
+	return 0, 0, false
 }
 
 func isRemoteImageURL(raw string) bool {
@@ -885,6 +950,10 @@ func PreloadImagesWithOptions(ctx context.Context, root *bar.Node, opts RenderOp
 }
 
 func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+	renderImageWithDims(n, th, opts, st, nil)
+}
+
+func renderImageWithDims(n *bar.Node, th Theme, opts RenderOptions, st renderState, onDims func(w, h int)) {
 	props := n.Props
 	srcStr, _ := PropString(props, "src")
 	srcStr = strings.TrimSpace(srcStr)
@@ -908,6 +977,10 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			initial = prevSlot.img
 		}
 		if initial != nil {
+			w, h := recordImageDimensions(srcStr, initial)
+			if onDims != nil && w > 0 && h > 0 {
+				onDims(w, h)
+			}
 			putImageSlot(slotKey, srcStr, initial)
 		} else {
 			initialFailed = true
@@ -937,6 +1010,10 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			initialFailed = true
 		} else if cached, ok := lookupImageCache(key); ok {
 			initial = cached
+			w, h := recordImageDimensions(srcStr, initial)
+			if onDims != nil && w > 0 && h > 0 {
+				onDims(w, h)
+			}
 			putImageSlot(slotKey, srcStr, initial)
 		} else if !isRemote || !opts.Offline || cacheDir != "" {
 			imgCacheMu.Lock()
@@ -960,10 +1037,14 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 					w.alive.Store(true)
 					w.fn = func(decoded ui.ImageSource, err error) {
 						if err == nil && decoded != nil {
+							dw, dh := recordImageDimensions(srcStr, decoded)
 							putImageSlot(slotKey, srcStr, decoded)
 							post(func() {
 								if w.alive.Load() {
 									sig.Set(imageFrame{src: decoded, seq: imageFrameCounter.Add(1)})
+									if onDims != nil && dw > 0 && dh > 0 {
+										onDims(dw, dh)
+									}
 								}
 							})
 							return
@@ -1109,6 +1190,9 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	root := ui.Box().Role(ui.RoleImage).Style(boxAttrs...)
 	applySizeProps(root, props)
 	fadeDur := imageFadeDuration(props)
+	if opts.DisableLiveMedia {
+		fadeDur = 0
+	}
 
 	if imgSig != nil {
 		root.Children(func() {
@@ -1168,7 +1252,7 @@ func renderImage(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			Caption: asPropStr(props["caption"]),
 			Title:   asPropStr(props["title"]),
 		}
-		renderGalleryLightbox(zoomOpen, []galleryItem{item}, ui.NewSignal(0), th, opts, st, props)
+		renderGalleryLightbox(zoomOpen, []galleryItem{item}, ui.NewSignal(0), nil, th, opts, st, props)
 	}
 }
 

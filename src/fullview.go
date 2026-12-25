@@ -171,10 +171,14 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 }
 
 func (a *app) fullViewBody(sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact bool) {
-	a.fullViewBodyIn(sc, meta, st, chartW, chartHOverride, compact, true)
+	a.fullViewBodySized(sc, meta, st, chartW, 0, chartHOverride, compact, true)
 }
 
 func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, chartW, chartHOverride float32, compact, showModeBar bool) {
+	a.fullViewBodySized(sc, meta, st, chartW, a.height, chartHOverride, compact, showModeBar)
+}
+
+func (a *app) fullViewBodySized(sc store.Script, meta engine.Meta, st *runState, chartW, containerH, chartHOverride float32, compact, showModeBar bool) {
 	p := pal()
 	idx, _ := a.viewOf(sc.ID, meta.Dims)
 	sel := a.selOf("full:" + sc.ID)
@@ -216,8 +220,9 @@ func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, ch
 		return
 	}
 	res := st.res
+	bodyW := chartW + 2*compactPad(compact)
 	if isCalendar(res.Chart) {
-		a.calendarPage(sel, compact)
+		a.calendarPageIn(sel, bodyW, containerH, compact)
 		a.infoBlock(sc, meta, compact)
 		return
 	}
@@ -250,7 +255,7 @@ func (a *app) fullViewBodyIn(sc store.Script, meta engine.Meta, st *runState, ch
 	if gallery {
 		// Image-centric script (such as Bing wallpapers): photo-first
 		// gallery layout with text as quiet secondary metadata and Save.
-		a.imageGalleryFull(sc, res, compact)
+		a.imageGalleryFullIn(sc, res, bodyW, containerH, compact)
 		if len(res.Stats) > 0 {
 			a.statsTiles(res.Stats)
 		}

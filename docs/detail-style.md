@@ -63,7 +63,7 @@ Detail 渲染层与主应用 Paper & Ink 视觉体系（`src/skin.go`）统一�
 - `Split` 折叠宽度：`680` DIP（手机宽度 `390` 自动折叠为单栏）
 - `CategoryRail` 侧栏默认宽度：`136` DIP（`88..280`），折叠宽度：`640` DIP（`< 640` 自动折叠为顶部横向分类胶囊条）
 - `CardRail` 下一张露出提示宽度（`peek`）：`28` DIP（`0..120`），卡宽范围 `100..520` DIP
-- `Gallery` 网格最小列宽：`160` DIP（指定 `columns` 时允许降到 `112` DIP 后自动减列，窄屏不溢出）
+- `Gallery` 网格最小列宽：`160` DIP（自动按图数均衡 1/2/3/4/9 图排布，不留空白幽灵列；指定 `columns` 时允许降到 `112` DIP 后自动减列，窄屏不溢出）
 - `CardGrid` 最小列宽：`200` DIP（窄屏自动折叠为单列）
 
 ### 2.2 字号层级（DIP）
@@ -124,7 +124,7 @@ Detail 渲染层与主应用 Paper & Ink 视觉体系（`src/skin.go`）统一�
 
 | 节点 | `$ui` 快捷函数 | 核心 Props | 回调 | 样式与行为 |
 | --- | --- | --- | --- | --- |
-| `Gallery` | `$ui.gallery(items, props)` | `items: [url \| {src?/url?, thumb?, title?, caption?, alt?, width?, height?, aspectRatio?}]`, `layout`(`grid\|carousel\|strip`), `columns`(`1..6`), `minColumnWidth`(160), `aspectRatio`(`4:3`/`16:9`/`1:1`/`2:3`/`auto`/数值), `fit`(`cover\|contain\|fill`), `gap`(`none\|xs\|sm\|md\|lg` 或数值), `radius`(10), `lightbox`(true), `showCaptions`(true), `selected`, `height`(300), `auth` | `onChange(index)` | 网格按容器宽度断点自适应列数并自动按比例裁剪；内置加载/失败占位与可缩放全屏灯箱（`Esc` / `←` / `→`）；完全向后兼容旧 `itemWidth`/`itemHeight` |
+| `Gallery` | `$ui.gallery(items, props)` | `key`, `items: [url \| {src?/url?, thumb?, title?, caption?, alt?, width?, height?, aspectRatio?}]`, `layout`(`grid\|carousel\|strip`), `columns`(`1..6`), `minColumnWidth`(160), `maxItems`(`0..100`, 超出截断 `+N`), `aspectRatio`(`4:3`/`16:9`/`1:1`/`2:3`/`auto`/数值), `fit`(`cover\|contain\|fill`), `gap`(`none\|xs\|sm\|md\|lg` 或数值), `radius`(10), `lightbox`(true), `showCaptions`(true), `captionMode`(`overlay\|below\|none`), `selected`, `height`(300), `auth` | `onChange(index)` | 网格按容器宽度断点与图片数均衡列数（1/2/3/4/9 图无多余空列），单图自动按解码尺寸保持自然比例并避免小图过度拉伸；超长/宽图自动标「长图/全景」角标，支持 `maxItems` 多图 `+N` 截断与高对比渐暗说明层/图下说明；全屏灯箱支持 `Esc`/`←`/`→`/`Home`/`End`/`+`/`-`/`0`、顶部缩放栏与缩略图切换，并跨刷新保持状态；向后兼容旧 `itemWidth`/`itemHeight` |
 | `KeyValue` | `$ui.keyValue` / `$ui.infoRow` | `items: [{ label, value, secondary?, description?, icon?, badge?, badgeTone?, valueColor?, mono? }]` 或单行 `label`/`value`, `layout`(`row\|stacked\|grid`), `density`(`compact\|standard\|comfortable`), `dividers`(true), `bordered`(false), `columns`(`1..4`), `minColumnWidth`(180), `labelWidth` | — | 统一键值信息展示，等宽数字 `tnum`，支持窄屏自动折行或网格坍缩 |
 | `EmptyState` | `$ui.emptyState(opts)` | `key`, `icon`, `title`, `description`/`subtitle`, `actionLabel`, `actionVariant`(`primary\|soft\|default\|ghost`), `compact`(false), `bordered`(false) | `onAction()` | 统一空状态容器（图标徽章 + 标题 + 说明 + 可选主按钮） |
 | `Skeleton` | `$ui.skeleton(optsOrPreset)` | `variant`(`lines\|card\|list\|grid\|hero`), `count`/`rows`(`1..12`), `columns`(`1..6`), `aspectRatio`(`4:3`), `gap`, `radius`(10), `animate`(true) | — | 声明式加载骨架，与目标布局一致，自动响应 Reduce Motion |

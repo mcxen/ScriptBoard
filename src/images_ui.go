@@ -234,6 +234,10 @@ func (a *app) shareImage(img engine.Image) {
 // secondary caption + Save/Copy/Source actions below, and a horizontal
 // thumbnail filmstrip when multiple pictures are cached.
 func (a *app) imageGalleryFull(sc store.Script, res engine.Result, compact bool) {
+	a.imageGalleryFullIn(sc, res, a.contentW(), a.height, compact)
+}
+
+func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, availH float32, compact bool) {
 	shown, idx, ok := a.carouselPos(sc, res.Images)
 	if !ok {
 		return
@@ -252,10 +256,22 @@ func (a *app) imageGalleryFull(sc store.Script, res engine.Result, compact bool)
 		}
 	})
 
-	// Size the cinema stage so the wallpaper is the unmistakable centerpiece
-	// while keeping the caption, save button and thumbnail strip in view.
-	contentW := a.contentW()
-	stageH := clampF(contentW*9/16, 360, max(420, a.height-240))
+	// Size the cinema stage to its own container so standalone detail windows
+	// and preview overlays do not follow the main window's dimensions.
+	contentW := availW
+	if contentW <= 0 {
+		contentW = a.contentW()
+	}
+	hostH := availH
+	if hostH <= 0 {
+		if c := ui.Current(); c != nil {
+			hostH = c.Size().Peek().Height
+		}
+	}
+	if hostH <= 0 {
+		hostH = a.height
+	}
+	stageH := clampF(contentW*9/16, 360, max(420, hostH-240))
 	if compact {
 		stageH = clampF(contentW*9/16, 220, 320)
 	}

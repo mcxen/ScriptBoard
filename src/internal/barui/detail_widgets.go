@@ -82,12 +82,12 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	c := ui.Current()
-	availW := opts.Width
-	if availW <= 0 && c != nil {
-		availW = c.Size().Get().Width
+	fallbackW := opts.Width
+	if fallbackW <= 0 && c != nil {
+		fallbackW = c.Size().Get().Width
 	}
-	if availW <= 0 {
-		availW = 860
+	if fallbackW <= 0 {
+		fallbackW = 860
 	}
 
 	key := "split"
@@ -140,26 +140,6 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		})
 	}
 
-	if availW < collapseW {
-		col := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.MinHeight(0))
-		applySizeProps(col, props)
-		col.Children(func() {
-			if activeDetail && detailNode != nil {
-				renderBackBar()
-				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0)).Children(func() {
-					renderNodeWith(detailNode, th, childOpts, st)
-				})
-				return
-			}
-			if sidebarNode != nil {
-				renderNodeWith(sidebarNode, th, childOpts, st)
-			} else if detailNode != nil {
-				renderNodeWith(detailNode, th, childOpts, st)
-			}
-		})
-		return
-	}
-
 	wrap := ui.Box().Style(
 		mygostyle.Width(mygostyle.Fill),
 		mygostyle.Height(mygostyle.Fill),
@@ -171,40 +151,83 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	} else if h, ok := PropFloat(props, "preferredHeight"); ok && h > 0 {
 		wrap = wrap.Style(mygostyle.Height(h))
 	}
+	applySizeProps(wrap, props)
+	measuredOuter := wrap.Size()
+
 	wrap.Children(func() {
-		sideOpts := childOpts
-		sideOpts.Width = splitSig.Peek()
-		detOpts := childOpts
-		detOpts.Width = max(260, availW-splitSig.Peek())
-		ui.Split(splitSig, func() {
-			ui.Column().Style(
-				mygostyle.Width(mygostyle.Fill),
-				mygostyle.Height(mygostyle.Fill),
-				mygostyle.MinWidth(0),
-				mygostyle.MinHeight(0),
-				mygostyle.BorderWidth(0, 1, 0, 0),
-				mygostyle.BorderColor(th.Border),
-			).Children(func() {
-				if sidebarNode != nil {
-					renderNodeWith(sidebarNode, th, sideOpts, st)
-				}
-			})
-		}, func() {
-			ui.Column().Style(
-				mygostyle.Width(mygostyle.Fill),
-				mygostyle.Height(mygostyle.Fill),
-				mygostyle.MinWidth(0),
-				mygostyle.MinHeight(0),
-			).Children(func() {
-				if detailNode != nil {
-					renderNodeWith(detailNode, th, detOpts, st)
-				}
-			})
-		}).Reset(sidebarW).Limits(ui.SplitLimits{
-			FirstMin:  DetailSplitFirstMin,
-			FirstMax:  DetailSplitFirstMax,
-			SecondMin: DetailSplitSecondMin,
-		}).Gap(1).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
+		ui.DynamicOn(func() bool {
+			availW := measuredOuter.Get().Width
+			if availW <= 0 {
+				availW = fallbackW
+			}
+			return availW < collapseW
+		}, func(collapsed bool) {
+			availW := measuredOuter.Peek().Width
+			if availW <= 0 {
+				availW = fallbackW
+			}
+			if collapsed {
+				col := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.MinHeight(0))
+				col.Children(func() {
+					narrowOpts := childOpts
+					narrowOpts.Width = availW
+					if activeDetail && detailNode != nil {
+						renderBackBar()
+						ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
+							renderNodeWith(detailNode, th, narrowOpts, st)
+						})
+						return
+					}
+					if sidebarNode != nil {
+						renderNodeWith(sidebarNode, th, narrowOpts, st)
+					} else if detailNode != nil {
+						renderNodeWith(detailNode, th, narrowOpts, st)
+					}
+				})
+				return
+			}
+
+			maxFirst := min(DetailSplitFirstMax, max(DetailSplitFirstMin, availW-DetailSplitSecondMin))
+			if cur := splitSig.Peek(); cur > maxFirst {
+				splitSig.Set(maxFirst)
+			} else if cur < DetailSplitFirstMin {
+				splitSig.Set(DetailSplitFirstMin)
+			}
+			sideW := clampF(splitSig.Peek(), DetailSplitFirstMin, maxFirst)
+			sideOpts := childOpts
+			sideOpts.Width = sideW
+			detOpts := childOpts
+			detOpts.Width = max(DetailSplitSecondMin, availW-sideW-1)
+			ui.Split(splitSig, func() {
+				ui.Column().Style(
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Height(mygostyle.Fill),
+					mygostyle.MinWidth(0),
+					mygostyle.MinHeight(0),
+					mygostyle.BorderWidth(0, 1, 0, 0),
+					mygostyle.BorderColor(th.Border),
+				).Children(func() {
+					if sidebarNode != nil {
+						renderNodeWith(sidebarNode, th, sideOpts, st)
+					}
+				})
+			}, func() {
+				ui.Column().Style(
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Height(mygostyle.Fill),
+					mygostyle.MinWidth(0),
+					mygostyle.MinHeight(0),
+				).Children(func() {
+					if detailNode != nil {
+						renderNodeWith(detailNode, th, detOpts, st)
+					}
+				})
+			}).Reset(min(sidebarW, maxFirst)).Limits(ui.SplitLimits{
+				FirstMin:  DetailSplitFirstMin,
+				FirstMax:  maxFirst,
+				SecondMin: DetailSplitSecondMin,
+			}).Gap(1).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
+		})
 	})
 }
 
@@ -411,6 +434,107 @@ func parseGalleryItems(props map[string]any) []galleryItem {
 	return out
 }
 
+func galleryOrientationBadge(natRatio float32, lang string) string {
+	if natRatio <= 0 {
+		return ""
+	}
+	en := strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en")
+	if natRatio <= 0.45 {
+		if en {
+			return "Long"
+		}
+		return "长图"
+	}
+	if natRatio >= 2.6 {
+		if en {
+			return "Wide"
+		}
+		return "全景"
+	}
+	return ""
+}
+
+func computeGalleryRowRatio(items []galleryItem, natRatios []float32, start, end int, aspectVal float32, aspectAuto bool, cols int) float32 {
+	if !aspectAuto {
+		return aspectVal
+	}
+	var ratios []float32
+	for i := start; i < end; i++ {
+		r := items[i].AspectRatio
+		if r <= 0 && i < len(natRatios) && natRatios[i] > 0 {
+			r = natRatios[i]
+		}
+		if r > 0 {
+			ratios = append(ratios, r)
+		}
+	}
+	if len(ratios) == 0 {
+		if cols >= 3 {
+			return 1.0
+		}
+		return aspectVal
+	}
+	// Single-item row keeps closer to natural proportions (clamped against extremes).
+	if end-start == 1 {
+		return clampF(ratios[0], 0.55, 2.4)
+	}
+	// Multi-item row averages/medians known ratios into a clean band so mixed
+	// portrait + landscape photos never collapse into extreme slivers.
+	var sum float32
+	for _, r := range ratios {
+		sum += clampF(r, 0.75, 1.85)
+	}
+	return clampF(sum/float32(len(ratios)), 0.75, 1.85)
+}
+
+func gallerySingleTileSize(availW float32, natW, natH int, itemRatio float32, hasExplicitAR bool, explicitAR float32) (tileW, tileH float32, fillWidth bool) {
+	if availW <= 0 {
+		availW = 640
+	}
+	ratio := explicitAR
+	if !hasExplicitAR {
+		if itemRatio > 0 {
+			ratio = clampF(itemRatio, 0.55, 2.4)
+		} else if natW > 0 && natH > 0 {
+			ratio = clampF(float32(natW)/float32(natH), 0.55, 2.4)
+		} else {
+			ratio = 4.0 / 3.0
+		}
+	}
+	if ratio <= 0 {
+		ratio = 4.0 / 3.0
+	}
+
+	// Avoid stretching small stickers/icons into blurry full-width banners.
+	maxW := availW
+	if !hasExplicitAR && natW > 0 && natH > 0 && natW <= 320 && natH <= 320 {
+		capW := max(float32(natW), 160)
+		if capW < maxW {
+			maxW = capW
+		}
+	}
+
+	// Portrait single photo: frame cleanly by clamping height first and deriving
+	// proportional width so there is no dead pillarbox or harsh cropping.
+	if !hasExplicitAR && ratio < 0.95 {
+		tileH = clampF(maxW/ratio, 180, DetailGalleryMaxSingleHeight)
+		tileW = clampF(tileH*ratio, min(maxW, 180), maxW)
+		return tileW, tileH, tileW >= availW-2
+	}
+
+	tileW = maxW
+	tileH = clampF(tileW/ratio, 120, DetailGalleryMaxSingleHeight)
+	if !hasExplicitAR && tileH >= DetailGalleryMaxSingleHeight && ratio > 0 {
+		// If height clamped at max, keep width proportional when natural ratio is
+		// near-square on very wide viewports instead of over-stretching horizontally.
+		naturalW := tileH * ratio
+		if naturalW < tileW && naturalW >= min(availW, 240) {
+			tileW = naturalW
+		}
+	}
+	return tileW, tileH, tileW >= availW-2
+}
+
 func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	items := parseGalleryItems(props)
@@ -442,13 +566,65 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 	enableLightbox := propBool(props, "lightbox", true)
 	showCaptions := propBool(props, "showCaptions", true)
+	captionMode := "overlay"
+	if cm, ok := PropString(props, "captionMode"); ok {
+		switch strings.ToLower(strings.TrimSpace(cm)) {
+		case "overlay", "below", "none":
+			captionMode = strings.ToLower(strings.TrimSpace(cm))
+		}
+	}
+	if !showCaptions {
+		captionMode = "none"
+	}
+	maxItems := 0
+	if mi, ok := PropFloat(props, "maxItems"); ok && mi >= 1 {
+		maxItems = int(clampF(mi, 1, 100))
+	}
+
 	chrome := detailChrome()
 	initIdx := 0
+	hasPropSel := false
 	if sel, ok := PropFloat(props, "selected"); ok {
 		initIdx = max(0, min(len(items)-1, int(sel)))
+		hasPropSel = true
 	}
-	idxSig := ui.NewSignal(initIdx)
-	lightboxOpen := ui.NewSignal(false)
+
+	// Persist gallery index and lightbox open state across component re-renders
+	// (e.g. background image loading calling $metrix.invalidate()).
+	gKey := ""
+	if k, ok := PropString(props, "key"); ok && strings.TrimSpace(k) != "" {
+		gKey = "key:" + strings.TrimSpace(k)
+	} else {
+		seq := 0
+		if st.gallerySeq != nil {
+			*st.gallerySeq++
+			seq = *st.gallerySeq
+		}
+		gKey = "seq:" + strconv.Itoa(seq)
+	}
+	var gst *GalleryState
+	if opts.GalleryState != nil {
+		gst = opts.GalleryState(opts.pageScrollKey("gallery:" + gKey))
+	}
+	if gst == nil {
+		gst = NewGalleryState()
+	}
+	firstSrc := items[0].Src
+	if gst.LastFirstSrc != "" && gst.LastFirstSrc != firstSrc {
+		gst.Index.Set(initIdx)
+		gst.LightboxOpen.Set(false)
+		gst.HasPropSel = hasPropSel
+		gst.LastPropSel = initIdx
+	} else if hasPropSel && (!gst.HasPropSel || gst.LastPropSel != initIdx) {
+		gst.Index.Set(initIdx)
+		gst.HasPropSel = true
+		gst.LastPropSel = initIdx
+	} else if gst.Index.Peek() >= len(items) || gst.Index.Peek() < 0 {
+		gst.Index.Set(max(0, min(len(items)-1, initIdx)))
+	}
+	gst.LastFirstSrc = firstSrc
+	idxSig := gst.Index
+	lightboxOpen := gst.LightboxOpen
 
 	imgBaseProps := make(map[string]any, len(props))
 	for _, k := range []string{"auth", "credentials", "referer", "headers", "resolution", "maxSide"} {
@@ -570,7 +746,7 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						)
 					})
 				})
-				if showCaptions {
+				if captionMode != "none" {
 					renderDetailCaption(cur.Title, cur.Caption, st)
 				}
 			})
@@ -604,19 +780,22 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			}
 		})
 		if enableLightbox {
-			renderGalleryLightbox(lightboxOpen, items, idxSig, th, opts, st, imgBaseProps)
+			renderGalleryLightbox(lightboxOpen, items, idxSig, selectAt, th, opts, st, imgBaseProps)
 		}
 		return
 	}
 
-	// Resolve aspect ratio (default 4:3 unless overridden or auto from item dims).
+	// Resolve aspect ratio (default 4:3 for multi-image grids; auto for single
+	// image when aspectRatio is omitted or explicitly set to "auto").
 	aspectVal := float32(4.0 / 3.0)
 	aspectAuto := false
+	hasExplicitAR := false
 	if r, isAuto, ok := bar.ParseAspectRatio(props["aspectRatio"]); ok {
 		if isAuto {
 			aspectAuto = true
 		} else if r > 0 {
 			aspectVal = float32(r)
+			hasExplicitAR = true
 		}
 	}
 
@@ -630,8 +809,12 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				for i, it := range items {
 					i, it := i, it
 					ratio := aspectVal
-					if aspectAuto && it.AspectRatio > 0 {
-						ratio = it.AspectRatio
+					if aspectAuto {
+						if it.AspectRatio > 0 {
+							ratio = it.AspectRatio
+						} else if nw, nh, ok := lookupImageDimensions(it.Thumb, imgBaseProps, opts); ok && nh > 0 {
+							ratio = clampF(float32(nw)/float32(nh), 0.5, 2.5)
+						}
 					}
 					itemW := clampF(itemH*ratio, 64, 420)
 					tb := ui.ButtonBase().Style(
@@ -640,6 +823,7 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						mygostyle.BorderWidth(1), mygostyle.BorderColor(th.Border),
 						mygostyle.Background(th.SurfaceSubtle),
 						mygostyle.Cursor(mygostyle.CursorPointer),
+						mygostyle.Hover(mygostyle.BorderColor(th.Accent)),
 						mygostyle.NoShrink(true),
 					).OnClick(func() {
 						selectAt(i)
@@ -654,12 +838,12 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			})
 		})
 		if enableLightbox {
-			renderGalleryLightbox(lightboxOpen, items, idxSig, th, opts, st, imgBaseProps)
+			renderGalleryLightbox(lightboxOpen, items, idxSig, selectAt, th, opts, st, imgBaseProps)
 		}
 		return
 	}
 
-	// Legacy fixed-tile mode when explicit itemWidth & itemHeight are supplied.
+	// Legacy fixed-tile mode when explicit itemWidth is supplied.
 	fixedW, hasFixedW := PropFloat(props, "itemWidth")
 	fixedH, hasFixedH := PropFloat(props, "itemHeight")
 	if hasFixedW && fixedW > 0 {
@@ -670,17 +854,23 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		} else {
 			tileH = clampF(tileW/aspectVal, 64, 360)
 		}
+		visCount := len(items)
+		if maxItems > 0 && visCount > maxItems {
+			visCount = maxItems
+		}
+		overflow := len(items) - visCount
 		grid := ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Wrap(true), mygostyle.Gap(gap))
 		applySizeProps(grid, props)
 		grid.Children(func() {
-			for i, it := range items {
-				i, it := i, it
+			for i := 0; i < visCount; i++ {
+				i, it := i, items[i]
 				tb := ui.ButtonBase().Style(
 					mygostyle.Width(tileW), mygostyle.Height(tileH),
 					mygostyle.Radius(radius), mygostyle.Overflow(mygostyle.Clip),
 					mygostyle.BorderWidth(1), mygostyle.BorderColor(th.Border),
 					mygostyle.Background(th.SurfaceSubtle),
 					mygostyle.Cursor(mygostyle.CursorPointer),
+					mygostyle.Hover(mygostyle.BorderColor(th.Accent)),
 				).OnClick(func() {
 					selectAt(i)
 					if enableLightbox {
@@ -689,72 +879,202 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				})
 				tb.Children(func() {
 					renderImage(&bar.Node{Type: "Image", Props: makeTileImgProps(it.Thumb, it.Alt, tileW, tileH, fitMode, 0)}, th, opts, st)
-					if showCaptions && it.Title != "" {
-						ui.Box().Style(
-							mygostyle.Position(mygostyle.Absolute),
-							mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
-							mygostyle.Padding(4, 8),
-							mygostyle.Background(chrome.CaptionBG),
-						).Children(func() {
-							ui.Text(it.Title).Style(
-								mygostyle.FontSize(DetailFontLabel), mygostyle.TextColor(chrome.Text),
-								mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
-							)
-						})
+					if overflow > 0 && i == visCount-1 {
+						renderGalleryOverflowScrim(overflow, chrome)
+					} else if captionMode == "overlay" && (it.Title != "" || it.Caption != "") {
+						renderGalleryOverlayCaption(it.Title, it.Caption, tileH, chrome)
 					}
 				})
 			}
 		})
 		if enableLightbox {
-			renderGalleryLightbox(lightboxOpen, items, idxSig, th, opts, st, imgBaseProps)
+			renderGalleryLightbox(lightboxOpen, items, idxSig, selectAt, th, opts, st, imgBaseProps)
 		}
 		return
 	}
 
-	// Responsive container-width breakpoint grid.
+	// Responsive container-width breakpoint grid with item-count balancing,
+	// aspect-ratio preservation, orientation badges, and +N truncation.
 	explicitCols := 0
 	if cols, ok := PropFloat(props, "columns"); ok && cols >= 1 {
 		explicitCols = int(clampF(cols, 1, 6))
 	}
 	minColW := DetailGalleryMinColWidth
 	if explicitCols > 0 {
-		// Allow tighter columns when author explicitly requested N columns,
-		// while still collapsing safely on narrow phone screens.
 		minColW = 112
 	}
 	if mw, ok := PropFloat(props, "minColumnWidth"); ok && mw >= 60 {
 		minColW = clampF(mw, 60, 600)
 	}
+	visCount := len(items)
+	if maxItems > 0 && visCount > maxItems {
+		visCount = maxItems
+	}
+	overflow := len(items) - visCount
 	fallbackW := resolveContainerWidth(opts)
+
+	// Pre-populate known natural dimensions (declared props or cached/sync images)
+	// and bump dimRev once if an async remote image reports dimensions later.
+	natDims := make([][2]int, visCount)
+	natRatios := make([]float32, visCount)
+	for i := 0; i < visCount; i++ {
+		if items[i].Width > 0 && items[i].Height > 0 {
+			natDims[i] = [2]int{int(items[i].Width), int(items[i].Height)}
+			natRatios[i] = items[i].Width / items[i].Height
+		} else if nw, nh, ok := lookupImageDimensions(items[i].Thumb, imgBaseProps, opts); ok && nw > 0 && nh > 0 {
+			natDims[i] = [2]int{nw, nh}
+			natRatios[i] = float32(nw) / float32(nh)
+		}
+	}
+	dimRev := ui.NewSignal(0)
+	onItemDims := func(idx int) func(w, h int) {
+		return func(w, h int) {
+			if idx < 0 || idx >= len(natDims) || w <= 0 || h <= 0 {
+				return
+			}
+			if natDims[idx][0] == w && natDims[idx][1] == h {
+				return
+			}
+			natDims[idx] = [2]int{w, h}
+			natRatios[idx] = float32(w) / float32(h)
+			dimRev.Set(dimRev.Peek() + 1)
+		}
+	}
 
 	outer := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0))
 	applySizeProps(outer, props)
 	measured := outer.Size()
 	outer.Children(func() {
 		ui.Dynamic(func() {
+			_ = dimRev.Get()
 			availW := measured.Get().Width
 			if availW <= 0 {
 				availW = fallbackW
 			}
-			cols := ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gap)
-			tileW := max(float32(64), (availW-gap*float32(cols-1))/float32(cols))
+			cols := ComputeGalleryColumns(availW, visCount, explicitCols, minColW, 6, gap)
 
-			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
-				for start := 0; start < len(items); start += cols {
-					end := min(len(items), start+cols)
-					// Compute a consistent row height from aspectRatio (or item height / first item ratio in auto mode).
-					rowRatio := aspectVal
-					if aspectAuto && items[start].AspectRatio > 0 {
-						rowRatio = items[start].AspectRatio
+			// Single-image dedicated framing: preserve natural aspect ratio, avoid
+			// giant pillarboxes or blurry upscaling of small images.
+			if visCount == 1 && explicitCols <= 1 {
+				it := items[0]
+				tileW, tileH, fillW := gallerySingleTileSize(availW, natDims[0][0], natDims[0][1], it.AspectRatio, hasExplicitAR, aspectVal)
+				if hasFixedH && fixedH > 0 {
+					tileH = clampF(fixedH, 64, DetailGalleryMaxSingleHeight)
+				}
+				singleFit := fitMode
+				if _, explicitFit := PropString(props, "fit"); !explicitFit {
+					singleFit = "cover"
+				}
+				wrapAttrs := []mygostyle.Attr{mygostyle.MinWidth(0), mygostyle.Gap(6)}
+				if fillW {
+					wrapAttrs = append(wrapAttrs, mygostyle.Width(mygostyle.Fill))
+				} else {
+					wrapAttrs = append(wrapAttrs, mygostyle.Width(tileW))
+				}
+				ui.Column().Style(wrapAttrs...).Children(func() {
+					tbAttrs := []mygostyle.Attr{
+						mygostyle.Height(tileH),
+						mygostyle.Radius(radius), mygostyle.Overflow(mygostyle.Clip),
+						mygostyle.BorderWidth(1), mygostyle.BorderColor(th.Border),
+						mygostyle.Background(th.SurfaceSubtle),
+						mygostyle.Cursor(mygostyle.CursorPointer),
+						mygostyle.Hover(mygostyle.BorderColor(th.Accent)),
 					}
-					rowH := clampF(tileW/rowRatio, 72, 420)
+					if fillW {
+						tbAttrs = append(tbAttrs, mygostyle.Width(mygostyle.Fill))
+					} else {
+						tbAttrs = append(tbAttrs, mygostyle.Width(tileW))
+					}
+					tb := ui.ButtonBase().Style(tbAttrs...).OnClick(func() {
+						selectAt(0)
+						if enableLightbox {
+							lightboxOpen.Set(true)
+						}
+					})
+					tb.Children(func() {
+						renderImageWithDims(&bar.Node{Type: "Image", Props: makeTileImgProps(it.Thumb, it.Alt, 0, tileH, singleFit, 0)}, th, opts, st, onItemDims(0))
+						if badge := galleryOrientationBadge(natRatios[0], opts.Lang); badge != "" {
+							renderGalleryCornerBadge(badge, chrome)
+						}
+						if overflow > 0 {
+							renderGalleryOverflowScrim(overflow, chrome)
+						} else if captionMode == "overlay" && (it.Title != "" || it.Caption != "") {
+							renderGalleryOverlayCaption(it.Title, it.Caption, tileH, chrome)
+						}
+					})
+					if captionMode == "below" && (it.Title != "" || it.Caption != "") {
+						renderDetailCaption(it.Title, it.Caption, st)
+					}
+				})
+				return
+			}
+
+			tileW := max(float32(64), (availW-gap*float32(cols-1))/float32(cols))
+			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
+				for start := 0; start < visCount; start += cols {
+					end := min(visCount, start+cols)
+					rowRatio := computeGalleryRowRatio(items, natRatios, start, end, aspectVal, aspectAuto, cols)
+					rowH := clampF(tileW/rowRatio, DetailGalleryMinTileHeight, DetailGalleryMaxTileHeight)
 					if hasFixedH && fixedH > 0 {
-						rowH = clampF(fixedH, 64, 420)
+						rowH = clampF(fixedH, 64, DetailGalleryMaxSingleHeight)
 					}
 
 					ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 						for i := start; i < end; i++ {
 							i, it := i, items[i]
+							isLastOverflow := overflow > 0 && i == visCount-1
+							if captionMode == "below" {
+								ui.Column().Style(
+									mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
+									mygostyle.Gap(5),
+								).Children(func() {
+									tb := ui.ButtonBase().Style(
+										mygostyle.Width(mygostyle.Fill),
+										mygostyle.Height(rowH),
+										mygostyle.Radius(radius), mygostyle.Overflow(mygostyle.Clip),
+										mygostyle.BorderWidth(1), mygostyle.BorderColor(th.Border),
+										mygostyle.Background(th.SurfaceSubtle),
+										mygostyle.Cursor(mygostyle.CursorPointer),
+										mygostyle.Hover(mygostyle.BorderColor(th.Accent)),
+									).OnClick(func() {
+										selectAt(i)
+										if enableLightbox {
+											lightboxOpen.Set(true)
+										}
+									})
+									tb.Children(func() {
+										renderImageWithDims(&bar.Node{Type: "Image", Props: makeTileImgProps(it.Thumb, it.Alt, 0, rowH, fitMode, 0)}, th, opts, st, onItemDims(i))
+										if !isLastOverflow && rowH >= 96 {
+											if badge := galleryOrientationBadge(natRatios[i], opts.Lang); badge != "" {
+												renderGalleryCornerBadge(badge, chrome)
+											}
+										}
+										if isLastOverflow {
+											renderGalleryOverflowScrim(overflow, chrome)
+										}
+									})
+									if it.Title != "" || it.Caption != "" {
+										ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(1)).Children(func() {
+											if it.Title != "" {
+												ui.Text(it.Title).Style(
+													mygostyle.FontSize(DetailFontLabel), mygostyle.FontWeight(600),
+													mygostyle.TextColor(st.pal.Text),
+													mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
+												)
+											}
+											if it.Caption != "" {
+												ui.Text(it.Caption).Style(
+													mygostyle.FontSize(DetailFontLabel),
+													mygostyle.TextColor(st.pal.TextMuted),
+													mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
+												)
+											}
+										})
+									}
+								})
+								continue
+							}
+
 							tb := ui.ButtonBase().Style(
 								mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
 								mygostyle.Height(rowH),
@@ -762,6 +1082,7 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 								mygostyle.BorderWidth(1), mygostyle.BorderColor(th.Border),
 								mygostyle.Background(th.SurfaceSubtle),
 								mygostyle.Cursor(mygostyle.CursorPointer),
+								mygostyle.Hover(mygostyle.BorderColor(th.Accent)),
 							).OnClick(func() {
 								selectAt(i)
 								if enableLightbox {
@@ -769,30 +1090,16 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 								}
 							})
 							tb.Children(func() {
-								renderImage(&bar.Node{Type: "Image", Props: makeTileImgProps(it.Thumb, it.Alt, 0, rowH, fitMode, 0)}, th, opts, st)
-								if showCaptions && (it.Title != "" || it.Caption != "") {
-									ui.Column().Style(
-										mygostyle.Position(mygostyle.Absolute),
-										mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
-										mygostyle.Padding(5, 8),
-										mygostyle.Gap(1),
-										mygostyle.Background(chrome.CaptionBG),
-									).Children(func() {
-										if it.Title != "" {
-											ui.Text(it.Title).Style(
-												mygostyle.FontSize(DetailFontLabel), mygostyle.FontWeight(600),
-												mygostyle.TextColor(chrome.Text),
-												mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
-											)
-										}
-										if it.Caption != "" && rowH >= 120 {
-											ui.Text(it.Caption).Style(
-												mygostyle.FontSize(10.5),
-												mygostyle.TextColor(chrome.TextMuted),
-												mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
-											)
-										}
-									})
+								renderImageWithDims(&bar.Node{Type: "Image", Props: makeTileImgProps(it.Thumb, it.Alt, 0, rowH, fitMode, 0)}, th, opts, st, onItemDims(i))
+								if !isLastOverflow && rowH >= 96 {
+									if badge := galleryOrientationBadge(natRatios[i], opts.Lang); badge != "" {
+										renderGalleryCornerBadge(badge, chrome)
+									}
+								}
+								if isLastOverflow {
+									renderGalleryOverflowScrim(overflow, chrome)
+								} else if captionMode == "overlay" && (it.Title != "" || it.Caption != "") {
+									renderGalleryOverlayCaption(it.Title, it.Caption, rowH, chrome)
 								}
 							})
 						}
@@ -805,48 +1112,151 @@ func renderGallery(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		})
 	})
 	if enableLightbox {
-		renderGalleryLightbox(lightboxOpen, items, idxSig, th, opts, st, imgBaseProps)
+		renderGalleryLightbox(lightboxOpen, items, idxSig, selectAt, th, opts, st, imgBaseProps)
 	}
 }
 
-func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *ui.Signal[int], th Theme, opts RenderOptions, st renderState, baseProps map[string]any) {
+func renderGalleryCornerBadge(label string, chrome detailChromePalette) {
+	ui.Row().Style(
+		mygostyle.Position(mygostyle.Absolute),
+		mygostyle.Top(7), mygostyle.Right(7),
+		mygostyle.Padding(2, 6),
+		mygostyle.Radius(DetailRadiusPill),
+		mygostyle.Background(chrome.OverlayStrong),
+		mygostyle.BorderWidth(1), mygostyle.BorderColor(chrome.OverlayBorder),
+	).Children(func() {
+		ui.Text(label).Style(
+			mygostyle.FontSize(10), mygostyle.FontWeight(600),
+			mygostyle.TextColor(chrome.Text),
+			mygostyle.NoWrap(true),
+		)
+	})
+}
+
+func renderGalleryOverflowScrim(extra int, chrome detailChromePalette) {
+	ui.Column().Style(
+		mygostyle.Position(mygostyle.Absolute),
+		mygostyle.Left(0), mygostyle.Top(0), mygostyle.Right(0), mygostyle.Bottom(0),
+		mygostyle.Background(mygostyle.RGBA(10, 12, 16, 0.58)),
+		mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+	).Children(func() {
+		ui.Textf("+%d", extra).Style(
+			mygostyle.FontSize(22), mygostyle.FontWeight(700),
+			mygostyle.FontFeatures("tnum"),
+			mygostyle.TextColor(chrome.Text),
+			mygostyle.NoWrap(true),
+		)
+	})
+}
+
+func renderGalleryOverlayCaption(title, caption string, rowH float32, chrome detailChromePalette) {
+	ui.Column().Style(
+		mygostyle.Position(mygostyle.Absolute),
+		mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
+		mygostyle.Padding(16, 9, 6, 9),
+		mygostyle.Gap(1),
+		ui.GradientFill(ui.LinearGradient{
+			Angle: 180,
+			Stops: []ui.GradientStop{
+				{Color: mygostyle.RGBA(10, 12, 16, 0.0), At: 0},
+				{Color: mygostyle.RGBA(10, 12, 16, 0.58), At: 0.45},
+				{Color: mygostyle.RGBA(10, 12, 16, 0.84), At: 1},
+			},
+		}),
+	).Children(func() {
+		if title != "" {
+			ui.Text(title).Style(
+				mygostyle.FontSize(DetailFontLabel), mygostyle.FontWeight(600),
+				mygostyle.TextColor(chrome.Text),
+				mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
+			)
+		}
+		if caption != "" && (title == "" || rowH >= 120) {
+			capCol := chrome.TextPrimary
+			capSize := float32(DetailFontLabel)
+			if title != "" {
+				capCol = chrome.TextMuted
+				capSize = 10.5
+			}
+			ui.Text(caption).Style(
+				mygostyle.FontSize(capSize),
+				mygostyle.TextColor(capCol),
+				mygostyle.SingleLine(true), mygostyle.Ellipsis("…"),
+			)
+		}
+	})
+}
+
+func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *ui.Signal[int], onStep func(int), th Theme, opts RenderOptions, st renderState, baseProps map[string]any) {
 	if open == nil || len(items) == 0 {
 		return
 	}
-	zoomSig := ui.NewSignal(mobile.Zoom{Scale: 1})
-	fullProps := make(map[string]any, len(baseProps)+2)
-	for k, v := range baseProps {
-		fullProps[k] = v
-	}
-	fullProps["resolution"] = "full"
-
-	step := func(delta int) {
-		next := idxSig.Peek() + delta
-		if next < 0 {
-			next = len(items) - 1
-		} else if next >= len(items) {
-			next = 0
-		}
-		zoomSig.Set(mobile.Zoom{Scale: 1})
-		idxSig.Set(next)
-	}
-
 	chrome := detailChrome()
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		// Allocate zoom signal & full-resolution image props lazily only when open.
+		zoomSig := ui.NewSignal(mobile.Zoom{Scale: 1})
+		fullProps := make(map[string]any, len(baseProps)+2)
+		for k, v := range baseProps {
+			fullProps[k] = v
+		}
+		fullProps["resolution"] = "full"
+
+		jumpTo := func(next int) {
+			if next < 0 {
+				next = len(items) - 1
+			} else if next >= len(items) {
+				next = 0
+			}
+			zoomSig.Set(mobile.Zoom{Scale: 1})
+			if onStep != nil {
+				onStep(next)
+			} else {
+				idxSig.Set(next)
+			}
+		}
+		step := func(delta int) {
+			jumpTo(idxSig.Peek() + delta)
+		}
+		adjustZoom := func(delta float32) {
+			cur := zoomSig.Peek()
+			nextScale := clampF(cur.Scale+delta, 1, 4)
+			if nextScale <= 1.02 {
+				zoomSig.Set(mobile.Zoom{Scale: 1})
+				return
+			}
+			cur.Scale = nextScale
+			zoomSig.Set(cur)
+		}
+		resetZoom := func() {
+			zoomSig.Set(mobile.Zoom{Scale: 1})
+		}
+
+		pad := float32(24)
+		if c := ui.Current(); c != nil {
+			if w := c.Size().Peek().Width; w > 0 && w < 520 {
+				pad = 12
+			}
+		}
 		backdrop.Style(
-			mygostyle.Padding(24),
+			mygostyle.Padding(pad),
 			mygostyle.Background(chrome.BackdropBG),
 		)
 		panel.OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) })
+		panel.OverlayShortcut(0, ui.KeyEqual, func() { adjustZoom(0.5) })
+		panel.OverlayShortcut(ui.Shift, ui.KeyEqual, func() { adjustZoom(0.5) })
+		panel.OverlayShortcut(0, ui.KeyMinus, func() { adjustZoom(-0.5) })
+		panel.OverlayShortcut(0, ui.Key0, resetZoom)
 		if len(items) > 1 {
 			panel.OverlayShortcut(0, ui.KeyLeft, func() { step(-1) })
 			panel.OverlayShortcut(0, ui.KeyRight, func() { step(1) })
+			panel.OverlayShortcut(0, ui.KeyHome, func() { jumpTo(0) })
+			panel.OverlayShortcut(0, ui.KeyEnd, func() { jumpTo(len(items) - 1) })
 		}
 		panel.Style(
 			mygostyle.Width(mygostyle.Fill),
 			mygostyle.MaxWidth(1040),
 			mygostyle.Height(mygostyle.Fill),
-			mygostyle.MaxHeight(720),
+			mygostyle.MaxHeight(740),
 			mygostyle.Radius(DetailRadiusLightbox),
 			mygostyle.Background(chrome.LightboxBG),
 			mygostyle.BorderWidth(1),
@@ -858,7 +1268,7 @@ func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *u
 				cur := items[idx]
 				ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0)).Children(func() {
 					mobile.Zoomable(zoomSig, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
-						imgProps := make(map[string]any, len(fullProps)+4)
+						imgProps := make(map[string]any, len(fullProps)+6)
 						for k, v := range fullProps {
 							imgProps[k] = v
 						}
@@ -866,22 +1276,73 @@ func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *u
 						imgProps["fit"] = "contain"
 						imgProps["fillWidth"] = true
 						imgProps["fillHeight"] = true
+						imgProps["placeholderStatus"] = true
+						imgProps["noTransition"] = true
+						if cur.Alt != "" {
+							imgProps["alt"] = cur.Alt
+						}
 						renderImage(&bar.Node{Type: "Image", Props: imgProps}, th, opts, st)
 					}).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Top(0), mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
 
-					ui.ButtonBase().Style(
+					// Top-right toolbar: zoom controls (- / scale / +) + close button.
+					ui.Row().Style(
 						mygostyle.Position(mygostyle.Absolute), mygostyle.Right(14), mygostyle.Top(14),
-						mygostyle.Width(32), mygostyle.Height(32), mygostyle.Radius(16),
-						mygostyle.Background(chrome.OverlayStrong),
-						mygostyle.BorderWidth(1), mygostyle.BorderColor(chrome.OverlayBorder),
-						mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
-						mygostyle.Cursor(mygostyle.CursorPointer),
-					).OnClick(func() { open.Set(false) }).Children(func() {
-						if ic := opts.lookupIcon("x"); ic != nil {
-							ui.Icon(ic).Style(mygostyle.FontSize(15), mygostyle.TextColor(chrome.Text))
-						} else {
-							ui.Text("×").Style(mygostyle.FontSize(16), mygostyle.TextColor(chrome.Text))
-						}
+						mygostyle.Align(mygostyle.Center), mygostyle.Gap(6),
+					).Children(func() {
+						ui.Row().Style(
+							mygostyle.Padding(2, 4),
+							mygostyle.Radius(DetailRadiusPill),
+							mygostyle.Background(chrome.OverlayStrong),
+							mygostyle.BorderWidth(1), mygostyle.BorderColor(chrome.OverlayBorder),
+							mygostyle.Align(mygostyle.Center), mygostyle.Gap(2),
+						).Children(func() {
+							ui.ButtonBase().Style(
+								mygostyle.Width(26), mygostyle.Height(26), mygostyle.Radius(13),
+								mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+								mygostyle.Cursor(mygostyle.CursorPointer),
+								mygostyle.Hover(mygostyle.Background(chrome.OverlayHover)),
+							).OnClick(func() { adjustZoom(-0.5) }).Children(func() {
+								ui.Text("−").Style(mygostyle.FontSize(14), mygostyle.FontWeight(600), mygostyle.TextColor(chrome.Text), mygostyle.NoWrap(true))
+							})
+							ui.Dynamic(func() {
+								z := zoomSig.Get()
+								ui.ButtonBase().Style(
+									mygostyle.Padding(3, 6), mygostyle.Radius(DetailRadiusPill),
+									mygostyle.Cursor(mygostyle.CursorPointer),
+									mygostyle.Hover(mygostyle.Background(chrome.OverlayHover)),
+								).OnClick(resetZoom).Children(func() {
+									ui.Textf("%d%%", int(z.Scale*100+0.5)).Style(
+										mygostyle.FontSize(DetailFontLabel), mygostyle.FontWeight(500),
+										mygostyle.FontFeatures("tnum"),
+										mygostyle.TextColor(chrome.TextPrimary),
+										mygostyle.NoWrap(true),
+									)
+								})
+							})
+							ui.ButtonBase().Style(
+								mygostyle.Width(26), mygostyle.Height(26), mygostyle.Radius(13),
+								mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+								mygostyle.Cursor(mygostyle.CursorPointer),
+								mygostyle.Hover(mygostyle.Background(chrome.OverlayHover)),
+							).OnClick(func() { adjustZoom(0.5) }).Children(func() {
+								ui.Text("+").Style(mygostyle.FontSize(14), mygostyle.FontWeight(600), mygostyle.TextColor(chrome.Text), mygostyle.NoWrap(true))
+							})
+						})
+
+						ui.ButtonBase().Style(
+							mygostyle.Width(32), mygostyle.Height(32), mygostyle.Radius(16),
+							mygostyle.Background(chrome.OverlayStrong),
+							mygostyle.BorderWidth(1), mygostyle.BorderColor(chrome.OverlayBorder),
+							mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+							mygostyle.Cursor(mygostyle.CursorPointer),
+							mygostyle.Hover(mygostyle.Background(chrome.OverlayHover)),
+						).OnClick(func() { open.Set(false) }).Children(func() {
+							if ic := opts.lookupIcon("x"); ic != nil {
+								ui.Icon(ic).Style(mygostyle.FontSize(15), mygostyle.TextColor(chrome.Text))
+							} else {
+								ui.Text("×").Style(mygostyle.FontSize(16), mygostyle.TextColor(chrome.Text))
+							}
+						})
 					})
 
 					if len(items) > 1 {
@@ -893,6 +1354,7 @@ func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *u
 								mygostyle.BorderWidth(1), mygostyle.BorderColor(chrome.OverlayBorder),
 								mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
 								mygostyle.Cursor(mygostyle.CursorPointer),
+								mygostyle.Hover(mygostyle.Background(chrome.OverlayHover)),
 							}
 							if right {
 								attrs = append(attrs, mygostyle.Right(14))
@@ -906,40 +1368,69 @@ func renderGalleryLightbox(open *ui.Signal[bool], items []galleryItem, idxSig *u
 						navBtn("‹", -1, false)
 						navBtn("›", 1, true)
 					}
-
-					ui.Dynamic(func() {
-						z := zoomSig.Get()
-						if z.Scale <= 1.05 {
-							return
-						}
-						ui.ButtonBase().Style(
-							mygostyle.Position(mygostyle.Absolute), mygostyle.Left(14), mygostyle.Bottom(12),
-							mygostyle.Padding(4, 10), mygostyle.Radius(DetailRadiusPill),
-							mygostyle.Background(chrome.OverlayStrong),
-							mygostyle.Cursor(mygostyle.CursorPointer),
-						).OnClick(func() { zoomSig.Set(mobile.Zoom{Scale: 1}) }).Children(func() {
-							ui.Textf("%.1f×", z.Scale).Style(mygostyle.FontSize(DetailFontLabel), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(chrome.Text))
-						})
-					})
 				})
 
-				ui.Row().Style(
+				ui.Column().Style(
 					mygostyle.Width(mygostyle.Fill),
-					mygostyle.Padding(12, 16),
-					mygostyle.Align(mygostyle.Center),
-					mygostyle.Gap(DetailGroupGap),
+					mygostyle.Padding(10, 16),
+					mygostyle.Gap(8),
 					mygostyle.BorderWidth(1, 0, 0, 0),
 					mygostyle.BorderColor(chrome.OverlaySubtle),
 				).Children(func() {
-					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
-						if cur.Title != "" {
-							ui.Text(cur.Title).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.TextColor(chrome.TextPrimary), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
-						}
-						if cur.Caption != "" {
-							ui.Text(cur.Caption).Style(mygostyle.FontSize(12), mygostyle.TextColor(chrome.TextMuted), mygostyle.Wrap(true))
-						}
+					ui.Row().Style(
+						mygostyle.Width(mygostyle.Fill),
+						mygostyle.Align(mygostyle.Center),
+						mygostyle.Gap(DetailGroupGap),
+					).Children(func() {
+						ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+							if cur.Title != "" {
+								ui.Text(cur.Title).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.TextColor(chrome.TextPrimary), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
+							}
+							if cur.Caption != "" {
+								ui.Text(cur.Caption).Style(mygostyle.FontSize(12), mygostyle.TextColor(chrome.TextMuted), mygostyle.Wrap(true))
+							}
+						})
+						ui.Textf("%d / %d", idx+1, len(items)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(chrome.TextPrimary), mygostyle.NoWrap(true))
 					})
-					ui.Textf("%d / %d", idx+1, len(items)).Style(mygostyle.FontSize(12), mygostyle.FontFeatures("tnum"), mygostyle.TextColor(chrome.TextMuted), mygostyle.NoWrap(true))
+
+					if len(items) > 1 {
+						ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(46)).Children(func() {
+							ui.Row().Style(mygostyle.Gap(6), mygostyle.Align(mygostyle.Center)).Children(func() {
+								for i, it := range items {
+									i, it := i, it
+									active := i == idx
+									borderCol := chrome.OverlaySubtle
+									borderW := float32(1)
+									op := float32(0.68)
+									if active {
+										borderCol = th.Accent
+										borderW = 2
+										op = 1
+									}
+									tb := ui.ButtonBase().Style(
+										mygostyle.Width(56), mygostyle.Height(40),
+										mygostyle.Radius(6), mygostyle.Overflow(mygostyle.Clip),
+										mygostyle.BorderWidth(borderW), mygostyle.BorderColor(borderCol),
+										mygostyle.Opacity(op),
+										mygostyle.Cursor(mygostyle.CursorPointer),
+										mygostyle.NoShrink(true),
+									).OnClick(func() { jumpTo(i) })
+									tb.Children(func() {
+										tp := make(map[string]any, len(baseProps)+5)
+										for k, v := range baseProps {
+											tp[k] = v
+										}
+										tp["src"] = it.Thumb
+										tp["fit"] = "cover"
+										tp["width"] = float32(56)
+										tp["height"] = float32(40)
+										tp["radius"] = float32(0)
+										renderImage(&bar.Node{Type: "Image", Props: tp}, th, opts, st)
+									})
+								}
+							})
+						})
+					}
 				})
 			})
 		})
@@ -1396,8 +1887,22 @@ func renderVideoControls(p *ui.VideoPlayer, src string, opts RenderOptions) {
 				})
 			}
 
-			if p.Err() != nil {
-				ui.Text(strconv.Itoa(1)+" err").Style(mygostyle.FontSize(10), mygostyle.TextColor(chrome.Danger))
+			if vErr := p.Err(); vErr != nil {
+				msg := strings.TrimSpace(vErr.Error())
+				if msg == "" {
+					if isEnglishLang(opts.Lang) {
+						msg = "Playback error"
+					} else {
+						msg = "播放错误"
+					}
+				}
+				ui.Text(msg).Style(
+					mygostyle.FontSize(10.5),
+					mygostyle.TextColor(chrome.Danger),
+					mygostyle.SingleLine(true),
+					mygostyle.Ellipsis("…"),
+					mygostyle.MaxWidth(140),
+				)
 			}
 		})
 	})

@@ -295,6 +295,89 @@ func TestBarFullDetailIgnoresUnrelatedAppBumpAndRefreshesOnOwnUpdates(t *testing
 	waitForText(t, win, "Count: 1")
 }
 
+func TestDetailWindowPreferredSizingAndHostStateIsolation(t *testing.T) {
+	a := newTestApp(t)
+	// 1. Verify detailWindowDimensions honors preferredWidth/Height on sb-rhythm (1120x760).
+	rhythmSc, ok := a.store.Script("sb-rhythm")
+	if !ok {
+		t.Fatal("missing sb-rhythm")
+	}
+	if inst, _, err := a.ensureBarInstance(rhythmSc); err != nil {
+		t.Fatal(err)
+	} else if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("sb-rhythm did not settle")
+	}
+	rw, rh := a.detailWindowDimensions(rhythmSc)
+	if rw != 1120 || rh != 760 {
+		t.Fatalf("sb-rhythm detailWindowDimensions = %dx%d, want 1120x760", rw, rh)
+	}
+
+	// 2. Verify main window and standalone detail window isolate gallery/carousel/scroll state.
+	src := makeGalleryDetailBarSource("Isolation Check")
+	sc, err := a.importBarSource(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("gallery bar did not settle")
+	}
+
+	mainTT := ui.NewTester(a.view, 1280, 900)
+	a.router.Push("/full/" + sc.ID)
+	settle(mainTT)
+	requireText(t, mainTT, "Slide Alpha")
+
+	// Standalone detail window opened at compact narrow width (460x640) while
+	// main window is wide (1280x900).
+	winTT := ui.NewTester(func() { a.detailWindowView(sc.ID) }, 460, 640)
+	settle(winTT)
+	requireText(t, winTT, "Slide Alpha")
+
+	// Advance carousel in main window -> standalone window must stay on Slide Alpha!
+	click(t, mainTT, "›")
+	requireText(t, mainTT, "Slide Beta")
+	settle(winTT)
+	requireText(t, winTT, "Slide Alpha")
+
+	// Open lightbox in main window -> standalone window must NOT open lightbox!
+	click(t, mainTT, "Grid Photo 2")
+	requireText(t, mainTT, "Lightbox Caption Beta")
+	settle(winTT)
+	absent(t, winTT, "Lightbox Caption Beta")
+
+	// Trigger component's own re-render while lightbox is open in main window:
+	// GalleryState persistence must keep the lightbox open!
+	a.bumpBarFor(sc.ID)
+	settle(mainTT)
+	requireText(t, mainTT, "Lightbox Caption Beta")
+
+	// Verify distinct host state prefixes exist in app maps.
+	hasMain, hasWin := false, false
+	for k := range a.barGalleryStates {
+		if strings.HasPrefix(k, "barui:"+sc.ID+":detail:main:") {
+			hasMain = true
+		}
+		if strings.HasPrefix(k, "barui:"+sc.ID+":detail:win:") {
+			hasWin = true
+		}
+	}
+	if !hasMain || !hasWin {
+		t.Fatalf("expected isolated barGalleryStates for main and win hosts, got keys: %v", a.barGalleryStates)
+	}
+
+	// Cleanup via retireBar must purge gallery states and scrolls.
+	a.retireBar(sc.ID)
+	for k := range a.barGalleryStates {
+		if strings.HasPrefix(k, "barui:"+sc.ID+":") {
+			t.Fatalf("retireBar leaked barGalleryStates key %q", k)
+		}
+	}
+}
+
 func newBenchmarkRhythmApp(b *testing.B) *app {
 	b.Helper()
 	a, err := newApp(b.TempDir(), true)

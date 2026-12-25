@@ -602,3 +602,232 @@ func TestCaptureDetailLayoutScreenshots(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+func TestComputeGalleryColumnsBalancing(t *testing.T) {
+	cases := []struct {
+		name     string
+		availW   float32
+		count    int
+		explicit int
+		minColW  float32
+		gap      float32
+		want     int
+	}{
+		{"split pane 1 photo fills single col", 620, 1, 0, 160, 8, 1},
+		{"split pane 2 photos use 2 cols not 3", 620, 2, 0, 160, 8, 2},
+		{"split pane 3 photos use 3 cols", 620, 3, 0, 160, 8, 3},
+		{"split pane 4 photos balance 2x2 instead of 3+1", 620, 4, 0, 160, 8, 2},
+		{"wide desktop 4 photos use 4 cols", 960, 4, 0, 160, 8, 4},
+		{"wide desktop 6 photos balance 3x2 instead of 5+1", 960, 6, 0, 160, 12, 3},
+		{"wide desktop 9 photos balance 3x3 instead of 5+4", 960, 9, 0, 160, 12, 3},
+		{"narrow phone 9 photos collapse to 2 cols", 350, 9, 0, 160, 8, 2},
+		{"very narrow panel collapses to 1 col", 260, 4, 0, 160, 8, 1},
+		{"explicit 3 cols respected when wide", 900, 2, 3, 112, 8, 3},
+		{"explicit 4 cols clamped on phone", 350, 4, 4, 112, 8, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ComputeGalleryColumns(tc.availW, tc.count, tc.explicit, tc.minColW, 6, tc.gap)
+			if got != tc.want {
+				t.Fatalf("ComputeGalleryColumns(%v, %d, %d, %v, 6, %v) = %d, want %d",
+					tc.availW, tc.count, tc.explicit, tc.minColW, tc.gap, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGallerySingleMixedAspectTruncationAndLightboxControls(t *testing.T) {
+	ClearImageCache()
+	tinyImg := makeTestDataURL(120, 120, color.RGBA{40, 110, 170, 255}, color.RGBA{90, 160, 210, 255})
+	longImg := makeTestDataURL(120, 360, color.RGBA{180, 90, 60, 255}, color.RGBA{220, 160, 80, 255})
+	wideImg := makeTestDataURL(360, 120, color.RGBA{50, 150, 110, 255}, color.RGBA{90, 200, 160, 255})
+
+	// 1. Single small image should not stretch to full 800px width.
+	tileW, tileH, fillW := gallerySingleTileSize(800, 120, 120, 0, false, 0)
+	if fillW || tileW > 200 || tileH > 200 {
+		t.Fatalf("small single image over-stretched: tileW=%.1f tileH=%.1f fillW=%v", tileW, tileH, fillW)
+	}
+	// Single portrait image should size proportionally instead of full 800px width.
+	pW, pH, pFill := gallerySingleTileSize(800, 400, 700, 0, false, 0)
+	if pFill || pW >= 400 || pH < 300 || pH > DetailGalleryMaxSingleHeight {
+		t.Fatalf("portrait single image unexpected framing: w=%.1f h=%.1f fill=%v", pW, pH, pFill)
+	}
+
+	// 2. Render 12-item gallery truncated via maxItems=9 with long/wide badges,
+	// captionMode=below, persistent GalleryState, and lightbox keyboard/zoom controls.
+	items := make([]any, 0, 12)
+	for i := 0; i < 12; i++ {
+		src := tinyImg
+		if i == 0 {
+			src = longImg
+		} else if i == 1 {
+			src = wideImg
+		}
+		items = append(items, map[string]any{
+			"src":     src,
+			"title":   fmt.Sprintf("Shot %d", i+1),
+			"caption": fmt.Sprintf("Caption detail %d", i+1),
+		})
+	}
+	node := &bar.Node{
+		Type: "Gallery",
+		Props: map[string]any{
+			"key":         "album-12",
+			"layout":      "grid",
+			"maxItems":    float64(9),
+			"captionMode": "below",
+			"aspectRatio": "1:1",
+			"gap":         "sm",
+			"items":       items,
+		},
+		OnChangeID: "gal-select",
+	}
+
+	gst := NewGalleryState()
+	var selectedIndices []int
+	th := ThemeFor(true, false)
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		ui.Themed(barUITheme(th)).Style(
+			style.Width(style.Fill),
+			style.Height(style.Fill),
+			style.Background(DetailCanvasBG(true)),
+			style.Padding(16),
+		).Children(func() {
+			RenderNode(node, th, RenderOptions{
+				Width:        720,
+				Lang:         "zh",
+				Offline:      true,
+				GalleryState: func(string) *GalleryState { return gst },
+				OnActionArg: func(id string, arg any) {
+					if id == "gal-select" {
+						if idx, ok := arg.(int); ok {
+							selectedIndices = append(selectedIndices, idx)
+						}
+					}
+				},
+			})
+		})
+	}, 760, 760)
+	tt.SetDark(true)
+	tt.Frame()
+	tt.Frame()
+
+	joined := strings.Join(tt.Texts(), "|")
+	for _, want := range []string{"Shot 1", "Shot 9", "+3", "长图", "全景"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected gallery texts to contain %q, got: %s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "Shot 10") {
+		t.Fatalf("Shot 10 should be hidden behind +3 truncation: %s", joined)
+	}
+
+	// Clicking "+3" opens lightbox at index 8 (9 / 12) with all 12 items browsable.
+	if err := tt.Click("+3"); err != nil {
+		t.Fatalf("click +3 failed: %v", err)
+	}
+	tt.Frame()
+	if !gst.LightboxOpen.Peek() || gst.Index.Peek() != 8 {
+		t.Fatalf("expected lightbox open at index 8, got open=%v idx=%d", gst.LightboxOpen.Peek(), gst.Index.Peek())
+	}
+	joined = strings.Join(tt.Texts(), "|")
+	if !strings.Contains(joined, "9 / 12") || !strings.Contains(joined, "100%") {
+		t.Fatalf("expected lightbox counter 9 / 12 and 100%% zoom pill, got: %s", joined)
+	}
+
+	// Arrow right navigates to hidden 10th image (10 / 12); End jumps to 12 / 12; Home to 1 / 12.
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if gst.Index.Peek() != 9 || !strings.Contains(strings.Join(tt.Texts(), "|"), "10 / 12") {
+		t.Fatalf("KeyRight did not advance to 10 / 12: idx=%d texts=%v", gst.Index.Peek(), tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if gst.Index.Peek() != 11 || !strings.Contains(strings.Join(tt.Texts(), "|"), "12 / 12") {
+		t.Fatalf("KeyEnd did not jump to 12 / 12: idx=%d", gst.Index.Peek())
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if gst.Index.Peek() != 0 || !strings.Contains(strings.Join(tt.Texts(), "|"), "1 / 12") {
+		t.Fatalf("KeyHome did not jump to 1 / 12: idx=%d", gst.Index.Peek())
+	}
+
+	// Keyboard zoom in (=), zoom out (-), reset (0).
+	tt.Key(0, ui.KeyEqual)
+	tt.Frame()
+	if !strings.Contains(strings.Join(tt.Texts(), "|"), "150%") {
+		t.Fatalf("KeyEqual did not zoom to 150%%: %v", tt.Texts())
+	}
+	tt.Key(0, ui.Key0)
+	tt.Frame()
+	if !strings.Contains(strings.Join(tt.Texts(), "|"), "100%") {
+		t.Fatalf("Key0 did not reset zoom to 100%%: %v", tt.Texts())
+	}
+
+	// Escape closes lightbox.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if gst.LightboxOpen.Peek() {
+		t.Fatal("expected Escape to close lightbox")
+	}
+	if len(selectedIndices) == 0 || selectedIndices[0] != 8 {
+		t.Fatalf("expected onChange callback starting with 8, got %v", selectedIndices)
+	}
+}
+
+func TestSplitDynamicCollapseAndAuditMarkdownOnce(t *testing.T) {
+	splitNode := &bar.Node{
+		Type: "Split",
+		Props: map[string]any{
+			"key":           "dyn-split",
+			"sidebarWidth":  float64(280),
+			"collapseWidth": float64(680),
+			"activeDetail":  true,
+			"backLabel":     "BackToList",
+		},
+		OnBackID: "go-back",
+		Children: []*bar.Node{
+			{Type: "Text", Text: "SIDEBAR_PANE"},
+			{Type: "Text", Text: "DETAIL_PANE"},
+		},
+	}
+
+	th := ThemeFor(false, false)
+	tt := ui.NewTester(func() {
+		ui.Current().DisableAnimations()
+		RenderNode(splitNode, th, RenderOptions{Lang: "en"})
+	}, 900, 600)
+	tt.Frame()
+	tt.Frame()
+	wideTexts := strings.Join(tt.Texts(), "|")
+	if !strings.Contains(wideTexts, "SIDEBAR_PANE") || !strings.Contains(wideTexts, "DETAIL_PANE") {
+		t.Fatalf("wide Split should show both panes, got: %s", wideTexts)
+	}
+	if strings.Contains(wideTexts, "BackToList") {
+		t.Fatalf("wide Split should not show collapsed back bar, got: %s", wideTexts)
+	}
+
+	// Resizing container below collapseWidth collapses Split dynamically.
+	tt.Resize(520, 600)
+	tt.Frame()
+	tt.Frame()
+	narrowTexts := strings.Join(tt.Texts(), "|")
+	if !strings.Contains(narrowTexts, "BackToList") || !strings.Contains(narrowTexts, "DETAIL_PANE") {
+		t.Fatalf("narrow Split should collapse to detail + back bar, got: %s", narrowTexts)
+	}
+	if strings.Contains(narrowTexts, "SIDEBAR_PANE") {
+		t.Fatalf("narrow Split with activeDetail=true should hide sidebar, got: %s", narrowTexts)
+	}
+
+	// Verify AuditDetailSnapshot counts Markdown exactly once (no double increment).
+	audit := AuditDetailSnapshot(bar.Snapshot{
+		Detail: &bar.Node{
+			Type:  "Markdown",
+			Props: map[string]any{"text": "# Heading\n\nBody paragraph."},
+		},
+	}, bar.Spec{})
+	if audit.TextCount != 1 {
+		t.Fatalf("AuditDetailSnapshot TextCount for single Markdown = %d, want 1", audit.TextCount)
+	}
+}

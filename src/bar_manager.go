@@ -569,6 +569,11 @@ func (a *app) retireBar(id string) {
 			delete(a.barChartStates, key)
 		}
 	}
+	for key := range a.barGalleryStates {
+		if strings.HasPrefix(key, "barui:"+id+":") {
+			delete(a.barGalleryStates, key)
+		}
+	}
 	for key := range a.barSplitStates {
 		if strings.HasPrefix(key, "barui:"+id+":") {
 			delete(a.barSplitStates, key)
@@ -582,6 +587,14 @@ func (a *app) retireBar(id string) {
 	for key := range a.barSelectionStates {
 		if strings.HasPrefix(key, "barui:"+id+":") {
 			delete(a.barSelectionStates, key)
+		}
+	}
+	for key := range a.scrolls {
+		if strings.HasPrefix(key, "barui:"+id+":") ||
+			key == "full:bar:"+id ||
+			key == "detwin:bar:"+id ||
+			key == "modal:bar:"+id {
+			delete(a.scrolls, key)
 		}
 	}
 }
