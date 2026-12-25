@@ -899,10 +899,10 @@ func credExpirySummary(expired, expiringSoon bool, earliestExpiresAt int64, now 
 		}
 		if rem < time.Hour {
 			mins := max(1, int(rem.Minutes()))
-			return fmt.Sprintf(tr("即将过期 · %dm"), mins), credExpirySoon
+			return fmt.Sprintf(tr("%d 分钟后过期"), mins), credExpirySoon
 		}
 		hrs := max(1, int(rem.Hours()))
-		return fmt.Sprintf(tr("即将过期 · %dh"), hrs), credExpirySoon
+		return fmt.Sprintf(tr("%d 小时后过期"), hrs), credExpirySoon
 	}
 	if expiringSoon {
 		return tr("即将过期"), credExpirySoon
@@ -938,56 +938,54 @@ func credExplainText(rec cred.Record, exp cred.Explanation) (why, recommend stri
 	switch st {
 	case cred.StatusReady:
 		if exp.LastEvent != nil && exp.LastEvent.Outcome == "network_error" {
-			return tr("凭据本身有效；最近一次请求因网络异常失败（已保留原有登录态与缓存）。"), tr("检查网络或代理连接后重试。")
+			return tr("最近一次请求网络异常，原有登录态已保留。"), tr("检查网络后重试。")
 		}
 		if exp.ExpiringSoon {
-			return tr("凭据当前有效，但 Cookie 将在 24 小时内过期。"), tr("建议提前刷新凭据以免请求中断。")
+			return tr("Cookie 将在 24 小时内过期。"), tr("建议提前刷新凭据。")
 		}
 		if exp.LastEvent != nil && exp.LastEvent.Outcome == "recovered" && exp.LastEvent.Method != "" {
-			return fmt.Sprintf(tr("凭据有效，最近一次通过 %s 自动恢复成功。"), exp.LastEvent.Method), ""
+			return fmt.Sprintf(tr("已通过 %s 自动恢复。"), exp.LastEvent.Method), ""
 		}
-		return tr("凭据当前有效。"), ""
+		return "", ""
 	case cred.StatusAuthenticating:
-		return tr("正在执行单飞登录或静默刷新，其余并发请求正在等待复用本次结果。"), tr("请等待当前认证完成，或点击终止。")
+		return tr("正在登录或刷新凭据"), ""
 	case cred.StatusPendingLogin:
 		var reason string
 		switch rec.LastFailureKind {
 		case cred.FailureSSORedirect:
-			reason = fmt.Sprintf(tr("接口触发 SSO 302 跳转至 %s"), rec.LastRedirectHost)
+			reason = fmt.Sprintf(tr("请求被跳转至登录页 %s"), rec.LastRedirectHost)
 		case cred.FailureHTMLLogin:
-			reason = tr("接口返回了 HTML 登录页")
+			reason = tr("需要重新登录")
 		case cred.FailureJSONError:
-			reason = tr("接口返回了业务鉴权失效错误码")
+			reason = tr("凭据已失效")
 		case cred.FailureHTTPStatus:
-			reason = fmt.Sprintf(tr("接口返回 HTTP %d 鉴权失败"), rec.LastStatusCode)
+			reason = fmt.Sprintf(tr("接口返回 HTTP %d"), rec.LastStatusCode)
 		default:
 			if rec.LastError != "" {
 				reason = rec.LastError
 			} else {
-				reason = tr("需要用户交互完成登录")
+				reason = tr("需要重新登录")
 			}
 		}
-		if exp.BackoffRemainingSec > 0 && exp.CancelCount > 0 {
-			why = fmt.Sprintf(tr("%s；已取消登录 %d 次，退避中（剩余 %ds）。"), reason, exp.CancelCount, exp.BackoffRemainingSec)
-		} else if exp.BackoffRemainingSec > 0 {
-			why = fmt.Sprintf(tr("%s；当前退避中（剩余 %ds）。"), reason, exp.BackoffRemainingSec)
+		if exp.BackoffRemainingSec > 0 {
+			why = fmt.Sprintf(tr("%s，%d 秒后可自动重试"), reason, exp.BackoffRemainingSec)
 		} else if exp.SilentRefresh && !exp.PromptOnAuto {
-			why = fmt.Sprintf(tr("%s；后台静默刷新未通过，已转为待用户登录。"), reason)
+			why = fmt.Sprintf(tr("%s，自动刷新未通过"), reason)
 		} else {
-			why = fmt.Sprintf(tr("%s；等待用户手动登录。"), reason)
+			why = reason
 		}
-		return why, tr("点击登录或刷新按钮完成认证（手动登录会立即跳过退避）。")
+		return why, tr("点击登录完成验证")
 	case cred.StatusExpired:
 		if rec.LastFailureKind == cred.FailureSSORedirect && rec.LastRedirectHost != "" {
-			return fmt.Sprintf(tr("登录态已失效：请求被重定向至 SSO 域 %s。"), rec.LastRedirectHost), tr("请重新登录或同步浏览器 Cookie。")
+			return fmt.Sprintf(tr("登录态已失效，跳转至 %s"), rec.LastRedirectHost), tr("请重新登录或同步浏览器 Cookie。")
 		}
 		if rec.LastError != "" {
-			return fmt.Sprintf(tr("登录态已失效：%s"), rec.LastError), tr("请重新登录或重新导入凭据。")
+			return rec.LastError, tr("请重新登录或重新导入凭据。")
 		}
 		if exp.Expired && len(exp.ExpiredCookieNames) > 0 {
-			return fmt.Sprintf(tr("登录态已失效：Cookie 已过期（%s）。"), strings.Join(exp.ExpiredCookieNames, ", ")), tr("请重新登录或同步浏览器 Cookie。")
+			return fmt.Sprintf(tr("Cookie 已过期（%s）"), strings.Join(exp.ExpiredCookieNames, ", ")), tr("请重新登录或同步浏览器 Cookie。")
 		}
-		return tr("登录态已失效。"), tr("请手动重新登录。")
+		return tr("登录态已失效"), tr("请重新登录。")
 	case cred.StatusError:
 		if rec.LastError != "" {
 			return fmt.Sprintf(tr("凭据获取异常：%s"), rec.LastError), tr("检查登录地址、网络权限或改用手动导入/CDP 同步。")
@@ -1351,7 +1349,7 @@ func (a *app) barCredentialRecoveryStrip(sc store.Script, sp bar.Spec, scope str
 							ui.Text(credDisplayName(it.spec)).Style(s.FontSize(fsSmall), s.FontWeight(600), s.TextColor(p.text))
 							chip(stText, stCol, stCol.Alpha(0.14))
 							if it.exp.BackoffRemainingSec > 0 {
-								chip(fmt.Sprintf(tr("退避冷却中 · %ds"), it.exp.BackoffRemainingSec), p.warn, p.warn.Alpha(0.14))
+								chip(fmt.Sprintf(tr("%d 秒后可重试"), it.exp.BackoffRemainingSec), p.warn, p.warn.Alpha(0.14))
 							}
 						})
 						if why != "" {
@@ -1360,7 +1358,7 @@ func (a *app) barCredentialRecoveryStrip(sc store.Script, sp bar.Spec, scope str
 					})
 					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true), s.NoShrink(true)).Children(func() {
 						if it.exp.BackoffRemainingSec > 0 {
-							primaryBtn(tr("清除退避重试")).Key("strip-backoff:" + it.spec.ID).OnClick(func() {
+							primaryBtn(tr("立即重试")).Key("strip-backoff:" + it.spec.ID).OnClick(func() {
 								a.clearBackoffAndRetry(it.spec)
 							})
 						}
@@ -1490,25 +1488,28 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 					chip(strings.ToUpper(sp.Type), p.muted, p.chip)
 					chip(a.credProvLabel(sp.Provider), p.accent, p.accentSoft)
 					chip(stText, stColor, stColor.Alpha(0.13))
-					if expLabel != "" {
+					if expLabel != "" && (expKind == credExpiryExpired || expKind == credExpirySoon) {
 						ec := credExpiryColor(p, expKind)
 						c := chip(expLabel, ec, ec.Alpha(0.13))
 						if len(rec.ExpiredCookieNames) > 0 {
 							c.Tooltip(fmt.Sprintf(tr("过期 Cookie：%s"), strings.Join(rec.ExpiredCookieNames, ", ")))
 						}
+					} else if expLabel != "" {
+						ui.Text(expLabel).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 					}
 					if sp.Account != "" {
-						chip("@"+sp.Account, p.muted, p.chip)
+						ui.Text("@"+sp.Account).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 					}
 				})
-				metaLine := "id " + sp.ID
-				if sp.Origin != "" {
-					metaLine += " · " + sp.Origin
-				}
-				if sp.SourcePlugin != "" && len(rec.UsedBy) == 0 {
-					metaLine += " · " + sp.SourcePlugin
-				}
-				ui.Text(metaLine).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
+				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+					ui.Text(sp.ID).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
+					if sp.Origin != "" {
+						ui.Text(sp.Origin).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
+					}
+					if sp.SourcePlugin != "" && len(rec.UsedBy) == 0 {
+						ui.Text(sp.SourcePlugin).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+					}
+				})
 			})
 			a.refreshIconButton("cred-spin:"+sp.ID, refKey, tr("登录状态"), 26, 14, true, p.hover, p.muted, p.accent, p.down, p.up, nil)
 		})
@@ -1518,63 +1519,68 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 			usedBy = []string{sp.SourcePlugin}
 		}
 		if len(usedBy) > 0 {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-				ui.Text(tr("关联组件")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
-				for _, cid := range usedBy {
-					tag := cid
-					if sc, ok := a.store.Script(cid); ok {
-						tag = a.scriptDisplayName(sc)
-					}
-					chip(tag, p.muted, p.chip).Tooltip(cid)
+			names := make([]string, 0, len(usedBy))
+			for _, cid := range usedBy {
+				if sc, ok := a.store.Script(cid); ok {
+					names = append(names, a.scriptDisplayName(sc))
+				} else {
+					names = append(names, cid)
 				}
-			})
+			}
+			ui.Text(fmt.Sprintf(tr("用于 %s"), strings.Join(names, "、"))).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 
 		if rec.HasSecret {
-			summary := ""
-			if rec.CookieCount > 0 {
-				summary = fmt.Sprintf(tr("已保存 %d 条授权 Cookie（%s）"), rec.CookieCount, strings.Join(rec.CookieNames, ", "))
-			} else if rec.TokenPreview != "" {
-				summary = tr("已保存凭据摘要：") + rec.TokenPreview
-			}
-			if rec.UpdatedAt > 0 {
-				summary += " · " + fmtTime(rec.UpdatedAt)
-			}
-			ui.Text(summary).Style(s.FontSize(fsSmall), s.TextColor(p.text))
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				summary := ""
+				if rec.CookieCount > 0 {
+					summary = fmt.Sprintf(tr("已保存 %d 条授权 Cookie（%s）"), rec.CookieCount, strings.Join(rec.CookieNames, ", "))
+				} else if rec.TokenPreview != "" {
+					summary = tr("已保存凭据摘要：") + rec.TokenPreview
+				}
+				if summary != "" {
+					ui.Text(summary).Style(s.FontSize(fsSmall), s.TextColor(p.text))
+				}
+				if rec.UpdatedAt > 0 {
+					ui.Text(fmtTime(rec.UpdatedAt)).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+				}
+			})
 			if len(rec.ExpiredCookieNames) > 0 {
 				ui.Text(fmt.Sprintf(tr("过期 Cookie：%s"), strings.Join(rec.ExpiredCookieNames, ", "))).
 					Style(s.FontSize(fsTiny), s.TextColor(p.up))
 			}
 		} else {
-			ui.Text(tr("尚未导入或登录获取凭据；遇到 401/403 时将自动拉起预设认证方式。")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+			ui.Text(tr("尚未登录或导入凭据")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 		}
 
 		// Explain diagnostics block for non-missing, error, backoff, expiring, or network-error states.
 		showExplain := hasExp && (rec.Status != cred.StatusMissing || exp.BackoffRemainingSec > 0 || rec.LastError != "" || (exp.LastEvent != nil && exp.LastEvent.Outcome == "network_error"))
 		if showExplain {
 			why, recommend := credExplainText(rec, exp)
-			diagCol := p.muted
-			if rec.Status == cred.StatusError || rec.Status == cred.StatusExpired || rec.Expired {
-				diagCol = p.up
-			} else if rec.Status == cred.StatusPendingLogin || rec.ExpiringSoon || exp.BackoffRemainingSec > 0 {
-				diagCol = p.warn
-			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Background(p.chip), s.Gap(4)).Children(func() {
-				if why != "" {
-					ui.Text(why).Style(s.FontSize(fsTiny), s.TextColor(diagCol))
+			if why != "" || recommend != "" || exp.BackoffRemainingSec > 0 {
+				diagCol := p.muted
+				if rec.Status == cred.StatusError || rec.Status == cred.StatusExpired || rec.Expired {
+					diagCol = p.up
+				} else if rec.Status == cred.StatusPendingLogin || rec.ExpiringSoon || exp.BackoffRemainingSec > 0 {
+					diagCol = p.warn
 				}
-				if recommend != "" {
-					ui.Text(recommend).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
-				}
-				if exp.BackoffRemainingSec > 0 {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-						chip(fmt.Sprintf(tr("退避冷却中 · %ds"), exp.BackoffRemainingSec), p.warn, p.warn.Alpha(0.14))
-						primaryBtn(tr("清除退避重试")).Key("cred-clear-backoff:" + sp.ID).OnClick(func() {
-							a.clearBackoffAndRetry(sp)
+				ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Background(p.chip), s.Gap(4)).Children(func() {
+					if why != "" {
+						ui.Text(why).Style(s.FontSize(fsTiny), s.TextColor(diagCol))
+					}
+					if recommend != "" {
+						ui.Text(recommend).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+					}
+					if exp.BackoffRemainingSec > 0 {
+						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							chip(fmt.Sprintf(tr("%d 秒后可重试"), exp.BackoffRemainingSec), p.warn, p.warn.Alpha(0.14))
+							primaryBtn(tr("立即重试")).Key("cred-clear-backoff:" + sp.ID).OnClick(func() {
+								a.clearBackoffAndRetry(sp)
+							})
 						})
-					})
-				}
-			})
+					}
+				})
+			}
 		} else if rec.LastError != "" {
 			ui.Text(rec.LastError).Style(s.FontSize(fsTiny), s.TextColor(p.up))
 		}
@@ -1812,13 +1818,13 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 								metaParts = append(metaParts, fmt.Sprintf("HTTP %d", ev.HTTPStatus))
 							}
 							detail := firstNonEmpty(ev.Error, firstNonEmpty(ev.FailureDetail, ev.RedirectHost))
-							ui.Row().Key(fmt.Sprintf("cred-hist:%s:%d", sp.ID, idx)).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+							ui.Row().Key(fmt.Sprintf("cred-hist:%s:%d", sp.ID, idx)).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 								if ts != "" {
-									ui.Text(ts).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted), s.NoShrink(true))
+									ui.Text(ts).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted), s.NoShrink(true))
 								}
 								chip(credOutcomeLabel(ev.Outcome), ocCol, ocCol.Alpha(0.13))
-								if len(metaParts) > 0 {
-									ui.Text(strings.Join(metaParts, " · ")).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.muted))
+								for _, mp := range metaParts {
+									ui.Text(mp).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 								}
 								if detail != "" {
 									ui.Text(detail).Style(s.FontSize(fsTiny), s.TextColor(p.text), s.Grow(1), s.MinWidth(0))

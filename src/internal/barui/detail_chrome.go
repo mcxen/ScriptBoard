@@ -92,13 +92,9 @@ func RenderDetailCapsule(capSpec *bar.ChromeCapsuleSpec, th Theme, opts RenderOp
 					}
 				}
 				if it.Label != "" {
-					fw := mygostyle.FontWeight(500)
-					if active {
-						fw = mygostyle.FontWeight(650)
-					}
 					ui.Text(it.Label).Style(
 						mygostyle.FontSize(11.5),
-						fw,
+						mygostyle.FontWeight(550),
 						mygostyle.TextColor(fg),
 						mygostyle.NoWrap(true),
 					)

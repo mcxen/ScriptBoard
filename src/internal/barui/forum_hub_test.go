@@ -271,8 +271,8 @@ func TestForumHubExampleAuditInteractionsAndPreviews(t *testing.T) {
 	if chrome.BottomCapsule.Value != "cards" {
 		t.Fatalf("expected default view mode 'cards', got %q", chrome.BottomCapsule.Value)
 	}
-	if !strings.Contains(chrome.BottomStatus, "第 1/6 帖") {
-		t.Fatalf("expected initial BottomStatus to contain '第 1/6 帖', got %q", chrome.BottomStatus)
+	if !strings.Contains(chrome.BottomStatus, "1 / 6") {
+		t.Fatalf("expected initial BottomStatus to contain '1 / 6', got %q", chrome.BottomStatus)
 	}
 
 	panelLightRes := renderPanel(lightSnap, false, dpr)
@@ -337,8 +337,8 @@ func TestForumHubExampleAuditInteractionsAndPreviews(t *testing.T) {
 	if !ok {
 		t.Fatal("next action timed out")
 	}
-	if !strings.Contains(cur.DetailChrome.BottomStatus, "第 2/6 帖") {
-		t.Fatalf("after 下一帖 expected '第 2/6 帖', got %q", cur.DetailChrome.BottomStatus)
+	if !strings.Contains(cur.DetailChrome.BottomStatus, "2 / 6") {
+		t.Fatalf("after 下一帖 expected '2 / 6', got %q", cur.DetailChrome.BottomStatus)
 	}
 	if dk, _ := PropString(cur.Detail.Props, "detailKey"); dk != "t-go-runtime" {
 		t.Fatalf("after 下一帖 expected detailKey='t-go-runtime', got %q", dk)
@@ -352,8 +352,8 @@ func TestForumHubExampleAuditInteractionsAndPreviews(t *testing.T) {
 	if !ok {
 		t.Fatal("prev action timed out")
 	}
-	if !strings.Contains(cur.DetailChrome.BottomStatus, "第 1/6 帖") {
-		t.Fatalf("after 上一帖 expected '第 1/6 帖', got %q", cur.DetailChrome.BottomStatus)
+	if !strings.Contains(cur.DetailChrome.BottomStatus, "1 / 6") {
+		t.Fatalf("after 上一帖 expected '1 / 6', got %q", cur.DetailChrome.BottomStatus)
 	}
 
 	// 4. Test 点赞 live counter + active state toggle
@@ -382,8 +382,8 @@ func TestForumHubExampleAuditInteractionsAndPreviews(t *testing.T) {
 	if !ok {
 		t.Fatal("load-more action timed out")
 	}
-	if !strings.Contains(cur.DetailChrome.BottomStatus, "第 1/8 帖") {
-		t.Fatalf("after 加载更多 expected '第 1/8 帖', got %q", cur.DetailChrome.BottomStatus)
+	if !strings.Contains(cur.DetailChrome.BottomStatus, "1 / 8") {
+		t.Fatalf("after 加载更多 expected '1 / 8', got %q", cur.DetailChrome.BottomStatus)
 	}
 	loadMoreDone, _ := findChromeAction(cur.DetailChrome.BottomActions, "load-more")
 	if !loadMoreDone.Disabled {

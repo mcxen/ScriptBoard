@@ -398,11 +398,11 @@ func TestCredExpiryAndHealthSummaryHelpers(t *testing.T) {
 	if lbl, kind := credExpirySummary(true, false, now.Add(-time.Hour).Unix(), now); lbl != "已过期" || kind != credExpiryExpired {
 		t.Fatalf("expired = (%q, %v), want (已过期, expired)", lbl, kind)
 	}
-	if lbl, kind := credExpirySummary(false, true, now.Add(5*time.Hour).Unix(), now); lbl != "即将过期 · 5h" || kind != credExpirySoon {
-		t.Fatalf("expiringSoon hours = (%q, %v), want (即将过期 · 5h, soon)", lbl, kind)
+	if lbl, kind := credExpirySummary(false, true, now.Add(5*time.Hour).Unix(), now); lbl != "5 小时后过期" || kind != credExpirySoon {
+		t.Fatalf("expiringSoon hours = (%q, %v), want (5 小时后过期, soon)", lbl, kind)
 	}
-	if lbl, kind := credExpirySummary(false, true, now.Add(25*time.Minute).Unix(), now); lbl != "即将过期 · 25m" || kind != credExpirySoon {
-		t.Fatalf("expiringSoon mins = (%q, %v), want (即将过期 · 25m, soon)", lbl, kind)
+	if lbl, kind := credExpirySummary(false, true, now.Add(25*time.Minute).Unix(), now); lbl != "25 分钟后过期" || kind != credExpirySoon {
+		t.Fatalf("expiringSoon mins = (%q, %v), want (25 分钟后过期, soon)", lbl, kind)
 	}
 	if lbl, kind := credExpirySummary(false, false, now.Add(72*time.Hour).Unix(), now); lbl != "有效至 06-18" || kind != credExpiryValid {
 		t.Fatalf("valid until = (%q, %v), want (有效至 06-18, valid)", lbl, kind)
@@ -413,8 +413,8 @@ func TestCredExpiryAndHealthSummaryHelpers(t *testing.T) {
 
 	// English parity for expiry helper
 	setLang(langEN)
-	if lbl, _ := credExpirySummary(false, true, now.Add(3*time.Hour).Unix(), now); lbl != "Expiring · 3h" {
-		t.Fatalf("EN expiringSoon = %q, want Expiring · 3h", lbl)
+	if lbl, _ := credExpirySummary(false, true, now.Add(3*time.Hour).Unix(), now); lbl != "Expires in 3h" {
+		t.Fatalf("EN expiringSoon = %q, want Expires in 3h", lbl)
 	}
 	if lbl, _ := credExpirySummary(false, false, now.Add(72*time.Hour).Unix(), now); lbl != "Valid until 06-18" {
 		t.Fatalf("EN valid until = %q, want Valid until 06-18", lbl)

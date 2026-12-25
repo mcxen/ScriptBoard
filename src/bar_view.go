@@ -1344,7 +1344,7 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
 						if !isMobile() {
 							if exp.BackoffRemainingSec > 0 {
-								primaryBtn(tr("清除退避重试")).OnClick(func() {
+								primaryBtn(tr("立即重试")).OnClick(func() {
 									a.clearBackoffAndRetry(effSpec)
 									a.bump()
 								})
