@@ -751,3 +751,399 @@ func TestManagerCancelSyncCookiesAndNoWebViewFallbackOnEgo(t *testing.T) {
 		t.Fatalf("expected clean StatusMissing & preserved WebView provider after cancel, got: %+v", rec)
 	}
 }
+
+func TestCookieExpiryEvaluationStatusBuildRuntimeDataAndEnsureReady(t *testing.T) {
+	now := time.Now()
+	past := now.Add(-1 * time.Hour).Unix()
+	soon := now.Add(6 * time.Hour).Unix()
+	far := now.Add(72 * time.Hour).Unix()
+
+	// 1. Direct evaluateCookieExpiry checks.
+	infoSoon := evaluateCookieExpiry([]StoredCookie{
+		{Name: "sid", Value: "v1", Domain: "app.example.com", Expires: soon},
+		{Name: "pref", Value: "v2", Domain: "app.example.com", Expires: far},
+	}, []string{"sid"}, now)
+	if infoSoon.Expired || !infoSoon.ExpiringSoon || infoSoon.EarliestExpiresAt != soon || len(infoSoon.ExpiredCookieNames) != 0 {
+		t.Fatalf("unexpected soon expiry info: %+v", infoSoon)
+	}
+
+	infoFar := evaluateCookieExpiry([]StoredCookie{
+		{Name: "sid", Value: "v1", Domain: "app.example.com", Expires: far},
+	}, []string{"sid"}, now)
+	if infoFar.Expired || infoFar.ExpiringSoon || infoFar.EarliestExpiresAt != far {
+		t.Fatalf("unexpected far expiry info: %+v", infoFar)
+	}
+
+	// Required cookie expired even though a session cookie remains -> Expired = true.
+	infoReqExpired := evaluateCookieExpiry([]StoredCookie{
+		{Name: "sid", Value: "dead", Domain: "app.example.com", Expires: past},
+		{Name: "theme", Value: "dark", Domain: "app.example.com", Expires: 0},
+	}, []string{"sid"}, now)
+	if !infoReqExpired.Expired || infoReqExpired.ExpiringSoon || infoReqExpired.EarliestExpiresAt != past || len(infoReqExpired.ExpiredCookieNames) != 1 || infoReqExpired.ExpiredCookieNames[0] != "sid" {
+		t.Fatalf("unexpected required-cookie expired info: %+v", infoReqExpired)
+	}
+
+	// Non-required timed cookie expired while a session cookie remains -> not expired.
+	infoSessionRemains := evaluateCookieExpiry([]StoredCookie{
+		{Name: "old_hint", Value: "dead", Domain: "app.example.com", Expires: past},
+		{Name: "session", Value: "live", Domain: "app.example.com", Expires: 0},
+	}, nil, now)
+	if infoSessionRemains.Expired || len(infoSessionRemains.ExpiredCookieNames) != 1 || infoSessionRemains.ExpiredCookieNames[0] != "old_hint" {
+		t.Fatalf("expected session cookie to keep payload unexpired, got %+v", infoSessionRemains)
+	}
+
+	// 2. End-to-end Manager status flip, BuildRuntimeData filtering, and EnsureReady refresh.
+	var refreshCalls atomic.Int32
+	mgr, err := NewManager(t.TempDir(), NewMemoryBackend(), LoginHandlers{
+		WebView: func(ctx context.Context, sp Spec) (SecretPayload, error) {
+			refreshCalls.Add(1)
+			return SecretPayload{
+				Type: TypeCookie,
+				Cookies: []StoredCookie{
+					{Name: "SSO", Value: "fresh_val", Domain: "app.example.com", Path: "/", Expires: far},
+				},
+				Provider: ProviderWebView,
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sp := Spec{
+		ID:       "exp-cred",
+		Type:     TypeCookie,
+		Origin:   "https://app.example.com",
+		Provider: ProviderWebView,
+		Ready:    &ReadyCondition{HasCookies: []string{"SSO"}},
+	}.Normalized()
+	mgr.RegisterSpecs("plugin-a", []Spec{sp})
+
+	// Save a secret with one expired required cookie and one live unexpired cookie.
+	_, err = mgr.SaveSecret("exp-cred", SecretPayload{
+		Type: TypeCookie,
+		Cookies: []StoredCookie{
+			{Name: "SSO", Value: "dead_sso", Domain: "app.example.com", Path: "/", Expires: past},
+			{Name: "LIVE", Value: "still_ok", Domain: "app.example.com", Path: "/", Expires: soon},
+		},
+		Provider: ProviderManual,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec, ok := mgr.Get("exp-cred")
+	if !ok || rec.Status != StatusExpired || !rec.Expired || rec.ExpiringSoon || len(rec.ExpiredCookieNames) != 1 || rec.ExpiredCookieNames[0] != "SSO" {
+		t.Fatalf("expected Get() to report StatusExpired with SSO expired, got %+v", rec)
+	}
+	if list := mgr.List(); len(list) != 1 || list[0].Status != StatusExpired || !list[0].Expired {
+		t.Fatalf("expected List() to report StatusExpired, got %+v", list)
+	}
+	stMap := mgr.StatusMap([]Spec{sp})
+	if st := stMap["exp-cred"]; st.Status != StatusExpired || !st.Expired || st.EarliestExpiresAt != soon {
+		t.Fatalf("expected StatusMap() to report StatusExpired, got %+v", st)
+	}
+	exp, ok := mgr.Explain("exp-cred")
+	if !ok || exp.Status != StatusExpired || !exp.Expired || len(exp.ExpiredCookieNames) != 1 || exp.ExpiredCookieNames[0] != "SSO" {
+		t.Fatalf("expected Explain() to report StatusExpired, got %+v", exp)
+	}
+
+	// BuildRuntimeData must filter out dead cookie "SSO" while keeping live cookie "LIVE".
+	rd, ok := mgr.RuntimeDataOf("exp-cred")
+	if !ok || rd.Status != StatusExpired || !rd.Expired {
+		t.Fatalf("expected RuntimeDataOf to report StatusExpired, got %+v", rd)
+	}
+	if _, leaked := rd.Cookies["SSO"]; leaked || strings.Contains(rd.CookieHeader, "dead_sso") {
+		t.Fatalf("BuildRuntimeData leaked expired cookie: cookies=%v header=%q", rd.Cookies, rd.CookieHeader)
+	}
+	if rd.Cookies["LIVE"] != "still_ok" || !strings.Contains(rd.CookieHeader, "LIVE=still_ok") {
+		t.Fatalf("expected live cookie to remain in RuntimeData: cookies=%v header=%q", rd.Cookies, rd.CookieHeader)
+	}
+
+	// EnsureReady must NOT return expired cookies — it must trigger acquisition!
+	gotSec, err := mgr.EnsureReady(context.Background(), sp, AcquireOptions{Trigger: TriggerUserLogin, ForceInteractive: true})
+	if err != nil {
+		t.Fatalf("EnsureReady failed: %v", err)
+	}
+	if refreshCalls.Load() != 1 || len(gotSec.Cookies) != 1 || gotSec.Cookies[0].Value != "fresh_val" {
+		t.Fatalf("expected EnsureReady to refresh expired credential, calls=%d sec=%+v", refreshCalls.Load(), gotSec)
+	}
+
+	// Now credential is fresh and far from expiring -> EnsureReady returns cached secret without calling provider.
+	recAfter, _ := mgr.Get("exp-cred")
+	if recAfter.Status != StatusReady || recAfter.Expired || recAfter.ExpiringSoon || recAfter.EarliestExpiresAt != far {
+		t.Fatalf("expected StatusReady after refresh, got %+v", recAfter)
+	}
+	if _, err := mgr.EnsureReady(context.Background(), sp, AcquireOptions{}); err != nil {
+		t.Fatalf("second EnsureReady failed: %v", err)
+	}
+	if refreshCalls.Load() != 1 {
+		t.Fatalf("expected cached valid secret on second EnsureReady, got calls=%d", refreshCalls.Load())
+	}
+}
+
+func TestEmptyOriginWithDomainsMatching(t *testing.T) {
+	sp := Spec{
+		ID:      "domains-only",
+		Type:    TypeCookie,
+		Domains: []string{".corp.example.com", "auth.partner.test"},
+	}.Normalized()
+
+	if !sp.MatchesURL("https://api.corp.example.com/v1/data") {
+		t.Fatal("expected MatchesURL to match subdomain when Origin is empty and Domains is set")
+	}
+	if !sp.MatchesURL("https://corp.example.com/") {
+		t.Fatal("expected MatchesURL to match apex domain in Domains")
+	}
+	if !sp.MatchesURL("http://auth.partner.test/check") {
+		t.Fatal("expected MatchesURL to match second domain in Domains")
+	}
+	if sp.MatchesURL("https://evil-corp.example.com/") || sp.MatchesURL("https://unrelated.org/") {
+		t.Fatal("expected MatchesURL to reject unrelated domains")
+	}
+	if sp.MatchesURL("ftp://api.corp.example.com/") {
+		t.Fatal("expected MatchesURL to reject non-http(s) schemes")
+	}
+
+	if !isCookieDomainAuthorized(".corp.example.com", "", sp.effectiveDomains()) {
+		t.Fatal("expected isCookieDomainAuthorized to allow matching domain when originHost is empty")
+	}
+	if !isCookieDomainAuthorized("api.corp.example.com", "", sp.effectiveDomains()) {
+		t.Fatal("expected isCookieDomainAuthorized to allow matching subdomain when originHost is empty")
+	}
+	if isCookieDomainAuthorized("unrelated.org", "", sp.effectiveDomains()) {
+		t.Fatal("expected isCookieDomainAuthorized to reject unrelated domain")
+	}
+
+	filtered := sp.FilterAuthorizedCookies([]StoredCookie{
+		{Name: "SSO", Value: "ok", Domain: ".corp.example.com"},
+		{Name: "SUB", Value: "ok2", Domain: "api.corp.example.com"},
+		{Name: "BAD", Value: "no", Domain: "other.net"},
+	})
+	if len(filtered) != 2 {
+		t.Fatalf("expected 2 authorized cookies with empty Origin + Domains, got %+v", filtered)
+	}
+}
+
+func TestRegisterSpecsPreservesUserModifiedAndTracksUsedBy(t *testing.T) {
+	mgr, err := NewManager(t.TempDir(), NewMemoryBackend(), LoginHandlers{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	baseSpec := Spec{
+		ID:       "shared-sso",
+		Name:     "Corp SSO",
+		Type:     TypeCookie,
+		Origin:   "https://app.corp.test",
+		Provider: ProviderWebView,
+		LoginURL: "https://app.corp.test/login",
+	}
+	mgr.RegisterSpecs("bar-b", []Spec{baseSpec})
+	mgr.RegisterSpecs("bar-a", []Spec{baseSpec})
+
+	rec, ok := mgr.Get("shared-sso")
+	if !ok {
+		t.Fatal("expected shared-sso to exist")
+	}
+	if len(rec.UsedBy) != 2 || rec.UsedBy[0] != "bar-a" || rec.UsedBy[1] != "bar-b" {
+		t.Fatalf("expected deduplicated sorted UsedBy [bar-a bar-b], got %+v", rec.UsedBy)
+	}
+	if rec.UserModified {
+		t.Fatal("expected UserModified=false before SaveSpec")
+	}
+
+	// User customizes provider, account, origin, domains, refreshOn, headers, and recover via SaveSpec,
+	// leaving CDPURL empty so a later plugin default can still populate it.
+	silentFalse := false
+	saved, err := mgr.SaveSpec(Spec{
+		ID:           "shared-sso",
+		Name:         "My Custom SSO",
+		Account:      "work-profile",
+		Type:         TypeCookie,
+		Origin:       "https://custom.corp.test",
+		Domains:      []string{".custom.corp.test"},
+		Provider:     ProviderCDP,
+		LoginURL:     "", // intentionally empty so plugin default fills it
+		RefreshOn:    []int{401},
+		HeaderName:   "X-Custom-Auth",
+		HeaderPrefix: "Token ",
+		Recover:      &RecoverPolicy{Replay: "none", Silent: &silentFalse},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.UserModified {
+		t.Fatal("expected SaveSpec to set UserModified=true")
+	}
+
+	// Another plugin registers overlapping spec with different defaults.
+	silentTrue := true
+	mgr.RegisterSpecs("bar-c", []Spec{{
+		ID:           "shared-sso",
+		Name:         "Plugin Default Name",
+		Account:      "default-acct",
+		Type:         TypeCookie,
+		Origin:       "https://plugin.corp.test",
+		Domains:      []string{".plugin.corp.test"},
+		Provider:     ProviderWebView,
+		LoginURL:     "https://plugin.corp.test/signin",
+		CDPURL:       "http://127.0.0.1:9333",
+		RefreshOn:    []int{401, 403},
+		HeaderName:   "X-Plugin",
+		HeaderPrefix: "Bearer ",
+		Recover:      &RecoverPolicy{Replay: "once", Silent: &silentTrue},
+	}})
+
+	after, ok := mgr.Get("shared-sso")
+	if !ok {
+		t.Fatal("expected shared-sso after RegisterSpecs")
+	}
+	if !after.UserModified {
+		t.Fatal("expected UserModified to stay true")
+	}
+	if len(after.UsedBy) != 3 || after.UsedBy[0] != "bar-a" || after.UsedBy[1] != "bar-b" || after.UsedBy[2] != "bar-c" {
+		t.Fatalf("expected UsedBy [bar-a bar-b bar-c], got %+v", after.UsedBy)
+	}
+	// User-customized fields must be preserved.
+	if after.Spec.Name != "My Custom SSO" || after.Spec.Provider != ProviderCDP ||
+		after.Spec.Account != "work-profile" || after.Spec.Origin != "https://custom.corp.test" ||
+		len(after.Spec.Domains) != 1 || after.Spec.Domains[0] != ".custom.corp.test" ||
+		len(after.Spec.RefreshOn) != 1 || after.Spec.RefreshOn[0] != 401 ||
+		after.Spec.HeaderName != "X-Custom-Auth" || after.Spec.HeaderPrefix != "Token " ||
+		after.Spec.Recover == nil || after.Spec.Recover.Replay != "none" {
+		t.Fatalf("expected user-modified fields preserved, got %+v", after.Spec)
+	}
+	// Previously empty fields should receive newly declared plugin defaults.
+	if after.Spec.LoginURL != "https://plugin.corp.test/signin" || after.Spec.CDPURL != "http://127.0.0.1:9333" {
+		t.Fatalf("expected empty fields to be filled from plugin defaults, got LoginURL=%q CDPURL=%q", after.Spec.LoginURL, after.Spec.CDPURL)
+	}
+	// UsedBy is exposed on Status and Explain too.
+	st := after.ToStatus()
+	if len(st.UsedBy) != 3 {
+		t.Fatalf("expected UsedBy on Status, got %+v", st.UsedBy)
+	}
+	exp, _ := mgr.Explain("shared-sso")
+	if len(exp.UsedBy) != 3 {
+		t.Fatalf("expected UsedBy on Explain, got %+v", exp.UsedBy)
+	}
+}
+
+func TestClearBackoffAndInteractiveUpgradeOverSilent(t *testing.T) {
+	silentStarted := make(chan struct{}, 1)
+	silentCancelled := make(chan struct{}, 1)
+	var interactiveCalls atomic.Int32
+	var changeEvents atomic.Int32
+
+	mgr, err := NewManager(t.TempDir(), NewMemoryBackend(), LoginHandlers{
+		WebView: func(ctx context.Context, sp Spec) (SecretPayload, error) {
+			silent, allowInter, _ := SilentModeFromContext(ctx)
+			if silent && !allowInter {
+				select {
+				case silentStarted <- struct{}{}:
+				default:
+				}
+				<-ctx.Done()
+				select {
+				case silentCancelled <- struct{}{}:
+				default:
+				}
+				return SecretPayload{}, ctx.Err()
+			}
+			interactiveCalls.Add(1)
+			if interactiveCalls.Load() == 1 {
+				return SecretPayload{}, ErrUserCancelled
+			}
+			return SecretPayload{
+				Type:     TypeBearer,
+				Token:    "interactive_ok_token",
+				Provider: ProviderWebView,
+			}, nil
+		},
+		OnChangeDetail: func(ev ChangeEvent) {
+			changeEvents.Add(1)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.Cooldown = 10 * time.Minute
+
+	silentTrue := true
+	promptFalse := false
+	sp := Spec{
+		ID:       "upgrade-cred",
+		Type:     TypeBearer,
+		Origin:   "https://api.example.test",
+		Provider: ProviderWebView,
+		Recover: &RecoverPolicy{
+			Silent:            &silentTrue,
+			PromptOnAuto:      &promptFalse,
+			BackoffInitialSec: 300,
+			BackoffMaxSec:     3600,
+		},
+	}.Normalized()
+	mgr.RegisterSpecs("test-bar", []Spec{sp})
+
+	// 1. Trigger a user cancel to enter backoff, then verify ClearBackoff resets it.
+	if _, err := mgr.AcquireWithOptions(context.Background(), sp, AcquireOptions{Trigger: TriggerUserLogin, ForceInteractive: true}); !errors.Is(err, ErrUserCancelled) {
+		t.Fatalf("expected ErrUserCancelled, got %v", err)
+	}
+	expBefore, _ := mgr.Explain("upgrade-cred")
+	if expBefore.BackoffUntil == 0 || expBefore.CancelCount != 1 {
+		t.Fatalf("expected active backoff & cancelCount=1, got %+v", expBefore)
+	}
+
+	prevChanges := changeEvents.Load()
+	mgr.ClearBackoff("upgrade-cred")
+	if changeEvents.Load() <= prevChanges {
+		t.Fatal("expected ClearBackoff to emit status change event")
+	}
+	expAfter, _ := mgr.Explain("upgrade-cred")
+	if expAfter.BackoffUntil != 0 || expAfter.BackoffRemainingSec != 0 || expAfter.CancelCount != 0 {
+		t.Fatalf("expected ClearBackoff to reset backoff and cancelCount, got %+v", expAfter)
+	}
+	hist := mgr.History("upgrade-cred", 5)
+	if len(hist) == 0 || hist[0].Outcome != "backoff_cleared" {
+		t.Fatalf("expected backoff_cleared history event, got %+v", hist)
+	}
+
+	// 2. Start a silent background refresh in flight; upgrade it with ForceInteractive.
+	silentErrCh := make(chan error, 1)
+	go func() {
+		_, err := mgr.AcquireWithOptions(context.Background(), sp, AcquireOptions{Trigger: TriggerAuto})
+		silentErrCh <- err
+	}()
+
+	select {
+	case <-silentStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for silent refresh to start")
+	}
+
+	// Interactive login arrives while silent refresh is in flight -> cancels silent cleanly and succeeds!
+	payload, err := mgr.AcquireWithOptions(context.Background(), sp, AcquireOptions{
+		Trigger:          TriggerUserLogin,
+		ForceInteractive: true,
+	})
+	if err != nil {
+		t.Fatalf("expected interactive upgrade to succeed, got %v", err)
+	}
+	if payload.Token != "interactive_ok_token" {
+		t.Fatalf("unexpected upgraded payload: %+v", payload)
+	}
+
+	select {
+	case <-silentCancelled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected silent refresh context to be cancelled on interactive upgrade")
+	}
+	if err := <-silentErrCh; !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected superseded silent refresh to return context.Canceled, got %v", err)
+	}
+	rec, _ := mgr.Get("upgrade-cred")
+	if rec.Status != StatusReady || rec.BackoffUntil != 0 || rec.CancelCount != 0 {
+		t.Fatalf("expected clean StatusReady with zero backoff after upgrade, got %+v", rec)
+	}
+}
+

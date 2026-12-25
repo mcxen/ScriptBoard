@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -387,4 +388,419 @@ func TestCredentialsPageCancelButtonAndEnglishParity(t *testing.T) {
 	<-syncDone
 	settle(tt)
 	requireText(t, tt, "Stopped credential sync Ego UI Cred")
+}
+
+func TestCredExpiryAndHealthSummaryHelpers(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+
+	setLang(langZH)
+	if lbl, kind := credExpirySummary(true, false, now.Add(-time.Hour).Unix(), now); lbl != "已过期" || kind != credExpiryExpired {
+		t.Fatalf("expired = (%q, %v), want (已过期, expired)", lbl, kind)
+	}
+	if lbl, kind := credExpirySummary(false, true, now.Add(5*time.Hour).Unix(), now); lbl != "即将过期 · 5h" || kind != credExpirySoon {
+		t.Fatalf("expiringSoon hours = (%q, %v), want (即将过期 · 5h, soon)", lbl, kind)
+	}
+	if lbl, kind := credExpirySummary(false, true, now.Add(25*time.Minute).Unix(), now); lbl != "即将过期 · 25m" || kind != credExpirySoon {
+		t.Fatalf("expiringSoon mins = (%q, %v), want (即将过期 · 25m, soon)", lbl, kind)
+	}
+	if lbl, kind := credExpirySummary(false, false, now.Add(72*time.Hour).Unix(), now); lbl != "有效至 06-18" || kind != credExpiryValid {
+		t.Fatalf("valid until = (%q, %v), want (有效至 06-18, valid)", lbl, kind)
+	}
+	if lbl, kind := credExpirySummary(false, false, 0, now); lbl != "" || kind != credExpiryNone {
+		t.Fatalf("no expiry = (%q, %v), want (\"\", none)", lbl, kind)
+	}
+
+	// English parity for expiry helper
+	setLang(langEN)
+	if lbl, _ := credExpirySummary(false, true, now.Add(3*time.Hour).Unix(), now); lbl != "Expiring · 3h" {
+		t.Fatalf("EN expiringSoon = %q, want Expiring · 3h", lbl)
+	}
+	if lbl, _ := credExpirySummary(false, false, now.Add(72*time.Hour).Unix(), now); lbl != "Valid until 06-18" {
+		t.Fatalf("EN valid until = %q, want Valid until 06-18", lbl)
+	}
+
+	// summarizeBarCredHealth priority checks
+	setLang(langZH)
+	specs := []cred.Spec{{ID: "a"}, {ID: "b"}}
+	if lbl, sev := summarizeBarCredHealth(map[string]cred.Status{
+		"a": {ID: "a", Status: cred.StatusReady},
+		"b": {ID: "b", Status: cred.StatusReady},
+	}, specs, nil); lbl != "凭据正常" || sev != "ok" {
+		t.Fatalf("all ready = (%q, %q)", lbl, sev)
+	}
+	if lbl, sev := summarizeBarCredHealth(map[string]cred.Status{
+		"a": {ID: "a", Status: cred.StatusReady, ExpiringSoon: true},
+		"b": {ID: "b", Status: cred.StatusReady},
+	}, specs, nil); lbl != "即将过期" || sev != "warn" {
+		t.Fatalf("expiringSoon = (%q, %q)", lbl, sev)
+	}
+	if lbl, sev := summarizeBarCredHealth(map[string]cred.Status{
+		"a": {ID: "a", Status: cred.StatusPendingLogin},
+		"b": {ID: "b", Status: cred.StatusReady},
+	}, specs, nil); lbl != "需登录" || sev != "danger" {
+		t.Fatalf("pending = (%q, %q)", lbl, sev)
+	}
+	if lbl, sev := summarizeBarCredHealth(map[string]cred.Status{
+		"a": {ID: "a", Status: cred.StatusExpired},
+		"b": {ID: "b", Status: cred.StatusPendingLogin},
+	}, specs, nil); lbl != "凭据已过期" || sev != "danger" {
+		t.Fatalf("expired > pending = (%q, %q)", lbl, sev)
+	}
+	if lbl, sev := summarizeBarCredHealth(map[string]cred.Status{
+		"a": {ID: "a", Status: cred.StatusError},
+		"b": {ID: "b", Status: cred.StatusExpired},
+	}, specs, nil); lbl != "凭据异常" || sev != "danger" {
+		t.Fatalf("error > expired = (%q, %q)", lbl, sev)
+	}
+}
+
+func TestOnCredentialChangedPurgesCookiesUsesSessionKeyAndRefreshesCustomJSBar(t *testing.T) {
+	a, err := newApp(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.closeBarInstances)
+
+	var clearedMu sync.Mutex
+	var clearedKeys []string
+	a.credForm.clearSessionHook = func(key string) {
+		clearedMu.Lock()
+		clearedKeys = append(clearedKeys, key)
+		clearedMu.Unlock()
+	}
+
+	// Custom JS .bar component WITHOUT <sources> — verifies onCredentialChanged
+	// calls PurgeCredentialCookies AND RefreshRender on non-source components.
+	barSrc := `<bar id="custom-js-auth" title="Custom JS Auth" version="1.0.0">
+  <credentials>
+    <credential id="work-site" account="work" type="cookie" origin="https://app.example.test" provider="webview" />
+  </credentials>
+  <script><![CDATA[
+    export default {
+      render() {
+        const c = ($metrix.credentials && $metrix.credentials.get("work-site")) || {};
+        return {
+          tray: { title: c.status || "none" },
+          panel: h("Text", {}, "status:" + (c.status || "none"))
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+
+	sc, err := a.importBarSource(barSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.credMgr.SaveSpec(cred.Spec{
+		ID:       "work-site",
+		Name:     "Work Site",
+		Account:  "work",
+		Type:     cred.TypeCookie,
+		Origin:   "https://app.example.test",
+		Provider: cred.ProviderWebView,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.credMgr.SaveSecret("work-site", cred.SecretPayload{
+		Type:     cred.TypeCookie,
+		Provider: cred.ProviderWebView,
+		Cookies: []cred.StoredCookie{
+			{Name: "SESSION", Value: "secret-1", Domain: "app.example.test", Path: "/"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("bar instance WaitIdle timed out")
+	}
+	if got := inst.Snapshot().Tray.Title; got != "ready" {
+		t.Fatalf("initial tray title = %q, want ready", got)
+	}
+
+	jar, err := a.componentCookieJar(sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jar.List()) == 0 {
+		t.Fatal("expected credential cookies seeded into bar cookie jar")
+	}
+
+	// Clearing the secret must:
+	// 1. Clear WebView session using SessionKey() ("cred-work-site-work"),
+	// 2. Purge matching cookies from the live .bar cookie jar,
+	// 3. Re-render the custom JS .bar instance so tray title transitions to "missing".
+	if err := a.credMgr.ClearSecret("work-site"); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if inst.Snapshot().Tray != nil && inst.Snapshot().Tray.Title == "missing" && len(jar.List()) == 0 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if got := inst.Snapshot().Tray.Title; got != "missing" {
+		t.Fatalf("custom JS bar tray title after ClearSecret = %q, want missing", got)
+	}
+	if rem := jar.List(); len(rem) != 0 {
+		t.Fatalf("expected bar cookie jar purged after ClearSecret, got %+v", rem)
+	}
+	clearedMu.Lock()
+	keysCopy := append([]string(nil), clearedKeys...)
+	clearedMu.Unlock()
+	foundSessionKey := false
+	for _, k := range keysCopy {
+		if k == "cred-work-site-work" {
+			foundSessionKey = true
+			break
+		}
+	}
+	if !foundSessionKey {
+		t.Fatalf("expected clearSessionHook called with SessionKey cred-work-site-work, got %v", keysCopy)
+	}
+}
+
+func TestClearBackoffAndInteractiveUpgradeOverSilentInApp(t *testing.T) {
+	a, err := newApp(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.closeBarInstances)
+
+	silentBool := true
+	promptAuto := false
+	sp := cred.Spec{
+		ID:       "upgrade-app-cred",
+		Name:     "Upgrade App Cred",
+		Type:     cred.TypeCookie,
+		Origin:   "https://sso.example.test",
+		Provider: cred.ProviderWebView,
+		Recover: &cred.RecoverPolicy{
+			Silent:       &silentBool,
+			PromptOnAuto: &promptAuto,
+		},
+	}
+	if _, err := a.credMgr.SaveSpec(sp); err != nil {
+		t.Fatal(err)
+	}
+
+	// Step 1: Enter cancel backoff, then verify clearBackoffAndRetry clears backoff and succeeds.
+	a.credLoginHook = func(ctx context.Context, s cred.Spec) (cred.SecretPayload, error) {
+		return cred.SecretPayload{}, cred.ErrUserCancelled
+	}
+	_, _ = a.credMgr.AcquireWithOptions(context.Background(), sp, cred.AcquireOptions{
+		Trigger:          cred.TriggerUserLogin,
+		ForceInteractive: true,
+	})
+	expBefore, ok := a.credMgr.Explain(sp.ID)
+	if !ok || expBefore.BackoffRemainingSec <= 0 {
+		t.Fatalf("expected active cancel backoff, got %+v", expBefore)
+	}
+
+	var interactiveDone atomic.Bool
+	a.credLoginHook = func(ctx context.Context, s cred.Spec) (cred.SecretPayload, error) {
+		interactiveDone.Store(true)
+		return cred.SecretPayload{
+			Type:     cred.TypeCookie,
+			Provider: cred.ProviderWebView,
+			Cookies:  []cred.StoredCookie{{Name: "SSO", Value: "fresh-1", Domain: "sso.example.test", Path: "/"}},
+		}, nil
+	}
+	a.clearBackoffAndRetry(sp)
+	if !interactiveDone.Load() {
+		t.Fatal("expected clearBackoffAndRetry to invoke interactive login")
+	}
+	expAfter, _ := a.credMgr.Explain(sp.ID)
+	if expAfter.BackoffRemainingSec != 0 || expAfter.Status != cred.StatusReady {
+		t.Fatalf("expected cleared backoff & ready status, got %+v", expAfter)
+	}
+
+	// Step 2: Start a silent background refresh, then invoke acquireCredentialAsync
+	// while IsAuthenticating is true -> must upgrade instead of silently no-oping!
+	silentStarted := make(chan struct{}, 1)
+	var sawInteractiveUpgrade atomic.Bool
+	a.credLoginHook = func(ctx context.Context, s cred.Spec) (cred.SecretPayload, error) {
+		trySilent, allowInteractive, _ := cred.SilentModeFromContext(ctx)
+		if trySilent && !allowInteractive {
+			select {
+			case silentStarted <- struct{}{}:
+			default:
+			}
+			<-ctx.Done()
+			return cred.SecretPayload{}, ctx.Err()
+		}
+		sawInteractiveUpgrade.Store(true)
+		return cred.SecretPayload{
+			Type:     cred.TypeCookie,
+			Provider: cred.ProviderWebView,
+			Cookies:  []cred.StoredCookie{{Name: "SSO", Value: "upgraded-2", Domain: "sso.example.test", Path: "/"}},
+		}, nil
+	}
+
+	autoDone := make(chan error, 1)
+	go func() {
+		_, err := a.credMgr.AcquireWithOptions(context.Background(), sp, cred.AcquireOptions{
+			Trigger: cred.TriggerAuto,
+		})
+		autoDone <- err
+	}()
+
+	select {
+	case <-silentStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for silent refresh to start")
+	}
+	if !a.credMgr.IsAuthenticating(sp.ID) {
+		t.Fatal("expected IsAuthenticating == true during silent refresh")
+	}
+
+	a.acquireCredentialAsync(sp, cred.ProviderWebView)
+	<-autoDone
+
+	if !sawInteractiveUpgrade.Load() {
+		t.Fatal("expected acquireCredentialAsync to upgrade in-flight silent refresh to interactive login")
+	}
+	if sec, ok := a.credMgr.GetSecret(sp.ID); !ok || len(sec.Cookies) == 0 || sec.Cookies[0].Value != "upgraded-2" {
+		t.Fatalf("expected upgraded secret cookie, got %+v (ok=%v)", sec, ok)
+	}
+}
+
+func TestCredEditFormExtendedFieldsAndDetailChromeUI(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	// 1. Extended edit form fields (Account, HeaderName, HeaderPrefix, Recover.Silent).
+	a.resetNewCredForm()
+	a.credForm.id = "ext-form-cred"
+	a.credForm.name = "Ext Form Cred"
+	a.credForm.account = "corp"
+	a.credForm.headerName = "X-Auth-Token"
+	a.credForm.headerPrefix = "Token "
+	a.credForm.recoverSilent = true
+	a.saveCredForm()
+
+	rec, ok := a.credMgr.Get("ext-form-cred")
+	if !ok {
+		t.Fatalf("expected ext-form-cred saved, note=%q", a.credForm.note)
+	}
+	if !rec.UserModified || rec.Spec.Account != "corp" || rec.Spec.HeaderName != "X-Auth-Token" || rec.Spec.HeaderPrefix != "Token " || !rec.Spec.Recover.ShouldTrySilent() {
+		t.Fatalf("unexpected saved record: %+v", rec)
+	}
+	a.editCredRecord(rec)
+	if a.credForm.account != "corp" || a.credForm.headerName != "X-Auth-Token" || a.credForm.headerPrefix != "Token " || !a.credForm.recoverSilent {
+		t.Fatalf("editCredRecord did not restore extended fields: %+v", a.credForm)
+	}
+
+	// 2. Detail Shell Chrome (TopCapsule, TopActions, BottomDock) + Credential Health Pill
+	//    + Credential Recovery Strip + barCredentialsSection in /bar/{id} view mode.
+	barSrc := `<bar id="chrome-cred-bar" title="Chrome Cred Bar" version="1.0.0">
+  <credentials>
+    <credential id="chrome-cred" name="Chrome Auth" type="cookie" origin="https://chrome.example.test" provider="ego" />
+  </credentials>
+  <script><![CDATA[
+    let tab = "feed";
+    let likes = 0;
+    export default {
+      render() {
+        return {
+          tray: { title: tab },
+          panel: h("Text", {}, "Panel " + tab),
+          detailChrome: {
+            topCapsule: {
+              value: tab,
+              onChange: (v) => { tab = v; },
+              items: [
+                { id: "feed", label: "Feed" },
+                { id: "saved", label: "Saved" }
+              ]
+            },
+            topActions: [
+              { id: "compose", label: "Compose", onClick: () => { likes += 10; } }
+            ],
+            bottomStatus: "Likes: " + likes,
+            bottomActions: [
+              { id: "like", label: "Like +1", onClick: () => { likes += 1; } }
+            ]
+          },
+          detail: h("VStack", {},
+            h("Text", {}, "ActiveTab:" + tab),
+            h("Text", {}, "LikeCount:" + likes)
+          )
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+
+	sc, err := a.importBarSource(barSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.syncDeclaredCredentials()
+	// Put credential in expired state so both Health Pill and Recovery Strip appear.
+	_, err = a.credMgr.SaveSecret("chrome-cred", cred.SecretPayload{
+		Type:     cred.TypeCookie,
+		Provider: cred.ProviderEgo,
+		Cookies: []cred.StoredCookie{
+			{Name: "SID", Value: "old", Domain: "chrome.example.test", Path: "/", Expires: time.Now().Add(-time.Hour).Unix()},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Main window /full/{id}: TopCapsule, TopActions, BottomDock, Health Pill, Recovery Strip.
+	tt := ui.NewTester(a.view, 1280, 860)
+	a.router.Push("/full/" + sc.ID)
+	settle(tt)
+	settle(tt)
+	requireText(t, tt, "Feed")
+	requireText(t, tt, "Saved")
+	requireText(t, tt, "Compose")
+	requireText(t, tt, "Like +1")
+	requireText(t, tt, "Likes: 0")
+	requireText(t, tt, "凭据已过期")
+
+	// Dispatch TopCapsule click and BottomDock action click.
+	click(t, tt, "Saved")
+	waitForText(t, tt, "ActiveTab:saved")
+	click(t, tt, "Like +1")
+	waitForText(t, tt, "Likes: 1")
+
+	// Standalone detail window renders TopCapsule, TopActions, BottomDock, Health Pill too.
+	detWin := ui.NewTester(func() { a.detailWindowView(sc.ID) }, 980, 680)
+	settle(detWin)
+	requireText(t, detWin, "Saved")
+	requireText(t, detWin, "Compose")
+	requireText(t, detWin, "Like +1")
+	requireText(t, detWin, "凭据已过期")
+
+	// /bar/{id} view mode renders barCredentialsSection (not only /edit/{id}).
+	a.router.Push("/bar/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "凭据提供器")
+	requireText(t, tt, "Chrome Auth")
+	requireText(t, tt, "Ego/CDP 同步")
+
+	// Verify English mode has zero leaked CJK on /full/{id} and /bar/{id}.
+	a.set.Lang = langEN
+	setLang(langEN)
+	settle(tt)
+	onlyEnglish(t, tt, "bar-view-with-creds")
+	a.router.Push("/full/" + sc.ID)
+	settle(tt)
+	requireText(t, tt, "Auth expired")
+	onlyEnglish(t, tt, "full-bar-chrome-creds")
 }

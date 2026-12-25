@@ -105,8 +105,8 @@ Read §const s = $metrix.sources.main§ in render: §s.data§, §s.loading§, §
 
 Export default object:
 - §async scheduled(env)§ (optional): runs on startup, §refresh§ timer, user refresh, and input/cookie updates. Call §$metrix.invalidate()§ when state updates.
-- §render(env)§ returns §{ tray, panel, card, detail }§ synchronously. Home and the editor use the optional §card§, falling back to §panel§. Menu and desktop windows use §panel§. Preview Home with §bar_preview({surface:"card"})§. Give controls unique keys across outputs for MCP actions.
-- The optional §detail§ becomes the full-window page opened by §$metrix.openDetail()§. Without it the page shows §panel§, or §card§ for a card-only widget.
+- §render(env)§ returns §{ tray, panel, card, detail, detailChrome }§ synchronously. Home and the editor use the optional §card§, falling back to §panel§. Menu and desktop windows use §panel§. Preview Home with §bar_preview({surface:"card"})§. Give controls unique keys across outputs for MCP actions.
+- The optional §detail§ becomes the full-window page opened by §$metrix.openDetail()§ (with optional §detailChrome§ mounting top bar tabs/actions and a bottom floating capsule dock). Without it the page shows §panel§, or §card§ for a card-only widget.
 - §env§ fields:
   - §env.inputs§: typed map of resolved §<inputs>§ (§number§ parsed to number, §boolean§ to bool, others string).
   - §env.lang§: §"zh"§ or §"en"§.
@@ -206,14 +206,20 @@ Images crossfade by default (220 ms) whenever their §src§ changes. Tune or dis
 - §$ui.badge(text, tone, props)§ (supports §dot: true, dotAnimation: "pulse"|"ripple"|"dots"|"wave"|"orbit"|"blink"|"matrix"§) & §$ui.dot(color, pulseOrAnimOrOpts, size)§ & §$ui.dotAnim({ color, animation, count, size, speed })§
 - §$ui.commandDot(resolvedField, opts?)§, §$ui.commandValue(resolvedField, opts?)§ & §$ui.commandFieldStrip(resolvedCmd, opts?)§ — generic host-styled return value & dot animation renderers driven by §$metrix.command.resolve(id, record?)§
 - §$ui.gallery(items, props)§ — responsive image grid (container-width breakpoints via §columns§/§minColumnWidth§, §aspectRatio§, §gap§ tiers, §fit§, loading/error placeholders, and fullscreen lightbox), carousel, or horizontal strip.
-- §$ui.list(items, props)§ — declarative structured list (§density: "compact"|"standard"|"comfortable"§, thumbnails/icons, badges, trailing values, dividers, hover/selection, §onSelect(id)§, built-in empty state).
-- §$ui.collectionView(opts)§ — switchable Grid/List view for shared §items§ (or 2 custom child views §gridView§/§listView§) with built-in segmented view switcher, scroll-offset & selection preservation; supports both platform-managed (§defaultView§) and component-controlled (§view§ + §onViewChange§) modes.
-- §$ui.cardGrid(items, props)§ — responsive multi-column card grid (§columns§/§minColumnWidth§, §variant: "card"|"subtle"|"outlined"§, data items or custom children).
+- §$ui.list(items, props)§ — declarative structured list supporting §variant: "default" | "icon" | "colorCard" | "feed" | "table"§ (§density: "compact"|"standard"|"comfortable"§, pastel/vivid color cards with clipped §watermarkIcon§/§watermarkRotate§, forum feed rows with author/tags/stats, tabular §columns§/§cells§, built-in async §loading§/§refreshing§/§error§/§hasMore§/§loadingMore§/§onLoadMore§/§onRetry§, and empty state).
+- §$ui.collectionView(opts)§ — multi-mode collection layout supporting §views: ["grid", "list", "cards", "icons", "table", "feed"]§ for shared §items§ (or 2 custom child views §gridView§/§listView§) with segmented view switcher, per-view configs (§grid§/§list§/§cards§/§icons§/§table§/§feed§), async states, §infinite§ + §onReachEnd§/§onLoadMore§, and scroll-offset & selection preservation.
+- §$ui.cardGrid(items, props)§ — responsive multi-column card grid (§columns§/§minColumnWidth§, §variant: "card"|"subtle"|"outlined"|"colorCard"|"pastel"§, async §loading§/§refreshing§/§error§/§hasMore§/§onLoadMore§, data items or custom children).
 - §$ui.categoryRail(opts)§ — two-way linked left category rail + right sectioned content (§categories§ with §badge§/§subtitle§/collapsible §group§, §sections§ with inline §content§ or ordered children, click-to-scroll + scroll-spy active highlight, narrow-screen top horizontal strip collapse; platform-managed or controlled via §activeCategory§ + §onSelect§).
 - §$ui.cardRail(itemsOrOpts, props)§ / §$ui.hScroll§ — horizontal scrollable card row with next-card §peek§ hint; supports §variant: "rank"§ (leaderboard rows with §01§/§02§/§03§ badges & multi-row stacking via §rows§), §"image"§ (cover + title/subtitle/footer), §"overlay"§ (scrimmed overlay stat + tags), or custom children.
 - §$ui.keyValue(itemsOrOpts, props)§ / §$ui.infoRow§ — structured key-value rows or responsive grid (§layout: "row"|"stacked"|"grid"§, §density§, §dividers§, §bordered§).
 - §$ui.emptyState(opts)§ — unified empty state with icon badge, title, muted description, and optional CTA (§onAction§).
-- §$ui.empty({ icon, title, subtitle, actionLabel, onAction })§ & §$ui.skeleton(linesOrPresetOrOpts)§ (§variant: "lines"|"card"|"list"|"grid"|"hero"§)
+- §$ui.empty({ icon, title, subtitle, actionLabel, onAction })§ & §$ui.skeleton(linesOrPresetOrOpts, countOrOpts?)§ — 18 layout-matched presets: §lines§, §card§, §list§, §grid§, §hero§, §article§, §reply§, §comment§, §feedRow§, §post§, §feedCard§, §thread§, §detail§, §split§, §table§, §colorCard§, §cardRail§, §gallery§.
+- §$ui.asyncView(opts, contentOrFn)§ — unified async state container deriving §loading§/§refreshing§/§stale§/§error§/§empty§ from explicit flags or a declarative §source§ (§$metrix.sources.main§); renders a skeleton on initial load, calm error/auth EmptyState with Retry/Login CTA, non-destructive refreshing pill + stale-error banner when cached content exists, and lazily evaluates §contentOrFn()§ only when renderable.
+- §$ui.postCard(post, opts)§ — forum/feed post card with §Avatar§, author/role/OP/pinned/unread markers, title, excerpt, up to 4 tag pills, §Gallery§ media strip/grid, compact icon+§tnum§ §stats§, and optional pastel/vivid §preset§ or §compact§ mode.
+- §$ui.commentList(comments, opts)§ — threaded discussion list with floor numbers, author avatars, OP/role badges, quoted blocks (§quote§), inline §media§, like counts, indented nested §replies§, §moreRepliesCount§ + §onExpandReplies§, initial §loading§ skeleton, and §hasMore§ + §onLoadMore§ pagination.
+- §$ui.filterBar(opts)§ — composable search input (§search§/§onSearch§), channel/category §tabs§ (§Segmented§), §sortOptions§ (§Select§), view-mode switcher (§views§), and trailing §actions§.
+- §$ui.authBanner(credIdOrStatus, opts)§ — credential status banner bound directly to a §credId§ (auto-reading §$metrix.credentials.status/explain§ and wiring §login§/§refresh§/§cancel§/§openSettings§) or an explicit status object (§ready§, §authenticating§, §expiringSoon§, §missing§, §pending_login§, §expired§, §error§).
+- §$ui.capsule(items, opts)§ & §$ui.detailChrome(spec)§ — declarative builders for host Detail window chrome (§topCapsule§, §topActions§, §bottomCapsule§, §bottomActions§, §bottomStatus§), returned as top-level §detailChrome§ from §render(env)§.
 - §$ui.footer(leftText, ...actions)§, §$ui.divider()§, §$ui.spacer()§
 
 ---
@@ -303,10 +309,44 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 
 ### Detail Page Development Loop (MCP)
 1. Call §bar_detail_schema§ to inspect all Detail node types (§Split§, §Gallery§, §List§, §CollectionView§, §CardGrid§, §KeyValue§, §EmptyState§, §Skeleton§, §Markdown§, §RichText§, §Video§, §Select§, §RadioGroup§, §Segmented§, §Switch§, §Stepper§, etc.), props, layout modes (§centered§ | §split§ | §full§), and design tokens.
-2. Declare §surfaces="panel,detail"§ and §detail-layout="centered|split|full"§ on §<bar>§, and return an independent §detail§ tree from §render(env)§.
+2. Declare §surfaces="panel,detail"§ and §detail-layout="centered|split|full"§ on §<bar>§, and return an independent §detail§ tree (plus optional §detailChrome§) from §render(env)§.
 3. Call §bar_detail_validate§ to check schema, enum values, numeric bounds, and visual/contrast audit.
 4. Call §bar_detail_preview§ (with §viewport: "desktop"§ and §viewport: "narrow"§, plus §steps§) or §bar_preview({ surface: "detail" })§ to inspect Light/Dark screenshots.
 5. Call §bar_detail_snapshot§ to inspect a saved or live component's current Detail state, texts, and actions.
+
+### Detail Shell Capsules, Async Split & Multi-Mode Collections
+- **Top & Bottom Shell Capsules (§detailChrome§)**: Return §detailChrome: $ui.detailChrome({ topCapsule, topActions, bottomCapsule, bottomActions, bottomStatus })§ alongside §detail§ (or pass via root §chrome§ prop) to mount segmented pill switchers (§$ui.capsule(items, { value, onChange })§) and compact pill action buttons directly in the host Detail top bar and floating bottom dock. Add bottom scroll padding (~76–84 DIP) on scrollable panes when using a bottom dock.
+- **Left-List + Right-Content Async §Split§**: Pass §detailKey§ (scopes right-pane scroll state per item), §detailLoading§ + §detailSkeleton§ (§"thread"§ / §"article"§ / §"detail"§), §detailRefreshing§ (non-destructive top pill), §detailError§ + §onRetry§, and §detailEmpty§ / §detailEmptyTitle§ so master-detail workspaces never block or lose scroll position.
+- **Multi-Mode §List§ & §CollectionView§**: Switch a shared §items§ array cleanly across §cards§ (pastel color cards via §preset§ + clipped §watermarkIcon§/§watermarkRotate§/§watermarkOpacity§), §icons§ (tinted bordered icon rows), §feed§ (forum post rows with §author§/§avatar§/§timestamp§/§pinned§/§unread§/§tags§/§stats§), and §table§ (tabular §columns§ + §cells§), with built-in §loading§/§refreshing§/§error§/§hasMore§/§loadingMore§/§onLoadMore§/§onRetry§ and §infinite§ + §onReachEnd§. Reference showcase: §docs/examples/forum-hub.bar§.
+
+§§§js
+return {
+  tray: { title: "广场 6", icon: "lucide:message-square" },
+  panel: $ui.navStack(nav, routes, { preferredWidth: 348 }),
+  detailChrome: $ui.detailChrome({
+    topCapsule: $ui.capsule([
+      { id: "all", label: "全部", badge: "6" },
+      { id: "dev", label: "开发", icon: "code", badge: "2" }
+    ], { value: state.channel, onChange: setChannel }),
+    topActions: [{ id: "refresh", label: "刷新", icon: "refresh-cw", onClick: refresh }],
+    bottomStatus: "第 1/6 帖 · 128 回复",
+    bottomCapsule: $ui.capsule([
+      { id: "cards", label: "色卡", icon: "layers" },
+      { id: "icons", label: "图标", icon: "sparkles" },
+      { id: "feed", label: "信息流", icon: "message-square" },
+      { id: "table", label: "表格", icon: "sliders" }
+    ], { value: state.viewMode, onChange: setViewMode }),
+    bottomActions: [{ id: "like", label: "点赞", icon: "heart", badge: "42", active: liked, tone: liked ? "danger" : "", onClick: toggleLike }]
+  }),
+  detail: $ui.masterDetail({
+    key: "forum-split", layout: "split", preferredWidth: 1140, preferredHeight: 700, sidebarWidth: 376,
+    detailKey: selected.id, detailLoading: state.loading, detailSkeleton: "thread",
+    detailRefreshing: state.refreshing, detailError: state.error, onRetry: refresh,
+    sidebar: $ui.list(items, { variant: listVariant, selected: selected.id, columns, hasMore, onLoadMore, onSelect: pick }),
+    detail: $ui.asyncView({ loading: false }, () => detailPane)
+  })
+};
+§§§
 
 Keep values in module state and update them in callbacks. Use unique §key§ props. Inspect §actions§ in §bar_check.preview§ or §bar_run§. Try §bar_template_get({id:"focus-plan"})§, then §bar_run§ or §bar_preview§ with its source and §steps:[{key:"task",event:"change",actionArg:"Write"},{key:"presets",event:"change",actionArg:"deep"},{key:"notify",actionArg:true},{key:"save"}]§. Up to 32 steps share one sandbox. §change§ includes §onSelect§. Other events are §click§, §submit§, §sort§ and §shortcut:Escape§. Use §bar_inputs_set({id,inputs})§ to persist declared XML settings separately.
 

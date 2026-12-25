@@ -52,9 +52,23 @@ func fetchSource(ctx context.Context, client *http.Client, mgr *cred.Manager, sp
 	if client != nil {
 		c = *client
 	}
+	// Per-attempt HTTP timeout is enforced inside sourceHTTPTransport so
+	// interactive WebView/SSO logins are not aborted by http.Client.Timeout.
+	c.Timeout = 0
 	// Only explicitly selected credentials may supply cookies or headers.
 	c.Jar = nil
-	tr := &sourceHTTPTransport{base: c.Transport, permissions: spec.Permissions, mgr: mgr, onRecovered: onRecovered}
+	timeout := source.Timeout
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	tr := &sourceHTTPTransport{
+		base:           c.Transport,
+		permissions:    spec.Permissions,
+		mgr:            mgr,
+		onRecovered:    onRecovered,
+		attemptTimeout: timeout,
+		parentCtx:      ctx,
+	}
 	if tr.base == nil {
 		tr.base = sourceSystemTransport
 	}
@@ -73,10 +87,6 @@ func fetchSource(ctx context.Context, client *http.Client, mgr *cred.Manager, sp
 		}
 	}
 	c.Transport = tr
-	timeout := source.Timeout
-	if timeout <= 0 {
-		timeout = 15 * time.Second
-	}
 	// Auto spends the next retry on a direct connection only after a transport
 	// failure. Never replace an opaque transport (e.g. a preview or mock client).
 	direct := source.Network == "direct"
@@ -93,12 +103,10 @@ func fetchSource(ctx context.Context, client *http.Client, mgr *cred.Manager, sp
 				tr.base = clone
 			}
 		}
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-		data, failure := sourceHTTPAttempt(attemptCtx, &c, rawURL)
-		if err := attemptCtx.Err(); err != nil {
+		data, failure := sourceHTTPAttempt(ctx, &c, rawURL)
+		if err := ctx.Err(); err != nil {
 			data, failure = nil, sourceRequestError(err)
 		}
-		cancel()
 		if failure == nil || attempt >= min(source.Retries, 2) {
 			return data, failure
 		}
@@ -157,11 +165,26 @@ func sourceRequestError(err error) *SourceError {
 }
 
 type sourceHTTPTransport struct {
-	base        http.RoundTripper
-	permissions []string
-	mgr         *cred.Manager
-	credential  cred.Spec
-	onRecovered func()
+	base           http.RoundTripper
+	permissions    []string
+	mgr            *cred.Manager
+	credential     cred.Spec
+	onRecovered    func()
+	attemptTimeout time.Duration
+	parentCtx      context.Context
+}
+
+type sourceCancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *sourceCancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	if c.cancel != nil {
+		c.cancel()
+	}
+	return err
 }
 
 // RoundTrip runs for every hop. Inject on a private clone so net/http cannot
@@ -171,28 +194,53 @@ func (t *sourceHTTPTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	if u.User != nil || u.Fragment != "" || OriginAllowed(u.String(), t.permissions) != nil {
 		return nil, &SourceError{Kind: "permission", Message: "Request not permitted"}
 	}
-	ctx := req.Context()
+	reqCtx := req.Context()
+	attemptTimeout := t.attemptTimeout
+	if attemptTimeout <= 0 {
+		attemptTimeout = 15 * time.Second
+	}
 	for replay := 0; ; replay++ {
-		if err := ctx.Err(); err != nil {
+		if err := reqCtx.Err(); err != nil {
 			return nil, err
 		}
-		r := req.Clone(ctx)
+		if t.parentCtx != nil {
+			if err := t.parentCtx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		attemptCtx, attemptCancel := context.WithTimeout(reqCtx, attemptTimeout)
+		r := req.Clone(attemptCtx)
 		r.Header.Del("Referer") // The previous URL can contain private input values.
 		var matched *cred.Spec
 		if t.credential.ID != "" && t.credential.MatchesURL(u.String()) {
 			matched, _ = t.mgr.ApplyRequest(r, []cred.Spec{t.credential})
 		}
 		resp, err := t.base.RoundTrip(r)
-		if err != nil || matched == nil {
-			return resp, err
+		if err != nil {
+			attemptCancel()
+			return nil, err
+		}
+		if matched == nil {
+			if resp != nil && resp.Body != nil {
+				resp.Body = &sourceCancelOnClose{ReadCloser: resp.Body, cancel: attemptCancel}
+			} else {
+				attemptCancel()
+			}
+			return resp, nil
 		}
 		inv := matched.MatchInvalidation(u, resp)
 		if !inv.Matched {
+			if resp != nil && resp.Body != nil {
+				resp.Body = &sourceCancelOnClose{ReadCloser: resp.Body, cancel: attemptCancel}
+			} else {
+				attemptCancel()
+			}
 			return resp, nil
 		}
 		if resp.Body != nil {
 			resp.Body.Close()
 		}
+		attemptCancel()
 		auth := &SourceError{Kind: "auth", Status: resp.StatusCode, Message: "Authentication required"}
 		if replay >= matched.Recover.EffectiveMaxReplays() {
 			return nil, auth
@@ -200,16 +248,51 @@ func (t *sourceHTTPTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		if replay > 0 {
 			continue // MaxReplays permits another HTTP attempt, not another login.
 		}
-		// Unlike WrapClient's interactive flow, source recovery and replay must
-		// stop when the source is canceled or the attempt deadline expires.
-		_, err = t.mgr.AcquireWithOptions(ctx, *matched, cred.AcquireOptions{
-			Source: "roundtrip_recover", SourcePlugin: cred.SourcePluginFromContext(ctx),
-			Trigger: cred.TriggerFromContext(ctx), TriggerStatus: inv.StatusCode,
-			OriginURL: t.credential.Origin, FailureKind: inv.Kind,
+		interTimeout := t.mgr.InteractiveTimeout
+		if interTimeout <= 0 {
+			interTimeout = 5 * time.Minute
+		}
+		// Separate interactive credential acquisition timeout from the per-attempt
+		// HTTP timeout: use parentCtx (or WithoutCancel(reqCtx)) bounded by
+		// InteractiveTimeout so interactive WebView/SSO logins are not aborted
+		// after 15s, while still canceling promptly if the source itself is canceled.
+		var acqCtx context.Context
+		var acqCancel context.CancelFunc
+		if t.parentCtx != nil {
+			acqCtx, acqCancel = context.WithTimeout(t.parentCtx, interTimeout)
+		} else {
+			acqCtx, acqCancel = context.WithTimeout(context.WithoutCancel(reqCtx), interTimeout)
+		}
+		if trig := cred.TriggerFromContext(reqCtx); trig != "" && cred.TriggerFromContext(acqCtx) != trig {
+			acqCtx = cred.WithTrigger(acqCtx, trig)
+		}
+		if spID := cred.SourcePluginFromContext(reqCtx); spID != "" && cred.SourcePluginFromContext(acqCtx) != spID {
+			acqCtx = cred.WithSourcePlugin(acqCtx, spID)
+		}
+		originURL := t.credential.Origin
+		if originURL == "" && u != nil && u.Scheme != "" && u.Host != "" {
+			originURL = u.Scheme + "://" + u.Host
+		}
+		_, err = t.mgr.AcquireWithOptions(acqCtx, *matched, cred.AcquireOptions{
+			Source:        "roundtrip_recover",
+			SourcePlugin:  cred.SourcePluginFromContext(reqCtx),
+			Trigger:       cred.TriggerFromContext(reqCtx),
+			TriggerStatus: inv.StatusCode,
+			OriginURL:     originURL,
+			FailureKind:   inv.Kind,
+			FailureDetail: inv.Detail,
+			RedirectHost:  inv.RedirectHost,
 		})
+		acqCancel()
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
+			if t.parentCtx != nil && t.parentCtx.Err() != nil {
+				return nil, t.parentCtx.Err()
+			}
+			if reqCtx.Err() != nil {
+				return nil, reqCtx.Err()
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				return nil, err
 			}
 			return nil, auth
 		}

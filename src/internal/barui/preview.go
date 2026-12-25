@@ -319,22 +319,66 @@ func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewR
 				return
 			}
 			if snap.Detail != nil {
-				switch ds.Layout {
-				case "split", "full":
-					RenderNode(snap.Detail, th, renderOpts)
-				default:
-					maxW := ds.MaxWidth
-					if maxW <= 0 {
-						maxW = DefaultDetailMaxWidth
-					}
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(DetailCanvasPadding)).Children(func() {
-							ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW)).Children(func() {
-								RenderNode(snap.Detail, th, renderOpts)
-							})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					if snap.DetailChrome.HasTop() {
+						barBG := th.Surface
+						if th.Dark {
+							barBG = s.Hex("#1E1F24")
+						} else {
+							barBG = s.Hex("#FAFAF8")
+						}
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.Height(42),
+							s.Padding(0, 16),
+							s.Align(s.Center),
+							s.Gap(10),
+							s.Background(barBG),
+							s.BorderWidth(0, 0, 1, 0),
+							s.BorderColor(th.Border),
+							s.NoShrink(true),
+						).Children(func() {
+							title := opts.Spec.Title
+							if title == "" {
+								title = opts.Spec.ID
+							}
+							if title != "" {
+								ui.Text(title).Style(s.FontSize(13), s.FontWeight(650), s.TextColor(th.Text), s.NoWrap(true))
+							}
+							ui.Spacer()
+							if snap.DetailChrome.TopCapsule != nil {
+								RenderDetailCapsule(snap.DetailChrome.TopCapsule, th, renderOpts, "preview-top")
+							}
+							ui.Spacer()
+							if len(snap.DetailChrome.TopActions) > 0 {
+								ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+									RenderDetailChromeActions(snap.DetailChrome.TopActions, th, renderOpts, "preview-top")
+								})
+							}
 						})
+					}
+					ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+						switch ds.Layout {
+						case "split", "full":
+							RenderNode(snap.Detail, th, renderOpts)
+						default:
+							maxW := ds.MaxWidth
+							if maxW <= 0 {
+								maxW = DefaultDetailMaxWidth
+							}
+							ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+								ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(DetailCanvasPadding)).Children(func() {
+									ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW)).Children(func() {
+										RenderNode(snap.Detail, th, renderOpts)
+									})
+								})
+							})
+						}
+						if snap.DetailChrome.HasBottom() {
+							RenderDetailBottomDock(snap.DetailChrome, th, renderOpts, "preview-dock")
+						}
 					})
-				}
+				})
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(20), s.Gap(10)).Children(func() {

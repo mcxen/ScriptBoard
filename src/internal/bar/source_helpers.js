@@ -64,11 +64,13 @@
 
   var zh = {
     loading: "加载中…", refreshing: "刷新中…", empty: "暂无数据", ready: "已就绪",
-    error: "请求失败", cached: "缓存", updated: "更新于", refresh: "刷新", login: "登录"
+    error: "请求失败", authError: "需要登录", cached: "缓存", updated: "更新于",
+    refresh: "刷新", retry: "重试", login: "登录"
   };
   var en = {
     loading: "Loading…", refreshing: "Refreshing…", empty: "No data", ready: "Ready",
-    error: "Request failed", cached: "Cached", updated: "Updated", refresh: "Refresh", login: "Sign in"
+    error: "Request failed", authError: "Sign-in required", cached: "Cached", updated: "Updated",
+    refresh: "Refresh", retry: "Retry", login: "Sign in"
   };
 
   function isEmpty(data) {
@@ -95,28 +97,52 @@
     }
     if (!status.length && !error) status.push(labels.ready);
 
+    var isAuthErr = !!(error && error.kind === "auth");
     var message = "";
     if (error) {
-      message = labels.error + (error.status ? " (" + error.status + ")" : "");
+      var prefix = isAuthErr ? labels.authError : labels.error;
+      message = prefix + (error.status ? " (" + error.status + ")" : "");
       var detail = (options.errorMessages && options.errorMessages[error.kind]) || error.message;
-      if (detail) message += " · " + detail;
+      if (detail && detail !== prefix) message += " · " + detail;
     }
     var h = ui.h;
-    var login = options.showLogin !== false && error && error.kind === "auth" && source.credential && typeof source.login === "function";
-    var refresh = options.showRefresh !== false && !loading && typeof source.refresh === "function";
+    var login = options.showLogin !== false && isAuthErr && typeof source.login === "function";
+    var canRefresh = typeof source.refresh === "function";
+    var retry = options.showRetry !== false && !loading && !!error && canRefresh;
+    var refresh = options.showRefresh !== false && !loading && !error && canRefresh;
     function reload() { return source.refresh({ force: true }); }
     var title = options.title && ui.topBar({
       title: options.title, icon: options.icon, loading: loading,
       refreshStatus: loading ? "loading" : error ? "error" : "",
-      refreshTip: labels.refresh, onRefresh: refresh ? reload : null
+      refreshTip: labels.refresh, onRefresh: (!loading && options.showRefresh !== false && canRefresh) ? reload : null
     });
     if (title) refresh = false;
+
+    var errorBanner = null;
+    if (error) {
+      var errIcon = isAuthErr ? "lock" : "alert-circle";
+      var errBg = isAuthErr ? "warningSurface" : "dangerSurface";
+      var errFg = isAuthErr ? "warning" : "danger";
+      errorBanner = h("Row", {
+        fillWidth: true,
+        gap: 6,
+        alignItems: "center",
+        padding: [6, 8],
+        radius: 8,
+        background: errBg
+      },
+        h("Icon", { name: errIcon, fontSize: 12, width: 12, height: 12, shrink: 0, textColor: errFg }),
+        h("Text", { grow: 1, shrink: 1, fontSize: 12, textColor: errFg, wrap: true }, message),
+        login ? h("Button", { variant: "primary", onClick: function () { return source.login(); } }, labels.login) : null,
+        retry ? h("Button", { variant: isAuthErr ? "ghost" : "soft", onClick: reload }, labels.retry) : null
+      );
+    }
+
     return h("Column", { fillWidth: true, gap: 6 },
       title || null,
-      ui.staleError(message),
-      status.length || login || refresh ? h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+      errorBanner,
+      status.length || refresh ? h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
         h("Text", { grow: 1, shrink: 1, wrap: true, fontSize: 11, fontFeatures: "tnum", textColor: "textMuted" }, status.join(" · ")),
-        login ? h("Button", { variant: "soft", onClick: function () { return source.login(); } }, labels.login) : null,
         refresh ? h("Button", { variant: "ghost", onClick: reload }, labels.refresh) : null
       ) : null
     );

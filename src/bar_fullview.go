@@ -103,6 +103,11 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 			th := barThemeFor(barThemeAuto)
 			ds := barui.DetailSizing(snap, sp)
 			availW, availH := resolveHostDims(host.compact)
+			hasBottom := snap.DetailChrome.HasBottom()
+
+			if len(sp.Credentials) > 0 {
+				a.barCredentialRecoveryStrip(sc, sp, host.scope, host.compact)
+			}
 
 			detail := snap.Detail
 			if detail == nil && snap.Panel == nil {
@@ -143,6 +148,9 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 								style.Gap(gapSection),
 							).Children(func() {
 								a.barRenderDetailNode(detail, th, prefix, max(240, contentW-2*pad(host.compact)), inst.ActionsFor(snap))
+								if hasBottom {
+									ui.Box().Style(style.Height(72), style.NoShrink(true))
+								}
 							})
 						})
 					})
@@ -155,6 +163,9 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 						style.Gap(gapSection),
 					).Children(func() {
 						a.barRenderDetailNode(detail, th, prefix, contentW, inst.ActionsFor(snap))
+						if hasBottom {
+							ui.Box().Style(style.Height(72), style.NoShrink(true))
+						}
 					})
 				})
 				return
@@ -168,6 +179,9 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 						ui.Text(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。")).
 							Style(style.FontSize(fsCaption), style.TextColor(pal().muted), style.TextAlign(style.Center))
 						a.barRenderPanel(snap, th, 0, sp.Material, "barui:"+id+":fullpanel:"+host.scope, inst)
+						if hasBottom {
+							ui.Box().Style(style.Height(72), style.NoShrink(true))
+						}
 					})
 				})
 			}
@@ -179,13 +193,34 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 		})
 	}
 
-	if host.scope == "win" {
-		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-			renderBody(true)
+	ui.Column().Style(
+		style.Position(style.Relative),
+		style.Width(style.Fill),
+		style.Grow(1),
+		style.MinHeight(0),
+	).Children(func() {
+		if host.scope == "win" {
+			ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+				renderBody(true)
+			})
+		} else {
+			a.pageFullTracked(host.scrollKey, host.compact, func() {
+				renderBody(false)
+			})
+		}
+		ui.Dynamic(func() {
+			a.trackBarComponentUI(id)
+			sc, ok := a.store.Script(id)
+			if !ok {
+				return
+			}
+			inst, snap, ok := a.barDetailChromeState(sc)
+			if !ok || !snap.DetailChrome.HasBottom() {
+				return
+			}
+			th := barThemeFor(barThemeAuto)
+			chromeOpts := a.barDetailChromeOptions(id, host.scope, snap, inst)
+			barui.RenderDetailBottomDock(snap.DetailChrome, th, chromeOpts, prefix)
 		})
-		return
-	}
-	a.pageFullTracked(host.scrollKey, host.compact, func() {
-		renderBody(false)
 	})
 }

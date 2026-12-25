@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -135,70 +136,86 @@ type SecretPayload struct {
 // Record holds non-secret metadata persisted in credentials.json and returned
 // to UI views and read-only MCP endpoints.
 type Record struct {
-	Spec             Spec     `json:"spec"`
-	Status           string   `json:"status"`
-	HasSecret        bool     `json:"hasSecret"`
-	StorageBackend   string   `json:"storageBackend"`
-	LastProvider     string   `json:"lastProvider,omitempty"`
-	UpdatedAt        int64    `json:"updatedAt,omitempty"`
-	LastSuccessAt    int64    `json:"lastSuccessAt,omitempty"`
-	CookieCount      int      `json:"cookieCount,omitempty"`
-	CookieNames      []string `json:"cookieNames,omitempty"`
-	TokenPreview     string   `json:"tokenPreview,omitempty"`
-	LastError        string   `json:"lastError,omitempty"`
-	LastStatusCode   int      `json:"lastStatusCode,omitempty"`
-	LastFailureKind  string   `json:"lastFailureKind,omitempty"`
-	LastRedirectHost string   `json:"lastRedirectHost,omitempty"`
-	BackoffUntil     int64    `json:"backoffUntil,omitempty"`
-	CancelCount      int      `json:"cancelCount,omitempty"`
+	Spec               Spec     `json:"spec"`
+	Status             string   `json:"status"`
+	HasSecret          bool     `json:"hasSecret"`
+	StorageBackend     string   `json:"storageBackend"`
+	LastProvider       string   `json:"lastProvider,omitempty"`
+	UpdatedAt          int64    `json:"updatedAt,omitempty"`
+	LastSuccessAt      int64    `json:"lastSuccessAt,omitempty"`
+	CookieCount        int      `json:"cookieCount,omitempty"`
+	CookieNames        []string `json:"cookieNames,omitempty"`
+	EarliestExpiresAt  int64    `json:"earliestExpiresAt,omitempty"`
+	Expired            bool     `json:"expired,omitempty"`
+	ExpiringSoon       bool     `json:"expiringSoon,omitempty"`
+	ExpiredCookieNames []string `json:"expiredCookieNames,omitempty"`
+	TokenPreview       string   `json:"tokenPreview,omitempty"`
+	LastError          string   `json:"lastError,omitempty"`
+	LastStatusCode     int      `json:"lastStatusCode,omitempty"`
+	LastFailureKind    string   `json:"lastFailureKind,omitempty"`
+	LastRedirectHost   string   `json:"lastRedirectHost,omitempty"`
+	BackoffUntil       int64    `json:"backoffUntil,omitempty"`
+	CancelCount        int      `json:"cancelCount,omitempty"`
+	UsedBy             []string `json:"usedBy,omitempty"`
+	UserModified       bool     `json:"userModified,omitempty"`
 }
 
 // Status is the redacted runtime status summary.
 type Status struct {
-	ID               string   `json:"id"`
-	Name             string   `json:"name,omitempty"`
-	Account          string   `json:"account,omitempty"`
-	Type             string   `json:"type"`
-	Origin           string   `json:"origin"`
-	Provider         string   `json:"provider"`
-	Status           string   `json:"status"`
-	HasSecret        bool     `json:"hasSecret"`
-	CookieCount      int      `json:"cookieCount,omitempty"`
-	CookieNames      []string `json:"cookieNames,omitempty"`
-	UpdatedAt        int64    `json:"updatedAt,omitempty"`
-	LastSuccessAt    int64    `json:"lastSuccessAt,omitempty"`
-	LastError        string   `json:"lastError,omitempty"`
-	LastFailureKind  string   `json:"lastFailureKind,omitempty"`
-	LastRedirectHost string   `json:"lastRedirectHost,omitempty"`
-	BackoffUntil     int64    `json:"backoffUntil,omitempty"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name,omitempty"`
+	Account            string   `json:"account,omitempty"`
+	Type               string   `json:"type"`
+	Origin             string   `json:"origin"`
+	Provider           string   `json:"provider"`
+	Status             string   `json:"status"`
+	HasSecret          bool     `json:"hasSecret"`
+	CookieCount        int      `json:"cookieCount,omitempty"`
+	CookieNames        []string `json:"cookieNames,omitempty"`
+	EarliestExpiresAt  int64    `json:"earliestExpiresAt,omitempty"`
+	Expired            bool     `json:"expired,omitempty"`
+	ExpiringSoon       bool     `json:"expiringSoon,omitempty"`
+	ExpiredCookieNames []string `json:"expiredCookieNames,omitempty"`
+	UsedBy             []string `json:"usedBy,omitempty"`
+	UpdatedAt          int64    `json:"updatedAt,omitempty"`
+	LastSuccessAt      int64    `json:"lastSuccessAt,omitempty"`
+	LastError          string   `json:"lastError,omitempty"`
+	LastFailureKind    string   `json:"lastFailureKind,omitempty"`
+	LastRedirectHost   string   `json:"lastRedirectHost,omitempty"`
+	BackoffUntil       int64    `json:"backoffUntil,omitempty"`
 }
 
 // RuntimeData is the complete developer-facing runtime object passed into
 // script ctx.credentials[id] and .bar $metrix.credentials.get(id), letting
 // plugin authors read whichever cookie or token fields they need directly.
 type RuntimeData struct {
-	ID               string            `json:"id"`
-	Name             string            `json:"name,omitempty"`
-	Account          string            `json:"account,omitempty"`
-	Type             string            `json:"type"`
-	Origin           string            `json:"origin,omitempty"`
-	Provider         string            `json:"provider"`
-	Status           string            `json:"status"`
-	HasSecret        bool              `json:"hasSecret"`
-	CookieCount      int               `json:"cookieCount,omitempty"`
-	CookieNames      []string          `json:"cookieNames,omitempty"`
-	Cookies          map[string]string `json:"cookies,omitempty"`
-	CookieHeader     string            `json:"cookieHeader,omitempty"`
-	Token            string            `json:"token,omitempty"`
-	Username         string            `json:"username,omitempty"`
-	HeaderName       string            `json:"headerName,omitempty"`
-	HeaderValue      string            `json:"headerValue,omitempty"`
-	UpdatedAt        int64             `json:"updatedAt,omitempty"`
-	LastSuccessAt    int64             `json:"lastSuccessAt,omitempty"`
-	LastError        string            `json:"lastError,omitempty"`
-	LastFailureKind  string            `json:"lastFailureKind,omitempty"`
-	LastRedirectHost string            `json:"lastRedirectHost,omitempty"`
-	BackoffUntil     int64             `json:"backoffUntil,omitempty"`
+	ID                 string            `json:"id"`
+	Name               string            `json:"name,omitempty"`
+	Account            string            `json:"account,omitempty"`
+	Type               string            `json:"type"`
+	Origin             string            `json:"origin,omitempty"`
+	Provider           string            `json:"provider"`
+	Status             string            `json:"status"`
+	HasSecret          bool              `json:"hasSecret"`
+	CookieCount        int               `json:"cookieCount,omitempty"`
+	CookieNames        []string          `json:"cookieNames,omitempty"`
+	EarliestExpiresAt  int64             `json:"earliestExpiresAt,omitempty"`
+	Expired            bool              `json:"expired,omitempty"`
+	ExpiringSoon       bool              `json:"expiringSoon,omitempty"`
+	ExpiredCookieNames []string          `json:"expiredCookieNames,omitempty"`
+	UsedBy             []string          `json:"usedBy,omitempty"`
+	Cookies            map[string]string `json:"cookies,omitempty"`
+	CookieHeader       string            `json:"cookieHeader,omitempty"`
+	Token              string            `json:"token,omitempty"`
+	Username           string            `json:"username,omitempty"`
+	HeaderName         string            `json:"headerName,omitempty"`
+	HeaderValue        string            `json:"headerValue,omitempty"`
+	UpdatedAt          int64             `json:"updatedAt,omitempty"`
+	LastSuccessAt      int64             `json:"lastSuccessAt,omitempty"`
+	LastError          string            `json:"lastError,omitempty"`
+	LastFailureKind    string            `json:"lastFailureKind,omitempty"`
+	LastRedirectHost   string            `json:"lastRedirectHost,omitempty"`
+	BackoffUntil       int64             `json:"backoffUntil,omitempty"`
 }
 
 // Normalized returns a copy of s with canonical defaults and trimmed fields.
@@ -393,14 +410,14 @@ func (s Spec) MatchesURL(rawURL string) bool {
 	if reqHost == "" {
 		return false
 	}
-	ou, err := url.Parse(s.Origin)
-	if err != nil || ou.Hostname() == "" {
-		return false
-	}
-	if strings.ToLower(ou.Scheme) == scheme && effectivePort(scheme, ou.Port()) == effectivePort(scheme, u.Port()) {
-		origHost := strings.ToLower(ou.Hostname())
-		if reqHost == origHost || domainAppliesToHost(reqHost, origHost) {
-			return true
+	if strings.TrimSpace(s.Origin) != "" {
+		if ou, err := url.Parse(s.Origin); err == nil && ou.Hostname() != "" {
+			if strings.ToLower(ou.Scheme) == scheme && effectivePort(scheme, ou.Port()) == effectivePort(scheme, u.Port()) {
+				origHost := strings.ToLower(ou.Hostname())
+				if reqHost == origHost || domainAppliesToHost(reqHost, origHost) {
+					return true
+				}
+			}
 		}
 	}
 	for _, dom := range s.effectiveDomains() {
@@ -513,17 +530,19 @@ func CookieMap(cookies []StoredCookie) (map[string]string, string) {
 func isCookieDomainAuthorized(cookieDom, originHost string, allowedDomains []string) bool {
 	cleanCookie := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(cookieDom)), ".")
 	cleanOrig := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(originHost)), ".")
-	if cleanCookie == "" || cleanOrig == "" {
+	if cleanCookie == "" {
 		return false
 	}
-	if cleanCookie == cleanOrig {
-		return true
-	}
-	if strings.Contains(cleanCookie, ".") && strings.HasSuffix(cleanOrig, "."+cleanCookie) {
-		return true
-	}
-	if strings.Contains(cleanOrig, ".") && strings.HasSuffix(cleanCookie, "."+cleanOrig) {
-		return true
+	if cleanOrig != "" {
+		if cleanCookie == cleanOrig {
+			return true
+		}
+		if strings.Contains(cleanCookie, ".") && strings.HasSuffix(cleanOrig, "."+cleanCookie) {
+			return true
+		}
+		if strings.Contains(cleanOrig, ".") && strings.HasSuffix(cleanCookie, "."+cleanOrig) {
+			return true
+		}
 	}
 	for _, a := range allowedDomains {
 		cleanAllowed := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(a)), ".")
@@ -581,24 +600,168 @@ func RedactToken(tok string) string {
 	return t[:2] + "•••" + t[len(t)-4:]
 }
 
+const expiringSoonWindow = 24 * time.Hour
+
+type cookieExpiryInfo struct {
+	EarliestExpiresAt  int64
+	Expired            bool
+	ExpiringSoon       bool
+	ExpiredCookieNames []string
+}
+
+func requiredCookiesForSpec(sp Spec) []string {
+	var req []string
+	if sp.Ready != nil {
+		for _, n := range sp.Ready.HasCookies {
+			if n = strings.TrimSpace(n); n != "" && !slices.Contains(req, n) {
+				req = append(req, n)
+			}
+		}
+	}
+	if ck := strings.TrimSpace(sp.CookieKey); ck != "" && !slices.Contains(req, ck) {
+		req = append(req, ck)
+	}
+	return req
+}
+
+func evaluateCookieExpiry(cookies []StoredCookie, required []string, now time.Time) cookieExpiryInfo {
+	if len(cookies) == 0 {
+		return cookieExpiryInfo{}
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	nowSec := now.Unix()
+	soonSec := now.Add(expiringSoonWindow).Unix()
+
+	var (
+		hasTimed        bool
+		hasActiveTimed  bool
+		hasSession      bool
+		earliestActive  int64
+		earliestExpired int64
+		activeByName    = make(map[string]bool, len(cookies))
+		expiredByName   = make(map[string]bool, len(cookies))
+		expiredNames    []string
+	)
+	for _, c := range cookies {
+		name := strings.TrimSpace(c.Name)
+		if c.Expires > 0 {
+			hasTimed = true
+			if c.Expires <= nowSec {
+				if earliestExpired == 0 || c.Expires < earliestExpired {
+					earliestExpired = c.Expires
+				}
+				if name != "" && !expiredByName[name] {
+					expiredByName[name] = true
+					expiredNames = append(expiredNames, name)
+				}
+			} else {
+				hasActiveTimed = true
+				if earliestActive == 0 || c.Expires < earliestActive {
+					earliestActive = c.Expires
+				}
+				if name != "" {
+					activeByName[name] = true
+				}
+			}
+		} else {
+			hasSession = true
+			if name != "" {
+				activeByName[name] = true
+			}
+		}
+	}
+	sort.Strings(expiredNames)
+
+	info := cookieExpiryInfo{
+		ExpiredCookieNames: expiredNames,
+	}
+	// (a) All stored timed cookies are expired and no valid unexpired session cookie remains.
+	if hasTimed && !hasActiveTimed && !hasSession {
+		info.Expired = true
+	}
+	// (b) Any required cookie (e.g. Ready.HasCookies) is expired without an active counterpart.
+	for _, reqName := range required {
+		reqName = strings.TrimSpace(reqName)
+		if reqName == "" {
+			continue
+		}
+		if expiredByName[reqName] && !activeByName[reqName] {
+			info.Expired = true
+			break
+		}
+	}
+	if earliestActive > 0 {
+		info.EarliestExpiresAt = earliestActive
+	} else if earliestExpired > 0 {
+		info.EarliestExpiresAt = earliestExpired
+	}
+	if !info.Expired && info.EarliestExpiresAt > nowSec && info.EarliestExpiresAt <= soonSec {
+		info.ExpiringSoon = true
+	}
+	return info
+}
+
+func isCookieSecretPayload(sp Spec, p SecretPayload) bool {
+	if len(p.Cookies) == 0 {
+		return false
+	}
+	typ := strings.ToLower(strings.TrimSpace(p.Type))
+	if typ == "" {
+		typ = strings.ToLower(strings.TrimSpace(sp.Type))
+	}
+	return typ == "" || typ == TypeCookie
+}
+
+func applyCookieExpiry(rec *Record, p SecretPayload, hasSec bool, now time.Time) {
+	if rec == nil {
+		return
+	}
+	if !hasSec || !isCookieSecretPayload(rec.Spec, p) {
+		rec.EarliestExpiresAt = 0
+		rec.Expired = false
+		rec.ExpiringSoon = false
+		rec.ExpiredCookieNames = nil
+		return
+	}
+	info := evaluateCookieExpiry(p.Cookies, requiredCookiesForSpec(rec.Spec), now)
+	rec.EarliestExpiresAt = info.EarliestExpiresAt
+	rec.Expired = info.Expired
+	rec.ExpiringSoon = info.ExpiringSoon
+	rec.ExpiredCookieNames = info.ExpiredCookieNames
+	if rec.Status == StatusReady && info.Expired {
+		rec.Status = StatusExpired
+	}
+}
+
 // ToStatus builds a non-secret Status summary from r.
 func (r Record) ToStatus() Status {
+	st := r.Status
+	if st == StatusReady && r.Expired {
+		st = StatusExpired
+	}
 	return Status{
-		ID:               r.Spec.ID,
-		Name:             r.Spec.Name,
-		Account:          r.Spec.Account,
-		Type:             r.Spec.Type,
-		Origin:           r.Spec.Origin,
-		Provider:         r.Spec.Provider,
-		Status:           r.Status,
-		HasSecret:        r.HasSecret,
-		CookieCount:      r.CookieCount,
-		CookieNames:      append([]string(nil), r.CookieNames...),
-		UpdatedAt:        r.UpdatedAt,
-		LastSuccessAt:    r.LastSuccessAt,
-		LastError:        r.LastError,
-		LastFailureKind:  r.LastFailureKind,
-		LastRedirectHost: r.LastRedirectHost,
-		BackoffUntil:     r.BackoffUntil,
+		ID:                 r.Spec.ID,
+		Name:               r.Spec.Name,
+		Account:            r.Spec.Account,
+		Type:               r.Spec.Type,
+		Origin:             r.Spec.Origin,
+		Provider:           r.Spec.Provider,
+		Status:             st,
+		HasSecret:          r.HasSecret,
+		CookieCount:        r.CookieCount,
+		CookieNames:        append([]string(nil), r.CookieNames...),
+		EarliestExpiresAt:  r.EarliestExpiresAt,
+		Expired:            r.Expired,
+		ExpiringSoon:       r.ExpiringSoon,
+		ExpiredCookieNames: append([]string(nil), r.ExpiredCookieNames...),
+		UsedBy:             append([]string(nil), r.UsedBy...),
+		UpdatedAt:          r.UpdatedAt,
+		LastSuccessAt:      r.LastSuccessAt,
+		LastError:          r.LastError,
+		LastFailureKind:    r.LastFailureKind,
+		LastRedirectHost:   r.LastRedirectHost,
+		BackoffUntil:       r.BackoffUntil,
 	}
 }

@@ -263,3 +263,86 @@ func TestFetchSourceTimeoutAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchSourceInteractiveLoginSurvivesAttemptTimeoutAndRecordsDiagnostics(t *testing.T) {
+	cs := cred.Spec{
+		ID:       "sso-long",
+		Type:     cred.TypeBearer,
+		Origin:   sourceTestOrigin,
+		Provider: cred.ProviderWebView,
+		LoginURL: "https://sso.corp.test/login",
+		Invalidate: []cred.InvalidateRule{
+			{RedirectHosts: []string{"sso.corp.test"}},
+		},
+		Recover: &cred.RecoverPolicy{MaxReplays: 1},
+	}
+	spec := Spec{
+		ID:          "widget",
+		Permissions: []string{sourceTestOrigin},
+		Credentials: []cred.Spec{cs},
+	}
+
+	var logins int
+	mgr, err := cred.NewManager(t.TempDir(), cred.NewMemoryBackend(), cred.LoginHandlers{
+		WebView: func(ctx context.Context, sp cred.Spec) (cred.SecretPayload, error) {
+			logins++
+			// Sleep significantly longer than source.Timeout (40ms) to verify
+			// interactive acquisition is NOT aborted by the per-attempt HTTP timeout.
+			select {
+			case <-time.After(120 * time.Millisecond):
+				return cred.SecretPayload{Type: cred.TypeBearer, Token: "fresh_interactive_tok"}, nil
+			case <-ctx.Done():
+				return cred.SecretPayload{}, ctx.Err()
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.InteractiveTimeout = 5 * time.Second
+	mgr.RegisterSpecs(spec.ID, spec.Credentials)
+
+	calls := 0
+	client := &http.Client{
+		Timeout: 40 * time.Millisecond,
+		Transport: sourceTestTransport(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if calls == 1 {
+				resp := sourceTestResponse(http.StatusFound, "")
+				resp.Header.Set("Location", "https://sso.corp.test/login?ticket=SUPER_SECRET_999")
+				return resp, nil
+			}
+			if r.Header.Get("Authorization") != "Bearer fresh_interactive_tok" {
+				t.Fatalf("expected refreshed bearer token on replay, got %q", r.Header.Get("Authorization"))
+			}
+			return sourceTestResponse(http.StatusOK, `{"ok":true}`), nil
+		}),
+	}
+
+	source := SourceSpec{
+		Name:       "credits",
+		Credential: cs.ID,
+		Timeout:    40 * time.Millisecond,
+	}
+	data, failure := fetchSource(t.Context(), client, mgr, spec, source, sourceTestOrigin, true, nil)
+	if failure != nil || string(data) != `{"ok":true}` || logins != 1 || calls != 2 {
+		t.Fatalf("expected interactive login to survive past source.Timeout: data=%s failure=%+v logins=%d calls=%d", data, failure, logins, calls)
+	}
+
+	hist := mgr.History(cs.ID, 5)
+	if len(hist) == 0 {
+		t.Fatal("expected auth history event recorded for source recovery")
+	}
+	ev := hist[0]
+	if ev.FailureKind != cred.FailureSSORedirect || ev.RedirectHost != "sso.corp.test" || ev.FailureDetail == "" {
+		t.Fatalf("expected FailureKind/RedirectHost/FailureDetail diagnostics in History, got %+v", ev)
+	}
+	if strings.Contains(ev.FailureDetail, "SUPER_SECRET_999") {
+		t.Fatalf("FailureDetail leaked secret query param: %q", ev.FailureDetail)
+	}
+	exp, ok := mgr.Explain(cs.ID)
+	if !ok || exp.Status != cred.StatusReady || exp.LastEvent == nil || exp.LastEvent.RedirectHost != "sso.corp.test" || exp.LastEvent.FailureDetail == "" {
+		t.Fatalf("expected full diagnostics on Explain(), got ok=%v exp=%+v", ok, exp)
+	}
+}
+

@@ -246,37 +246,87 @@ func (a *app) detailWindowView(id string) {
 						ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 					}
 					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 14, 0, 10), s.Gap(8)).Children(func() {
-						widgetIcon(k.icName, 14, p.muted).Style(s.NoShrink(true))
-						ui.Text(k.title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
-						ui.Spacer()
-						if k.hasDataToggle {
-							label := tr("数据详情")
-							if k.dataPage {
-								label = tr("组件详情")
-							}
-							paperToolbarBtn(label, false).OnClick(func() { showData.Set(!k.dataPage) })
-						}
+						ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+							widgetIcon(k.icName, 14, p.muted).Style(s.NoShrink(true))
+							ui.Text(k.title).Style(s.FontSize(13.5), s.FontWeight(600), s.TextColor(p.text), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+							ui.Spacer()
+						})
 						if !k.dataPage && k.isBar {
-							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
-								a.refreshBar(id)
+							ui.Dynamic(func() {
+								a.trackBarComponentUI(id)
+								sc, ok := a.store.Script(id)
+								if !ok {
+									return
+								}
+								inst, snap, ok := a.barDetailChromeState(sc)
+								if !ok || snap.DetailChrome == nil || snap.DetailChrome.TopCapsule == nil {
+									return
+								}
+								if len(snap.DetailChrome.TopCapsule.Items) == 0 && snap.DetailChrome.TopCapsule.Label == "" {
+									return
+								}
+								th := barThemeFor(barThemeAuto)
+								opts := a.barDetailChromeOptions(id, "win", snap, inst)
+								ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+									barui.RenderDetailCapsule(snap.DetailChrome.TopCapsule, th, opts, "detwin-"+id)
+								})
+								ui.Spacer()
 							})
-						} else if !k.dataPage {
-							toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
-								if sc, ok := a.store.Script(id); ok {
-									a.refreshScript(sc)
+						}
+						ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
+							if !k.dataPage && k.isBar {
+								ui.Dynamic(func() {
+									a.trackBarComponentUI(id)
+									sc, ok := a.store.Script(id)
+									if !ok {
+										return
+									}
+									sp, _ := a.barSpecOf(sc)
+									hasCreds := len(sp.Credentials) > 0
+									if hasCreds {
+										_ = a.ensureRev().Get()
+									}
+									if inst, snap, ok := a.barDetailChromeState(sc); ok && snap.DetailChrome != nil && len(snap.DetailChrome.TopActions) > 0 {
+										th := barThemeFor(barThemeAuto)
+										opts := a.barDetailChromeOptions(id, "win", snap, inst)
+										ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(5)).Children(func() {
+											barui.RenderDetailChromeActions(snap.DetailChrome.TopActions, th, opts, "detwin-"+id)
+										})
+									}
+									if hasCreds {
+										a.barCredentialHealthPill(sc, "detwin-"+id)
+									}
+								})
+							}
+							if k.hasDataToggle {
+								label := tr("数据详情")
+								if k.dataPage {
+									label = tr("组件详情")
+								}
+								paperToolbarBtn(label, false).OnClick(func() { showData.Set(!k.dataPage) })
+							}
+							if !k.dataPage && k.isBar {
+								toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+									a.refreshBar(id)
+								})
+							} else if !k.dataPage {
+								toolbarIconBtn("detwin-ref:"+id, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
+									if sc, ok := a.store.Script(id); ok {
+										a.refreshScript(sc)
+									}
+								})
+							}
+							toolbarIconBtn("detwin-main:"+id, "maximize-2", tr("在主窗口打开"), false, false).OnClick(func() {
+								if w != nil {
+									w.Close()
+								}
+								if k.dataPage {
+									a.openDataDetail(id)
+									a.showWindow()
+								} else {
+									a.openCard(id)
 								}
 							})
-						}
-						toolbarIconBtn("detwin-main:"+id, "maximize-2", tr("在主窗口打开"), false, false).OnClick(func() {
-							if w != nil {
-								w.Close()
-							}
-							if k.dataPage {
-								a.openDataDetail(id)
-								a.showWindow()
-							} else {
-								a.openCard(id)
-							}
 						})
 					})
 					if ownControls {

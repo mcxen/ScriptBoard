@@ -1,0 +1,1337 @@
+<bar protocol-version="0"
+     version="1.0.0"
+     id="forum-hub"
+     title="社区广场"
+     category="productivity"
+     icon="message-square"
+     description="旗舰级社区广场组件：含紧凑菜单栏面板（频道筛选、登录态恢复提示、骨架加载与二级快览）与宽屏主从分栏详情页（顶部频道胶囊、底部四视图浮窗胶囊：色卡/图标/信息流/表格、异步分页加载与嵌套评论讨论）。"
+     homepage="https://github.com/mcxen/ScriptBoard"
+     refresh="10m"
+     material="glass"
+     surfaces="panel,detail"
+     detail-layout="split">
+  <inputs>
+    <input name="defaultView" type="select" label="默认列表视图" default="cards">
+      <option value="cards" label="柔彩色卡" />
+      <option value="icons" label="图标列表" />
+      <option value="feed" label="社区信息流" />
+      <option value="table" label="结构化表格" />
+    </input>
+    <input name="defaultChannel" type="select" label="默认频道" default="all">
+      <option value="all" label="全部" />
+      <option value="hot" label="热门" />
+      <option value="dev" label="开发" />
+      <option value="gear" label="数码" />
+      <option value="qa" label="问答" />
+    </input>
+  </inputs>
+  <script><![CDATA[
+    const CHANNELS = [
+      { id: "all",  label: "全部", icon: "" },
+      { id: "hot",  label: "热门", icon: "flame" },
+      { id: "dev",  label: "开发", icon: "code" },
+      { id: "gear", label: "数码", icon: "cpu" },
+      { id: "qa",   label: "问答", icon: "compass" }
+    ];
+
+    const VIEW_MODES = [
+      { id: "cards", label: "色卡", icon: "layers" },
+      { id: "icons", label: "图标", icon: "sparkles" },
+      { id: "feed",  label: "信息流", icon: "message-square" },
+      { id: "table", label: "表格", icon: "sliders" }
+    ];
+
+    const TABLE_COLUMNS = [
+      { key: "title",   label: "标题", align: "start" },
+      { key: "channel", label: "分区", width: 52, align: "center" },
+      { key: "replies", label: "回复", width: 46, align: "end" },
+      { key: "heat",    label: "热度", width: 52, align: "end" }
+    ];
+
+    const INITIAL_THREADS = [
+      {
+        id: "t-split-arch",
+        channel: "hot",
+        channelLabel: "热门",
+        title: "ScriptBoard 宽屏主从分栏与柔彩色卡设计规范落地总结",
+        subtitle: "双胶囊外壳、四视图切换与骨架屏协同方案完整复盘",
+        excerpt: "将菜单栏轻量速览与桌面宽屏工作台打通后，信息密度与操作效率都提升了一个台阶，这里整理了 6 条实操经验。",
+        author: "林知夏",
+        role: "版主",
+        roleTone: "accent",
+        online: true,
+        timestamp: "12 分钟前",
+        pinned: true,
+        unread: true,
+        badge: "精华",
+        badgeTone: "accent",
+        icon: "layers",
+        iconColor: "accent",
+        preset: "pastelBlue",
+        watermarkIcon: "layers",
+        watermarkRotate: -10,
+        watermarkOpacity: 0.20,
+        views: 4280,
+        likes: 186,
+        bookmarks: 94,
+        heat: "9.8k",
+        tags: ["架构设计", "UIKit", "分栏布局"],
+        takeaways: [
+          "顶部胶囊承载高频频道切换，底部浮窗胶囊收纳视图切换与上下文操作，正文零冗余工具栏。",
+          "左侧列表共享统一 items 模型，无缝在色卡 / 图标 / 信息流 / 表格四种密度间切换。",
+          "通过 detailKey 隔离右侧滚动偏移，切帖时配合 thread 骨架屏消除布局跳动。"
+        ],
+        body: [
+          "过去做桌面端社区类微应用，最容易陷入两个极端：要么把菜单栏塞得过满导致信息拥挤，要么打开宽屏窗口后只是一张拉宽的列表。",
+          "### 1. 面板负责速览，宽屏负责沉浸",
+          "菜单栏面板控制在 `348px` 宽度，用 `$ui.navStack` 串联「广场列表 -> 帖子快览」二级钻取，点一下即可直达桌面宽屏分栏。",
+          "### 2. 四视图共享一套数据结构",
+          "- **柔彩色卡**：适合休闲浏览与频道巡检，利用 `pastelBlue`、`pastelMint` 等自适应令牌搭配裁切水印图标建立辨识度。",
+          "- **图标列表**：适合高密扫描与快速定位分类，保留清晰的右侧数值与引导箭头。",
+          "- **信息流**：展示作者头像、置顶/未读圆点、摘要与互动计数，贴合传统论坛阅读习惯。",
+          "- **结构化表格**：将标题、分区、回复与热度横向对齐，便于按数据筛选热点。",
+          "> 提示：当页面底部启用悬浮胶囊停靠栏（`bottomCapsule`）时，给左右滚动容器预留 `76~84px` 底部内边距，可避免最后一条内容被遮挡。"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-101",
+            floor: 1,
+            author: "陈默",
+            role: "核心开发者",
+            roleTone: "success",
+            timestamp: "9 分钟前",
+            likes: 34,
+            body: "把视图切换放到底部浮窗胶囊这个决定非常克制，左侧列表一下子清爽了很多，深色模式下的毛玻璃层次也很稳。",
+            replies: [
+              { id: "r-101a", author: "林知夏", isOP: true, timestamp: "6 分钟前", text: "感谢认可！尤其是 376px 侧栏宽度下，省掉顶部重复工具栏能让每张色卡多出一整行呼吸空间。" },
+              { id: "r-101b", author: "顾南", timestamp: "3 分钟前", text: "实测表格模式在 376px 下四列刚好不挤压，数字用 tnum 对齐太舒服了。" }
+            ]
+          },
+          {
+            id: "c-102",
+            floor: 2,
+            author: "苏明远",
+            role: "视觉设计",
+            roleTone: "purple",
+            timestamp: "5 分钟前",
+            likes: 21,
+            quote: { author: "林知夏", text: "给左右滚动容器预留 76~84px 底部内边距，可避免最后一条内容被遮挡。" },
+            body: "这条细节很关键，建议再搭配 subtle 的 endText 尾注，滚到底部时视觉落点会更完整。",
+            replies: [
+              { id: "r-102a", author: "阿木", timestamp: "2 分钟前", text: "同意，而且分页加载更多按钮滚到底部也刚好停在浮窗上方。" }
+            ]
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-103",
+            floor: 3,
+            author: "周行健",
+            role: "社区贡献者",
+            roleTone: "cyan",
+            timestamp: "1 分钟前",
+            likes: 12,
+            body: "已经按这套模板把内部工单看板改完了，骨架屏演示开关拿来做设计评审非常省事。",
+            replies: []
+          },
+          {
+            id: "c-104",
+            floor: 4,
+            author: "陆浅",
+            timestamp: "刚刚",
+            likes: 7,
+            body: "希望后续把键盘快捷键 j/k 上下切帖也写进指南里，桌面端单手刷帖体验会更顺滑。",
+            replies: [
+              { id: "r-104a", author: "林知夏", isOP: true, timestamp: "刚刚", text: "已记入待办，可以通过 Split 节点上的 shortcuts 直接绑定！" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "t-go-runtime",
+        channel: "dev",
+        channelLabel: "开发",
+        title: "无 CGO 纯 Go 离线渲染引擎的文本测量与帧率优化笔记",
+        subtitle: "字形缓存、布局剪枝与 DPR 2x 锐利度调优实战",
+        excerpt: "把文本换行测量与离屏截图耗时压到 40ms 以内后，整个组件预览闭环流畅了三倍，附完整基准数据。",
+        author: "沈砚",
+        role: "核心开发者",
+        roleTone: "success",
+        online: true,
+        timestamp: "28 分钟前",
+        pinned: false,
+        unread: true,
+        badge: "深度",
+        badgeTone: "success",
+        icon: "code",
+        iconColor: "success",
+        preset: "pastelMint",
+        watermarkIcon: "code",
+        watermarkRotate: 12,
+        watermarkOpacity: 0.19,
+        views: 3150,
+        likes: 142,
+        bookmarks: 118,
+        heat: "7.4k",
+        tags: ["Golang", "渲染优化", "性能基准"],
+        takeaways: [
+          "按字号 + 字体族 + 字重建立整形结果缓存，可将重复列表渲染耗时降低 62%。",
+          "启用等宽数字（fontFeatures: 'tnum'）后，动态刷新的计数器和时间列不会抖动。",
+          "在无头预览测试中使用 DisableAnimations()，保证视觉回归截图 100% 确定性。"
+        ],
+        body: [
+          "在为菜单栏和宽屏详情页编写自动化视觉审计时，我们发现 80% 的首帧耗时集中在复杂列表的重复文本宽度测量上。",
+          "### 关键优化路径",
+          "1. **稳定 Key 复用**：在 `Split`、`Scroll` 和 `List` 上传入稳定 `key`，跨帧切换视图时避免整棵子树重建。",
+          "2. **单行截断约束**：列表标题显式设置 `minWidth: 0` 与 `shrink: 1`，杜绝长中文标题把右侧徽章顶出边界。",
+          "3. **分层缓存图片与 SVG**：将常用 Lucide 图标 SVG 解析结果常驻内存，渲染 40+ 图标节点几乎零分配。",
+          "```go\n// 离线视觉回归推荐配置\nres, err := barui.RenderPreview(snap, barui.PreviewOptions{\n  Surface: \"detail\",\n  Scale:   2,\n})\n```"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-201",
+            floor: 1,
+            author: "许清源",
+            role: "后端架构",
+            roleTone: "accent",
+            timestamp: "18 分钟前",
+            likes: 19,
+            body: "纯 Go 编译速度太香了，`CGO_ENABLED=0 go test` 在 CI 里几秒钟就能跑完全套 UI 视觉断言。",
+            replies: [
+              { id: "r-201a", author: "沈砚", isOP: true, timestamp: "11 分钟前", text: "没错，而且跨 Linux / macOS 产出的预览图一致性非常高。" }
+            ]
+          },
+          {
+            id: "c-202",
+            floor: 2,
+            author: "白露",
+            timestamp: "7 分钟前",
+            likes: 11,
+            body: "请问 `tnum` 在中英混排的副标题里会有额外间距变化吗？",
+            replies: [
+              { id: "r-202a", author: "沈砚", isOP: true, timestamp: "4 分钟前", text: "只作用于阿拉伯数字 0-9，汉字与英文字母保持自然字距，非常适合统计条和表格列。" }
+            ]
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-203",
+            floor: 3,
+            author: "江临",
+            timestamp: "2 分钟前",
+            likes: 6,
+            body: "收藏了，正好在排查我们宽屏报表里长文本溢出的问题，加了 `minWidth: 0` 立刻好了。",
+            replies: []
+          }
+        ]
+      },
+      {
+        id: "t-desk-setup",
+        channel: "gear",
+        channelLabel: "数码",
+        title: "2026 极简桌面工作流：一块副屏 + 菜单栏微应用替代 8 个常驻标签页",
+        subtitle: "从浏览器标签焦虑到轻量原生信息卡片的三个月实践",
+        excerpt: "把监控、天气、社区动态、构建进度全部收口进菜单栏与按需唤起的宽屏详情窗后，内存占用直接少了一半。",
+        author: "温屿",
+        role: "硬件评测",
+        roleTone: "warning",
+        online: false,
+        timestamp: "1 小时前",
+        pinned: false,
+        unread: false,
+        badge: "精选",
+        badgeTone: "warning",
+        icon: "cpu",
+        iconColor: "warning",
+        preset: "pastelAmber",
+        watermarkIcon: "cpu",
+        watermarkRotate: -8,
+        watermarkOpacity: 0.21,
+        views: 5890,
+        likes: 234,
+        bookmarks: 165,
+        heat: "11.2k",
+        tags: ["桌面效率", "副屏", "极简工作流"],
+        takeaways: [
+          "高频瞥一眼的信息留在菜单栏面板，需要深度阅读和讨论的内容一键展开宽屏详情。",
+          "浅色模式走纸墨温润感，夜间自动切入低眩光深色表面，长时间盯屏更轻松。",
+          "使用统一凭证库托管社区与监控站点 Cookie，告别频繁弹出的重复登录框。"
+        ],
+        body: [
+          "以前我的浏览器常驻 60 多个标签页，其中一半只是为了时不时瞄一眼社区热帖、服务器负载和当日天气。",
+          "### 重构后的日常节奏",
+          "- **上午 09:30**：点开菜单栏「社区广场」，30 秒扫完置顶和未读红点，感兴趣的帖子直接在二级快览读完摘要。",
+          "- **午休 12:40**：点击「展开详情」切进宽屏分栏，在底部胶囊切换到「信息流」慢慢翻评论区讨论。",
+          "- **晚上 21:00**：切换深色主题，柔彩色卡自动降饱和度，不刺眼也不丢层级。",
+          "整理下来，不仅屏幕干净了很多，写代码时被浏览器通知打断的次数也明显下降。"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-301",
+            floor: 1,
+            author: "方寸",
+            timestamp: "42 分钟前",
+            likes: 28,
+            body: "太真实了，以前开着十几个监控和论坛网页风扇呼呼转，换成原生面板后安静多了。",
+            replies: [
+              { id: "r-301a", author: "温屿", isOP: true, timestamp: "35 分钟前", text: "而且随时按一下 Esc 就能退回菜单栏或关掉窗口，手不用离开键盘。" }
+            ]
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-302",
+            floor: 2,
+            author: "知秋",
+            timestamp: "19 分钟前",
+            likes: 9,
+            body: "求问副屏分辨率和缩放比例，2x DPR 下字体看着特别细腻。",
+            replies: [
+              { id: "r-302a", author: "温屿", isOP: true, timestamp: "12 分钟前", text: "27 寸 5K 主屏 + 14 寸 2.8K 便携副屏，都是 200% 整数倍缩放！" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "t-auth-recovery",
+        channel: "qa",
+        channelLabel: "问答",
+        title: "登录态过期后如何优雅降级而不打断当前阅读位置？",
+        subtitle: "Stale-While-Error + AuthBanner 静默恢复最佳实践探讨",
+        excerpt: "社区接口突然返回 401 时，直接清屏弹登录框非常破坏体验。大家在组件里是怎么结合 authBanner 和缓存做无感恢复的？",
+        author: "唐宁",
+        role: "热心答主",
+        roleTone: "danger",
+        online: true,
+        timestamp: "2 小时前",
+        pinned: false,
+        unread: true,
+        badge: "热议",
+        badgeTone: "danger",
+        icon: "shield-check",
+        iconColor: "danger",
+        preset: "pastelRose",
+        watermarkIcon: "shield-check",
+        watermarkRotate: -12,
+        watermarkOpacity: 0.19,
+        views: 1940,
+        likes: 87,
+        bookmarks: 63,
+        heat: "4.6k",
+        tags: ["登录凭证", "体验设计", "最佳实践"],
+        takeaways: [
+          "已有缓存数据时绝不清空画面，只在顶部挂载非破坏性 $ui.authBanner 提示重新认证。",
+          "后台自动刷新遇到 401/403 时静默进入 pending_login 状态，避免抢占焦点弹窗。",
+          "点击恢复登录后利用单飞锁（single-flight）合并并发请求并自动重放失败调用。"
+        ],
+        body: [
+          "在做社区与订阅类组件时，Cookie 过期是绕不开的常态。最近我们梳理了一套更克制的失效处理策略：",
+          "### 推荐状态机分层",
+          "1. **首次冷启动无缓存 + 未登录**：使用 `$ui.asyncView` 展示居中登录引导卡片。",
+          "2. **已有内容 + 会话过期**：保留当前列表与正文阅读进度，在顶部渲染一条可关闭的 `$ui.authBanner`（点右上角「切换登录态」即可实时体验）。",
+          "3. **即将过期（expiringSoon）**：展示温和的琥珀色提醒条，提供一键静默续期。",
+          "欢迎大家补充各自遇到的 SSO 跳转或双因素认证边界场景！"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-401",
+            floor: 1,
+            author: "林知夏",
+            role: "版主",
+            roleTone: "accent",
+            timestamp: "1 小时前",
+            likes: 41,
+            body: "核心原则就是『网络抖动不判失效，确认失效不毁现场』。我们在 `<credentials>` 里把 401/403 与登录页重定向规则声明出来后，业务脚本几乎不用手写重试逻辑。",
+            replies: [
+              { id: "r-401a", author: "唐宁", isOP: true, timestamp: "52 分钟前", text: "是的！声明式 invalidate + silent recover 省掉了大量胶水代码。" }
+            ]
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-402",
+            floor: 2,
+            author: "严恪",
+            timestamp: "31 分钟前",
+            likes: 15,
+            body: "补充一个点：如果用户手动点了取消登录，要加指数退避，别在 10 秒后自动刷新又把它弹出来。",
+            replies: []
+          }
+        ]
+      },
+      {
+        id: "t-skeleton-ux",
+        channel: "dev",
+        channelLabel: "开发",
+        title: "用 18 种语义化骨架屏预设打造零闪烁的异步切页体验",
+        subtitle: "从单一文本条到 thread / feedRow / colorCard / table 全形态匹配",
+        excerpt: "骨架屏不是随便画几根灰条，轮廓与真实内容越接近，用户的等待焦虑越低。对比测试了 4 种视图下的骨架衔接效果。",
+        author: "秦书瑶",
+        role: "交互设计",
+        roleTone: "purple",
+        online: true,
+        timestamp: "3 小时前",
+        pinned: false,
+        unread: false,
+        badge: "设计",
+        badgeTone: "purple",
+        icon: "sparkles",
+        iconColor: "purple",
+        preset: "pastelLavender",
+        watermarkIcon: "sparkles",
+        watermarkRotate: 10,
+        watermarkOpacity: 0.20,
+        views: 2680,
+        likes: 119,
+        bookmarks: 82,
+        heat: "5.9k",
+        tags: ["骨架屏", "动效", "感知性能"],
+        takeaways: [
+          "左侧列表自动按视图匹配骨架：色卡 -> colorCard，图标 -> list，信息流 -> feedRow，表格 -> table。",
+          "右侧正文采用 thread 预设，同步还原标题、作者元信息、正文段落与评论区轮廓。",
+          "尊重系统 Reduce Motion 偏好，开启减弱动态效果时自动切换为静态占位。"
+        ],
+        body: [
+          "点击顶部栏的「骨架演示」按钮，可以同时观察左侧列表和右侧帖子详情的语义化骨架屏。",
+          "### 为什么强调形态对齐？",
+          "当用户处于「表格」视图时，如果加载占位却显示三张大卡片，数据返回瞬间的重排会让视线丢失锚点；而 `table` 骨架保留表头与列宽比例，过渡几乎无感。",
+          "### 常用组合推荐",
+          "- 社区帖子流：`feedRow` 或 `post`",
+          "- 帖子正文 + 讨论：`thread`（对应 Split 的 `detailSkeleton: \"thread\"`）",
+          "- 柔彩仪表盘：`colorCard` 搭配 `columns` 响应式断点"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-501",
+            floor: 1,
+            author: "宋微",
+            timestamp: "2 小时前",
+            likes: 16,
+            body: "刚才切了四种视图再点骨架演示，左侧占位真的会跟着变色卡、信息流和表格，细节太到位了！",
+            replies: []
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-502",
+            floor: 2,
+            author: "何以安",
+            timestamp: "1 小时前",
+            likes: 8,
+            body: "增量分页加载时用 2 行紧凑骨架代替整页 Loading，这个体验比转圈强太多。",
+            replies: []
+          }
+        ]
+      },
+      {
+        id: "t-local-ai",
+        channel: "hot",
+        channelLabel: "热门",
+        title: "本地知识库与实时情报看板：如何用一条管道串起社区热帖摘要",
+        subtitle: "结合 Data Fabric 与定时刷新打造个人每日早报",
+        excerpt: "早上打开电脑自动汇总 5 个技术社区的高赞讨论，过滤掉水帖，只在菜单栏推送真正值得深读的 6 条主题。",
+        author: "陆景川",
+        role: "全栈工程师",
+        roleTone: "cyan",
+        online: false,
+        timestamp: "5 小时前",
+        pinned: false,
+        unread: false,
+        badge: "实战",
+        badgeTone: "cyan",
+        icon: "zap",
+        iconColor: "cyan",
+        preset: "pastelSky",
+        watermarkIcon: "zap",
+        watermarkRotate: -14,
+        watermarkOpacity: 0.19,
+        views: 3720,
+        likes: 164,
+        bookmarks: 139,
+        heat: "8.3k",
+        tags: ["自动化", "信息聚合", "效率"],
+        takeaways: [
+          "用结构化评分（互动比 + 讨论深度）替代纯点击量排序，首页信噪比显著提升。",
+          "将帖子正文拆出「核心要点」色块卡，3 秒先读结论再决定是否展开评论区。",
+          "支持离线快照回退，即使在飞机上或断网环境也能顺畅回顾已拉取的精华帖。"
+        ],
+        body: [
+          "信息过载时代，刷社区最耗精力的不是读文章，而是分辨哪些讨论真正有干货。",
+          "### 三步筛选流水线",
+          "1. **去重聚合**：将同一发布事件在不同版块的讨论归并，并记录回复增速。",
+          "2. **提炼摘要**：自动提取 3 条可执行结论，渲染在正文下方的柔彩要点卡里。",
+          "3. **分层提醒**：仅当话题进入热门榜前 5 或关注作者发言时点亮未读蓝点。"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-601",
+            floor: 1,
+            author: "程澄",
+            timestamp: "3 小时前",
+            likes: 23,
+            body: "把核心要点单独做成一个柔彩卡片放在正文和评论之间，这个阅读动线太顺了。",
+            replies: [
+              { id: "r-601a", author: "陆景川", isOP: true, timestamp: "2 小时前", text: "没错，既能快速复盘，又能自然过渡到下面的社区讨论区。" }
+            ]
+          }
+        ],
+        extraComments: [
+          {
+            id: "c-602",
+            floor: 2,
+            author: "赵明哲",
+            timestamp: "1 小时前",
+            likes: 11,
+            body: "离线快照回退非常实用，高铁上信号断断续续也能正常翻完收藏的帖子。",
+            replies: []
+          }
+        ]
+      }
+    ];
+
+    const MORE_THREADS = [
+      {
+        id: "t-keyboard-nav",
+        channel: "gear",
+        channelLabel: "数码",
+        title: "低延迟机械键盘与无线外设电量统一监控面板分享",
+        subtitle: "一次看清键盘、鼠标、耳机三端剩余电量与低电预警",
+        excerpt: "告别每家厂商装一个臃肿驱动托盘，用轻量化脚本统一采集外设电量并在 15% 时温和提醒。",
+        author: "江野",
+        role: "外设玩家",
+        roleTone: "success",
+        online: true,
+        timestamp: "6 小时前",
+        pinned: false,
+        unread: false,
+        badge: "分享",
+        badgeTone: "success",
+        icon: "activity",
+        iconColor: "success",
+        preset: "pastelMint",
+        watermarkIcon: "activity",
+        watermarkRotate: 8,
+        watermarkOpacity: 0.19,
+        views: 2110,
+        likes: 95,
+        bookmarks: 71,
+        heat: "4.9k",
+        tags: ["外设", "蓝牙电量", "桌面工具"],
+        takeaways: [
+          "合并多家外设状态到一个菜单栏图标，释放宝贵的顶部状态栏空间。",
+          "配合通知限频规则，低电量提醒每天最多触发一次，绝不刷屏。"
+        ],
+        body: [
+          "桌面无线设备越来越多之后，最烦的不是充电，而是不知道哪个设备快没电了。",
+          "### 统一监控思路",
+          "把系统 HID 电量读数抽象成标准列表项，在宽屏表格视图里一眼就能看出谁该插线了。"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-701",
+            floor: 1,
+            author: "林知夏",
+            role: "版主",
+            roleTone: "accent",
+            timestamp: "4 小时前",
+            likes: 14,
+            body: "非常实用的思路，已经加入每周精选推荐列表！",
+            replies: []
+          }
+        ],
+        extraComments: []
+      },
+      {
+        id: "t-dark-palette",
+        channel: "qa",
+        channelLabel: "问答",
+        title: "深色模式下柔彩色块如何兼顾柔和氛围与 WCAG 文字对比度？",
+        subtitle: "从明度映射、描边透明度到水印不透明度的实用参考值",
+        excerpt: "浅色模式很清爽的马卡龙色块直接搬到深色模式往往刺眼或发灰，整理了一套经过验证的双主题色板参数。",
+        author: "叶清欢",
+        role: "设计系统",
+        roleTone: "purple",
+        online: true,
+        timestamp: "8 小时前",
+        pinned: false,
+        unread: false,
+        badge: "指南",
+        badgeTone: "purple",
+        icon: "star",
+        iconColor: "purple",
+        preset: "pastelLavender",
+        watermarkIcon: "star",
+        watermarkRotate: -10,
+        watermarkOpacity: 0.20,
+        views: 2490,
+        likes: 131,
+        bookmarks: 108,
+        heat: "6.1k",
+        tags: ["深色模式", "色彩系统", "对比度"],
+        takeaways: [
+          "深色柔彩背景建议压低明度至 14%~20%，通过 1px 同色系高阶描边拉出精致轮廓。",
+          "水印图标不透明度控制在 0.16~0.22，既提供纹理层次又绝不干扰正文识别。"
+        ],
+        body: [
+          "直接对浅色背景做反色很难得到好看的深色卡片。ScriptBoard 内置的 `pastelBlue` / `pastelMint` / `pastelAmber` / `pastelRose` / `pastelLavender` 语义令牌已经针对双主题分别调校。",
+          "### 快速自检清单",
+          "- 正文文字始终绑定 `text` / `textMuted` 语义令牌，禁止硬编码纯黑或纯白。",
+          "- 使用 `AuditSnapshot` 与 `AuditDetailSnapshot` 在双主题下跑一次自动审计即可拦截绝大多数对比度隐患。"
+        ].join("\n\n"),
+        comments: [
+          {
+            id: "c-801",
+            floor: 1,
+            author: "苏明远",
+            role: "视觉设计",
+            roleTone: "purple",
+            timestamp: "5 小时前",
+            likes: 18,
+            body: "水印压在 0.18~0.20 左右确实最耐看，尤其是配合轻微旋转角度和圆角裁切。",
+            replies: []
+          }
+        ],
+        extraComments: []
+      }
+    ];
+
+    const nav = $ui.createNav("home");
+
+    const state = {
+      initialized: false,
+      channel: "all",
+      viewMode: "cards",
+      selectedId: INITIAL_THREADS[0].id,
+      threads: INITIAL_THREADS.map(t => Object.assign({}, t)),
+      extraQueue: MORE_THREADS.map(t => Object.assign({}, t)),
+      hasMore: MORE_THREADS.length > 0,
+      loadingMore: false,
+      demoSkeleton: false,
+      refreshing: false,
+      refreshCount: 0,
+      lastSync: "刚刚同步",
+      guestMode: false,
+      narrowDetail: false,
+      detailError: "",
+      likedIds: {},
+      bookmarkedIds: {},
+      expandedComments: {}
+    };
+
+    function initFromInputs(env) {
+      if (state.initialized) return;
+      state.initialized = true;
+      const inputs = (env && env.inputs) || {};
+      const dv = String(inputs.defaultView || "").trim();
+      if (dv === "cards" || dv === "icons" || dv === "feed" || dv === "table") {
+        state.viewMode = dv;
+      }
+      const dc = String(inputs.defaultChannel || "").trim();
+      if (dc === "all" || dc === "hot" || dc === "dev" || dc === "gear" || dc === "qa") {
+        state.channel = dc;
+      }
+      ensureSelectionValid();
+    }
+
+    function filteredThreads() {
+      if (state.channel === "all") return state.threads;
+      return state.threads.filter(t => t.channel === state.channel);
+    }
+
+    function channelCount(id) {
+      if (id === "all") return state.threads.length;
+      return state.threads.filter(t => t.channel === id).length;
+    }
+
+    function channelLabelFor(id) {
+      for (let i = 0; i < CHANNELS.length; i++) {
+        if (CHANNELS[i].id === id) return CHANNELS[i].label;
+      }
+      return "全部";
+    }
+
+    function viewLabelFor(id) {
+      for (let i = 0; i < VIEW_MODES.length; i++) {
+        if (VIEW_MODES[i].id === id) return VIEW_MODES[i].label;
+      }
+      return "色卡";
+    }
+
+    function ensureSelectionValid() {
+      const list = filteredThreads();
+      if (list.length === 0) {
+        state.selectedId = "";
+        return null;
+      }
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === state.selectedId) return list[i];
+      }
+      state.selectedId = list[0].id;
+      return list[0];
+    }
+
+    function findThreadById(id) {
+      for (let i = 0; i < state.threads.length; i++) {
+        if (state.threads[i].id === id) return state.threads[i];
+      }
+      return state.threads[0] || null;
+    }
+
+    function replyCountFor(t) {
+      if (!t) return 0;
+      const base = (t.comments || []).length;
+      const extra = (t.extraComments || []).length;
+      let nested = 0;
+      (t.comments || []).forEach(c => { nested += (c.replies || []).length; });
+      (t.extraComments || []).forEach(c => { nested += (c.replies || []).length; });
+      return base + extra + nested;
+    }
+
+    function totalRepliesAcross(list) {
+      let sum = 0;
+      for (let i = 0; i < list.length; i++) {
+        sum += replyCountFor(list[i]);
+      }
+      return sum;
+    }
+
+    function likeCountFor(t) {
+      if (!t) return 0;
+      return t.likes + (state.likedIds[t.id] ? 1 : 0);
+    }
+
+    function bookmarkCountFor(t) {
+      if (!t) return 0;
+      return t.bookmarks + (state.bookmarkedIds[t.id] ? 1 : 0);
+    }
+
+    function setChannel(next) {
+      const val = String(next || "all").trim();
+      state.channel = val;
+      ensureSelectionValid();
+      $metrix.invalidate();
+    }
+
+    function setViewMode(next) {
+      const val = String(next || "cards").trim();
+      if (val === "cards" || val === "icons" || val === "feed" || val === "table") {
+        state.viewMode = val;
+        $metrix.invalidate();
+      }
+    }
+
+    function selectThread(id) {
+      state.selectedId = String(id || "");
+      state.narrowDetail = true;
+      state.detailError = "";
+      $metrix.invalidate();
+    }
+
+    function stepThread(delta) {
+      const list = filteredThreads();
+      if (list.length <= 1) return;
+      let idx = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === state.selectedId) {
+          idx = i;
+          break;
+        }
+      }
+      const nextIdx = (idx + delta + list.length) % list.length;
+      state.selectedId = list[nextIdx].id;
+      $metrix.invalidate();
+    }
+
+    function toggleSkeleton() {
+      state.demoSkeleton = !state.demoSkeleton;
+      $metrix.invalidate();
+    }
+
+    function toggleGuestMode() {
+      state.guestMode = !state.guestMode;
+      $metrix.invalidate();
+    }
+
+    function toggleLike() {
+      const cur = ensureSelectionValid();
+      if (!cur) return;
+      state.likedIds[cur.id] = !state.likedIds[cur.id];
+      $metrix.invalidate();
+    }
+
+    function toggleBookmark(id) {
+      state.bookmarkedIds[id] = !state.bookmarkedIds[id];
+      $metrix.invalidate();
+    }
+
+    async function triggerRefresh() {
+      state.refreshing = true;
+      state.detailError = "";
+      $metrix.invalidate();
+      await Promise.resolve();
+      state.refreshCount += 1;
+      state.lastSync = "已刷新 #" + state.refreshCount;
+      state.refreshing = false;
+      $metrix.invalidate();
+    }
+
+    async function loadMoreThreads() {
+      if (!state.hasMore || state.loadingMore) return;
+      state.loadingMore = true;
+      $metrix.invalidate();
+      await Promise.resolve();
+      const batch = state.extraQueue.splice(0, 2);
+      for (let i = 0; i < batch.length; i++) {
+        state.threads.push(batch[i]);
+      }
+      state.hasMore = state.extraQueue.length > 0;
+      state.loadingMore = false;
+      $metrix.invalidate();
+    }
+
+    async function loadMoreComments(threadId) {
+      await Promise.resolve();
+      state.expandedComments[threadId] = true;
+      $metrix.invalidate();
+    }
+
+    function buildListItems(list) {
+      return list.map(t => {
+        const replies = replyCountFor(t);
+        const likes = likeCountFor(t);
+        return {
+          id: t.id,
+          title: t.title,
+          subtitle: t.subtitle,
+          description: t.excerpt,
+          icon: t.icon,
+          iconColor: t.iconColor,
+          badge: t.badge,
+          badgeTone: t.badgeTone,
+          value: String(replies),
+          unit: "评",
+          trailing: t.heat,
+          meta: t.timestamp,
+          footer: t.author + " · " + t.timestamp + " · " + likes + " 赞",
+          preset: t.preset,
+          watermarkIcon: t.watermarkIcon,
+          watermarkRotate: t.watermarkRotate,
+          watermarkOpacity: t.watermarkOpacity,
+          author: t.author,
+          timestamp: t.timestamp,
+          pinned: t.pinned,
+          unread: t.unread,
+          tags: t.tags,
+          stats: [
+            { icon: "message-square", value: String(replies), label: "回复" },
+            { icon: "heart", value: String(likes), tone: state.likedIds[t.id] ? "danger" : "" },
+            { icon: "activity", value: t.heat }
+          ],
+          cells: {
+            title: t.title,
+            channel: t.channelLabel,
+            replies: String(replies),
+            heat: t.heat
+          }
+        };
+      });
+    }
+
+    function renderGuestBanner(compact, keyPrefix) {
+      if (!state.guestMode) return null;
+      return $ui.authBanner({
+        status: "expired",
+        title: "访客浏览模式",
+        why: "社区会话已过期，登录后可同步点赞、收藏与未读状态。"
+      }, {
+        key: keyPrefix + ":auth-banner",
+        compact: compact,
+        loginLabel: "恢复登录",
+        refreshLabel: "忽略",
+        onLogin: () => {
+          state.guestMode = false;
+          $metrix.invalidate();
+        },
+        onRefresh: () => {
+          state.guestMode = false;
+          $metrix.invalidate();
+        }
+      });
+    }
+
+    function renderPanelHome() {
+      const list = filteredThreads();
+      const panelChannels = ["all", "hot", "dev", "gear"].map(cid => ({
+        value: cid,
+        label: channelLabelFor(cid)
+      }));
+      const activePanelTab = (state.channel === "qa") ? "all" : state.channel;
+
+      return h("Column", { fillWidth: true, gap: 10 },
+        $ui.topBar({
+          icon: "message-square",
+          iconColor: "accent",
+          title: "社区广场",
+          badge: channelLabelFor(state.channel),
+          badgeTone: "accent",
+          loading: state.refreshing,
+          onRefresh: triggerRefresh,
+          actions: [
+            $ui.iconButton({
+              icon: "layers",
+              tooltip: state.demoSkeleton ? "关闭骨架演示" : "骨架屏演示",
+              color: state.demoSkeleton ? "accent" : "textMuted",
+              background: state.demoSkeleton ? "accentSurface" : "",
+              onClick: toggleSkeleton
+            }),
+            $ui.iconButton({
+              icon: "lock",
+              tooltip: state.guestMode ? "恢复已登录态" : "模拟登录过期提示",
+              color: state.guestMode ? "warning" : "textMuted",
+              background: state.guestMode ? "warningSurface" : "",
+              onClick: toggleGuestMode
+            })
+          ]
+        }),
+        renderGuestBanner(true, "panel"),
+        $ui.filterBar({
+          key: "panel:filter",
+          tabKey: "panel:channel-tabs",
+          tabs: panelChannels,
+          activeTab: activePanelTab,
+          onTabChange: setChannel,
+          wrapTabs: false
+        }),
+        $ui.divider(),
+        $ui.asyncView({
+          key: "panel:async-feed",
+          loading: state.demoSkeleton,
+          refreshing: state.refreshing,
+          empty: list.length === 0,
+          skeleton: "feedRow",
+          skeletonCount: 4,
+          compact: true,
+          emptyState: { icon: "message-square", title: "该频道暂无帖子", description: "切换其他频道或点击刷新试试" }
+        }, () => h("Column", { fillWidth: true, gap: 4 },
+          list.slice(0, 5).map(t => $ui.navRow({
+            key: "panel:post:" + t.id,
+            icon: t.icon,
+            iconColor: t.iconColor,
+            dot: t.unread ? "accent" : "",
+            title: t.title,
+            subtitle: t.author + " · " + t.timestamp + " · " + replyCountFor(t) + " 评",
+            badge: t.badge,
+            badgeTone: t.badgeTone,
+            active: t.id === state.selectedId,
+            onClick: () => {
+              state.selectedId = t.id;
+              nav.push("thread", { id: t.id });
+            }
+          }))
+        )),
+        $ui.divider(),
+        $ui.footer(
+          state.lastSync + " · 共 " + list.length + " 帖",
+          h("Button", {
+            key: "panel:open-detail",
+            variant: "soft",
+            icon: "external-link",
+            onClick: () => $metrix.openDetail()
+          }, "展开详情")
+        )
+      );
+    }
+
+    function renderPanelThread(params) {
+      const post = findThreadById(params && params.id ? params.id : state.selectedId);
+      if (!post) {
+        return {
+          title: "帖子快览",
+          backLabel: "广场",
+          body: [$ui.emptyState({ icon: "message-square", title: "未找到该帖子", compact: true })]
+        };
+      }
+      const likes = likeCountFor(post);
+      const replies = replyCountFor(post);
+      const topComments = (post.comments || []).slice(0, 2);
+
+      return {
+        title: post.channelLabel + " · 快览",
+        subtitle: post.timestamp,
+        backLabel: "返回",
+        actions: [
+          $ui.iconButton({
+            icon: "heart",
+            tooltip: "点赞",
+            color: state.likedIds[post.id] ? "danger" : "textMuted",
+            background: state.likedIds[post.id] ? "dangerSurface" : "",
+            onClick: () => {
+              state.likedIds[post.id] = !state.likedIds[post.id];
+              $metrix.invalidate();
+            }
+          })
+        ],
+        body: [
+          $ui.colorTile({
+            preset: post.preset,
+            fillWidth: true,
+            padding: [10, 12],
+            gap: 6,
+            watermarkIcon: post.watermarkIcon,
+            watermarkSize: 52,
+            watermarkRotate: post.watermarkRotate,
+            watermarkOpacity: 0.17
+          },
+            h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+              $ui.badge(post.channelLabel, post.badgeTone, { fontSize: 10 }),
+              post.pinned ? $ui.badge("置顶", "warning", { fontSize: 10 }) : null,
+              h("Spacer"),
+              h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true }, post.author)
+            ),
+            h("Text", { fontSize: 13.5, fontWeight: 650, textColor: "text", wrap: true, lineHeight: 1.35 }, post.title),
+            h("Text", { fontSize: 12, textColor: "textMuted", wrap: true, lineHeight: 1.45 }, post.excerpt)
+          ),
+          h("Row", { fillWidth: true, alignItems: "center", justify: "spaceBetween", padding: [2, 4] },
+            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, "阅读 " + post.views),
+            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: state.likedIds[post.id] ? "danger" : "textMuted", singleLine: true }, "点赞 " + likes),
+            h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, "回复 " + replies)
+          ),
+          $ui.commentList(topComments, {
+            key: "panel:quick-comments",
+            title: "精选回复",
+            totalCount: replies,
+            compact: true
+          }),
+          h("Button", {
+            key: "panel:jump-detail",
+            variant: "primary",
+            fillWidth: true,
+            icon: "external-link",
+            onClick: () => {
+              selectThread(post.id);
+              $metrix.openDetail();
+            }
+          }, "在宽屏详情中阅读全文")
+        ]
+      };
+    }
+
+    function renderDetailSidebar(list, selected) {
+      const listVariant = state.viewMode === "cards"
+        ? "colorCard"
+        : (state.viewMode === "icons" ? "icon" : state.viewMode);
+      const items = state.demoSkeleton ? [] : buildListItems(list);
+      const selectedKey = state.demoSkeleton ? "" : (selected ? selected.id : "");
+
+      return h("Column", {
+        key: "detail:sidebar-root",
+        fillWidth: true,
+        fillHeight: true,
+        minWidth: 0,
+        minHeight: 0,
+        background: "surface"
+      },
+        h("Row", {
+          fillWidth: true,
+          alignItems: "center",
+          gap: 6,
+          padding: [12, 14, 10, 14],
+          borderWidth: [0, 0, 1, 0],
+          borderColor: "border",
+          shrink: 0
+        },
+          h("Text", { fontSize: 13.5, fontWeight: 650, textColor: "text", singleLine: true }, channelLabelFor(state.channel) + "讨论"),
+          $ui.badge(viewLabelFor(state.viewMode), "neutral", { fontSize: 10 }),
+          h("Spacer"),
+          h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", singleLine: true }, state.demoSkeleton ? "加载中…" : (list.length + " 帖"))
+        ),
+        h("Scroll", {
+          key: "detail:sidebar-scroll",
+          fillWidth: true,
+          fillHeight: true,
+          grow: 1,
+          shrink: 1,
+          minHeight: 0,
+          padding: [12, 12, 78, 12]
+        },
+          h("Column", { fillWidth: true, gap: 10 },
+            $ui.list(items, {
+              key: "detail:thread-list",
+              variant: listVariant,
+              columns: TABLE_COLUMNS,
+              density: state.viewMode === "table" ? "compact" : "standard",
+              bordered: state.viewMode === "icons" || state.viewMode === "feed",
+              dividers: state.viewMode !== "cards",
+              gap: "sm",
+              selected: selectedKey,
+              loading: state.demoSkeleton,
+              skeletonCount: 5,
+              refreshing: state.refreshing,
+              hasMore: !state.demoSkeleton && state.hasMore,
+              loadingMore: state.loadingMore,
+              loadMoreLabel: "加载更多帖子",
+              endText: "已加载全部社区主题",
+              emptyTitle: "当前频道暂无帖子",
+              emptyDescription: "切换上方频道或稍后刷新",
+              onLoadMore: loadMoreThreads,
+              onSelect: selectThread
+            })
+          )
+        )
+      );
+    }
+
+    function renderDetailContent(post) {
+      if (!post) return null;
+      const liked = !!state.likedIds[post.id];
+      const bookmarked = !!state.bookmarkedIds[post.id];
+      const likes = likeCountFor(post);
+      const bookmarks = bookmarkCountFor(post);
+      const totalReplies = replyCountFor(post);
+      const extraList = post.extraComments || [];
+      const expanded = !!state.expandedComments[post.id];
+      const visibleComments = expanded ? (post.comments || []).concat(extraList) : (post.comments || []);
+      const hasMoreComments = !expanded && extraList.length > 0;
+
+      return h("Scroll", {
+        key: "detail:content-scroll",
+        fillWidth: true,
+        fillHeight: true,
+        padding: [22, 28, 86, 28]
+      },
+        h("Column", { fillWidth: true, gap: 16, maxWidth: 760 },
+          renderGuestBanner(false, "detail"),
+          h("Column", { fillWidth: true, gap: 10 },
+            h("Row", { fillWidth: true, alignItems: "center", gap: 6, wrap: true },
+              $ui.badge(post.channelLabel, post.badgeTone, { fontSize: 11 }),
+              post.pinned ? $ui.badge("置顶", "warning", { fontSize: 11 }) : null,
+              post.badge ? $ui.badge(post.badge, post.badgeTone, { fontSize: 11 }) : null,
+              ...post.tags.map(tg => $ui.badge("#" + tg, "neutral", { fontSize: 10.5 }))
+            ),
+            h("Text", {
+              fontSize: 20,
+              fontWeight: 700,
+              textColor: "text",
+              wrap: true,
+              lineHeight: 1.35
+            }, post.title),
+            h("Row", { fillWidth: true, alignItems: "center", gap: 10 },
+              $ui.avatar({
+                name: post.author,
+                size: 32,
+                shape: "circle",
+                status: post.online ? "online" : "none"
+              }),
+              h("Column", { grow: 1, shrink: 1, minWidth: 0, gap: 2 },
+                h("Row", { alignItems: "center", gap: 6 },
+                  h("Text", { fontSize: 13, fontWeight: 600, textColor: "text", singleLine: true }, post.author),
+                  post.role ? $ui.badge(post.role, post.roleTone || "neutral", { fontSize: 10 }) : null
+                ),
+                h("Text", { fontSize: 11.5, fontFeatures: "tnum", textColor: "textMuted", singleLine: true },
+                  "发布于 " + post.timestamp + " · " + state.lastSync
+                )
+              ),
+              h("Button", {
+                key: "detail:bookmark",
+                variant: bookmarked ? "primary" : "soft",
+                icon: "bookmark",
+                onClick: () => toggleBookmark(post.id)
+              }, bookmarked ? "已收藏" : "收藏")
+            )
+          ),
+          $ui.statGrid([
+            { label: "阅读", value: String(post.views), icon: "activity", tone: "text" },
+            { label: "点赞", value: String(likes), icon: "heart", tone: liked ? "danger" : "text" },
+            { label: "收藏", value: String(bookmarks), icon: "bookmark", tone: bookmarked ? "accent" : "text" },
+            { label: "回复", value: String(totalReplies), icon: "message-square", tone: "accent" }
+          ], 4, { gap: 8 }),
+          $ui.markdown(post.body, { fontSize: 14, wrapCode: true }),
+          $ui.colorTile({
+            preset: post.preset,
+            fillWidth: true,
+            padding: [13, 16],
+            gap: 6,
+            watermarkIcon: post.watermarkIcon,
+            watermarkSize: 64,
+            watermarkRotate: post.watermarkRotate,
+            watermarkOpacity: 0.16
+          },
+            h("Row", { alignItems: "center", gap: 6 },
+              h("Icon", { name: "sparkles", fontSize: 13, width: 13, height: 13, textColor: "accent", shrink: 0 }),
+              h("Text", { fontSize: 12.5, fontWeight: 650, textColor: "text", singleLine: true }, "核心要点速览")
+            ),
+            ...post.takeaways.map((pt, idx) => h("Row", { fillWidth: true, alignItems: "start", gap: 8 },
+              h("Text", { fontSize: 12, fontWeight: 700, fontFeatures: "tnum", textColor: "accent", shrink: 0 }, "0" + (idx + 1)),
+              h("Text", { grow: 1, shrink: 1, fontSize: 12.5, textColor: "text", wrap: true, lineHeight: 1.45 }, pt)
+            ))
+          ),
+          $ui.divider(),
+          $ui.commentList(visibleComments, {
+            key: "detail:comments:" + post.id,
+            title: "社区讨论",
+            totalCount: totalReplies,
+            hasMore: hasMoreComments,
+            loadMoreLabel: "加载更多回复 (" + extraList.length + ")",
+            onLoadMore: () => loadMoreComments(post.id)
+          })
+        )
+      );
+    }
+
+    function renderDetailChrome(list, selected) {
+      let selIdx = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (selected && list[i].id === selected.id) {
+          selIdx = i;
+          break;
+        }
+      }
+      const totalReplies = totalRepliesAcross(list);
+      const liked = !!(selected && state.likedIds[selected.id]);
+      const likes = selected ? likeCountFor(selected) : 0;
+      const statusText = state.demoSkeleton
+        ? "骨架加载演示中"
+        : ("第 " + (list.length > 0 ? (selIdx + 1) : 0) + "/" + list.length + " 帖 · " + totalReplies + " 回复");
+
+      return $ui.detailChrome({
+        topCapsule: $ui.capsule(
+          CHANNELS.map(ch => ({
+            id: ch.id,
+            label: ch.label,
+            icon: ch.icon,
+            badge: String(channelCount(ch.id))
+          })),
+          { value: state.channel, onChange: setChannel }
+        ),
+        topActions: [
+          {
+            id: "skeleton",
+            label: "骨架演示",
+            icon: "layers",
+            active: state.demoSkeleton,
+            tone: state.demoSkeleton ? "accent" : "",
+            tooltip: "切换左右分栏语义化骨架屏演示",
+            onClick: toggleSkeleton
+          },
+          {
+            id: "refresh",
+            label: "刷新",
+            icon: "refresh-cw",
+            loading: state.refreshing,
+            tooltip: "模拟异步刷新广场内容",
+            onClick: triggerRefresh
+          },
+          {
+            id: "auth",
+            label: "切换登录态",
+            icon: "lock",
+            active: state.guestMode,
+            tone: state.guestMode ? "warning" : "",
+            tooltip: "切换访客/登录态恢复提示条",
+            onClick: toggleGuestMode
+          }
+        ],
+        bottomStatus: statusText,
+        bottomCapsule: $ui.capsule(VIEW_MODES, {
+          value: state.viewMode,
+          onChange: setViewMode
+        }),
+        bottomActions: [
+          {
+            id: "prev",
+            label: "上一帖",
+            icon: "chevron-left",
+            disabled: list.length <= 1,
+            onClick: () => stepThread(-1)
+          },
+          {
+            id: "next",
+            label: "下一帖",
+            icon: "chevron-right",
+            disabled: list.length <= 1,
+            onClick: () => stepThread(1)
+          },
+          {
+            id: "load-more",
+            label: state.hasMore ? "加载更多" : "已加载全部",
+            icon: "plus-circle",
+            disabled: !state.hasMore || state.loadingMore,
+            onClick: loadMoreThreads
+          },
+          {
+            id: "like",
+            label: "点赞",
+            icon: "heart",
+            badge: String(likes),
+            active: liked,
+            tone: liked ? "danger" : "",
+            disabled: !selected,
+            onClick: toggleLike
+          }
+        ]
+      });
+    }
+
+    export default {
+      async scheduled(env) {
+        initFromInputs(env);
+      },
+
+      render(env) {
+        initFromInputs(env);
+        const list = filteredThreads();
+        const selected = ensureSelectionValid();
+
+        return {
+          tray: {
+            title: "广场 " + state.threads.length,
+            icon: "lucide:message-square",
+            iconTemplate: true,
+            tooltip: "社区广场 · " + state.threads.length + " 条主题",
+            menu: [
+              { label: "打开宽屏社区广场", onClick: () => $metrix.openDetail() },
+              { label: "刷新广场", onClick: triggerRefresh },
+              { label: state.demoSkeleton ? "退出骨架演示" : "开启骨架演示", onClick: toggleSkeleton }
+            ]
+          },
+          panel: $ui.navStack(nav, {
+            home: () => renderPanelHome(),
+            thread: params => renderPanelThread(params)
+          }, {
+            preferredWidth: 348,
+            padding: [10, 14, 14, 14],
+            gap: 10,
+            safeArea: true
+          }),
+          detailChrome: renderDetailChrome(list, selected),
+          detail: $ui.masterDetail({
+            key: "forum-hub-split",
+            layout: "split",
+            preferredWidth: 1140,
+            preferredHeight: 700,
+            sidebarWidth: 376,
+            collapseWidth: 700,
+            activeDetail: state.narrowDetail,
+            backLabel: "返回列表",
+            detailTitle: selected ? selected.title : "",
+            onBack: () => {
+              state.narrowDetail = false;
+              $metrix.invalidate();
+            },
+            detailKey: selected ? selected.id : "",
+            detailLoading: state.demoSkeleton,
+            detailSkeleton: "thread",
+            detailRefreshing: state.refreshing,
+            detailError: state.detailError,
+            detailEmpty: !selected,
+            detailEmptyTitle: "选择一篇帖子查看全文",
+            detailEmptyDescription: "在左侧列表中点击任意主题，即可在此阅读正文与社区讨论。",
+            onRetry: triggerRefresh,
+            sidebar: renderDetailSidebar(list, selected),
+            detail: renderDetailContent(selected)
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>

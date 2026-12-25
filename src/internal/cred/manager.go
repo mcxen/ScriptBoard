@@ -51,14 +51,17 @@ type AcquireOptions struct {
 }
 
 type inflightAuth struct {
-	done            chan struct{}
-	cancel          context.CancelFunc
-	provider        string
-	method          string
-	startedAt       time.Time
-	cancelledByUser bool
-	payload         SecretPayload
-	err             error
+	done                chan struct{}
+	cancel              context.CancelFunc
+	provider            string
+	method              string
+	startedAt           time.Time
+	silent              bool
+	forcedInteractive   bool
+	cancelledByUser     bool
+	supersededByUpgrade bool
+	payload             SecretPayload
+	err                 error
 }
 
 // Manager coordinates declared credentials, Keychain vault persistence,
@@ -174,12 +177,48 @@ func (m *Manager) Revision(_ []Spec) uint64 {
 	return m.revision
 }
 
+func appendUsedBy(list []string, consumer string) ([]string, bool) {
+	consumer = strings.TrimSpace(consumer)
+	if consumer == "" {
+		return list, false
+	}
+	if slices.Contains(list, consumer) {
+		return list, false
+	}
+	out := make([]string, len(list)+1)
+	copy(out, list)
+	out[len(list)] = consumer
+	sort.Strings(out)
+	return out, true
+}
+
+func cloneRecordSlices(r Record) Record {
+	if len(r.CookieNames) > 0 {
+		r.CookieNames = append([]string(nil), r.CookieNames...)
+	}
+	if len(r.ExpiredCookieNames) > 0 {
+		r.ExpiredCookieNames = append([]string(nil), r.ExpiredCookieNames...)
+	}
+	if len(r.UsedBy) > 0 {
+		r.UsedBy = append([]string(nil), r.UsedBy...)
+	}
+	return r
+}
+
+func (m *Manager) effectiveRecordLocked(r Record, now time.Time) Record {
+	r = cloneRecordSlices(r)
+	p, hasSec := m.secrets[r.Spec.ID]
+	applyCookieExpiry(&r, p, hasSec, now)
+	return r
+}
+
 // RegisterSpecs registers plugin- or component-declared credential specs into
 // the metadata index without overwriting existing user secrets or overrides.
 func (m *Manager) RegisterSpecs(pluginID string, specs []Spec) {
 	if m == nil || len(specs) == 0 {
 		return
 	}
+	pluginID = strings.TrimSpace(pluginID)
 	m.mu.Lock()
 	changed := false
 	backend := m.vault.BackendName()
@@ -191,6 +230,7 @@ func (m *Manager) RegisterSpecs(pluginID string, specs []Spec) {
 		if pluginID != "" && sp.SourcePlugin == "" {
 			sp.SourcePlugin = pluginID
 		}
+		consumer := firstNonEmpty(pluginID, sp.SourcePlugin)
 		existing, ok := m.records[sp.ID]
 		if !ok {
 			p, hasSec := m.secrets[sp.ID]
@@ -198,6 +238,9 @@ func (m *Manager) RegisterSpecs(pluginID string, specs []Spec) {
 				Spec:           sp,
 				Status:         StatusMissing,
 				StorageBackend: backend,
+			}
+			if consumer != "" {
+				rec.UsedBy = []string{consumer}
 			}
 			if hasSec {
 				rec.Status = StatusReady
@@ -207,18 +250,76 @@ func (m *Manager) RegisterSpecs(pluginID string, specs []Spec) {
 			changed = true
 			continue
 		}
-		// Refresh plugin metadata fields if they changed while preserving stored status/secrets.
+
+		// Always track multi-consumer UsedBy (deduplicated, sorted).
+		usedBy := append([]string(nil), existing.UsedBy...)
+		usedByChanged := false
+		if len(usedBy) == 0 && existing.Spec.SourcePlugin != "" {
+			if next, added := appendUsedBy(usedBy, existing.Spec.SourcePlugin); added {
+				usedBy = next
+				usedByChanged = true
+			}
+		}
+		if consumer != "" {
+			if next, added := appendUsedBy(usedBy, consumer); added {
+				usedBy = next
+				usedByChanged = true
+			}
+		}
+
+		// Refresh plugin metadata fields while preserving user-modified overrides.
 		merged := sp
-		if existing.Spec.Name != "" && merged.Name == "" {
+		if existing.Spec.Name != "" && (merged.Name == "" || existing.UserModified) {
 			merged.Name = existing.Spec.Name
 		}
-		if pluginID != "" {
-			merged.SourcePlugin = pluginID
-		} else if merged.SourcePlugin == "" {
-			merged.SourcePlugin = existing.Spec.SourcePlugin
+		if existing.UserModified {
+			if existing.Spec.Provider != "" {
+				merged.Provider = existing.Spec.Provider
+			}
+			if existing.Spec.LoginURL != "" {
+				merged.LoginURL = existing.Spec.LoginURL
+			}
+			if existing.Spec.CDPURL != "" {
+				merged.CDPURL = existing.Spec.CDPURL
+			}
+			if len(existing.Spec.RefreshOn) > 0 {
+				merged.RefreshOn = append([]int(nil), existing.Spec.RefreshOn...)
+			}
+			if existing.Spec.HeaderName != "" {
+				merged.HeaderName = existing.Spec.HeaderName
+			}
+			if existing.Spec.HeaderPrefix != "" {
+				merged.HeaderPrefix = existing.Spec.HeaderPrefix
+			}
+			if existing.Spec.Account != "" {
+				merged.Account = existing.Spec.Account
+			}
+			if existing.Spec.Recover != nil {
+				rc := *existing.Spec.Recover
+				merged.Recover = &rc
+			}
+			if existing.Spec.Origin != "" {
+				merged.Origin = existing.Spec.Origin
+			}
+			if existingDoms := existing.Spec.effectiveDomains(); len(existingDoms) > 0 {
+				merged.Domains = existingDoms
+				if len(existing.Spec.AllowedDomains) > 0 {
+					merged.AllowedDomains = append([]string(nil), existingDoms...)
+				} else {
+					merged.AllowedDomains = nil
+				}
+			}
 		}
-		if !specsEqual(existing.Spec, merged) {
+		if pluginID != "" && !existing.UserModified {
+			merged.SourcePlugin = pluginID
+		} else if existing.Spec.SourcePlugin != "" {
+			merged.SourcePlugin = existing.Spec.SourcePlugin
+		} else if pluginID != "" {
+			merged.SourcePlugin = pluginID
+		}
+		if !specsEqual(existing.Spec, merged) || usedByChanged {
 			existing.Spec = merged
+			existing.UsedBy = usedBy
 			existing.StorageBackend = backend
 			m.records[sp.ID] = existing
 			changed = true
@@ -240,9 +341,17 @@ func (m *Manager) List() []Record {
 	if m == nil {
 		return nil
 	}
+	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.sortedRecordsLocked()
+	out := make([]Record, 0, len(m.records))
+	for _, r := range m.records {
+		out = append(out, m.effectiveRecordLocked(r, now))
+	}
+	sort.Slice(out, func(i, k int) bool {
+		return out[i].Spec.ID < out[k].Spec.ID
+	})
+	return out
 }
 
 // Get returns non-secret metadata for one credential ID.
@@ -250,10 +359,14 @@ func (m *Manager) Get(id string) (Record, bool) {
 	if m == nil {
 		return Record{}, false
 	}
+	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	r, ok := m.records[strings.TrimSpace(id)]
-	return r, ok
+	if !ok {
+		return Record{}, false
+	}
+	return m.effectiveRecordLocked(r, now), true
 }
 
 // GetSecret returns a copy of the stored secret payload for internal runtime use.
@@ -278,6 +391,7 @@ func (m *Manager) StatusMap(specs []Spec) map[string]Status {
 	if m == nil {
 		return out
 	}
+	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, raw := range specs {
@@ -286,7 +400,7 @@ func (m *Manager) StatusMap(specs []Spec) map[string]Status {
 			continue
 		}
 		if rec, ok := m.records[sp.ID]; ok {
-			out[sp.ID] = rec.ToStatus()
+			out[sp.ID] = m.effectiveRecordLocked(rec, now).ToStatus()
 		} else {
 			out[sp.ID] = Status{
 				ID:       sp.ID,
@@ -308,6 +422,7 @@ func (m *Manager) RuntimeDataOf(id string) (RuntimeData, bool) {
 		return RuntimeData{}, false
 	}
 	id = strings.TrimSpace(id)
+	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	rec, ok := m.records[id]
@@ -315,7 +430,7 @@ func (m *Manager) RuntimeDataOf(id string) (RuntimeData, bool) {
 		return RuntimeData{}, false
 	}
 	p, hasSec := m.secrets[id]
-	return BuildRuntimeData(rec, p, hasSec), true
+	return BuildRuntimeData(m.effectiveRecordLocked(rec, now), p, hasSec), true
 }
 
 // RuntimeDataMap returns a map of id -> RuntimeData for all declared specs so
@@ -326,6 +441,7 @@ func (m *Manager) RuntimeDataMap(specs []Spec) map[string]RuntimeData {
 	if m == nil {
 		return out
 	}
+	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, raw := range specs {
@@ -335,7 +451,7 @@ func (m *Manager) RuntimeDataMap(specs []Spec) map[string]RuntimeData {
 		}
 		if rec, ok := m.records[sp.ID]; ok {
 			p, hasSec := m.secrets[sp.ID]
-			out[sp.ID] = BuildRuntimeData(rec, p, hasSec)
+			out[sp.ID] = BuildRuntimeData(m.effectiveRecordLocked(rec, now), p, hasSec)
 		} else {
 			out[sp.ID] = RuntimeData{
 				ID:       sp.ID,
@@ -353,41 +469,64 @@ func (m *Manager) RuntimeDataMap(specs []Spec) map[string]RuntimeData {
 // BuildRuntimeData constructs a RuntimeData view combining non-secret metadata
 // with live decrypted credential values for plugin runtime execution.
 func BuildRuntimeData(rec Record, p SecretPayload, hasSec bool) RuntimeData {
+	now := time.Now()
+	applyCookieExpiry(&rec, p, hasSec, now)
+	st := rec.Status
+	if st == StatusReady && rec.Expired {
+		st = StatusExpired
+	}
 	rd := RuntimeData{
-		ID:               rec.Spec.ID,
-		Name:             rec.Spec.Name,
-		Account:          rec.Spec.Account,
-		Type:             rec.Spec.Type,
-		Origin:           rec.Spec.Origin,
-		Provider:         rec.Spec.Provider,
-		Status:           rec.Status,
-		HasSecret:        hasSec,
-		CookieCount:      rec.CookieCount,
-		CookieNames:      append([]string(nil), rec.CookieNames...),
-		UpdatedAt:        rec.UpdatedAt,
-		LastSuccessAt:    rec.LastSuccessAt,
-		LastError:        rec.LastError,
-		LastFailureKind:  rec.LastFailureKind,
-		LastRedirectHost: rec.LastRedirectHost,
-		BackoffUntil:     rec.BackoffUntil,
+		ID:                 rec.Spec.ID,
+		Name:               rec.Spec.Name,
+		Account:            rec.Spec.Account,
+		Type:               rec.Spec.Type,
+		Origin:             rec.Spec.Origin,
+		Provider:           rec.Spec.Provider,
+		Status:             st,
+		HasSecret:          hasSec,
+		CookieCount:        rec.CookieCount,
+		CookieNames:        append([]string(nil), rec.CookieNames...),
+		EarliestExpiresAt:  rec.EarliestExpiresAt,
+		Expired:            rec.Expired,
+		ExpiringSoon:       rec.ExpiringSoon,
+		ExpiredCookieNames: append([]string(nil), rec.ExpiredCookieNames...),
+		UsedBy:             append([]string(nil), rec.UsedBy...),
+		UpdatedAt:          rec.UpdatedAt,
+		LastSuccessAt:      rec.LastSuccessAt,
+		LastError:          rec.LastError,
+		LastFailureKind:    rec.LastFailureKind,
+		LastRedirectHost:   rec.LastRedirectHost,
+		BackoffUntil:       rec.BackoffUntil,
 	}
 	if !hasSec {
 		return rd
 	}
+	livePayload := p
 	if len(p.Cookies) > 0 {
-		// Sort so origin-matching and more specific domain/path cookies win on
-		// name collisions while keeping all stored cookie names accessible.
-		ordered := orderCookiesForOrigin(p.Cookies, rec.Spec.Origin)
-		rd.Cookies, rd.CookieHeader = CookieMap(ordered)
-		if rec.Spec.Origin != "" {
-			if scoped := CookiesForURL(p.Cookies, rec.Spec.Origin); len(scoped) > 0 {
-				_, rd.CookieHeader = CookieMap(scoped)
+		nowSec := now.Unix()
+		active := make([]StoredCookie, 0, len(p.Cookies))
+		for _, c := range p.Cookies {
+			if c.Expires > 0 && c.Expires <= nowSec {
+				continue
+			}
+			active = append(active, c)
+		}
+		livePayload.Cookies = active
+		if len(active) > 0 {
+			// Sort so origin-matching and more specific domain/path cookies win on
+			// name collisions while keeping all live cookie names accessible.
+			ordered := orderCookiesForOrigin(active, rec.Spec.Origin)
+			rd.Cookies, rd.CookieHeader = CookieMap(ordered)
+			if rec.Spec.Origin != "" {
+				if scoped := CookiesForURL(active, rec.Spec.Origin); len(scoped) > 0 {
+					_, rd.CookieHeader = CookieMap(scoped)
+				}
 			}
 		}
 	}
-	rd.Token = p.Token
-	rd.Username = p.Username
-	hName, hVal := resolvedHeaderPair(rec.Spec, p)
+	rd.Token = livePayload.Token
+	rd.Username = livePayload.Username
+	hName, hVal := resolvedHeaderPair(rec.Spec, livePayload)
 	rd.HeaderName = hName
 	rd.HeaderValue = hVal
 	return rd
@@ -544,24 +683,31 @@ func (m *Manager) SaveSpec(spec Spec) (Record, error) {
 		rec = Record{Status: StatusMissing}
 	}
 	rec.Spec = sp
+	rec.UserModified = true
+	if sp.SourcePlugin != "" {
+		rec.UsedBy, _ = appendUsedBy(rec.UsedBy, sp.SourcePlugin)
+	}
 	rec.StorageBackend = m.vault.BackendName()
 	p, hasSec := m.secrets[sp.ID]
-	syncRecordSummary(&rec, p, hasSec)
 	if hasSec && rec.Status == StatusMissing {
 		rec.Status = StatusReady
 	}
+	syncRecordSummary(&rec, p, hasSec)
 	m.records[sp.ID] = rec
 	m.revision++
 	recs := m.sortedRecordsLocked()
 	onChange := m.handlers.OnChange
+	onDetail := m.handlers.OnChangeDetail
 	m.mu.Unlock()
 
 	if err := m.vault.SaveRecords(recs); err != nil {
 		return Record{}, err
 	}
-	if onChange != nil {
-		onChange(sp.ID)
-	}
+	m.emitChange(onChange, onDetail, ChangeEvent{
+		CredID: sp.ID,
+		Source: "spec_save",
+		Ready:  rec.Status == StatusReady,
+	})
 	return rec, nil
 }
 
@@ -1037,6 +1183,68 @@ func (m *Manager) CancelAll() int {
 	return count
 }
 
+// ClearBackoff resets any active failure/cancel cooldown and cancel counter
+// for id, persists the updated metadata, and emits a status/history update.
+func (m *Manager) ClearBackoff(id string) {
+	if m == nil {
+		return
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return
+	}
+	m.mu.Lock()
+	_, hadCooldown := m.cooldownUntil[id]
+	_, hadCancel := m.cancelCount[id]
+	delete(m.cooldownUntil, id)
+	delete(m.cancelCount, id)
+	delete(m.recentAttempts, id)
+	rec, ok := m.records[id]
+	recChanged := false
+	if ok {
+		if rec.BackoffUntil != 0 || rec.CancelCount != 0 {
+			rec.BackoffUntil = 0
+			rec.CancelCount = 0
+			recChanged = true
+		}
+		if recChanged || hadCooldown || hadCancel {
+			m.records[id] = rec
+		}
+	}
+	changed := hadCooldown || hadCancel || recChanged
+	var recs []Record
+	var onChange func(string)
+	var onDetail func(ChangeEvent)
+	ready := false
+	if ok || changed {
+		if ok {
+			eff := m.effectiveRecordLocked(rec, time.Now())
+			ready = eff.Status == StatusReady && eff.HasSecret && !eff.Expired
+		}
+		m.revision++
+		recs = m.sortedRecordsLocked()
+		onChange = m.handlers.OnChange
+		onDetail = m.handlers.OnChangeDetail
+	}
+	m.mu.Unlock()
+
+	if !ok && !changed {
+		return
+	}
+	_ = m.vault.SaveRecords(recs)
+	m.recordEvent(AuthEvent{
+		CredID:  id,
+		Trigger: TriggerUserLogin,
+		Outcome: "backoff_cleared",
+	})
+	m.emitChange(onChange, onDetail, ChangeEvent{
+		CredID:  id,
+		Source:  "status",
+		Trigger: TriggerUserLogin,
+		Ready:   ready,
+	})
+}
+
 // SyncCookies executes a tracked, cancellable Ego/CDP cookie sync for an
 // existing credential without overwriting its saved provider or CDPURL.
 func (m *Manager) SyncCookies(ctx context.Context, id, provider, cdpURL string) (Record, error) {
@@ -1068,15 +1276,17 @@ func (m *Manager) SyncCookies(ctx context.Context, id, provider, cdpURL string) 
 }
 
 // EnsureReady returns the stored secret immediately when the credential is
-// already ready; otherwise it runs single-flight acquisition/recovery.
+// already ready and not expired; otherwise it runs single-flight acquisition/recovery.
 func (m *Manager) EnsureReady(ctx context.Context, rawSpec Spec, opts AcquireOptions) (SecretPayload, error) {
 	if m == nil {
 		return SecretPayload{}, errors.New("cred: manager is nil")
 	}
 	sp := rawSpec.Normalized()
-	if rec, ok := m.Get(sp.ID); ok && rec.Status == StatusReady && rec.HasSecret {
+	if rec, ok := m.Get(sp.ID); ok && rec.Status == StatusReady && rec.HasSecret && !rec.Expired {
 		if sec, has := m.GetSecret(sp.ID); has {
-			return sec, nil
+			if !isCookieSecretPayload(rec.Spec, sec) || !evaluateCookieExpiry(sec.Cookies, requiredCookiesForSpec(rec.Spec), time.Now()).Expired {
+				return sec, nil
+			}
 		}
 	}
 	if opts.Trigger == "" {
@@ -1150,26 +1360,56 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 		m.RegisterSpecs(sp.SourcePlugin, []Spec{sp})
 	}
 
-	m.mu.Lock()
-	if rec, ok := m.records[sp.ID]; ok {
-		runSpec := rec.Spec
-		if strings.TrimSpace(rawSpec.Provider) != "" {
-			runSpec.Provider = strings.ToLower(strings.TrimSpace(rawSpec.Provider))
-		}
-		if strings.TrimSpace(rawSpec.CDPURL) != "" {
-			runSpec.CDPURL = strings.TrimRight(strings.TrimSpace(rawSpec.CDPURL), "/")
-		}
-		if len(rawSpec.Invalidate) > 0 {
-			runSpec.Invalidate = rawSpec.Invalidate
-		}
-		if rawSpec.Recover != nil {
-			runSpec.Recover = rawSpec.Recover
-		}
-		sp = runSpec
-	}
+	wantsInteractive := opts.ForceInteractive || ev.Trigger == TriggerUserLogin
 
-	// Single-flight deduplication: concurrent callers share the exact same in-flight login.
-	if infl, busy := m.inFlight[sp.ID]; busy {
+	m.mu.Lock()
+	for {
+		if rec, ok := m.records[sp.ID]; ok {
+			runSpec := rec.Spec
+			if strings.TrimSpace(rawSpec.Provider) != "" {
+				runSpec.Provider = strings.ToLower(strings.TrimSpace(rawSpec.Provider))
+			}
+			if strings.TrimSpace(rawSpec.CDPURL) != "" {
+				runSpec.CDPURL = strings.TrimRight(strings.TrimSpace(rawSpec.CDPURL), "/")
+			}
+			if len(rawSpec.Invalidate) > 0 {
+				runSpec.Invalidate = rawSpec.Invalidate
+			}
+			if rawSpec.Recover != nil {
+				runSpec.Recover = rawSpec.Recover
+			}
+			sp = runSpec
+		}
+
+		// Single-flight deduplication: concurrent callers share the exact same
+		// in-flight login, except when an interactive user login upgrades an
+		// in-flight silent background refresh.
+		infl, busy := m.inFlight[sp.ID]
+		if !busy {
+			break
+		}
+		if wantsInteractive && infl.silent && !infl.forcedInteractive {
+			infl.supersededByUpgrade = true
+			cancelSilent := infl.cancel
+			doneSilent := infl.done
+			m.mu.Unlock()
+			if cancelSilent != nil {
+				cancelSilent()
+			}
+			select {
+			case <-doneSilent:
+				if infl.err == nil {
+					ev.DurationMs = time.Since(started).Milliseconds()
+					ev.Method = infl.method
+					ev.Outcome = "recovered"
+					return infl.payload, ev, false, nil
+				}
+			case <-ctx.Done():
+				return SecretPayload{}, ev, false, ctx.Err()
+			}
+			m.mu.Lock()
+			continue
+		}
 		m.mu.Unlock()
 		select {
 		case <-infl.done:
@@ -1189,7 +1429,7 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 	}
 
 	now := time.Now()
-	if !opts.ForceInteractive {
+	if !wantsInteractive {
 		if until, cooling := m.cooldownUntil[sp.ID]; cooling && now.Before(until) {
 			lastErr := ""
 			if rec, ok := m.records[sp.ID]; ok {
@@ -1243,13 +1483,12 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 	trySilent := sp.Recover.ShouldTrySilent()
 	if opts.SilentOverride != nil {
 		trySilent = *opts.SilentOverride
-	} else if opts.ForceInteractive {
+	} else if wantsInteractive {
 		// Explicit manual login opens the window directly unless silent was requested.
 		trySilent = false
 	}
-	allowInteractive := opts.ForceInteractive ||
+	allowInteractive := wantsInteractive ||
 		ev.Trigger == TriggerManualRefresh ||
-		ev.Trigger == TriggerUserLogin ||
 		ev.Trigger == TriggerMCP ||
 		sp.Recover.AllowsPromptOnAuto()
 	if opts.AllowInteractive != nil {
@@ -1273,11 +1512,13 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 	acquireCtx = WithSilentMode(acquireCtx, trySilent, allowInteractive, sp.Recover.EffectiveSilentTimeout())
 
 	infl := &inflightAuth{
-		done:      make(chan struct{}),
-		cancel:    cancel,
-		provider:  sp.Provider,
-		method:    methodName,
-		startedAt: started,
+		done:              make(chan struct{}),
+		cancel:            cancel,
+		provider:          sp.Provider,
+		method:            methodName,
+		startedAt:         started,
+		silent:            trySilent,
+		forcedInteractive: wantsInteractive,
 	}
 	m.inFlight[sp.ID] = infl
 	if rec, ok := m.records[sp.ID]; ok {
@@ -1324,7 +1565,9 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 			err = saveErr
 		} else {
 			m.mu.Lock()
-			delete(m.inFlight, sp.ID)
+			if m.inFlight[sp.ID] == infl {
+				delete(m.inFlight, sp.ID)
+			}
 			infl.payload = payload
 			infl.method = ev.Method
 			infl.err = nil
@@ -1336,6 +1579,22 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 	}
 
 	m.mu.Lock()
+	if infl.supersededByUpgrade {
+		if !errors.Is(err, context.Canceled) {
+			err = fmt.Errorf("cred: upgraded to interactive login: %w", context.Canceled)
+		}
+		if m.inFlight[sp.ID] == infl {
+			delete(m.inFlight, sp.ID)
+		}
+		infl.payload = SecretPayload{}
+		infl.method = ev.Method
+		infl.err = err
+		close(infl.done)
+		m.mu.Unlock()
+		ev.Outcome = "cancelled"
+		ev.Error = RedactText(err.Error())
+		return SecretPayload{}, ev, false, err
+	}
 	cancelledByAPI := infl.cancelledByUser || (errors.Is(err, context.Canceled) && !errors.Is(err, ErrUserCancelled)) || errors.Is(acquireCtx.Err(), context.Canceled)
 	cancelledByUser := errors.Is(err, ErrUserCancelled) || isLegacyUserCancelErr(err)
 	silentFailed := errors.Is(err, ErrSilentRefreshFailed)
@@ -1433,7 +1692,9 @@ func (m *Manager) acquireInternal(ctx context.Context, rawSpec Spec, opts Acquir
 
 	recs := m.sortedRecordsLocked()
 	m.revision++
-	delete(m.inFlight, sp.ID)
+	if m.inFlight[sp.ID] == infl {
+		delete(m.inFlight, sp.ID)
+	}
 	infl.payload = payload
 	infl.method = ev.Method
 	infl.err = err
@@ -1828,6 +2089,10 @@ func syncRecordSummary(r *Record, p SecretPayload, hasSec bool) {
 	if !hasSec {
 		r.CookieCount = 0
 		r.CookieNames = nil
+		r.EarliestExpiresAt = 0
+		r.Expired = false
+		r.ExpiringSoon = false
+		r.ExpiredCookieNames = nil
 		r.TokenPreview = ""
 		return
 	}
@@ -1845,6 +2110,7 @@ func syncRecordSummary(r *Record, p SecretPayload, hasSec bool) {
 	} else {
 		r.CookieNames = nil
 	}
+	applyCookieExpiry(r, p, true, time.Now())
 	switch {
 	case p.Token != "":
 		r.TokenPreview = RedactToken(p.Token)
