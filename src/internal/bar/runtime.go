@@ -22,6 +22,7 @@ import (
 	"github.com/MoeForge/moejs/eventloop"
 	"github.com/MoeForge/moejs/webapi"
 
+	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/notify"
@@ -49,6 +50,7 @@ type Options struct {
 	Vibrancy    bool
 	Offline     bool
 	DataDir     string
+	SourceCache *cache.Store
 	TaskDir     string
 	MockTask    json.RawMessage
 	Cookies     *CookieJar
@@ -112,8 +114,10 @@ type Instance struct {
 	// nav push, a detail merge), and each render costs the host a panel
 	// rebuild.
 	renderQueued atomic.Bool
+	sourceTimersPaused atomic.Bool
 
 	// Loop-goroutine-only references kept rooted via AddLiveRoots.
+	sourceRun moejs.Value
 	defObj  moejs.Value
 	actions map[string]*moejs.Object
 }
@@ -240,6 +244,9 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 		if !inst.defObj.IsUndefined() && !inst.defObj.IsNull() {
 			add(inst.defObj)
 		}
+		if inst.sourceRun.IsObject() {
+			add(inst.sourceRun)
+		}
 		for _, fn := range inst.actions {
 			if fn != nil {
 				add(engine.ObjectValue(fn))
@@ -277,6 +284,12 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 	inst.web = api
 
 	if err := inst.installGlobals(); err != nil {
+		inst.Close()
+		return nil, err
+	}
+
+	inst.sourceRun, err = installSources(rt, spec, inst, opts)
+	if err != nil {
 		inst.Close()
 		return nil, err
 	}
@@ -1797,8 +1810,15 @@ func (inst *Instance) UpdateInputs(inputs map[string]string, lang string) {
 // SetOffline updates whether network requests are blocked.
 func (inst *Instance) SetOffline(offline bool) {
 	inst.mu.Lock()
+	changed := inst.offline != offline && len(inst.spec.Sources) != 0
 	inst.offline = offline
 	inst.mu.Unlock()
+	if changed {
+		inst.requestRender()
+		if !offline {
+			inst.Refresh()
+		}
+	}
 }
 
 // SetTheme updates only the effective host theme ("dark"|"light") while
@@ -2195,6 +2215,12 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		return
 	}
 
+	if inst.sourceRun.IsObject() {
+		if _, err := r.CallFunction(inst.sourceRun, defVal); err != nil {
+			inst.setErrorSnapshot(err.Error())
+			return
+		}
+	}
 	renderFn, err := r.Get(defVal, "render")
 	if err != nil || !engine.IsCallable(renderFn) {
 		inst.setErrorSnapshot("render() function not exported")
@@ -2247,8 +2273,11 @@ func (inst *Instance) runScheduled(r *moejs.Runtime) {
 	inst.asyncErr = ""
 	defVal := inst.defObj
 	inst.mu.Unlock()
-	schedFn, err := r.Get(defVal, "scheduled")
-	if err != nil || !engine.IsCallable(schedFn) {
+	schedFn := inst.sourceRun
+	if !schedFn.IsObject() {
+		schedFn, _ = r.Get(defVal, "scheduled")
+	}
+	if !engine.IsCallable(schedFn) {
 		inst.finishScheduled(r, seq, "")
 		return
 	}
@@ -2434,6 +2463,9 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
 	}); err != nil {
+		return sp, Snapshot{}, warnings, err
+	}
+	if _, err := installSources(rt, sp, nil, Options{}); err != nil {
 		return sp, Snapshot{}, warnings, err
 	}
 	if err := rt.Load(mod); err != nil {

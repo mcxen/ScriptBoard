@@ -1237,6 +1237,7 @@ func DetailSchemaCatalog() map[string]any {
 	return map[string]any{
 		"schemaVersion": "1.0",
 		"manifest": map[string]any{
+			"sources":      SourceSchema(),
 			"surfaces":     []string{"card", "panel", "detail"},
 			"detailLayout": []string{"centered", "split", "full"},
 			"example":      `<bar id="my-widget" surfaces="panel,detail" detail-layout="split">`,

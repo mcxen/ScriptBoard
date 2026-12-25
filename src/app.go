@@ -1412,6 +1412,14 @@ func (a *app) saveSettings() {
 		a.settingsWin.Update(func() {})
 	}
 	a.redrawDetailWindows()
+	for _, inst := range a.barInsts {
+		if inst != nil && len(inst.Spec().Sources) != 0 {
+			inst.SetOffline(a.set.Offline)
+		}
+	}
+	if inst := a.barDraftInst; inst != nil && len(inst.Spec().Sources) != 0 {
+		inst.SetOffline(a.set.Offline)
+	}
 	a.syncMonitorOffline()
 	a.invalidateAll()
 	a.bumpBar()

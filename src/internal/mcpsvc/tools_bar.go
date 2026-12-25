@@ -832,6 +832,10 @@ func (t *barSandboxTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		CookieNames: cookieNames,
 	}
 
+	sourceName := bar.SourceRequestName(req)
+	if sourceName != "" {
+		rec.URL = "source:" + sourceName
+	}
 	if spec, ok := t.matchMock(u); ok {
 		rec.Mocked = true
 		rec.Status = spec.Status
@@ -875,6 +879,9 @@ func (t *barSandboxTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	resp, err := base.RoundTrip(req)
 	if err != nil {
 		rec.Error = err.Error()
+		if sourceName != "" {
+			rec.Error = "source request failed"
+		}
 	} else {
 		rec.Status = resp.StatusCode
 	}
