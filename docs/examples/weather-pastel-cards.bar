@@ -1,0 +1,1293 @@
+<bar protocol-version="0"
+     version="1.1.0"
+     id="weather-pastel-cards"
+     title="晴彩天气"
+     category="life"
+     icon="cloud-sun"
+     description="浅色圆角色块与底层水印图标风格的菜单栏天气组件：含紧凑面板（暖色主卡、2×2 柔彩指标块、晴空蓝/草木绿亮点卡、逐时/5日切换）与横向宽屏 Detail 仪表盘（24小时多指标趋势曲线、4列横向指标条与7日预报），基于 Open-Meteo 实时数据。"
+     homepage="https://open-meteo.com/"
+     refresh="15m"
+     material="glass"
+     surfaces="panel,detail"
+     detail-layout="full">
+  <permissions>
+    <network origin="https://api.open-meteo.com" />
+    <network origin="https://geocoding-api.open-meteo.com" />
+  </permissions>
+  <inputs>
+    <input name="location" type="string" label="城市" default="杭州" help="城市名或经纬度，如 杭州 / Taipei / 30.27,120.15" required="true" />
+    <input name="units" type="select" label="温度单位" default="metric">
+      <option value="metric" label="公制 (°C, km/h)" />
+      <option value="imperial" label="英制 (°F, mph)" />
+    </input>
+  </inputs>
+  <script><![CDATA[
+    const PANEL_W = 328;
+
+    const strokeSvg = inner =>
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+
+    const fillSvg = inner =>
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">' + inner + '</svg>';
+
+    const LINE_ICONS = {
+      sun: strokeSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'),
+      moon: strokeSvg('<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>'),
+      cloudSun: strokeSvg('<path d="M12 2v2m-7.07.93 1.41 1.41M20 12h2m-2.93-7.07-1.41 1.41m-1.713 6.31a4 4 0 0 0-5.925-4.128M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6"/>'),
+      cloud: strokeSvg('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>'),
+      rain: strokeSvg('<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6M8 14v6M12 16v6"/>'),
+      snow: strokeSvg('<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M8 15h.01M8 19h.01M12 17h.01M12 21h.01M16 15h.01M16 19h.01"/>'),
+      storm: strokeSvg('<path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"/><path d="m13 12-3 5h4l-3 5"/>'),
+      expand: strokeSvg('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>'),
+    };
+
+    // Filled silhouette watermarks designed to sit cleanly in the bottom-right
+    // corner of rounded color tiles (clipped by container radius).
+    const WATERMARKS = {
+      sunBig: fillSvg(
+        '<circle cx="12" cy="12" r="5.4"/>' +
+        '<rect x="11" y="1.5" width="2" height="3.2" rx="1"/>' +
+        '<rect x="11" y="19.3" width="2" height="3.2" rx="1"/>' +
+        '<rect x="1.5" y="11" width="3.2" height="2" rx="1"/>' +
+        '<rect x="19.3" y="11" width="3.2" height="2" rx="1"/>' +
+        '<path d="M4.2 5.6l1.4-1.4 2.3 2.3-1.4 1.4zM16.1 17.5l1.4-1.4 2.3 2.3-1.4 1.4zM17.5 4.2l1.4 1.4-2.3 2.3-1.4-1.4zM5.6 16.1l1.4 1.4-2.3 2.3-1.4-1.4z"/>'
+      ),
+      cloudBig: fillSvg(
+        '<path d="M18.2 19.5H7.2a5.2 5.2 0 0 1-.8-10.34A6.5 6.5 0 0 1 18.8 11a4.25 4.25 0 0 1-.6 8.5Z"/>'
+      ),
+      thermo: fillSvg(
+        '<path d="M12 2.2a3 3 0 0 0-3 3v8.02a5 5 0 1 0 6 0V5.2a3 3 0 0 0-3-3Zm0 2a1 1 0 0 1 1 1v9.05l.44.3a3 3 0 1 1-2.88 0l.44-.3V5.2a1 1 0 0 1 1-1Z"/>' +
+        '<circle cx="12" cy="17" r="2.2"/>' +
+        '<rect x="11.1" y="9" width="1.8" height="7" rx="0.9"/>'
+      ),
+      droplets: fillSvg(
+        '<path d="M9.5 3.2C7.4 6.7 4 10.6 4 14.3a5.5 5.5 0 0 0 11 0c0-3.7-3.4-7.6-5.5-11.1Z"/>' +
+        '<path d="M17.4 9.5c-1.2 2-3.1 4.3-3.1 6.4a3.1 3.1 0 0 0 6.2 0c0-2.1-1.9-4.4-3.1-6.4Z" opacity="0.72"/>'
+      ),
+      wind: fillSvg(
+        '<path d="M3 9.2h11.6a2.6 2.6 0 1 0-2.4-3.6l1.7.7a.8.8 0 1 1 .7 1.1H3v1.8Zm0 4h15.2a3 3 0 1 1-2.7 4.2l1.6-.8a1.2 1.2 0 1 0 1.1-1.6H3v-1.8Zm0 4h8.4a2.2 2.2 0 1 1-2 3.1l1.5-.8a.5.5 0 1 0 .5-.7H3v-1.6Z"/>'
+      ),
+      umbrella: fillSvg(
+        '<path d="M12 2.5a.9.9 0 0 1 .9.9v.72C17.9 4.55 21.8 8.35 22 13.1a.9.9 0 0 1-.9.94H12.9v5.26a2.3 2.3 0 0 1-4.6 0 .9.9 0 1 1 1.8 0 .5.5 0 0 0 1 0v-5.26H2.9a.9.9 0 0 1-.9-.94c.2-4.75 4.1-8.55 9.1-8.98V3.4a.9.9 0 0 1 .9-.9Z"/>'
+      ),
+      sunrise: fillSvg(
+        '<path d="M12 4.2l3.4 3.4-1.3 1.3-1.2-1.2V11h-1.8V7.7L9.9 8.9 8.6 7.6 12 4.2Z"/>' +
+        '<path d="M6.2 17a5.8 5.8 0 0 1 11.6 0H6.2Z"/>' +
+        '<rect x="2.5" y="18.2" width="19" height="2" rx="1"/>' +
+        '<rect x="3.2" y="11.2" width="2.4" height="1.8" rx="0.9"/>' +
+        '<rect x="18.4" y="11.2" width="2.4" height="1.8" rx="0.9"/>'
+      ),
+    };
+
+    const SAMPLE_STATE = {
+      isSample: true,
+      place: { name: "杭州", region: "浙江, CN", lat: 30.27, lon: 120.15 },
+      imperial: false,
+      temp: 22.4,
+      feels: 23.2,
+      humidity: 56,
+      dewPoint: 13.1,
+      pressure: 1016,
+      cloudCover: 24,
+      visibilityKm: 18.4,
+      wind: 12,
+      windGust: 21,
+      windDir: 135,
+      uv: 5.2,
+      code: 1,
+      day: true,
+      sunrise: "06:18",
+      sunset: "17:42",
+      hours: [
+        { t: "2026-12-25T10:00", temp: 22.4, code: 1, day: true,  rain: 10, uv: 5.2 },
+        { t: "2026-12-25T11:00", temp: 23.6, code: 1, day: true,  rain: 10, uv: 5.8 },
+        { t: "2026-12-25T12:00", temp: 24.5, code: 0, day: true,  rain: 10, uv: 6.1 },
+        { t: "2026-12-25T13:00", temp: 25.1, code: 0, day: true,  rain: 15, uv: 5.9 },
+        { t: "2026-12-25T14:00", temp: 25.3, code: 1, day: true,  rain: 15, uv: 5.0 },
+        { t: "2026-12-25T15:00", temp: 24.6, code: 2, day: true,  rain: 15, uv: 3.8 },
+        { t: "2026-12-25T16:00", temp: 23.4, code: 2, day: true,  rain: 20, uv: 2.2 },
+        { t: "2026-12-25T17:00", temp: 21.8, code: 2, day: true,  rain: 20, uv: 0.8 },
+        { t: "2026-12-25T18:00", temp: 20.1, code: 1, day: false, rain: 15, uv: 0.0 },
+        { t: "2026-12-25T19:00", temp: 18.9, code: 1, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-25T20:00", temp: 17.8, code: 0, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-25T21:00", temp: 16.9, code: 0, day: false, rain: 5,  uv: 0.0 },
+        { t: "2026-12-25T22:00", temp: 16.2, code: 0, day: false, rain: 5,  uv: 0.0 },
+        { t: "2026-12-25T23:00", temp: 15.6, code: 1, day: false, rain: 5,  uv: 0.0 },
+        { t: "2026-12-26T00:00", temp: 15.1, code: 1, day: false, rain: 5,  uv: 0.0 },
+        { t: "2026-12-26T01:00", temp: 14.8, code: 1, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-26T02:00", temp: 14.5, code: 1, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-26T03:00", temp: 14.3, code: 2, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-26T04:00", temp: 14.2, code: 2, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-26T05:00", temp: 14.4, code: 1, day: false, rain: 10, uv: 0.0 },
+        { t: "2026-12-26T06:00", temp: 15.0, code: 1, day: true,  rain: 10, uv: 0.4 },
+        { t: "2026-12-26T07:00", temp: 16.4, code: 0, day: true,  rain: 5,  uv: 1.5 },
+        { t: "2026-12-26T08:00", temp: 18.2, code: 0, day: true,  rain: 5,  uv: 2.9 },
+        { t: "2026-12-26T09:00", temp: 20.5, code: 0, day: true,  rain: 5,  uv: 4.3 },
+      ],
+      days: [
+        { t: "2026-12-25", code: 1,  hi: 25.3, lo: 14.2, rain: 15, uv: 6.1 },
+        { t: "2026-12-26", code: 0,  hi: 26.0, lo: 15.0, rain: 10, uv: 6.4 },
+        { t: "2026-12-27", code: 2,  hi: 23.4, lo: 13.8, rain: 25, uv: 4.3 },
+        { t: "2026-12-28", code: 61, hi: 19.6, lo: 12.1, rain: 70, uv: 2.1 },
+        { t: "2026-12-29", code: 1,  hi: 22.8, lo: 11.9, rain: 15, uv: 5.0 },
+        { t: "2026-12-30", code: 0,  hi: 24.1, lo: 12.6, rain: 10, uv: 5.6 },
+        { t: "2026-12-31", code: 2,  hi: 21.5, lo: 11.4, rain: 35, uv: 3.9 },
+      ],
+    };
+
+    const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+    let state = null;
+    let lastError = "";
+    let pending = null;
+    let refreshStatus = "";
+    let forecastTab = $metrix.storage.get("forecastTab") || "hourly";
+    let detailMetric = $metrix.storage.get("detailMetric") || "temp";
+    const geoCache = new Map();
+
+    function fmtDeg(v) {
+      return Math.round(v) + "°";
+    }
+
+    function windDirLabel(deg) {
+      if (!Number.isFinite(deg)) return "微风";
+      const dirs = ["北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风"];
+      return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+    }
+
+    function uvLevel(uv) {
+      if (!Number.isFinite(uv)) return { tag: "—", tip: "暂无数据" };
+      if (uv < 3) return { tag: "较弱", tip: "无需特别防护" };
+      if (uv < 6) return { tag: "中等", tip: "外出建议防晒" };
+      if (uv < 8) return { tag: "较强", tip: "注意遮阳防晒" };
+      return { tag: "极强", tip: "避免正午暴晒" };
+    }
+
+    function humidityHint(h) {
+      if (h < 35) return "偏干燥 · 多补水";
+      if (h <= 65) return "清爽宜人";
+      return "略潮湿 · 注意通风";
+    }
+
+    function feelsHint(feels, temp) {
+      const diff = Math.round(feels - temp);
+      if (diff >= 2) return "比气温高 " + diff + "°";
+      if (diff <= -2) return "比气温低 " + Math.abs(diff) + "°";
+      return "体感与气温接近";
+    }
+
+    function daylightSpan(sunrise, sunset) {
+      if (!sunrise || !sunset) return "11h 24m";
+      const toMin = s => {
+        const parts = String(s).split(":");
+        return Number(parts[0]) * 60 + Number(parts[1]);
+      };
+      const diff = toMin(sunset) - toMin(sunrise);
+      if (!Number.isFinite(diff) || diff <= 0) return sunrise + " ~ " + sunset;
+      return Math.floor(diff / 60) + "h " + (diff % 60) + "m";
+    }
+
+    function conditionFor(code, isDay) {
+      if (code === 0) {
+        return isDay
+          ? { label: "晴朗", icon: LINE_ICONS.sun, wm: WATERMARKS.sunBig, tray: "lucide:sun", theme: "sunny" }
+          : { label: "晴夜", icon: LINE_ICONS.moon, wm: WATERMARKS.sunBig, tray: "lucide:moon", theme: "night" };
+      }
+      if (code <= 2) {
+        return {
+          label: code === 1 ? "晴间多云" : "多云",
+          icon: isDay ? LINE_ICONS.cloudSun : LINE_ICONS.moon,
+          wm: isDay ? WATERMARKS.sunBig : WATERMARKS.cloudBig,
+          tray: isDay ? "lucide:cloud-sun" : "lucide:cloud-moon",
+          theme: isDay ? "sunny" : "night",
+        };
+      }
+      if (code <= 48) {
+        return { label: code === 3 ? "阴天" : "有雾", icon: LINE_ICONS.cloud, wm: WATERMARKS.cloudBig, tray: "lucide:cloud", theme: "cloudy" };
+      }
+      if (code <= 67 || (code >= 80 && code <= 82)) {
+        return { label: code >= 80 ? "阵雨" : "小雨", icon: LINE_ICONS.rain, wm: WATERMARKS.umbrella, tray: "lucide:cloud-rain", theme: "rain" };
+      }
+      if (code <= 77 || code === 85 || code === 86) {
+        return { label: "降雪", icon: LINE_ICONS.snow, wm: WATERMARKS.cloudBig, tray: "lucide:cloud-snow", theme: "rain" };
+      }
+      return { label: "雷阵雨", icon: LINE_ICONS.storm, wm: WATERMARKS.cloudBig, tray: "lucide:cloud-lightning", theme: "rain" };
+    }
+
+    function dayLabel(iso, idx) {
+      if (idx === 0) return "今天";
+      if (idx === 1) return "明天";
+      const wd = new Date(iso + "T12:00:00Z").getUTCDay();
+      return WEEKDAYS[wd] || "";
+    }
+
+    function fmtCoords(lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return "";
+      const ns = lat >= 0 ? "N" : "S";
+      const ew = lon >= 0 ? "E" : "W";
+      return Math.abs(lat).toFixed(2) + "°" + ns + ", " + Math.abs(lon).toFixed(2) + "°" + ew;
+    }
+
+    async function fetchJSON(url) {
+      const resp = await fetch(url);
+      const txt = await resp.text();
+      if (!resp.ok) throw new Error("Open-Meteo HTTP " + resp.status);
+      return JSON.parse(txt);
+    }
+
+    const COORD_RE = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+    async function resolvePlace(query) {
+      const m = COORD_RE.exec(query);
+      if (m) {
+        const lat = Number(m[1]);
+        const lon = Number(m[2]);
+        return { name: lat.toFixed(2) + ", " + lon.toFixed(2), region: "", lat, lon };
+      }
+      if (geoCache.has(query)) return geoCache.get(query);
+      const data = await fetchJSON(
+        "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(query) + "&count=1&language=zh&format=json"
+      );
+      const first = data && Array.isArray(data.results) ? data.results[0] : null;
+      if (!first) throw new Error("未找到城市：" + query);
+      const place = {
+        name: first.name || query,
+        region: [first.admin1, first.country_code].filter(Boolean).join(", "),
+        lat: first.latitude,
+        lon: first.longitude,
+      };
+      geoCache.set(query, place);
+      return place;
+    }
+
+    async function fetchWeather(env) {
+      const inputs = (env && env.inputs) || {};
+      const query = String(inputs.location || "杭州").trim();
+      const imperial = inputs.units === "imperial";
+      const place = await resolvePlace(query);
+      const unitParam = imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
+      const payload = await fetchJSON(
+        "https://api.open-meteo.com/v1/forecast?latitude=" + place.lat + "&longitude=" + place.lon +
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover" +
+        "&hourly=temperature_2m,weather_code,is_day,precipitation_probability,uv_index,dew_point_2m,visibility" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
+        "&timezone=auto&forecast_days=7&forecast_hours=24" +
+        unitParam
+      );
+      const cur = payload.current;
+      const hr = payload.hourly;
+      const dl = payload.daily;
+      const hours = (hr.time || []).map((t, i) => ({
+        t,
+        temp: Number(hr.temperature_2m[i]),
+        code: Number(hr.weather_code[i]),
+        day: hr.is_day[i] !== 0,
+        rain: Number(hr.precipitation_probability ? hr.precipitation_probability[i] : 0),
+        uv: Number(hr.uv_index ? hr.uv_index[i] : 0),
+      }));
+      const days = (dl.time || []).map((t, i) => ({
+        t,
+        code: Number(dl.weather_code[i]),
+        hi: Number(dl.temperature_2m_max[i]),
+        lo: Number(dl.temperature_2m_min[i]),
+        rain: Number(dl.precipitation_probability_max ? dl.precipitation_probability_max[i] : 0),
+        uv: Number(dl.uv_index_max ? dl.uv_index_max[i] : 0),
+      }));
+      const sr = dl.sunrise && dl.sunrise[0] ? String(dl.sunrise[0]).slice(11, 16) : "06:18";
+      const ss = dl.sunset && dl.sunset[0] ? String(dl.sunset[0]).slice(11, 16) : "17:42";
+      const curUV = (hr.uv_index && Number.isFinite(hr.uv_index[0])) ? hr.uv_index[0] : (days[0] ? days[0].uv : 0);
+      const dew = (hr.dew_point_2m && Number.isFinite(hr.dew_point_2m[0])) ? hr.dew_point_2m[0] : Number(cur.temperature_2m) - 8;
+      const visM = (hr.visibility && Number.isFinite(hr.visibility[0])) ? hr.visibility[0] : 18000;
+      return {
+        isSample: false,
+        place,
+        imperial,
+        temp: Number(cur.temperature_2m),
+        feels: Number(cur.apparent_temperature),
+        humidity: Number(cur.relative_humidity_2m),
+        dewPoint: Number(dew),
+        pressure: Number.isFinite(cur.pressure_msl) ? Math.round(cur.pressure_msl) : 1015,
+        cloudCover: Number.isFinite(cur.cloud_cover) ? Math.round(cur.cloud_cover) : 25,
+        visibilityKm: Math.max(0.5, Math.round((visM / 1000) * 10) / 10),
+        wind: Number(cur.wind_speed_10m),
+        windGust: Number.isFinite(cur.wind_gusts_10m) ? Number(cur.wind_gusts_10m) : Number(cur.wind_speed_10m) + 8,
+        windDir: Number(cur.wind_direction_10m),
+        uv: Number(curUV),
+        code: Number(cur.weather_code),
+        day: cur.is_day !== 0,
+        sunrise: sr,
+        sunset: ss,
+        hours,
+        days,
+      };
+    }
+
+    function triggerLoad(env, manual) {
+      if (pending) return pending;
+      refreshStatus = "";
+      pending = fetchWeather(env)
+        .then(next => {
+          state = next;
+          lastError = "";
+          if (manual) refreshStatus = "ok";
+        })
+        .catch(err => {
+          lastError = String((err && err.message) || err);
+          if (manual) refreshStatus = "error";
+        })
+        .finally(() => {
+          pending = null;
+          $metrix.invalidate();
+        });
+      $metrix.invalidate();
+      return pending;
+    }
+
+    function palette(dark) {
+      if (dark) {
+        return {
+          ink: "#F4F3EE",
+          muted: "#A6A39B",
+          sectionTitle: "#B5B2A8",
+          divider: "rgba(255,255,255,0.10)",
+          hero: {
+            sunny:  { bg: "#2B2518", border: "#473B22", badgeBg: "#493B1D", badgeFg: "#FFD56A", wm: "#F5C242", wmOp: 0.16, chipBg: "rgba(255,255,255,0.07)" },
+            rain:   { bg: "#192634", border: "#294158", badgeBg: "#213A52", badgeFg: "#7CC8FF", wm: "#4DA8FF", wmOp: 0.16, chipBg: "rgba(255,255,255,0.07)" },
+            cloudy: { bg: "#24272D", border: "#353A44", badgeBg: "#313640", badgeFg: "#CBD5E1", wm: "#94A3B8", wmOp: 0.15, chipBg: "rgba(255,255,255,0.07)" },
+            night:  { bg: "#1E2034", border: "#323556", badgeBg: "#2D3054", badgeFg: "#B8BEFF", wm: "#818CF8", wmOp: 0.16, chipBg: "rgba(255,255,255,0.07)" },
+          },
+          tiles: {
+            pink:     { bg: "#2F1E25", border: "#4A2E3A", value: "#FFE4EC", sub: "#D8A8B8", wm: "#F48FB1", wmOp: 0.18 },
+            cream:    { bg: "#2E2718", border: "#4A3E24", value: "#FFF3CC", sub: "#D4C293", wm: "#F5C443", wmOp: 0.18 },
+            mint:     { bg: "#192C24", border: "#28473A", value: "#D9FBE8", sub: "#9CCCB4", wm: "#4ADE80", wmOp: 0.17 },
+            lavender: { bg: "#241F33", border: "#3B3254", value: "#EAE3FF", sub: "#BDB2DC", wm: "#A78BFA", wmOp: 0.18 },
+          },
+          blueGrad:  { from: "#2373C2", to: "#184F8D", border: "#3489DC" },
+          greenGrad: { from: "#2C8E4B", to: "#1D6636", border: "#3FA660" },
+          card: { bg: "#22242A", border: "#31343D", pillBg: "#2E313A", activePillBg: "#3C404C", trackBg: "#333742" },
+        };
+      }
+      return {
+        ink: "#1A1917",
+        muted: "#6E6A63",
+        sectionTitle: "#5B5750",
+        divider: "rgba(26,25,23,0.09)",
+        hero: {
+          sunny:  { bg: "#FFF9E6", border: "#F4E5B8", badgeBg: "#FFE89E", badgeFg: "#8C5300", wm: "#F5B82E", wmOp: 0.22, chipBg: "rgba(255,255,255,0.68)" },
+          rain:   { bg: "#EDF6FF", border: "#CDE3FB", badgeBg: "#D6EBFF", badgeFg: "#125699", wm: "#3B9BFF", wmOp: 0.18, chipBg: "rgba(255,255,255,0.68)" },
+          cloudy: { bg: "#F4F6F9", border: "#E1E6EE", badgeBg: "#E5EAF2", badgeFg: "#3D4B5E", wm: "#8B9BB2", wmOp: 0.20, chipBg: "rgba(255,255,255,0.68)" },
+          night:  { bg: "#F0F1FF", border: "#D7DAFB", badgeBg: "#E0E3FF", badgeFg: "#3B4196", wm: "#757DF0", wmOp: 0.18, chipBg: "rgba(255,255,255,0.68)" },
+        },
+        tiles: {
+          pink:     { bg: "#FDF0F4", border: "#F8DCE5", value: "#2A161D", sub: "#855A68", wm: "#EB7CA0", wmOp: 0.20 },
+          cream:    { bg: "#FEF9E4", border: "#F5E9B8", value: "#29210E", sub: "#826F3D", wm: "#E6B422", wmOp: 0.22 },
+          mint:     { bg: "#ECFAF2", border: "#CBEFD9", value: "#13291E", sub: "#4C7D63", wm: "#34C37A", wmOp: 0.20 },
+          lavender: { bg: "#F3EEFF", border: "#E1D6FC", value: "#1E1633", sub: "#67578F", wm: "#8E72EE", wmOp: 0.20 },
+        },
+        blueGrad:  { from: "#4CB3FF", to: "#2B8CF6", border: "#3CA3FA" },
+        greenGrad: { from: "#5CD058", to: "#39B54A", border: "#4CC454" },
+        card: { bg: "#F7F7F5", border: "#E9E7E1", pillBg: "#ECEAE3", activePillBg: "#FFFFFF", trackBg: "#E5E2DA" },
+      };
+    }
+
+    // Renders a rounded pastel/gradient card with clipped bottom-right watermark.
+    // Delegates to native $ui.colorTile when available on newer ScriptBoard builds,
+    // while keeping an inline fallback for full backward compatibility.
+    function makeTile(opts, ...children) {
+      if (typeof $ui !== "undefined" && $ui && typeof $ui.colorTile === "function") {
+        return $ui.colorTile(opts, ...children);
+      }
+      const boxProps = {
+        radius: opts.radius != null ? opts.radius : 14,
+        clip: true,
+        rawColor: true,
+      };
+      if (opts.fillWidth) boxProps.fillWidth = true;
+      if (opts.fillHeight) boxProps.fillHeight = true;
+      if (opts.grow != null) boxProps.grow = opts.grow;
+      if (opts.shrink != null) boxProps.shrink = opts.shrink;
+      if (opts.basis != null) boxProps.basis = opts.basis;
+      if (opts.minWidth != null) boxProps.minWidth = opts.minWidth;
+      if (opts.gradient) boxProps.gradient = opts.gradient;
+      else if (opts.background) boxProps.background = opts.background;
+      if (opts.borderColor) {
+        boxProps.borderWidth = opts.borderWidth != null ? opts.borderWidth : 1;
+        boxProps.borderColor = opts.borderColor;
+      }
+      const wm = opts.watermarkSvg
+        ? h("Box", {
+            absolute: true,
+            right: opts.watermarkRight != null ? opts.watermarkRight : -6,
+            bottom: opts.watermarkBottom != null ? opts.watermarkBottom : -8,
+            opacity: opts.watermarkOpacity != null ? opts.watermarkOpacity : 0.20,
+            rotate: opts.watermarkRotate || 0,
+          },
+            h("Icon", {
+              svg: opts.watermarkSvg,
+              size: opts.watermarkSize || 54,
+              width: opts.watermarkSize || 54,
+              height: opts.watermarkSize || 54,
+              textColor: opts.watermarkColor || "#FFFFFF",
+              rawColor: true,
+            })
+          )
+        : null;
+      const innerType = opts.layout === "horizontal" ? "Row" : "Column";
+      return h("Box", boxProps,
+        wm,
+        h(innerType, {
+          fillWidth: true,
+          padding: opts.padding || [10, 12],
+          gap: opts.gap != null ? opts.gap : 4,
+          ...(opts.alignItems ? { alignItems: opts.alignItems } : {}),
+        }, ...children)
+      );
+    }
+
+    function pastelTile({ value, unit, label, sub, extra, tone, wmSvg, wmSize, wmRotate, padding }) {
+      return makeTile({
+        grow: 1,
+        shrink: 1,
+        basis: 0,
+        minWidth: 0,
+        radius: 14,
+        background: tone.bg,
+        borderColor: tone.border,
+        rawColor: true,
+        padding: padding || [9, 11],
+        gap: 2,
+        watermarkSvg: wmSvg,
+        watermarkSize: wmSize || 54,
+        watermarkColor: tone.wm,
+        watermarkOpacity: tone.wmOp,
+        watermarkRotate: wmRotate || 0,
+        watermarkRight: -6,
+        watermarkBottom: -8,
+      },
+        h("Row", { alignItems: "end", gap: 3 },
+          h("Text", {
+            fontSize: 19,
+            fontWeight: 700,
+            letterSpacing: -0.4,
+            fontFeatures: "tnum",
+            textColor: tone.value,
+            singleLine: true,
+            rawColor: true,
+          }, value),
+          unit ? h("Text", {
+            fontSize: 11,
+            fontWeight: 600,
+            padding: [0, 0, 2, 0],
+            textColor: tone.sub,
+            singleLine: true,
+            rawColor: true,
+          }, unit) : null
+        ),
+        h("Text", {
+          fontSize: 11.5,
+          fontWeight: 600,
+          textColor: tone.value,
+          singleLine: true,
+          rawColor: true,
+        }, label),
+        h("Text", {
+          fontSize: 10,
+          textColor: tone.sub,
+          singleLine: true,
+          rawColor: true,
+        }, sub),
+        extra ? h("Text", {
+          fontSize: 10,
+          fontFeatures: "tnum",
+          textColor: tone.sub,
+          singleLine: true,
+          rawColor: true,
+        }, extra) : null
+      );
+    }
+
+    function accentTile({ kicker, value, sub, extra, grad, wmSvg, wmRotate, padding }) {
+      return makeTile({
+        grow: 1,
+        shrink: 1,
+        basis: 0,
+        minWidth: 0,
+        radius: 14,
+        gradient: { from: grad.from, to: grad.to, angle: 145, oklab: true },
+        borderColor: grad.border,
+        rawColor: true,
+        padding: padding || [10, 11],
+        gap: 4,
+        watermarkSvg: wmSvg,
+        watermarkSize: 54,
+        watermarkColor: "#FFFFFF",
+        watermarkOpacity: 0.20,
+        watermarkRotate: wmRotate || 0,
+        watermarkRight: -8,
+        watermarkBottom: -10,
+      },
+        h("Text", {
+          fontSize: 11.5,
+          fontWeight: 600,
+          textColor: "rgba(255,255,255,0.88)",
+          singleLine: true,
+          rawColor: true,
+        }, kicker),
+        h("Column", { gap: 1 },
+          h("Text", {
+            fontSize: 18,
+            fontWeight: 700,
+            letterSpacing: -0.3,
+            fontFeatures: "tnum",
+            textColor: "#FFFFFF",
+            singleLine: true,
+            rawColor: true,
+          }, value),
+          h("Text", {
+            fontSize: 10.5,
+            fontWeight: 500,
+            textColor: "rgba(255,255,255,0.84)",
+            singleLine: true,
+            rawColor: true,
+          }, sub),
+          extra ? h("Text", {
+            fontSize: 10,
+            fontFeatures: "tnum",
+            textColor: "rgba(255,255,255,0.74)",
+            singleLine: true,
+            rawColor: true,
+          }, extra) : null
+        )
+      );
+    }
+
+    function heroCard(d, cond, pal) {
+      const ht = pal.hero[cond.theme] || pal.hero.sunny;
+      const today = d.days[0] || { hi: d.temp + 3, lo: d.temp - 5, rain: 0 };
+      const comfort = d.temp >= 28 ? "偏热注意防暑" : (d.temp <= 10 ? "偏凉注意添衣" : "体感舒适宜人");
+
+      return makeTile({
+        fillWidth: true,
+        radius: 16,
+        background: ht.bg,
+        borderColor: ht.border,
+        rawColor: true,
+        padding: [12, 14],
+        gap: 6,
+        watermarkSvg: cond.wm,
+        watermarkSize: 104,
+        watermarkColor: ht.wm,
+        watermarkOpacity: ht.wmOp,
+        watermarkRotate: -8,
+        watermarkRight: -12,
+        watermarkBottom: -18,
+      },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Row", {
+            padding: [2, 8],
+            radius: 999,
+            background: ht.badgeBg,
+            alignItems: "center",
+            gap: 4,
+            rawColor: true,
+          },
+            h("Icon", { svg: cond.icon, size: 12, width: 12, height: 12, textColor: ht.badgeFg, rawColor: true }),
+            h("Text", { fontSize: 11, fontWeight: 650, textColor: ht.badgeFg, singleLine: true, rawColor: true }, cond.label)
+          ),
+          h("Text", {
+            fontSize: 11.5,
+            fontWeight: 500,
+            fontFeatures: "tnum",
+            textColor: pal.muted,
+            singleLine: true,
+            rawColor: true,
+          }, "最高 " + fmtDeg(today.hi) + " · 最低 " + fmtDeg(today.lo)),
+          h("Spacer"),
+          d.isSample ? h("Text", { fontSize: 10, textColor: pal.muted, rawColor: true }, "示例") : null
+        ),
+        h("Row", { fillWidth: true, alignItems: "end", gap: 10 },
+          h("Text", {
+            fontSize: 42,
+            fontWeight: 700,
+            letterSpacing: -1.6,
+            fontFeatures: "tnum",
+            textColor: pal.ink,
+            contentTransition: { numeric: true },
+            singleLine: true,
+            rawColor: true,
+          }, fmtDeg(d.temp)),
+          h("Column", { padding: [0, 0, 4, 0], gap: 2 },
+            h("Text", { fontSize: 12.5, fontWeight: 600, textColor: pal.ink, singleLine: true, rawColor: true }, comfort),
+            h("Text", {
+              fontSize: 11,
+              fontFeatures: "tnum",
+              textColor: pal.muted,
+              singleLine: true,
+              rawColor: true,
+            }, "体感 " + fmtDeg(d.feels) + " · 湿度 " + Math.round(d.humidity) + "%")
+          )
+        )
+      );
+    }
+
+    function forecastCard(d, pal, dark) {
+      const fc = pal.card;
+      const setTab = v => {
+        forecastTab = v;
+        $metrix.storage.set("forecastTab", v);
+        $metrix.invalidate();
+      };
+
+      const header = h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+        h("Text", {
+          fontSize: 11.5,
+          fontWeight: 650,
+          textColor: pal.sectionTitle,
+          singleLine: true,
+          rawColor: true,
+        }, forecastTab === "hourly" ? "逐时段趋势" : "未来 5 日"),
+        h("Spacer"),
+        h("Row", {
+          padding: 2,
+          radius: 999,
+          background: fc.pillBg,
+          gap: 2,
+          rawColor: true,
+        },
+          ["hourly", "daily"].map(tab => {
+            const active = forecastTab === tab;
+            return h("Row", {
+              key: "tab:" + tab,
+              padding: [2, 8],
+              radius: 999,
+              background: active ? fc.activePillBg : "transparent",
+              onClick: () => setTab(tab),
+              rawColor: true,
+            },
+              h("Text", {
+                fontSize: 10.5,
+                fontWeight: active ? 650 : 500,
+                textColor: active ? pal.ink : pal.muted,
+                singleLine: true,
+                rawColor: true,
+              }, tab === "hourly" ? "逐时" : "5日")
+            );
+          })
+        )
+      );
+
+      let body;
+      if (forecastTab === "daily") {
+        const sliceDays = d.days.slice(0, 5);
+        const minT = Math.min(...sliceDays.map(x => x.lo));
+        const maxT = Math.max(...sliceDays.map(x => x.hi));
+        const span = Math.max(maxT - minT, 1);
+        body = h("Column", { fillWidth: true, gap: 4 },
+          sliceDays.map((x, idx) => {
+            const c = conditionFor(x.code, true);
+            const loPct = ((x.lo - minT) / span) * 100;
+            const wPct = Math.max(((x.hi - x.lo) / span) * 100, 8);
+            return h("Row", { key: x.t, fillWidth: true, height: 22, alignItems: "center", gap: 7 },
+              h("Text", { width: 32, fontSize: 11.5, fontWeight: idx === 0 ? 650 : 500, textColor: pal.ink, singleLine: true, rawColor: true }, dayLabel(x.t, idx)),
+              h("Icon", { svg: c.icon, size: 14, width: 14, height: 14, textColor: c.theme === "sunny" ? "#E6A817" : "#3B9BFF", rawColor: true }),
+              h("Text", { width: 26, fontSize: 11, fontFeatures: "tnum", textAlign: "end", textColor: pal.muted, singleLine: true, rawColor: true }, fmtDeg(x.lo)),
+              h("Box", { grow: 1, height: 5, radius: 3, background: fc.trackBg, clip: true, rawColor: true },
+                h("Box", {
+                  absolute: true,
+                  top: 0,
+                  bottom: 0,
+                  leftPercent: loPct,
+                  widthPercent: wPct,
+                  radius: 3,
+                  gradient: { from: "#4CB3FF", to: "#F5B82E", angle: 90, oklab: true },
+                  rawColor: true,
+                })
+              ),
+              h("Text", { width: 26, fontSize: 11.5, fontWeight: 650, fontFeatures: "tnum", textAlign: "end", textColor: pal.ink, singleLine: true, rawColor: true }, fmtDeg(x.hi))
+            );
+          })
+        );
+      } else {
+        const slots = d.hours.filter((_, i) => i % 2 === 0).slice(0, 6);
+        body = h("Column", { fillWidth: true, gap: 4 },
+          h("Row", { fillWidth: true },
+            slots.map((x, idx) => {
+              const c = conditionFor(x.code, x.day);
+              return h("Column", { key: x.t, grow: 1, basis: 0, alignItems: "center", gap: 4 },
+                h("Text", { fontSize: 10.5, fontFeatures: "tnum", textColor: pal.muted, singleLine: true, rawColor: true }, idx === 0 ? "现在" : String(x.t).slice(11, 13) + "时"),
+                h("Icon", { svg: c.icon, size: 16, width: 16, height: 16, textColor: c.theme === "sunny" ? "#E6A817" : "#3B9BFF", rawColor: true }),
+                h("Text", { fontSize: 12, fontWeight: 650, fontFeatures: "tnum", textColor: pal.ink, singleLine: true, rawColor: true }, fmtDeg(x.temp))
+              );
+            })
+          ),
+          h("Chart", {
+            type: "area",
+            height: 26,
+            fillWidth: true,
+            axes: false,
+            grid: false,
+            hover: false,
+            curve: "monotone",
+            strokeWidth: 2,
+            xDomain: [-0.5, slots.length - 0.5],
+            series: [{
+              name: "气温",
+              color: "#3B9BFF",
+              fill: { from: 0.22, to: 0 },
+              points: d.hours.slice(0, 11).map((x, i) => ({ x: i / 2, y: x.temp })),
+            }],
+          })
+        );
+      }
+
+      return h("Column", {
+        fillWidth: true,
+        radius: 14,
+        padding: [10, 12],
+        gap: 8,
+        background: fc.bg,
+        borderWidth: 1,
+        borderColor: fc.border,
+        rawColor: true,
+      }, header, body);
+    }
+
+    // Wide Horizontal Bento Detail Page (1020 x 680)
+    function renderDetailView(d, cond, pal, dark, refresh) {
+      const ht = pal.hero[cond.theme] || pal.hero.sunny;
+      const fc = pal.card;
+      const today = d.days[0] || { hi: d.temp + 3, lo: d.temp - 5, rain: 0, uv: d.uv };
+      const uvInfo = uvLevel(d.uv);
+      const speedUnit = d.imperial ? "mph" : "km/h";
+      const rainProb = Math.round(Number.isFinite(today.rain) ? today.rain : 0);
+      const maxRain24 = d.hours.reduce((mx, x) => Math.max(mx, Number.isFinite(x.rain) ? x.rain : 0), rainProb);
+      const maxUV24 = Math.round(d.hours.reduce((mx, x) => Math.max(mx, Number.isFinite(x.uv) ? x.uv : 0), d.uv) * 10) / 10;
+      const comfort = d.temp >= 28 ? "气温偏高，注意防暑降温" : (d.temp <= 10 ? "气温偏凉，外出建议添衣" : "体感舒适宜人，适宜户外活动");
+
+      const setMetric = v => {
+        detailMetric = v;
+        $metrix.storage.set("detailMetric", v);
+        $metrix.invalidate();
+      };
+
+      const topHeader = h("Row", { fillWidth: true, alignItems: "center", gap: 10 },
+        h("Row", { alignItems: "center", gap: 8 },
+          h("Box", {
+            width: 30,
+            height: 30,
+            radius: 10,
+            background: ht.badgeBg,
+            alignItems: "center",
+            justify: "center",
+            rawColor: true,
+          },
+            h("Icon", { svg: cond.icon, size: 16, width: 16, height: 16, textColor: ht.badgeFg, rawColor: true })
+          ),
+          h("Column", { gap: 1 },
+            h("Row", { alignItems: "center", gap: 8 },
+              h("Text", { fontSize: 17, fontWeight: 700, textColor: pal.ink, singleLine: true, rawColor: true }, d.place.name),
+              h("Text", { fontSize: 12, textColor: pal.muted, singleLine: true, rawColor: true }, [d.place.region, fmtCoords(d.place.lat, d.place.lon)].filter(Boolean).join(" · "))
+            )
+          )
+        ),
+        h("Spacer"),
+        h("Row", {
+          padding: [4, 10],
+          radius: 999,
+          background: fc.bg,
+          borderWidth: 1,
+          borderColor: fc.border,
+          alignItems: "center",
+          gap: 6,
+          rawColor: true,
+        },
+          h("StatusDot", { color: d.isSample ? "warning" : "success", size: 6 }),
+          h("Text", { fontSize: 11, fontWeight: 550, textColor: pal.muted, singleLine: true, rawColor: true }, d.isSample ? "示例模式 · Open-Meteo" : "实时气象 · Open-Meteo")
+        ),
+        $ui.iconButton({
+          icon: "copy",
+          tooltip: "复制完整天气播报",
+          onClick: () => $metrix.copy(d.place.name + " " + cond.label + " " + fmtDeg(d.temp) + "（最高 " + fmtDeg(today.hi) + " / 最低 " + fmtDeg(today.lo) + "，湿度 " + Math.round(d.humidity) + "%，紫外线 " + uvInfo.tag + "）"),
+        }),
+        $ui.iconButton({
+          icon: "external-link",
+          tooltip: "Open-Meteo",
+          onClick: () => $metrix.openURL("https://open-meteo.com/"),
+        }),
+        $ui.iconButton({
+          key: "detail:refresh",
+          icon: "refresh-cw",
+          tooltip: "刷新天气",
+          status: refreshStatus,
+          spin: !!pending,
+          onClick: refresh,
+        })
+      );
+
+      // Row 1: Ultra-wide horizontal hero banner + 2 vivid highlight tiles side-by-side
+      const heroBanner = makeTile({
+        grow: 1.55,
+        shrink: 1,
+        basis: 0,
+        minWidth: 0,
+        radius: 18,
+        background: ht.bg,
+        borderColor: ht.border,
+        rawColor: true,
+        layout: "horizontal",
+        alignItems: "center",
+        padding: [16, 20],
+        gap: 18,
+        watermarkSvg: cond.wm,
+        watermarkSize: 138,
+        watermarkColor: ht.wm,
+        watermarkOpacity: ht.wmOp,
+        watermarkRotate: -10,
+        watermarkRight: -16,
+        watermarkBottom: -24,
+      },
+        h("Column", { gap: 6, shrink: 0 },
+          h("Row", {
+            padding: [3, 9],
+            radius: 999,
+            background: ht.badgeBg,
+            alignItems: "center",
+            gap: 5,
+            rawColor: true,
+          },
+            h("Icon", { svg: cond.icon, size: 13, width: 13, height: 13, textColor: ht.badgeFg, rawColor: true }),
+            h("Text", { fontSize: 11.5, fontWeight: 650, textColor: ht.badgeFg, singleLine: true, rawColor: true }, cond.label)
+          ),
+          h("Text", {
+            fontSize: 54,
+            fontWeight: 700,
+            letterSpacing: -2.2,
+            fontFeatures: "tnum",
+            textColor: pal.ink,
+            contentTransition: { numeric: true },
+            singleLine: true,
+            rawColor: true,
+          }, fmtDeg(d.temp))
+        ),
+        h("Box", { width: 1, height: 74, background: pal.divider, rawColor: true }),
+        h("Column", { grow: 1, shrink: 1, minWidth: 0, gap: 8 },
+          h("Column", { gap: 2 },
+            h("Text", { fontSize: 15, fontWeight: 650, textColor: pal.ink, singleLine: true, rawColor: true }, comfort),
+            h("Text", {
+              fontSize: 12,
+              fontFeatures: "tnum",
+              textColor: pal.muted,
+              singleLine: true,
+              rawColor: true,
+            }, "今日最高 " + fmtDeg(today.hi) + " · 最低 " + fmtDeg(today.lo) + " · 温差 " + Math.round(today.hi - today.lo) + "°")
+          ),
+          h("Row", { fillWidth: true, gap: 8, wrap: true },
+            [
+              { k: "体感", v: fmtDeg(d.feels) },
+              { k: "露点", v: fmtDeg(d.dewPoint) },
+              { k: "气压", v: d.pressure + " hPa" },
+              { k: "能见度", v: d.visibilityKm + " km" },
+            ].map(chip =>
+              h("Row", {
+                key: "chip:" + chip.k,
+                padding: [4, 9],
+                radius: 9,
+                background: ht.chipBg,
+                gap: 4,
+                alignItems: "center",
+                rawColor: true,
+              },
+                h("Text", { fontSize: 10.5, textColor: pal.muted, singleLine: true, rawColor: true }, chip.k),
+                h("Text", { fontSize: 11.5, fontWeight: 650, fontFeatures: "tnum", textColor: pal.ink, singleLine: true, rawColor: true }, chip.v)
+              )
+            )
+          )
+        )
+      );
+
+      const topHighlights = h("Row", { grow: 1, shrink: 1, basis: 0, minWidth: 0, gap: 10, alignItems: "stretch" },
+        accentTile({
+          kicker: "今日降水概率",
+          value: rainProb + "%",
+          sub: rainProb >= 50 ? "出门记得带伞" : (rainProb >= 25 ? "局地偶有小雨" : "晴好无需带伞"),
+          extra: "24h 峰值 " + Math.round(maxRain24) + "%",
+          grad: pal.blueGrad,
+          wmSvg: WATERMARKS.umbrella,
+          wmRotate: -10,
+          padding: [14, 15],
+        }),
+        accentTile({
+          kicker: "日照与昼长",
+          value: daylightSpan(d.sunrise, d.sunset),
+          sub: d.sunrise + " — " + d.sunset,
+          extra: "云量 " + d.cloudCover + "%",
+          grad: pal.greenGrad,
+          wmSvg: WATERMARKS.sunrise,
+          wmRotate: -4,
+          padding: [14, 15],
+        })
+      );
+
+      // Row 2: 4-Column Horizontal Pastel Bento Strip
+      const pastelStrip = h("Row", { fillWidth: true, gap: 10, alignItems: "stretch" },
+        pastelTile({
+          value: fmtDeg(d.feels),
+          unit: "体感",
+          label: "体感温度",
+          sub: feelsHint(d.feels, d.temp) + " · 露点 " + fmtDeg(d.dewPoint),
+          tone: pal.tiles.pink,
+          wmSvg: WATERMARKS.thermo,
+          wmSize: 58,
+          wmRotate: 8,
+          padding: [12, 14],
+        }),
+        pastelTile({
+          value: String(Math.round(d.uv * 10) / 10),
+          unit: uvInfo.tag,
+          label: "紫外线 UV",
+          sub: uvInfo.tip + " · 峰值 " + maxUV24,
+          tone: pal.tiles.cream,
+          wmSvg: WATERMARKS.sunBig,
+          wmSize: 62,
+          wmRotate: -12,
+          padding: [12, 14],
+        }),
+        pastelTile({
+          value: Math.round(d.humidity) + "%",
+          label: "空气湿度",
+          sub: humidityHint(d.humidity) + " · 舒适区间",
+          tone: pal.tiles.mint,
+          wmSvg: WATERMARKS.droplets,
+          wmSize: 58,
+          wmRotate: -8,
+          padding: [12, 14],
+        }),
+        pastelTile({
+          value: String(Math.round(d.wind)),
+          unit: speedUnit,
+          label: windDirLabel(d.windDir),
+          sub: "阵风 " + Math.round(d.windGust) + " " + speedUnit + " · 气压 " + d.pressure,
+          tone: pal.tiles.lavender,
+          wmSvg: WATERMARKS.wind,
+          wmSize: 60,
+          wmRotate: -5,
+          padding: [12, 14],
+        })
+      );
+
+      // Row 3 Left: Wide 24-Hour Interactive Trend Card (temp / rain / uv)
+      const hrs24 = d.hours.slice(0, 24);
+      const step = Math.max(1, Math.floor(hrs24.length / 8));
+      const slotSamples = [];
+      for (let i = 0; i < hrs24.length && slotSamples.length < 8; i += step) {
+        slotSamples.push({ item: hrs24[i], idx: i });
+      }
+      const metricMeta = {
+        temp: { title: "气温", unit: d.imperial ? "°F" : "°C", color: "#3B9BFF", fmt: x => fmtDeg(x.temp), val: x => x.temp },
+        rain: { title: "降水概率", unit: "%", color: "#34A8FA", fmt: x => Math.round(x.rain) + "%", val: x => x.rain },
+        uv:   { title: "紫外线 UV", unit: "", color: "#E6A817", fmt: x => String(Math.round(x.uv * 10) / 10), val: x => x.uv },
+      }[detailMetric] || { title: "气温", unit: "°C", color: "#3B9BFF", fmt: x => fmtDeg(x.temp), val: x => x.temp };
+
+      const trendPanel = h("Column", {
+        grow: 1.55,
+        shrink: 1,
+        basis: 0,
+        minWidth: 0,
+        radius: 16,
+        padding: [14, 16],
+        gap: 12,
+        background: fc.bg,
+        borderWidth: 1,
+        borderColor: fc.border,
+        rawColor: true,
+      },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 8 },
+          h("Text", { fontSize: 13, fontWeight: 650, textColor: pal.ink, singleLine: true, rawColor: true }, "24 小时气象趋势"),
+          h("Text", { fontSize: 11.5, textColor: pal.muted, singleLine: true, rawColor: true }, "当前：" + metricMeta.title),
+          h("Spacer"),
+          h("Row", { padding: 2, radius: 999, background: fc.pillBg, gap: 2, rawColor: true },
+            [
+              { id: "temp", label: "气温" },
+              { id: "rain", label: "降水" },
+              { id: "uv",   label: "紫外线" },
+            ].map(tab => {
+              const active = detailMetric === tab.id;
+              return h("Row", {
+                key: "detail:metric:" + tab.id,
+                padding: [3, 10],
+                radius: 999,
+                background: active ? fc.activePillBg : "transparent",
+                onClick: () => setMetric(tab.id),
+                rawColor: true,
+              },
+                h("Text", {
+                  fontSize: 11,
+                  fontWeight: active ? 650 : 500,
+                  textColor: active ? pal.ink : pal.muted,
+                  singleLine: true,
+                  rawColor: true,
+                }, tab.label)
+              );
+            })
+          )
+        ),
+        h("Row", { fillWidth: true, gap: 4 },
+          slotSamples.map((slot, i) => {
+            const x = slot.item;
+            const c = conditionFor(x.code, x.day);
+            return h("Column", {
+              key: "slot:" + x.t,
+              grow: 1,
+              basis: 0,
+              alignItems: "center",
+              gap: 4,
+              padding: [6, 4],
+              radius: 10,
+              background: i === 0 ? fc.activePillBg : "transparent",
+              rawColor: true,
+            },
+              h("Text", { fontSize: 10.5, fontFeatures: "tnum", textColor: pal.muted, singleLine: true, rawColor: true }, i === 0 ? "现在" : String(x.t).slice(11, 13) + "时"),
+              h("Icon", { svg: c.icon, size: 17, width: 17, height: 17, textColor: c.theme === "sunny" ? "#E6A817" : "#3B9BFF", rawColor: true }),
+              h("Text", { fontSize: 12.5, fontWeight: 650, fontFeatures: "tnum", textColor: pal.ink, singleLine: true, rawColor: true }, metricMeta.fmt(x))
+            );
+          })
+        ),
+        h("Chart", {
+          type: "area",
+          height: 122,
+          fillWidth: true,
+          grid: "horizontal",
+          axes: true,
+          interactive: true,
+          endDot: true,
+          curve: "monotone",
+          strokeWidth: 2.4,
+          labels: hrs24.map((x, idx) => idx === 0 ? "现在" : String(x.t).slice(11, 13) + ":00"),
+          valueSuffix: metricMeta.unit,
+          series: [{
+            id: detailMetric,
+            name: metricMeta.title,
+            color: metricMeta.color,
+            fill: { from: 0.24, to: 0.02 },
+            points: hrs24.map((x, idx) => ({ x: idx, y: metricMeta.val(x), label: String(x.t).slice(11, 16) })),
+          }],
+        })
+      );
+
+      // Row 3 Right: 7-Day Forecast Card + Atmospheric Detail Strip
+      const weekDays = d.days.slice(0, 7);
+      const minW = Math.min(...weekDays.map(x => x.lo));
+      const maxW = Math.max(...weekDays.map(x => x.hi));
+      const spanW = Math.max(maxW - minW, 1);
+
+      const weeklyPanel = h("Column", {
+        grow: 1,
+        shrink: 1,
+        basis: 0,
+        minWidth: 0,
+        radius: 16,
+        padding: [14, 16],
+        gap: 9,
+        background: fc.bg,
+        borderWidth: 1,
+        borderColor: fc.border,
+        rawColor: true,
+      },
+        h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+          h("Text", { fontSize: 13, fontWeight: 650, textColor: pal.ink, singleLine: true, rawColor: true }, "未来 7 日预报"),
+          h("Spacer"),
+          h("Text", { fontSize: 11, fontFeatures: "tnum", textColor: pal.muted, singleLine: true, rawColor: true }, fmtDeg(minW) + " ~ " + fmtDeg(maxW))
+        ),
+        h("Column", { fillWidth: true, gap: 5 },
+          weekDays.map((x, idx) => {
+            const c = conditionFor(x.code, true);
+            const loPct = ((x.lo - minW) / spanW) * 100;
+            const wPct = Math.max(((x.hi - x.lo) / spanW) * 100, 8);
+            const wet = Math.round(x.rain) >= 30;
+            return h("Row", { key: "week:" + x.t, fillWidth: true, height: 24, alignItems: "center", gap: 7 },
+              h("Text", { width: 32, fontSize: 12, fontWeight: idx === 0 ? 650 : 500, textColor: pal.ink, singleLine: true, rawColor: true }, dayLabel(x.t, idx)),
+              h("Icon", { svg: c.icon, size: 15, width: 15, height: 15, textColor: c.theme === "sunny" ? "#E6A817" : "#3B9BFF", rawColor: true }),
+              h("Text", { width: 28, fontSize: 10.5, fontWeight: 600, fontFeatures: "tnum", textColor: wet ? "#3B9BFF" : pal.muted, singleLine: true, rawColor: true }, wet ? Math.round(x.rain) + "%" : ""),
+              h("Text", { width: 26, fontSize: 11.5, fontFeatures: "tnum", textAlign: "end", textColor: pal.muted, singleLine: true, rawColor: true }, fmtDeg(x.lo)),
+              h("Box", { grow: 1, height: 6, radius: 3, background: fc.trackBg, clip: true, rawColor: true },
+                h("Box", {
+                  absolute: true,
+                  top: 0,
+                  bottom: 0,
+                  leftPercent: loPct,
+                  widthPercent: wPct,
+                  radius: 3,
+                  gradient: { from: "#4CB3FF", to: "#F5B82E", angle: 90, oklab: true },
+                  rawColor: true,
+                })
+              ),
+              h("Text", { width: 26, fontSize: 12, fontWeight: 650, fontFeatures: "tnum", textAlign: "end", textColor: pal.ink, singleLine: true, rawColor: true }, fmtDeg(x.hi))
+            );
+          })
+        ),
+        h("Box", { fillWidth: true, height: 1, background: pal.divider, rawColor: true }),
+        h("Row", { fillWidth: true, gap: 6 },
+          [
+            { k: "气压", v: d.pressure + " hPa" },
+            { k: "能见度", v: d.visibilityKm + " km" },
+            { k: "云量", v: d.cloudCover + "%" },
+            { k: "露点", v: fmtDeg(d.dewPoint) },
+          ].map(m =>
+            h("Column", { key: "atm:" + m.k, grow: 1, basis: 0, alignItems: "center", gap: 1 },
+              h("Text", { fontSize: 10, textColor: pal.muted, singleLine: true, rawColor: true }, m.k),
+              h("Text", { fontSize: 11.5, fontWeight: 650, fontFeatures: "tnum", textColor: pal.ink, singleLine: true, rawColor: true }, m.v)
+            )
+          )
+        )
+      );
+
+      return h("Scroll", {
+        layout: "full",
+        preferredWidth: 1020,
+        preferredHeight: 672,
+        fill: true,
+        shortcuts: { "CmdOrCtrl+R": refresh },
+      },
+        h("Column", { fillWidth: true, padding: [18, 22, 22, 22], gap: 12 },
+          topHeader,
+          lastError && !d.isSample ? $ui.staleError(lastError) : null,
+          h("Row", { fillWidth: true, gap: 12, alignItems: "stretch" }, heroBanner, topHighlights),
+          pastelStrip,
+          h("Row", { fillWidth: true, gap: 12, alignItems: "stretch" }, trendPanel, weeklyPanel)
+        )
+      );
+    }
+
+    export default {
+      async scheduled(env) {
+        await triggerLoad(env, false);
+      },
+      render(env) {
+        const dark = env && env.theme === "dark";
+        const pal = palette(dark);
+        const d = state || SAMPLE_STATE;
+        const cond = conditionFor(d.code, d.day);
+        const today = d.days[0] || { rain: 0, uv: d.uv };
+        const uvInfo = uvLevel(d.uv);
+        const speedUnit = d.imperial ? "mph" : "km/h";
+        const rainProb = Math.round(Number.isFinite(today.rain) ? today.rain : 0);
+        const refresh = () => { void triggerLoad(env, true); };
+        const openDetail = () => {
+          if (typeof $metrix !== "undefined" && $metrix && typeof $metrix.openDetail === "function") {
+            $metrix.openDetail();
+          }
+        };
+
+        return {
+          tray: {
+            title: fmtDeg(d.temp),
+            icon: cond.tray,
+            iconTemplate: true,
+            tooltip: d.place.name + " · " + cond.label + " " + fmtDeg(d.temp),
+            menu: [
+              { label: "打开宽屏详情", onClick: openDetail },
+              { label: "刷新天气", onClick: refresh },
+              { label: "复制播报", onClick: () => $metrix.copy(d.place.name + " " + cond.label + " " + fmtDeg(d.temp) + "（体感 " + fmtDeg(d.feels) + "）") },
+            ],
+          },
+          panel: h("Column", {
+            preferredWidth: PANEL_W,
+            dynamicHeight: true,
+            maxHeight: 660,
+            padding: [10, 14, 14, 14],
+            gap: 8,
+            safeArea: true,
+            shortcuts: { "CmdOrCtrl+R": refresh },
+          },
+            $ui.topBar({
+              icon: "map-pin",
+              title: d.place.name,
+              subtitle: d.place.region || "Open-Meteo",
+              loading: !!pending,
+              refreshStatus,
+              actions: [
+                $ui.iconButton({
+                  svg: LINE_ICONS.expand,
+                  tooltip: "展开宽屏详情",
+                  onClick: openDetail,
+                }),
+              ],
+              onRefresh: refresh,
+            }),
+            lastError && !d.isSample ? $ui.staleError(lastError) : null,
+
+            // 1. 顶部暖色大圆角主卡片（含右下角气候水印）
+            heroCard(d, cond, pal),
+
+            // 2. 2×2 局部浅色色块圆角网格（粉 / 奶黄 / 薄荷绿 / 淡紫 + 底层水印图标）
+            h("Column", { fillWidth: true, gap: 8 },
+              h("Row", { fillWidth: true, gap: 8, alignItems: "stretch" },
+                pastelTile({
+                  value: fmtDeg(d.feels),
+                  label: "体感温度",
+                  sub: feelsHint(d.feels, d.temp),
+                  tone: pal.tiles.pink,
+                  wmSvg: WATERMARKS.thermo,
+                  wmRotate: 8,
+                }),
+                pastelTile({
+                  value: String(Math.round(d.uv * 10) / 10),
+                  unit: uvInfo.tag,
+                  label: "紫外线 UV",
+                  sub: uvInfo.tip,
+                  tone: pal.tiles.cream,
+                  wmSvg: WATERMARKS.sunBig,
+                  wmSize: 58,
+                  wmRotate: -10,
+                })
+              ),
+              h("Row", { fillWidth: true, gap: 8, alignItems: "stretch" },
+                pastelTile({
+                  value: Math.round(d.humidity) + "%",
+                  label: "空气湿度",
+                  sub: humidityHint(d.humidity),
+                  tone: pal.tiles.mint,
+                  wmSvg: WATERMARKS.droplets,
+                  wmRotate: -6,
+                }),
+                pastelTile({
+                  value: String(Math.round(d.wind)),
+                  unit: speedUnit,
+                  label: windDirLabel(d.windDir),
+                  sub: d.wind < 15 ? "轻风拂面" : "风力偏大",
+                  tone: pal.tiles.lavender,
+                  wmSvg: WATERMARKS.wind,
+                  wmSize: 56,
+                  wmRotate: -4,
+                })
+              )
+            ),
+
+            // 3. 双列彩色渐变亮点卡（晴空蓝 / 草木绿 + 底层白色半透明水印）
+            h("Row", { fillWidth: true, gap: 8, alignItems: "stretch" },
+              accentTile({
+                kicker: "今日降水",
+                value: rainProb + "%",
+                sub: rainProb >= 50 ? "出门记得带伞" : (rainProb >= 25 ? "局地偶有小雨" : "晴好无需带伞"),
+                grad: pal.blueGrad,
+                wmSvg: WATERMARKS.umbrella,
+                wmRotate: -10,
+              }),
+              accentTile({
+                kicker: "日照时长",
+                value: daylightSpan(d.sunrise, d.sunset),
+                sub: d.sunrise + " — " + d.sunset,
+                grad: pal.greenGrad,
+                wmSvg: WATERMARKS.sunrise,
+                wmRotate: -4,
+              })
+            ),
+
+            // 4. 底部柔和浅色圆角预报卡（支持逐时 / 5日切换）
+            forecastCard(d, pal, dark)
+          ),
+          detail: renderDetailView(d, cond, pal, dark, refresh),
+        };
+      },
+    };
+  ]]></script>
+</bar>

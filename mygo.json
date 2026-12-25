@@ -6,7 +6,7 @@
   "urlSchemes": [
     "scriptboard"
   ],
-  "version": "0.3.5",
+  "version": "0.3.6",
   "out": "build",
   "updates": {
     "publicKey": "7O6VOAAnVCzwDLYnNadP8n2s/vWLjnPjnzXiMX+ubxM=",
