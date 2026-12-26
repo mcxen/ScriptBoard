@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.8
+
+- **Lucide icon fallback fix**: Added `lucideByName` lookup in [`src/icons.go`](src/icons.go) and missing local Lucide SVGs (`wifi`, `terminal`, `database`, `search`, `chevron-up`, `chevron-left`, `chevron-down`, `shield-alert`, `circle-alert`, `check`) in [`src/lucide_icons.go`](src/lucide_icons.go) so icons no longer silently fall back to `chart-line`.
+- **Credential modal & UI restraint**: Refactored the add/edit credential form into a centered modal with progressive disclosure (`高级选项`), tooltip help, pinned footer buttons when expanded, and fixed `chevron-down` icon.
+- **UI polish**: Lowered per-card `立即执行` buttons on `/commands` to secondary style (keeping one solid primary button per view), updated `/feeds` empty-state button reference, standardized straight-line charts with square markers and isolated points, and removed selection font-weight shifts.
+
 ## 0.3.7
 
 ### 简体中文

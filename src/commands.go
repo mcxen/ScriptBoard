@@ -425,7 +425,7 @@ func (a *app) cmdCard(sp cmdrun.Spec, compact bool) {
 			if running {
 				runLbl = tr("执行中…")
 			}
-			primaryBtn(runLbl).OnClick(func() {
+			btn(runLbl).OnClick(func() {
 				if !running {
 					params := a.collectCardRunParams(sp)
 					a.runCommandInBackground(sp, params, "manual")

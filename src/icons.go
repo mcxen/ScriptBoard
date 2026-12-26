@@ -55,6 +55,10 @@ func icon(name string) *ui.SVG {
 			iconCache[name] = s
 			return s
 		}
+		if s := lucideByName(name); s != nil {
+			iconCache[name] = s
+			return s
+		}
 	}
 	if name == defaultIcon {
 		panic("missing default icon")
@@ -73,6 +77,10 @@ func hasIcon(name string) bool {
 		return false
 	}
 	if s := loadIcon(name); s != nil {
+		iconCache[name] = s
+		return true
+	}
+	if s := lucideByName(name); s != nil {
 		iconCache[name] = s
 		return true
 	}

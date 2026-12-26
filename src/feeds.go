@@ -444,7 +444,7 @@ func (a *app) feedsPage(compact bool) {
 		srcs := a.store.Feeds()
 		if len(srcs) == 0 {
 			card().Children(func() {
-				empty("activity", tr("还没有数据源"), tr("点下面的「添加数据源」，粘贴一条 curl 命令。"))
+				empty("activity", tr("还没有数据源"), tr("点击右上角「+ 添加数据源」，粘贴一条 curl 命令。"))
 			})
 		}
 		for _, src := range srcs {
