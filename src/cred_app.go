@@ -1959,12 +1959,12 @@ func (a *app) credEditFormCard(compact bool) {
 	}
 
 	paperModal(&f.open, closeForm, modalW, maxH, title, compact, func(_ ui.Element) {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(18, padSide), s.Gap(14)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0), s.Padding(18, padSide), s.Gap(14)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(title).Style(s.FontSize(fsHeading), s.FontWeight(650), s.TextColor(p.text), s.Grow(1))
 				ghostIconBtn(icon("x"), tr("关闭"), false).OnClick(closeForm)
 			})
-			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 					tipField(tr("名称"), "", func() {
 						textInput(&f.name, tr("例如 GitHub")).Style(s.Width(s.Fill))
@@ -2007,9 +2007,9 @@ func (a *app) credEditFormCard(compact bool) {
 					}
 
 					advLabel := tr("高级选项")
-					advIcon := "chevron-right"
+					advIcon := icon("chevron-right")
 					if f.advancedOpen {
-						advIcon = "chevron-down"
+						advIcon = lucideChevronDown()
 					}
 					ui.ButtonBase().Style(
 						s.Height(28), s.Padding(0, 6), s.Radius(radControl), s.Gap(6),
@@ -2018,8 +2018,8 @@ func (a *app) credEditFormCard(compact bool) {
 						f.advancedOpen = !f.advancedOpen
 						a.bump()
 					}).Children(func() {
-						if ic := icon(advIcon); ic != nil {
-							ui.Icon(ic).Style(s.FontSize(13), s.TextColor(p.muted))
+						if advIcon != nil {
+							ui.Icon(advIcon).Style(s.FontSize(13), s.TextColor(p.muted))
 						}
 						ui.Text(advLabel).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
 					})
@@ -2089,7 +2089,7 @@ func (a *app) credEditFormCard(compact bool) {
 				})
 			})
 
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Justify(s.End), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
 				btn(tr("取消")).OnClick(closeForm)
 				primaryBtn(submitLabel).OnClick(func() {
 					a.saveCredForm()
