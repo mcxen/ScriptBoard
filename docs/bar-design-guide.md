@@ -152,6 +152,7 @@ panel: h("Column", {
 ```
 
 - 内容不足 120 时保留最小高度，超过 480 时在面板内滚动。上下限可单独设置，窗口还受屏幕可用空间限制。下限大于上限时按下限处理。
+- 主轴对齐同时支持 `justify` 与 `justifyContent`（非空 `justify` 优先），取值兼容 `flex-start/start`、`center`、`flex-end/end`、`space-between/spaceBetween`、`space-around/spaceAround`、`space-evenly/spaceEvenly`，大小写与连字符不敏感；`Column`/`Row`/`Box`/`Card`/`Scroll` 内层列均生效。
 - 未指定数值 `preferredHeight` 时，任一正数上下限或 `preferredHeight: "auto"` 都会启用动态高度。显式启用动态高度后，512 DIP 的默认上限不再生效，可用 `maxHeight` 指定上限。搭配 `dynamicHeight: true` 时，数值 `preferredHeight` 只用于初始尺寸。`stableSize: true` 优先保持固定高度。
 - `$ui.navStack` 的选项和页面描述对象都接受这三个属性。同名选项以 `navStack` 的设置为准。子节点上的 `minHeight` 和 `maxHeight` 只影响该节点。
 - `bar_check`、`bar_run` 和 `bar_preview` 返回 `panelSize`。用 `bar_preview` 的 `measuredHeight` 查看实际预览高度，不含外侧留白。
@@ -311,7 +312,7 @@ h("ListRow", {icon: "kubai:color:download", title: "下载", onClick: download})
 
 普通联网组件无需显示 Cookie 管理。需要手工管理会话的 `.bar` 可在 `<permissions>` 中声明 `<cookies domain="example.com"/>`，普通脚本可在 `meta()` 中声明 `cookieSession: true`。使用 `$metrix.cookies`、配置 Cookie 凭据或已有有效 Cookie 时也会显示管理入口。
 
-从 `bar_template_get({"id":"focus-plan"})` 取得完整示例。把用户输入保存在模块状态里，在 `onChange` 中更新它。需要跨次启动保留的值可以在提交时写入 `$metrix.storage`。每个交互控件都应有唯一的 `key`。
+从 `bar_template_get({"id":"focus-plan"})` 取得完整示例。把用户输入保存在模块状态里，在 `onChange` 中更新它。需要跨次启动保留的值可以在提交时写入 `$metrix.storage`（`getJSON(key, fallback)` / `setJSON(key, value)` 可直接存取对象）；自定义异步请求可用 `$metrix.resource(key, { fetch, ttl, storageKey, minInterval })` 获得 SWR 缓存、并发去重、按 key 隔离与失败保留旧数据，或用 `$metrix.fetchJSON(url, init)` 发起带状态码错误的 JSON 请求。每个交互控件都应有唯一的 `key`。多语言文案用 `$metrix.t("中文", "English")`，它随 `$metrix.lang`（即 `SetLang`）实时切换。
 
 | 控件 | 参数和事件 |
 | --- | --- |

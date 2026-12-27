@@ -99,7 +99,7 @@ ScriptBoard's flagship visual aesthetic combines **Paper & Ink restraint** with 
 
 Declare §<permissions><network origin="https://api.example.com"/></permissions>§ and §<sources><source name="main" url="{{inputs.baseUrl}}/api/data" method="GET" timeout="15s" cache="5m" stale-if-error="true" refresh="1m" retries="1" network="auto"/></sources>§. Declare §baseUrl§ in §<inputs>§. Optional §credential§ references a matching §<credential id="...">§. See §bar_detail_schema§ → §manifest.sources§ for limits. Validate with §bar_check§ or §bar_detail_validate§, test with §bar_run§ and §mockFetch§.
 
-Read §const s = $metrix.sources.main§ in render: §s.data§, §s.loading§, §s.refreshing§, §s.error§ (null or {kind,message,status}), §s.fetchedAt§ (epoch ms), §s.cached§, §s.stale§. Use §$metrix.sourceStatus(s,{lang:env.lang})§ for status and actions. §s.refresh({force:true})§ returns a shared Promise; §s.login()§ is available with a credential. The host starts and schedules these requests; do not fetch from render. Optional synchronous §transformSource(name,data)§ on the default export validates and transforms fresh and restored JSON; throw to reject a business error without replacing the cache. §$metrix.format§ provides §percent(ratio,digits)§, §quota(used,total,unit)§, §money(amount,currency,digits)§, §resetTime(epochMs,nowMs)§, §updatedAt(epochMs)§. See §docs/remote-sources.md§.
+Read §const s = $metrix.sources.main§ in render: §s.data§, §s.loading§, §s.refreshing§, §s.error§ (null or {kind,message,status}), §s.fetchedAt§ (epoch ms), §s.cached§, §s.stale§. Use §$metrix.sourceStatus(s,{lang:env.lang})§ for status and actions. §s.refresh({force:true})§ returns a shared Promise; §s.login()§ is available with a credential. The host starts and schedules these requests; do not fetch from render. Optional synchronous §transformSource(name,data)§ on the default export validates and transforms fresh and restored JSON; throw to reject a business error without replacing the cache. §$metrix.format§ provides §percent(ratio,digits)§, §quota(used,total,unit)§, §money(amount,currency,digits)§, §resetTime(epochMs,nowMs)§, §updatedAt(epochMs)§ plus §number(v,decimalsOrOpts)§, §compact(v,{lang,decimals})§ (§万/亿§ or §K/M/B/T§), §bytes(v,{base,decimals})§, §time(ts,opts)§, §dateTime(ts,opts)§, §relative(ts,{now,lang})§, §duration(ms,{lang})§ and §pad2(n)§. Timestamps accept seconds or milliseconds (§|v|<1e12§ means seconds); date/time formatters use a fixed UTC offset (§$metrix.tzOffset()§ returns seconds east of UTC, UTC+8=28800; opts.offset also accepts minutes, UTC+8=480) and never depend on sandbox Intl timezone data. See §docs/remote-sources.md§.
 
 ## 3. Script Lifecycle & §env§
 
@@ -109,7 +109,7 @@ Export default object:
 - The optional §detail§ becomes the full-window page opened by §$metrix.openDetail()§ (with optional §detailChrome§ mounting top bar tabs/actions and a bottom floating capsule dock). Without it the page shows §panel§, or §card§ for a card-only widget.
 - §env§ fields:
   - §env.inputs§: typed map of resolved §<inputs>§ (§number§ parsed to number, §boolean§ to bool, others string).
-  - §env.lang§: §"zh"§ or §"en"§.
+  - §env.lang§: §"zh"§ or §"en"§. The live §$metrix.lang§ getter follows §SetLang§ and §$metrix.t(zh,en)§ localizes strings (Chinese when lang starts with §zh§; otherwise English, falling back to Chinese when §en§ is empty). §sourceStatus§ labels switch automatically.
   - §env.theme§: §"dark"§ or §"light"§.
   - §env.vibrancy§: boolean indicating whether desktop translucent material is active.
   - §env.platform§: §"darwin"§, §"windows"§, or §"linux"§.
@@ -276,7 +276,7 @@ Always prefer semantic tokens over hardcoded §#000000§ / §#FFFFFF§:
 
 ### Rich Styling Props
 - **Typography (§Text§)**: §fontSize§, §fontWeight§, §letterSpacing§, §font: "mono" | "sans"§, §fontFeatures: "tnum"§ (use §tnum§ for all numbers/timers/percentages!), §contentTransition: { numeric: true, down?: bool, morph?: bool }§, §textColor§, §textAlign§, §textShadow: { x, y, blur, color }§, §padding§, §singleLine§, §wrap§, §opacity§.
-- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ + §stableSize§ (fixed menu footprint; overflow scrolls), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§ (scalar or §[tl,tr,br,bl]§), §wrap§, §clip§, §opacity§, §rotate§ (degrees), §scale§, §absolute§ + §top/right/bottom/left§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§.
+- **Containers (§Column§, §Row§, §Box§, §Scroll§)**: §preferredWidth§ (typically 300), §preferredHeight§ + §stableSize§ (fixed menu footprint; overflow scrolls), §padding§ (§n§, §[v,h]§, §[t,r,b,l]§), §safeArea: true§ (adds OS notch/bar insets), §gap§, §radius§ (scalar or §[tl,tr,br,bl]§), §wrap§, §clip§, §opacity§, §rotate§ (degrees), §scale§, §absolute§ + §top/right/bottom/left§, §borderWidth§ (scalar or §[t,r,b,l]§), §borderColor§, §borderStyle: "solid" | "dashed"§, §shadow: "sm" | "md" | { x, y, blur, spread, color }§, §gradient: { from, to, angle, stops, oklab }§, §hover§, §pressed§, §shortcuts: { "CmdOrCtrl+R": fn }§. Main-axis alignment accepts both §justify§ and React-style §justifyContent§ (§justify§ wins when non-empty); values §flex-start/start§, §center§, §flex-end/end§, §space-between/spaceBetween§, §space-around/spaceAround§ and §space-evenly/spaceEvenly§ are normalized (hyphen/camel case and case insensitive).
 
 ---
 
@@ -375,9 +375,35 @@ Keep values in module state and update them in callbacks. Use unique §key§ pro
 - **§$metrix§**:
   - Declare §<permissions><notifications/></permissions>§. In an action or scheduled callback use §await $metrix.notify({title:"Ready",body:"Build complete",id:"build",silent:true})§ with try/catch. Only title is required. Optional subtitle. Limits for id/title/subtitle/body are 64/120/160/1024 characters. The same id replaces a prior notification within the component. Users authorize under the component's Source section and the OS may ask separately. Desktop limit is one per component every 3 seconds. §bar_run§ and §bar_preview§ only return recorded §notifications§. §component_notify({id,title,body,subtitle,notificationID,silent})§ requests real delivery for an authorized saved component.
   - §$metrix.invalidate()§, §$metrix.openURL(url)§, §$metrix.openDetail()§, §$metrix.copy(text)§, §$metrix.log(...args)§
-  - §$metrix.storage§: §get(k)§, §set(k, v)§, §delete(k)§, §clear()§, §keys()§
+  - §$metrix.lang§ (live getter, §"zh"§/§"en"§) and §$metrix.t(zh, en)§: language-aware text; §SetLang§ updates both and §sourceStatus§ automatically. §$metrix.tzOffset()§ returns host offset in **seconds** east of UTC (UTC+8=28800).
+  - §$metrix.storage§: §get(k)§, §set(k, v)§, §delete(k)§, §clear()§, §keys()§, plus §getJSON(k, fallback)§ (missing or corrupt JSON returns §fallback§) and §setJSON(k, value)§ (§JSON.stringify§ then persist; §undefined§ removes the key, §null§ is stored).
+  - §await $metrix.fetchJSON(url, init?)§: §fetch§ + JSON parsing; non-2xx throws an §Error§ with numeric §.status§, invalid JSON throws a readable error.
+  - §$metrix.resource(key, { fetch, ttl, storageKey, minInterval })§: per-key SWR controller. Same §key§ returns the same instance; different keys are isolated. State is readable as §r.key§, §r.data§, §r.error§ (§{message,status}§ or null), §r.loading§, §r.updatedAt§ and a §r.state§ snapshot. §await r.load()§ serves fresh cache within §ttl§ otherwise revalidates; §r.refresh(force?)§ de-duplicates concurrent in-flight requests, honors §minInterval§ for non-forced calls, persists §{data,updatedAt}§ under §storageKey + ":" + key§ (default §sb_resource_v1§), restores it on creation, keeps old §data§ and records §error§ on failure, and resolves the controller (it never rejects). §r.clear()§ resets state and persisted cache. Detached refreshes are tracked by the host so §bar_run§/§bar_preview§ §steps§ wait for them before snapshot.
   - §$metrix.cookies§ (permission-checked): §get(url)§, §header(url)§, §set(url, name, value, opts?)§, §delete(url, name)§, §clear(url?)§
   - §$metrix.command§ (requires §<command id="..."/>§ permission): §async run(id, params?)§ -> §Record§ (§{id, commandId, t, trigger, params, ok, exitCode, durationMs, stdout, stderr, json, extracted, error}§), §latest(id)§, §history(id, limit?)§, §style(id)§ -> custom §DisplayStyle§, §resolve(id, record?)§ -> §ResolvedCommand§ (resolves §format§ templates, §valueMap§, §fallback§, §thresholds§ & dot animations configurable via §cmd_style_set§ / §cmd_save§)
+
+§§§js
+// Language + formatting
+const title = $metrix.t("服务器", "Server");
+const n = $metrix.format.number(1234567.5, 1);      // "1,234,567.5"
+const ago = $metrix.format.relative(ts, { now: Date.now() });
+const when = $metrix.format.dateTime(ts);            // fixed UTC+offset math
+
+// JSON storage
+$metrix.storage.setJSON("prefs", { theme: "dark" });
+const prefs = $metrix.storage.getJSON("prefs", { theme: "light" });
+
+// SWR resource (persisted, de-duplicated, isolated per key)
+const posts = $metrix.resource("posts", {
+  ttl: 60_000,
+  storageKey: "sb_resource_v1",
+  minInterval: 2_000,
+  fetch: async () => $metrix.fetchJSON("https://api.example.com/posts"),
+});
+// in render: posts.loading ? skeleton : posts.error ? errorBox : posts.data
+posts.load();          // safe to call from scheduled() or an action
+// await posts.refresh(true);  // manual retry; resolves controller, no reject
+§§§
 
 ---
 

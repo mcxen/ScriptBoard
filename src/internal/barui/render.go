@@ -22,31 +22,31 @@ import (
 // Theme carries resolved semantic palette tokens for rendering a .bar virtual
 // DOM tree in Dark or Light mode, with or without desktop window vibrancy.
 type Theme struct {
-	Dark            bool
-	Vibrancy        bool
-	Surface         mygostyle.Color
-	SurfaceCard     mygostyle.Color
-	SurfaceElevated mygostyle.Color
-	SurfaceSubtle   mygostyle.Color
-	SurfaceHover    mygostyle.Color
-	SurfacePressed  mygostyle.Color
-	Text            mygostyle.Color
-	TextMuted       mygostyle.Color
-	TextFaint       mygostyle.Color
-	Accent          mygostyle.Color
-	AccentSurface   mygostyle.Color
-	Success         mygostyle.Color
-	SuccessSurface  mygostyle.Color
-	Warning         mygostyle.Color
-	WarningSurface  mygostyle.Color
-	Danger          mygostyle.Color
-	DangerSurface   mygostyle.Color
-	Purple          mygostyle.Color
-	PurpleSurface   mygostyle.Color
-	Cyan            mygostyle.Color
-	CyanSurface     mygostyle.Color
-	Border          mygostyle.Color
-	BorderStrong    mygostyle.Color
+	Dark                 bool
+	Vibrancy             bool
+	Surface              mygostyle.Color
+	SurfaceCard          mygostyle.Color
+	SurfaceElevated      mygostyle.Color
+	SurfaceSubtle        mygostyle.Color
+	SurfaceHover         mygostyle.Color
+	SurfacePressed       mygostyle.Color
+	Text                 mygostyle.Color
+	TextMuted            mygostyle.Color
+	TextFaint            mygostyle.Color
+	Accent               mygostyle.Color
+	AccentSurface        mygostyle.Color
+	Success              mygostyle.Color
+	SuccessSurface       mygostyle.Color
+	Warning              mygostyle.Color
+	WarningSurface       mygostyle.Color
+	Danger               mygostyle.Color
+	DangerSurface        mygostyle.Color
+	Purple               mygostyle.Color
+	PurpleSurface        mygostyle.Color
+	Cyan                 mygostyle.Color
+	CyanSurface          mygostyle.Color
+	Border               mygostyle.Color
+	BorderStrong         mygostyle.Color
 	PastelPink           mygostyle.Color
 	PastelPinkBorder     mygostyle.Color
 	PastelPinkInk        mygostyle.Color
@@ -988,10 +988,14 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		})
 		res = el.Children(func() {
 			// The translated column now lays out the scroll view's children.
-			content, _ := applyBoxProps(ui.Column(), map[string]any{
+			innerProps := map[string]any{
 				"gap": props["gap"], "alignItems": props["alignItems"],
-				"justify": props["justify"], "wrap": props["wrap"],
-			}, th, childState, false)
+				"wrap": props["wrap"],
+			}
+			if jv, ok := justifyProp(props); ok {
+				innerProps["justify"] = jv
+			}
+			content, _ := applyBoxProps(ui.Column(), innerProps, th, childState, false)
 			content.Style(
 				mygostyle.Width(mygostyle.Fill),
 				mygostyle.MinWidth(0),
@@ -2276,8 +2280,8 @@ func applyBoxProps(el ui.Element, props map[string]any, th Theme, st renderState
 			attrs = append(attrs, mygostyle.Align(a))
 		}
 	}
-	if j, ok := PropString(props, "justify"); ok {
-		if a, ok := parseAlign(j); ok {
+	if j, ok := justifyProp(props); ok {
+		if a, ok := parseJustify(j); ok {
 			attrs = append(attrs, mygostyle.Justify(a))
 		}
 	}
@@ -2581,21 +2585,56 @@ func applySizeProps(el ui.Element, props map[string]any) ui.Element {
 	return el
 }
 
-func parseAlign(s string) (mygostyle.Alignment, bool) {
-	switch s {
-	case "start", "flex-start":
+// justifyProp resolves the main-axis alignment prop. Components historically
+// used `justify`, while React-style JSX/design docs use `justifyContent`;
+// `justify` wins when present and non-blank, otherwise `justifyContent`.
+func justifyProp(props map[string]any) (string, bool) {
+	if props == nil {
+		return "", false
+	}
+	if v, ok := PropString(props, "justify"); ok && strings.TrimSpace(v) != "" {
+		return v, true
+	}
+	if v, ok := PropString(props, "justifyContent"); ok && strings.TrimSpace(v) != "" {
+		return v, true
+	}
+	return "", false
+}
+
+// parseJustify maps CSS/flex and camelCase aliases to mygo alignment enums.
+// mygo/style exposes SpaceBetween, SpaceAround and SpaceEvenly; the latter two
+// are mapped directly (no nearest-value fallback needed on the pinned
+// version). Matching is case-insensitive and ignores hyphens, so
+// "space-between", "spaceBetween" and "spacebetween" all work.
+func parseJustify(s string) (mygostyle.Alignment, bool) {
+	switch normalizeAlignToken(s) {
+	case "start", "flexstart":
 		return mygostyle.Start, true
 	case "center":
 		return mygostyle.Center, true
-	case "end", "flex-end":
+	case "end", "flexend":
 		return mygostyle.End, true
 	case "stretch":
 		return mygostyle.Stretch, true
-	case "spaceBetween", "space-between":
+	case "spacebetween":
 		return mygostyle.SpaceBetween, true
+	case "spacearound":
+		return mygostyle.SpaceAround, true
+	case "spaceevenly":
+		return mygostyle.SpaceEvenly, true
 	default:
 		return 0, false
 	}
+}
+
+// parseAlign parses cross-axis alignment (alignItems). It shares the token
+// normalization and accepts the same aliases as parseJustify.
+func parseAlign(s string) (mygostyle.Alignment, bool) {
+	return parseJustify(s)
+}
+
+func normalizeAlignToken(s string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), "-", "")
 }
 
 func parseShortcutSpec(s string) (ui.Modifiers, ui.Key, bool) {

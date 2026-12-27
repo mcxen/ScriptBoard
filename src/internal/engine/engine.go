@@ -22,6 +22,7 @@ import (
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/controlmodel"
 	"scriptboard/src/internal/cred"
+	"scriptboard/src/internal/jshost"
 	"scriptboard/src/internal/notify"
 )
 
@@ -1069,6 +1070,15 @@ func (s *Script) invoke(ctx context.Context, fn, arg string, target any) ([]stri
 		rt.Interrupt(context.Cause(ctx))
 	})
 	defer stop()
+
+	// Augment object arguments (meta({lang}) and render(ctx)) with ctx.t and
+	// ctx.format. String/null arguments are left untouched. The decorator
+	// program is compiled once process-wide; only its execution is per runtime.
+	if argv.IsObject() {
+		if _, derr := jshost.Decorate(rt, argv); derr != nil {
+			return logs, derr
+		}
+	}
 
 	res, err := rt.Call(hook, argv)
 	if err != nil {

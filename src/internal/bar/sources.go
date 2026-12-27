@@ -16,6 +16,7 @@ import (
 	"github.com/MoeForge/moejs/engine"
 
 	"scriptboard/src/internal/cache"
+	"scriptboard/src/internal/jshost"
 )
 
 //go:embed source_helpers.js
@@ -25,7 +26,10 @@ var sourceHelpers string
 var sourceController string
 
 var sourceScript = sync.OnceValues(func() (*moejs.Script, error) {
-	return moejs.CompileScript("bar-sources.js", sourceHelpers+"\n;"+sourceController)
+	// jshost.CoreSource defines globalThis.__SB (formatting/i18n core) shared
+	// with the engine sandbox; source_helpers.js builds $metrix.format on it.
+	return moejs.CompileScript("bar-sources.js",
+		jshost.CoreSource+"\n;\n"+sourceHelpers+"\n;\n"+sourceController)
 })
 
 // SetSourceTimersPaused follows the same placement policy as host refreshes.

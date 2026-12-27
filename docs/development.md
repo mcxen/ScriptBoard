@@ -51,6 +51,7 @@
 
 - 界面文本默认在源码中写中文，`tr("…")` 按语言查找 `src/i18n_en.go`、`src/i18n_ja.go` 或 `src/i18n_ru.go`。内部错误消息由 `src/i18n_msg.go` 的 `trMsg` 翻译。
 - 普通脚本通过 `meta({ lang })` 的 `lang` 和 `render(ctx)` 的 `ctx.lang` 读取语言代码。语言代码包括 `zh`、`en`、`ja` 和 `ru`。
+- 宿主会给 `meta(a)` 与 `render(ctx)` 的对象参数注入 `ctx.t(zh, en)`（`lang` 以 `zh` 开头返回中文，否则返回英文，`en` 为空回退中文）和 `ctx.format`（`number`/`compact`/`percent`/`money`/`bytes`/`time`/`dateTime`/`relative`/`duration`/`pad2`，纯数学固定时区，不依赖沙箱 `Intl`）。`ctx.tzOffset` 沿用宿主约定，单位为**秒**（UTC+8 = 28800）；格式化函数的 `opts.offset` 也接受分钟（UTC+8 = 480），缺省取运行时本地偏移并回退 480。组件自带的 `ctx.t` 函数或 `ctx.format` 对象会被保留，缺失的格式化键才会补齐。字符串/null 参数不会被装饰。
 
 ---
 

@@ -43,20 +43,20 @@ type CommandBridge interface {
 
 // Options configures a running .bar Instance.
 type Options struct {
-	Client      *http.Client
-	Inputs      map[string]string
-	Lang        string
-	Theme       string
-	Vibrancy    bool
-	Offline     bool
-	DataDir     string
-	SourceCache *cache.Store
-	TaskDir     string
-	MockTask    json.RawMessage
-	Cookies     *CookieJar
-	Storage     *KVStore
-	Commands    CommandBridge
-	Credentials *cred.Manager
+	Client         *http.Client
+	Inputs         map[string]string
+	Lang           string
+	Theme          string
+	Vibrancy       bool
+	Offline        bool
+	DataDir        string
+	SourceCache    *cache.Store
+	TaskDir        string
+	MockTask       json.RawMessage
+	Cookies        *CookieJar
+	Storage        *KVStore
+	Commands       CommandBridge
+	Credentials    *cred.Manager
 	OnUpdate       func(Snapshot)
 	OnOpenURL      func(string)
 	OnCopyText     func(string)
@@ -110,17 +110,30 @@ type Instance struct {
 	schedManual    bool
 	pendingManual  bool
 	runHadFetchErr bool
+	// asyncMu/asyncN/asyncIdle track detached host async work (e.g.
+	// $metrix.resource / $metrix.fetchJSON started by an action whose Promise
+	// is not returned). WaitIdle drains these so MCP step loops do not return
+	// while a detail skeleton is still loading. asyncMu is independent of mu
+	// to avoid re-entrant locking from JS native callbacks.
+	asyncMu   sync.Mutex
+	asyncN    int
+	asyncIdle chan struct{}
 	// renderQueued is set while a coalesced re-render waits for the loop:
 	// script code invalidates several times per update (a fetch settling, a
 	// nav push, a detail merge), and each render costs the host a panel
 	// rebuild.
-	renderQueued atomic.Bool
+	renderQueued       atomic.Bool
 	sourceTimersPaused atomic.Bool
+	// langValue is the lock-free live language read by the $metrix.lang getter
+	// from the JS event-loop goroutine. It mirrors mu-protected lang so a JS
+	// native callback never re-enters inst.mu while the loop goroutine may
+	// already hold it.
+	langValue atomic.Value
 
 	// Loop-goroutine-only references kept rooted via AddLiveRoots.
 	sourceRun moejs.Value
-	defObj  moejs.Value
-	actions map[string]*moejs.Object
+	defObj    moejs.Value
+	actions   map[string]*moejs.Object
 }
 
 func normalizeBarTheme(t string) string {
@@ -132,6 +145,32 @@ func normalizeBarTheme(t string) string {
 	default:
 		return "dark"
 	}
+}
+
+// normalizeBarLang keeps the live $metrix.lang getter non-empty. The render
+// env independently defaults an empty lang to "en"; the $metrix helper layer
+// has always fallen back to Chinese, so it keeps "zh" here.
+func normalizeBarLang(lang string) string {
+	lang = strings.TrimSpace(lang)
+	if lang == "" {
+		return "zh"
+	}
+	return lang
+}
+
+// langSnapshot is safe to call from JS native callbacks on the event-loop
+// goroutine without taking inst.mu (which render paths may already hold).
+func (inst *Instance) langSnapshot() string {
+	if inst == nil {
+		return "zh"
+	}
+	if v, ok := inst.langValue.Load().(string); ok && v != "" {
+		return v
+	}
+	inst.mu.RLock()
+	lang := inst.lang
+	inst.mu.RUnlock()
+	return normalizeBarLang(lang)
 }
 
 // NewInstance compiles spec.Script, boots its event loop + webapi + persistent
@@ -182,29 +221,30 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	instCtx, cancel := context.WithCancel(context.Background())
 	inst := &Instance{
-		spec:       spec,
-		mod:        mod,
-		rt:         rt,
-		cookies:    cookies,
-		storage:    storage,
-		commands:   opts.Commands,
-		creds:      opts.Credentials,
-		ctx:        instCtx,
-		cancel:     cancel,
-		onUpdate:   opts.OnUpdate,
+		spec:           spec,
+		mod:            mod,
+		rt:             rt,
+		cookies:        cookies,
+		storage:        storage,
+		commands:       opts.Commands,
+		creds:          opts.Credentials,
+		ctx:            instCtx,
+		cancel:         cancel,
+		onUpdate:       opts.OnUpdate,
 		onOpenURL:      opts.OnOpenURL,
 		onCopyText:     opts.OnCopyText,
 		onDetail:       opts.OnDetail,
 		onDetailParams: opts.OnDetailParams,
 		onOpenSettings: opts.OnOpenSettings,
 		onNotify:       opts.OnNotify,
-		inputs:     MergeInputs(spec, opts.Inputs),
-		lang:       opts.Lang,
-		theme:      normalizeBarTheme(opts.Theme),
-		vibrancy:   opts.Vibrancy,
-		offline:    opts.Offline,
-		actions:    map[string]*moejs.Object{},
+		inputs:         MergeInputs(spec, opts.Inputs),
+		lang:           opts.Lang,
+		theme:          normalizeBarTheme(opts.Theme),
+		vibrancy:       opts.Vibrancy,
+		offline:        opts.Offline,
+		actions:        map[string]*moejs.Object{},
 	}
+	inst.langValue.Store(normalizeBarLang(opts.Lang))
 
 	if spec.TaskPerm {
 		inst.task = &taskBridge{dir: opts.TaskDir, copyText: opts.OnCopyText}
@@ -372,6 +412,8 @@ func (inst *Instance) installGlobals() error {
 			}
 		},
 		inst.appendLog,
+		inst.langSnapshot,
+		inst.trackAsync,
 	)
 }
 
@@ -636,7 +678,15 @@ func installBarGlobals(
 	onOpenSettings func(section string),
 	onInvalidate func(),
 	onLog func(string),
+	getLang func() string,
+	trackAsync func(int),
 ) error {
+	if getLang == nil {
+		getLang = func() string { return "zh" }
+	}
+	if trackAsync == nil {
+		trackAsync = func(int) {}
+	}
 	logFn := func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 		parts := make([]string, 0, len(args))
 		for i := range args {
@@ -705,6 +755,52 @@ func installBarGlobals(
 				return rt.FromGo([]string{})
 			}
 			return rt.FromGo(storage.Keys())
+		}),
+		// getJSON parses a stored JSON string; missing/corrupt values return
+		// the caller-supplied fallback (second arg, default null).
+		"getJSON": rt.Function("getJSON", 2, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			fallback := moejs.Arg(args, 1)
+			if storage == nil {
+				return fallback, nil
+			}
+			k, err := r.ToString(moejs.Arg(args, 0))
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			raw, ok := storage.Get(k.GoString())
+			if !ok || strings.TrimSpace(raw) == "" {
+				return fallback, nil
+			}
+			v, err := rt.ParseJSONString(raw)
+			if err != nil {
+				return fallback, nil
+			}
+			return v, nil
+		}),
+		// setJSON serializes value with JSON.stringify and stores it. An
+		// explicit undefined cannot be serialized to a JSON string and removes
+		// the key; null is stored as the literal "null".
+		"setJSON": rt.Function("setJSON", 2, func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			if storage == nil {
+				return moejs.Undefined(), nil
+			}
+			k, err := r.ToString(moejs.Arg(args, 0))
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			key := k.GoString()
+			val := moejs.Arg(args, 1)
+			if val.IsUndefined() {
+				return moejs.Undefined(), storage.Delete(key)
+			}
+			b, err := rt.AppendJSON(nil, val)
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			if len(b) == 0 || string(b) == "undefined" {
+				return moejs.Undefined(), storage.Delete(key)
+			}
+			return moejs.Undefined(), storage.Set(key, string(b))
 		}),
 	}
 
@@ -1532,7 +1628,29 @@ func installBarGlobals(
 			}
 			return moejs.Undefined(), nil
 		}),
-		"log":         rt.Function("log", 0, logFn),
+		"log": rt.Function("log", 0, logFn),
+		// getLang is the lock-free live language source behind the
+		// Object.defineProperty getter installed by source_helpers.js. It is
+		// a native function (not a static map value) so SetLang is observed.
+		"getLang": rt.Function("getLang", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			return moejs.String(getLang()), nil
+		}),
+		// Internal hooks used by source_helpers.js to keep WaitIdle aware of
+		// detached resource/fetchJSON promises.
+		"__asyncBegin": rt.Function("__asyncBegin", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			trackAsync(1)
+			return moejs.Undefined(), nil
+		}),
+		"__asyncEnd": rt.Function("__asyncEnd", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			trackAsync(-1)
+			return moejs.Undefined(), nil
+		}),
+		// tzOffset is the host timezone in SECONDS east of UTC (time.Zone
+		// convention, UTC+8 = 28800); format helpers also accept minutes.
+		"tzOffset": rt.Function("tzOffset", 0, func(_ *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			_, off := time.Now().Zone()
+			return moejs.Int(int64(off)), nil
+		}),
 		"storage":     storageAPI,
 		"cookies":     cookiesAPI,
 		"command":     commandAPI,
@@ -1880,6 +1998,7 @@ func (inst *Instance) UpdateInputs(inputs map[string]string, lang string) {
 	inst.inputs = MergeInputs(inst.spec, inputs)
 	if lang != "" {
 		inst.lang = lang
+		inst.langValue.Store(normalizeBarLang(lang))
 	}
 	inst.asyncErr = ""
 	pending := inst.schedIdle != nil
@@ -1953,6 +2072,7 @@ func (inst *Instance) SetLang(lang string) {
 		return
 	}
 	inst.lang = lang
+	inst.langValue.Store(normalizeBarLang(lang))
 	inst.mu.Unlock()
 
 	done := make(chan struct{})
@@ -2110,6 +2230,7 @@ func (inst *Instance) WaitIdle(timeout time.Duration) bool {
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	deadline := time.Now().Add(timeout)
 	for {
 		done := make(chan struct{})
 		if !inst.loop.RunOnLoop(func(_ *moejs.Runtime) { close(done) }) {
@@ -2125,14 +2246,72 @@ func (inst *Instance) WaitIdle(timeout time.Duration) bool {
 		inst.mu.RLock()
 		idle, closed := inst.schedIdle, inst.closed
 		inst.mu.RUnlock()
-		if closed || idle == nil {
-			return !closed
+		if closed {
+			return false
+		}
+		if idle == nil {
+			// No scheduled run is active; still drain detached host async work
+			// (resource/fetchJSON) before reporting idle.
+			return inst.waitAsyncUntil(deadline)
 		}
 		select {
 		case <-idle:
 		case <-inst.ctx.Done():
 			return false
 		case <-timer.C:
+			return false
+		}
+	}
+}
+
+// trackAsync increments (delta>0) or decrements (delta<0) the count of
+// in-flight detached host async operations. It is safe to call from JS native
+// callbacks on the event-loop goroutine.
+func (inst *Instance) trackAsync(delta int) {
+	if inst == nil {
+		return
+	}
+	inst.asyncMu.Lock()
+	defer inst.asyncMu.Unlock()
+	if delta > 0 {
+		if inst.asyncN == 0 {
+			inst.asyncIdle = make(chan struct{})
+		}
+		inst.asyncN += delta
+		return
+	}
+	if inst.asyncN > 0 {
+		inst.asyncN--
+	}
+	if inst.asyncN == 0 && inst.asyncIdle != nil {
+		close(inst.asyncIdle)
+		inst.asyncIdle = nil
+	}
+}
+
+// waitAsyncUntil blocks until all tracked async work settles or deadline passes.
+func (inst *Instance) waitAsyncUntil(deadline time.Time) bool {
+	for {
+		inst.asyncMu.Lock()
+		if inst.asyncN == 0 {
+			inst.asyncMu.Unlock()
+			return true
+		}
+		idle := inst.asyncIdle
+		inst.asyncMu.Unlock()
+		if idle == nil {
+			// Counter hit zero between the check and channel read; recheck.
+			continue
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return false
+		}
+		select {
+		case <-idle:
+		case <-inst.ctx.Done():
+			return false
+		case <-time.After(remaining):
 			return false
 		}
 	}
@@ -2546,7 +2725,9 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	}
 	if err := installBarGlobals(rt, sp, cookies, storage, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, func(line string) {
 		logs = append(logs, line)
-	}); err != nil {
+	}, func() string {
+		return normalizeBarLang(lang)
+	}, nil); err != nil {
 		return sp, Snapshot{}, warnings, err
 	}
 	if _, err := installSources(rt, sp, nil, Options{}); err != nil {

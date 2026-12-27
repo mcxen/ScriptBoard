@@ -113,7 +113,15 @@ func runBarAction(inst *bar.Instance, args map[string]any, live bool, deadline t
 	if wait <= 0 {
 		return match, snap, context.DeadlineExceeded
 	}
-	next, ok := inst.InvokeActionAt(match.ID, arg, snap.UpdatedAt, wait)
+	// Live menubar actions use the snapshot stamp for optimistic concurrency.
+	// MCP sandbox steps run sequentially on a fresh instance and background
+	// scheduled/resource renders may legitimately bump UpdatedAt between the
+	// snapshot and loop dispatch, so do not treat that as stale there.
+	updatedAt := snap.UpdatedAt
+	if !live {
+		updatedAt = time.Time{}
+	}
+	next, ok := inst.InvokeActionAt(match.ID, arg, updatedAt, wait)
 	if !ok {
 		return match, next, errors.New("action expired or timed out; check state before retrying")
 	}

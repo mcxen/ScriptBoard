@@ -85,3 +85,43 @@
 | `money(value, currency, digits)` | 默认 `USD`、2 位小数。`USD`、`CNY`、`JPY`、`EUR`、`GBP` 使用货币符号，其他三字母代码保留在金额前。 | `money(12.5, "CNY")` → `¥12.50` |
 | `resetTime(epochMs, nowMs)` | 计算到重置时间的倒计时。两个参数均为毫秒时间戳，省略 `nowMs` 时使用当前时间，已到期显示 `0s`。 | `resetTime(5400000, 0)` → `1h 30m` |
 | `updatedAt(epochMs)` | 按本地时间显示 `HH:mm:ss`，非当天加上 `YYYY-MM-DD` 日期。 | 当天上午九点零五分零三秒显示 `09:05:03`。 |
+| `number(v, decimalsOrOpts)` | 千分位分组；第二参可为固定小数位数字，或 `{decimals,minDecimals,maxDecimals,grouping}`。 | `number(1234567.5,1)` → `1,234,567.5` |
+| `compact(v, {lang,decimals})` | 中文 `万/亿`，英文 `K/M/B/T`，默认 1 位小数。 | `compact(12345)` → `1.2万`；`compact(12345,{lang:"en"})` → `12.3K` |
+| `bytes(v, {base,decimals})` | 默认 1024 进制 `B/KiB/MiB/...`；`base:1000` 使用 SI 单位。 | `bytes(2048)` → `2 KiB` |
+| `time(ts, opts)` / `dateTime(ts, opts)` | 固定 UTC 偏移的纯数学格式化（不依赖沙箱 `Intl` 时区）；`opts.offset` 为分钟，缺省取 `$metrix.tzOffset()`（宿主秒，UTC+8=28800）或运行时本地偏移。 | `dateTime(1700000000000,{offset:480})` → `2023-11-15 06:13:20` |
+| `relative(ts, {now,lang})` | 相对时间，中文 `刚刚/x分钟前`，英文 `just now/x min ago`。 | `relative(ts,{now:Date.now()})` |
+| `duration(ms, {lang})` | 时长，中文 `1时2分5秒`，英文 `1h 2m 5s`。 | `duration(3725000,{lang:"en"})` → `1h 2m 5s` |
+| `pad2(n)` | 两位补零。 | `pad2(7)` → `07` |
+
+时间戳自动区分秒/毫秒：绝对值 `< 1e12` 视为秒并乘以 1000。旧的 `updatedAt` 仍按运行时本地时区显示，保持兼容；新代码建议使用 `time` / `dateTime` 以获得确定偏移。
+
+## 多语言、JSON 存储与请求
+
+- `$metrix.lang` 是实时 getter，`SetLang` 后自动变化；`$metrix.t(zh, en)` 在 `lang` 以 `zh` 开头时返回中文，否则返回英文（`en` 为空回退中文）。`sourceStatus` 的空态/错误文案随语言自动切换。
+- `$metrix.storage.getJSON(key, fallback)`：键不存在或 JSON 解析失败时返回 `fallback`；`$metrix.storage.setJSON(key, value)` 先 `JSON.stringify` 再持久化，`undefined` 会删除该键，`null` 存为字面量 `null`。
+- `await $metrix.fetchJSON(url, init?)`：封装 `fetch` 与 JSON 解析；非 2xx 抛出带数字 `status` 属性的 `Error`，响应不是合法 JSON 时抛出可读错误。
+
+## `$metrix.resource(key, options)` SWR 控制器
+
+用于组件内自定义请求（区别于声明式 `<sources>`：后者由宿主调度与缓存）。同一 `key` 返回同一控制器实例，不同 `key` 状态完全隔离，切 tab 的旧请求不会回写新 tab。
+
+```js
+const posts = $metrix.resource("posts", {
+  ttl: 60_000,                 // 新鲜缓存毫秒；0 表示总是重新校验
+  storageKey: "sb_resource_v1",// 持久化命名空间，实际键为 storageKey + ":" + key
+  minInterval: 2_000,          // 非强制刷新的最小间隔（防连点）
+  fetch: async () => $metrix.fetchJSON("https://api.example.com/posts"),
+});
+
+// 渲染期只读状态（配合 $metrix.invalidate() 重绘）：
+// posts.loading / posts.data / posts.error ({message,status}|null)
+// posts.updatedAt（毫秒）/ posts.key / posts.state（只读快照）
+posts.load();                 // 缓存新鲜且在 ttl 内直接 resolve，否则 refresh(false)
+await posts.refresh(true);    // 强制刷新；并发 in-flight 去重；resolve 控制器本身，不 reject
+posts.clear();                // 清空状态与持久化缓存
+```
+
+- 创建控制器时自动从 `storageKey + ":" + key` 恢复 `{data, updatedAt}`；每次成功写入并持久化。
+- 请求失败时保留旧 `data`，仅写入 `error` 并触发 `$metrix.invalidate()`；`refresh`/`load` 捕获错误后仍 resolve 控制器，避免 unhandled rejection。
+- `fetch` 可返回数据、`Promise<data>`，或 `Response`/`Promise<Response>`（自动 `ok` 检查与 `.json()`）。
+- 控制器发起的后台请求会被宿主 `WaitIdle` 跟踪，MCP `bar_run` / `bar_preview` 的 `steps` 会等待其结束后再返回快照，避免详情骨架屏假死。
