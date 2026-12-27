@@ -315,23 +315,33 @@ func (s *Service) discoverComponents() map[string]resolvedComponent {
 	}
 	s.mu.RUnlock()
 
-	// Discover bundled built-in JS scripts (e.g. token-hub-usage.js) that export data().
-	for _, b := range engine.Builtins() {
-		decl, hasUI, err := InspectJS(b.ID, b.Source)
-		if err != nil || decl == nil {
-			continue
+	addScript := func(scriptID, source, origin string, isBar bool) {
+		info, err := InspectSource(scriptID, source, isBar)
+		if err != nil || info.Decl == nil {
+			return
 		}
-		id := strings.TrimSpace(decl.ID)
+		id := strings.TrimSpace(info.Decl.ID)
 		if id == "" {
-			id = b.ID
+			id = scriptID
+		}
+		if origin == "plugin" {
+			if _, exists := out[id]; exists {
+				return
+			}
+			scriptID = plugins.ScriptPrefix + scriptID
 		}
 		out[id] = resolvedComponent{
-			decl:     *decl,
-			source:   "builtin-script",
-			hasUI:    hasUI,
-			script:   b.Source,
-			scriptID: b.ID,
+			decl:     *info.Decl,
+			source:   origin,
+			hasUI:    info.HasUI,
+			script:   source,
+			isBar:    isBar,
+			scriptID: scriptID,
 		}
+	}
+
+	for _, builtin := range engine.Builtins() {
+		addScript(builtin.ID, builtin.Source, "builtin-script", false)
 	}
 
 	var scripts []store.Script
@@ -348,38 +358,9 @@ func (s *Service) discoverComponents() map[string]resolvedComponent {
 			continue
 		}
 		if sc.IsBar() {
-			decl, _, err := InspectBar(sc.Source)
-			if err != nil || decl == nil {
-				continue
-			}
-			id := strings.TrimSpace(decl.ID)
-			if id == "" {
-				id = sc.ID
-			}
-			out[id] = resolvedComponent{
-				decl:     *decl,
-				source:   "bar",
-				hasUI:    true,
-				script:   sc.Source,
-				isBar:    true,
-				scriptID: sc.ID,
-			}
-			continue
-		}
-		decl, hasUI, err := InspectJS(sc.ID, sc.Source)
-		if err != nil || decl == nil {
-			continue
-		}
-		id := strings.TrimSpace(decl.ID)
-		if id == "" {
-			id = sc.ID
-		}
-		out[id] = resolvedComponent{
-			decl:     *decl,
-			source:   "script",
-			hasUI:    hasUI,
-			script:   sc.Source,
-			scriptID: sc.ID,
+			addScript(sc.ID, sc.Source, "bar", true)
+		} else {
+			addScript(sc.ID, sc.Source, "script", false)
 		}
 	}
 
@@ -388,26 +369,7 @@ func (s *Service) discoverComponents() map[string]resolvedComponent {
 	if s.dataDir != "" {
 		if list, err := plugins.List(s.dataDir); err == nil {
 			for _, p := range list {
-				if p.Source == "" {
-					continue
-				}
-				decl, hasUI, err := InspectJS(p.Manifest.ID, p.Source)
-				if err != nil || decl == nil {
-					continue
-				}
-				id := strings.TrimSpace(decl.ID)
-				if id == "" {
-					id = p.Manifest.ID
-				}
-				if _, exists := out[id]; !exists {
-					out[id] = resolvedComponent{
-						decl:     *decl,
-						source:   "plugin",
-						hasUI:    hasUI,
-						script:   p.Source,
-						scriptID: plugins.ScriptPrefix + p.Manifest.ID,
-					}
-				}
+				addScript(p.Manifest.ID, p.Source, "plugin", false)
 			}
 		}
 	}
@@ -456,13 +418,12 @@ func (s *Service) Catalog(principal *Principal) CatalogData {
 		if len(ops) == 0 {
 			continue
 		}
-		hasUI := c.hasUI && !strings.EqualFold(strings.TrimSpace(c.decl.Mode), ModeDataOnly)
 		summaries = append(summaries, ComponentSummary{
 			ID:          id,
 			Version:     c.decl.Version,
 			Mode:        c.decl.Mode,
 			Source:      c.source,
-			HasUI:       hasUI,
+			HasUI:       !c.decl.IsDataOnly(c.hasUI),
 			Description: c.decl.Description,
 			Operations:  ops,
 		})

@@ -118,6 +118,7 @@ go tool mygo build           # 构建当前平台安装包
 
 ## 进阶文档
 
+- [基础能力与代码入口](docs/capabilities.md) — 平台判断、组件生命周期、取数方式、MCP 扩展与回归测试
 - [完整开发与架构文档](docs/development.md) — 18+ 图表数据结构、插件规范、高可用数据源、MCP 工具全表与发布流程
 - [`.bar` 菜单栏组件设计指南](docs/bar-design-guide.md) — 声明式 XML 布局、`$ui.navStack` 与 `$ui.worldMap`
 - [设计系统规范 (`DESIGN.md`)](DESIGN.md) — Paper & Ink 视觉令牌与排版规则

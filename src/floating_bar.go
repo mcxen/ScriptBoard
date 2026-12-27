@@ -516,6 +516,9 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 		var winVib ui.Reader[bool]
 		if c != nil {
 			winVib = c.Vibrancy()
+			if it.IsBar {
+				c.Root().Style(a.barPageMotion(id, false, 5))
+			}
 			if vib != mygo.VibrancyNone {
 				c.Root().Style(s.Background(s.Transparent))
 			}

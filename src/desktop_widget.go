@@ -589,7 +589,7 @@ func (a *app) desktopWidgetView(id string) {
 				}
 				box := store.CardBox{Span: span, Height: float32(dh) / a.scale()}
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					a.card(sc, box, span, float32(dw))
+					a.cardIn(sc, box, span, float32(dw), true)
 				})
 			}
 

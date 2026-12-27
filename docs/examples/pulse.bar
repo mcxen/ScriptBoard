@@ -1,0 +1,106 @@
+<bar protocol-version="0" version="1.0.0" id="pulse-demo" title="Pulse · 流量观测"
+     category="developer" icon="activity" material="solid" refresh="10s"
+     surfaces="panel,detail" detail-layout="full"
+     description="三地节点流量演示，使用本地模拟数据。点按速率切换样本，打开详情对比节点。">
+  <script><![CDATA[
+    const sites = [
+      { id: "sha", name: "上海", code: "SHA", base: 1260, time: 18 },
+      { id: "tyo", name: "东京", code: "TYO", base: 940, time: 43 },
+      { id: "sin", name: "新加坡", code: "SIN", base: 760, time: 58 }
+    ];
+    let tick = 0;
+    let selected = 0;
+    const step = () => { tick++; $metrix.invalidate(); };
+    const rate = (index, offset) => {
+      const phase = (tick + offset) * 0.24 + index * 7.8;
+      return Math.round(sites[index].base * (1 + .22 * Math.sin(phase * .52)
+        + .14 * Math.cos(phase * 1.38) + .047 * Math.sin(phase * 3.1)
+        + .42 * Math.pow(Math.max(0, Math.cos(phase * .68)), 8)));
+    };
+    const value = (index, offset) => index < 0
+      ? rate(0, offset) + rate(1, offset) + rate(2, offset)
+      : rate(index, offset);
+    const number = amount => String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const text = (label, size, color, weight = 500) =>
+      h("Text", { fontSize: size, fontWeight: weight, fontFeatures: "tnum", singleLine: true, textColor: color }, String(label));
+    const row = (...children) => h("Row", { fillWidth: true, alignItems: "center", gap: 9 }, ...children);
+    const axis = (count, color) => h("Row", { fillWidth: true, justify: "spaceBetween" },
+      [4, 3, 2, 1, 0].map(part => text(part ? "-" + part * count / 4 + "s" : "现在", 11, color)));
+
+    export default {
+      scheduled() { step(); },
+      onDetail(params) {
+        const index = sites.findIndex(site => site.id === (params || {}).site);
+        if (index >= 0) selected = index;
+      },
+      render(env) {
+        const dark = env.theme === "dark";
+        const palette = dark ? ["#8CB8FF", "#65D4BA", "#F2B572"] : ["#275CBA", "#167E6B", "#AC591A"];
+        const muted = dark ? "#A3AEC4" : "#5C687A";
+        const ink = dark ? "#F5F7FF" : "#182137";
+        const track = dark ? "#293345" : "#E6EAF2";
+        const paper = dark ? "#10182A" : "#FAFBFD";
+        const site = sites[selected];
+        const accent = palette[selected];
+        const latency = index => sites[index].time + Math.round(Math.sin(tick * .23 + index) * 4);
+        const chart = (index, count, height, color) => h("Chart", {
+          key: "traffic-" + index, type: "area", fillWidth: true, height,
+          grid: "horizontal", gridCount: 4, curve: "monotone", strokeWidth: 2.5,
+          xDomain: [0, count], yDomain: index < 0 ? [1500, 5000] : [320, 2340],
+          endDot: true, decimals: 0, unit: " req/s",
+          series: [{ name: index < 0 ? "全部节点" : sites[index].name, color,
+            fill: { from: .32, to: .01 },
+            points: Array.from({length: count + 1}, (_, pos) =>
+              ({ x: pos, y: value(index, pos - count) })) }]
+        });
+        const status = row(h("Icon", { name: "activity", fontSize: 18, textColor: palette[0] }),
+          text("Pulse", 17, ink, 650), h("Spacer"), text("模拟数据", 12, muted));
+        const speed = (index, size) => h("Row", { alignItems: "center", gap: 9,
+          key: index < 0 ? "next" : "sample", onClick: step, tooltip: "下一组样本" },
+          text(number(value(index, 0)), size, ink, 600), text("请求 / 秒", 13, muted));
+        const panel = h("Column", { preferredWidth: 356, padding: 21, gap: 13,
+          fillWidth: true, background: paper, adaptColors: false },
+          status, speed(-1, 40), chart(-1, 60, 100, palette[0]), axis(60, muted),
+          sites.map((node, index) => h("Row", { key: node.id, fillWidth: true, gap: 12, alignItems: "center",
+              onClick: () => $metrix.openDetail({site: node.id}) },
+            h("Box", { width: 7, height: 7, radius: 4, background: palette[index] }),
+            h("Box", {width: 52}, text(node.name, 13, ink)),
+            h("Box", {grow: 1}, h("Progress", {height: 5, max: 2340, value: rate(index, 0), color: palette[index], trackColor: track})),
+            text(latency(index) + " ms", 12, muted))),
+          h("Divider"),
+          h("Row", { fillWidth: true, key: "expand", gap: 5, alignItems: "center",
+              onClick: () => $metrix.openDetail({site: site.id}) },
+            text("查看节点详情", 13, ink, 550), h("Spacer"),
+            h("Icon", {name: "arrow-up-right", fontSize: 16, textColor: muted})));
+        const detail = h("Scroll", {fillWidth: true, fillHeight: true, background: paper, adaptColors: false},
+          h("Column", {fillWidth: true, gap: 18, padding: 30, background: paper, adaptColors: false},
+            status,
+            row(text(site.name, 22, ink, 600), text(site.code, 15, accent, 600), h("Spacer"),
+              text("最近 120 秒", 13, muted)),
+            speed(selected, 52),
+            chart(selected, 120, 205, accent), axis(120, muted),
+            h("Divider"),
+            h("Row", {fillWidth: true, gap: 20, wrap: true}, sites.map((node, index) =>
+              h("Column", {key: "select-" + node.id, grow: 1, basis: 170, gap: 10,
+                  onClick: () => { selected = index; $metrix.invalidate(); } },
+                row(text(node.name, 15, index === selected ? palette[index] : ink, 600),
+                  h("Spacer"), text(latency(index) + " ms", 13, muted)),
+                text(number(rate(index, 0)) + " req/s", 19, ink, 550),
+                h("Progress", {value: rate(index, 0), max: 2340, style: "segmented",
+                  segments: 30, height: 12, color: palette[index], trackColor: track}))))));
+        return {
+          tray: { title: number(value(-1, 0)) + " req/s", icon: "lucide:activity", tooltip: "Pulse · 模拟流量" },
+          panel, detail,
+          detailChrome: $ui.detailChrome({
+            topCapsule: $ui.capsule(sites.map(node => ({id:node.id, label:node.name})), {
+              value: site.id, onChange: id => {
+                const index = sites.findIndex(node => node.id === id);
+                if (index >= 0) { selected = index; $metrix.invalidate(); }
+              }
+            })
+          })
+        };
+      }
+    };
+  ]]></script>
+</bar>

@@ -163,6 +163,23 @@ func (a *app) detailWindowView(id string) {
 	})
 	w := a.detailWins[id]
 	showData := ui.NewSignal(false)
+	ui.Watch(func() uint64 {
+		_ = a.ensureBarItemRev(id).Get()
+		if inst := a.barInsts[id]; inst != nil {
+			return inst.Snapshot().DetailSeq
+		}
+		return 0
+	}, func(seq, prev uint64) {
+		if seq > prev && showData.Peek() {
+			showData.Set(false)
+		}
+	})
+	dataMotion := newBarMotion()
+	ui.Watch(showData.Get, func(visible, _ bool) {
+		if visible {
+			dataMotion.reveal(16, 0, 0.5)
+		}
+	})
 	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 	root.OverlayShortcut(0, ui.KeyEscape, func() {
 		if showData.Peek() {
@@ -335,7 +352,7 @@ func (a *app) detailWindowView(id string) {
 				})
 
 				if k.dataPage {
-					ui.ScrollView().TrackScroll(a.scrollState("detwin:data:"+id)).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					ui.ScrollView().TrackScroll(a.scrollState("detwin:data:"+id)).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), dataMotion.style()).Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 							ui.Dynamic(func() {
 								a.trackUI()

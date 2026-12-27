@@ -502,7 +502,7 @@ func renderCategoryRail(n *bar.Node, th Theme, opts RenderOptions, st renderStat
 				lock.until = uiCtx.Now().Add(480 * time.Millisecond)
 				lock.hasRest = false
 
-				if animate {
+				if animate && !uiCtx.Preferences().ReduceMotion {
 					contentScroll.ScrollTo(0, targetY, ui.Animation{
 						Duration: 220 * time.Millisecond,
 						Ease:     ui.EaseOut,
@@ -948,17 +948,22 @@ func renderCategoryRail(n *bar.Node, th Theme, opts RenderOptions, st renderStat
 			// Scroll-spy reactive effect: keeps left rail highlight synchronized
 			// with right content vertical scrolling without fighting click-to-scroll.
 			if scrollSpyEnabled {
-				ui.Effect(func() {
-					scrollY := contentScroll.Y()
-					vpH := float32(0)
+				type railPosition struct {
+					offset, viewport, height float32
+					scrolling                bool
+					anchors                  []RailSectionAnchor
+				}
+				ui.WatchFunc(func() railPosition {
+					position := railPosition{offset: contentScroll.Y(), scrolling: contentScroll.Scrolling(), anchors: readAnchors(true)}
 					if contentSVSize != nil {
-						vpH = contentSVSize.Get().Height
+						position.viewport = contentSVSize.Get().Height
 					}
-					contH := float32(0)
 					if contentInnerSize != nil {
-						contH = contentInnerSize.Get().Height
+						position.height = contentInnerSize.Get().Height
 					}
-					anchors := readAnchors(true)
+					return position
+				}, func(position, _ railPosition) {
+					scrollY, vpH, contH, anchors := position.offset, position.viewport, position.height, position.anchors
 					if len(anchors) == 0 || contH <= 0 {
 						return
 					}
@@ -966,16 +971,17 @@ func renderCategoryRail(n *bar.Node, th Theme, opts RenderOptions, st renderStat
 					// If a controlled prop was changed externally (not by scroll-spy),
 					// scroll smoothly to align that section once layout has measured.
 					if hasControlled && controlledActive != "" && controlledActive != lock.lastSyncedID {
+						animate := lock.lastSyncedID != ""
 						lock.lastSyncedID = controlledActive
 						spySyncSig.Set(controlledActive)
 						if targetY, ok := ComputeRailScrollTarget(controlledActive, anchors, max(0, contH-vpH)); ok && absF32(scrollY-targetY) > 6 {
-							scrollToCategory(controlledActive, false)
+							scrollToCategory(controlledActive, animate)
 							return
 						}
 					}
 
 					if lock.targetID != "" {
-						scrolling := contentScroll.Scrolling()
+						scrolling := position.scrolling
 						atTarget := absF32(scrollY-lock.targetY) <= 4
 						if scrolling || absF32(scrollY-lock.startY) > 0.5 {
 							lock.started = true
@@ -1024,7 +1030,7 @@ func renderCategoryRail(n *bar.Node, th Theme, opts RenderOptions, st renderStat
 							opts.fireActionArg(n.OnChangeID, nextID)
 						}
 					}
-				})
+				}, nil)
 			}
 		})
 	})

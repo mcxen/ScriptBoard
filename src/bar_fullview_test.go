@@ -51,10 +51,24 @@ func TestRhythmFlyoutHeight(t *testing.T) {
 func TestRhythmBuiltinUpgrade(t *testing.T) {
 	board := newTestApp(t)
 	script, _ := board.store.Script("sb-rhythm")
-	previous := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.2"`, `version="1.1.0"`, 1)
+	shipped := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.3"`, `version="1.1.2"`, 1)
+	shipped = strings.Replace(shipped, `          key: "rhythm-range",`+"\n", "", 1)
+	shipped = strings.Replace(shipped, `          key: "rhythm-view",`+"\n", "", 1)
+	shipped = strings.Replace(shipped, "        detailKey: guideKey,\n", "", 1)
+	viewStart := strings.Index(shipped, `        h("Segmented", {`)
+	rangeStart := strings.Index(shipped, `        viewMode === "calendar" ? null : h("Segmented", {`)
+	if viewStart < 0 || rangeStart <= viewStart {
+		t.Fatal("expected the view switch above the optional date range")
+	}
+	rangeEnd := strings.Index(shipped[rangeStart:], `        h("Spacer"),`)
+	if rangeEnd < 0 {
+		t.Fatal("missing end of range control")
+	}
+	shipped = shipped[:viewStart] + shipped[rangeStart:rangeStart+rangeEnd] + shipped[viewStart:rangeStart] + shipped[rangeStart+rangeEnd:]
+	previous := strings.Replace(shipped, `version="1.1.2"`, `version="1.1.0"`, 1)
 	previous = strings.Replace(previous, "        preferredHeight: 387,\n        dynamicHeight: true,\n", "", 1)
 	previous = strings.Replace(previous, `lang = !env || !env.lang || env.lang === "zh" ? "zh" : "en";`, `lang = env && env.lang === "en" ? "en" : "zh";`, 1)
-	for _, source := range []string{previous, strings.Replace(previous, "Daily rhythm", "My rhythm", 1)} {
+	for _, source := range []string{previous, shipped, strings.Replace(previous, "Daily rhythm", "My rhythm", 1), shipped + "\n"} {
 		script.Source = source
 		script.Name = "My Rhythm"
 		if err := board.store.SaveScript(script); err != nil {
@@ -65,7 +79,7 @@ func TestRhythmBuiltinUpgrade(t *testing.T) {
 		}
 		got, _ := board.store.Script(script.ID)
 		want := source
-		if source == previous {
+		if source == previous || source == shipped {
 			want = bar.BuiltinRhythmBar
 		}
 		if got.Source != want || got.Name != script.Name {
@@ -140,8 +154,15 @@ func TestRhythmBarFullDetailView(t *testing.T) {
 		}
 	}
 
+	tabs, ok := tt.Find("月历")
+	if !ok {
+		t.Fatal("missing calendar tab")
+	}
 	click(t, tt, "月历")
 	waitForText(t, tt, "本月节律")
+	if current, found := tt.Find("月历"); !found || current != tabs {
+		t.Fatalf("calendar tab moved from %v to %v", tabs, current)
+	}
 	savePNG(t, tt, "37-rhythm-calendar")
 	click(t, tt, "明细")
 	waitForText(t, tt, "最近 14 天记录")

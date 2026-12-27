@@ -541,6 +541,7 @@ type RenderOptions struct {
 	DefaultImageMaxSide int
 	OnOpenURL           func(url string)
 	SplitState          func(key string) *ui.Signal[float32]
+	SplitMotion         mygostyle.Attr
 	ViewState           func(key string) *ui.Signal[string]
 	SelectionState      func(key string) *ui.Signal[string]
 	PopoverState        func(key string) *ui.Signal[bool]
@@ -1734,6 +1735,8 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 	isText := variant == "text" || variant == "plain" || variant == "minimal" || variant == "ghost" || variant == "inline" || variant == "underline"
 	isUnderline := variant == "underline"
 	wrapItems := propBool(props, "wrap", false)
+	key, _ := PropString(props, "key")
+	highlight := selectionHighlight{scope: opts.KeyPrefix, control: key}
 
 	fire := func(val string) {
 		if n.OnChangeID != "" {
@@ -1821,14 +1824,12 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 						btnAttrs = append(btnAttrs, mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0))
 					}
 					fg := st.pal.TextMuted
-					fw := mygostyle.FontWeight(400)
 					if active {
 						fg = activeCol
-						fw = mygostyle.FontWeight(600)
 					}
 					txtAttrs := []mygostyle.Attr{
 						mygostyle.FontSize(fontSize),
-						fw,
+						mygostyle.FontWeight(500),
 						mygostyle.FontFeatures("tnum"),
 						mygostyle.TextColor(fg),
 						mygostyle.SingleLine(true),
@@ -1846,10 +1847,13 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 						ui.Text(it.Label).Style(txtAttrs...)
 						if showIndicator {
 							barCol := mygostyle.Transparent
+							var motion mygostyle.Attr
 							if active {
 								barCol = indicatorCol
+								motion = highlight.transition()
 							}
 							ui.Box().Style(
+								motion,
 								mygostyle.Width(mygostyle.Fill),
 								mygostyle.Height(1.5),
 								mygostyle.Radius(1),
@@ -1912,10 +1916,6 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 				}
 				fg := st.pal.TextMuted
 				if active {
-					btnAttrs = append(btnAttrs,
-						mygostyle.Background(baseTh.SurfaceElevated),
-						mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 3, Color: mygostyle.RGBA(0, 0, 0, 0.14)}),
-					)
 					fg = st.pal.Text
 				} else if !itemDisabled {
 					btnAttrs = append(btnAttrs, mygostyle.Hover(mygostyle.Background(baseTh.SurfaceHover)))
@@ -1926,6 +1926,9 @@ func renderSegmented(n *bar.Node, th Theme, opts RenderOptions, st renderState) 
 					Label(it.Label).
 					Disabled(itemDisabled).
 					Style(btnAttrs...).Children(func() {
+					if active {
+						highlight.draw(baseTh.SurfaceElevated, DetailRadiusItem)
+					}
 					ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(4), mygostyle.MinWidth(0)).Children(func() {
 						if it.Icon != "" {
 							if ic := opts.lookupIcon(it.Icon); ic != nil {

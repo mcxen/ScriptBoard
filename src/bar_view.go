@@ -105,6 +105,12 @@ func (a *app) barView(compact bool) {
 		return filtered
 	}
 
+	workspace := newBarMotion()
+	ui.Watch(func() barPage {
+		_ = a.ensureRev().Get()
+		id := a.barSelectedID
+		return barPage{ready: id != "", key: id, depth: a.barStageMode[id]}
+	}, workspace.change)
 	ui.DynamicOn(func() barShellKey {
 		a.trackBarUI()
 		_, selected := resolveSelection()
@@ -124,6 +130,10 @@ func (a *app) barView(compact bool) {
 		return k
 	}, func(k barShellKey) {
 		p := pal()
+		var panelMotion s.Attr
+		if k.isBar && k.stageMode == 0 {
+			panelMotion = a.barPageMotion(k.selectedID, false, 0)
+		}
 		renderSelected := func(isCompact bool) {
 			_, selected := resolveSelection()
 			if selected == nil {
@@ -134,7 +144,7 @@ func (a *app) barView(compact bool) {
 				return
 			}
 			if selected.IsBar() {
-				a.barWorkspace(p, *selected, isCompact)
+				a.barWorkspace(p, *selected, isCompact, panelMotion)
 			} else {
 				a.scriptMenuWorkspace(p, *selected, isCompact)
 			}
@@ -170,7 +180,7 @@ func (a *app) barView(compact bool) {
 					a.barRailShell(p, resolveSelection, filterScripts)
 				})
 		}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), workspace.style()).Children(func() {
 				ui.Dynamic(func() {
 					a.trackBarUI()
 					if a.barImportOpen {
@@ -437,7 +447,7 @@ func (a *app) barImportBox(p palette) {
 	})
 }
 
-func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
+func (a *app) barWorkspace(p palette, sc store.Script, compact bool, panelMotion s.Attr) {
 	sp, _, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
 	pl := a.barPlacement(sc.ID)
 
@@ -527,7 +537,7 @@ func (a *app) barWorkspace(p palette, sc store.Script, compact bool) {
 			curVer = "1.0.0"
 		}
 		curSub := strings.Join([]string{".bar", "v" + curVer, originLabel(a.originOf(curSC))}, " · ")
-		a.barPreviewStageWithMeta(p, curSC, curSp, curSnap, curPl, curSub, compact)
+		a.barPreviewStageWithMeta(p, curSC, curSp, curSnap, curPl, curSub, compact, panelMotion)
 	}
 	renderInspector := func() {
 		if inDataMode {
@@ -621,7 +631,7 @@ func (a *app) barCardPreviewStage(p palette, sc store.Script, snap bar.Snapshot,
 	})
 }
 
-func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool) {
+func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, snap bar.Snapshot, pl store.BarPlacement, metaLine string, compact bool, panelMotion s.Attr) {
 	th := barThemeFor(a.barPreviewTheme)
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Text(tr("预览")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
@@ -684,7 +694,7 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 					mirrorPanel(nil, nil, nil)
 				})
 			} else {
-				a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc))
+				a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc)).Style(panelMotion)
 			}
 		})
 	})

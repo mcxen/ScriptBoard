@@ -3,8 +3,6 @@ package mcpsvc
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"scriptboard/src/internal/bar"
@@ -13,16 +11,15 @@ import (
 )
 
 func barDetailTools() []Tool {
-	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	strEnum := func(desc string, values ...string) map[string]any {
-		return map[string]any{"type": "string", "enum": values, "description": desc}
+		prop := str(desc)
+		prop["enum"] = values
+		return prop
 	}
-	boolProp := func(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
-	intProp := func(desc string, minVal, maxVal int) map[string]any {
-		return map[string]any{"type": "integer", "minimum": minVal, "maximum": maxVal, "description": desc}
-	}
-	obj := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required}
+	intRange := func(desc string, minVal, maxVal int) map[string]any {
+		prop := intProp(desc)
+		prop["minimum"], prop["maximum"] = minVal, maxVal
+		return prop
 	}
 	action := map[string]any{
 		"key":       str("unique VDOM key in the current snapshot"),
@@ -77,9 +74,9 @@ func barDetailTools() []Tool {
 				"lang":              strEnum("render language (default zh)", "zh", "en"),
 				"theme":             strEnum("color theme(s) to render (default both)", "both", "light", "dark"),
 				"viewport":          strEnum("preset viewport size: desktop (uses detailSize), narrow (390x844 phone for Split collapse check), or custom (uses width/height)", "desktop", "narrow", "custom"),
-				"width":             intProp("optional width override in DIP (320..1440)", 320, 1440),
-				"height":            intProp("optional height override in DIP (240..1080)", 240, 1080),
-				"scale":             intProp("render scale factor 1..3 (default 2)", 1, 3),
+				"width":             intRange("optional width override in DIP (320..1440)", 320, 1440),
+				"height":            intRange("optional height override in DIP (240..1080)", 240, 1080),
+				"scale":             intRange("render scale factor 1..3 (default 2)", 1, 3),
 				"outputDir":         str("optional directory where PNG files are written (defaults to temp dir)"),
 				"inputs":            map[string]any{"type": "object", "description": "optional input values map"},
 				"cookies":           map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "optional seed cookies"},
@@ -95,7 +92,7 @@ func barDetailTools() []Tool {
 				"mockCommandStyles": map[string]any{"type": "object", "description": "optional map of command id/'*' -> DisplayStyle"},
 				"allowCommands":     boolProp("allow executing saved desktop commands (default false)"),
 				"waitScheduled":     boolProp("wait for async scheduled(env) (default true)"),
-				"timeoutMs":         intProp("execution timeout in ms (500..15000, default 5000)", 500, 15000),
+				"timeoutMs":         intRange("execution timeout in ms (500..15000, default 5000)", 500, 15000),
 				"actionID":          str("optional action ID to invoke before taking preview screenshot"),
 				"steps":             steps,
 				"actionArg":         map[string]any{"description": "optional argument for actionID"},
@@ -124,7 +121,7 @@ func (s Server) callBarDetail(name string, a map[string]any) (string, bool, erro
 	case "bar_detail_validate":
 		return s.callBarDetailValidate(a)
 	case "bar_detail_preview":
-		return s.callBarDetailPreview(a)
+		return s.callBarPreview(a, "detail")
 	case "bar_detail_snapshot":
 		return s.callBarDetailSnapshot(a)
 	default:
@@ -217,10 +214,8 @@ func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 	defer sb.Instance.Close()
 
 	snap := sb.Instance.Snapshot()
-	validation := bar.ValidateDetailTree(sb.Spec, snap)
-	audit := barui.AuditDetailSnapshot(snap, sb.Spec)
-	detailSize := barui.DetailSizing(snap, sb.Spec)
-	surfaces := snap.SurfacesSummary(sb.Spec)
+	payload := map[string]any{"id": sb.Spec.ID, "sources": sb.Spec.Sources}
+	validation, audit := addDetailFields(payload, sb.Spec, snap)
 
 	allWarnings := append([]bar.DetailValidationIssue(nil), validation.Warnings...)
 	for _, w := range sb.Warnings {
@@ -240,7 +235,14 @@ func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 		})
 	}
 
-	ok := len(validation.Errors) == 0 && (!strict || len(allWarnings) == 0)
+	payload["ok"] = len(validation.Errors) == 0 && (!strict || len(allWarnings) == 0)
+	payload["errors"] = validation.Errors
+	payload["warnings"] = allWarnings
+	b, _ := json.MarshalIndent(payload, "", "  ")
+	return string(b), true, nil
+}
+
+func addDetailFields(payload map[string]any, spec bar.Spec, snap bar.Snapshot) (bar.DetailValidationResult, barui.VisualAudit) {
 	allActions := bar.CollectActions(snap)
 	var detailActions []bar.ActionInfo
 	for _, act := range allActions {
@@ -249,194 +251,14 @@ func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 		}
 	}
 
-	payload := map[string]any{
-		"ok":            ok,
-		"id":            sb.Spec.ID,
-		"sources":       sb.Spec.Sources,
-		"surfaces":      surfaces,
-		"detailSize":    detailSize,
-		"errors":        validation.Errors,
-		"warnings":      allWarnings,
-		"audit":         audit,
-		"detailTexts":   extractBarTexts(snap.Detail),
-		"detailActions": detailActions,
-		"actions":       allActions,
-	}
-	b, _ := json.MarshalIndent(payload, "", "  ")
-	return string(b), true, nil
-}
-
-func (s Server) callBarDetailPreview(a map[string]any) (string, bool, error) {
-	themeMode := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "both"))))
-	wantLight := themeMode == "both" || themeMode == "light" || themeMode == ""
-	wantDark := themeMode == "both" || themeMode == "dark" || themeMode == ""
-	if !wantLight && !wantDark {
-		return "", true, fmt.Errorf("未知 theme %q（可选 both / light / dark）", themeMode)
-	}
-	viewport := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["viewport"], "desktop"))))
-	if viewport == "" {
-		viewport = "desktop"
-	}
-	switch viewport {
-	case "desktop", "narrow", "custom":
-	default:
-		return "", true, fmt.Errorf("unknown viewport %q (allowed: desktop, narrow, custom)", viewport)
-	}
-
-	initTheme := "dark"
-	if !wantDark && wantLight {
-		initTheme = "light"
-	}
-	sb, err := s.startBarSandbox(a, initTheme)
-	if err != nil {
-		return "", true, err
-	}
-	defer sb.Instance.Close()
-
-	scale := float32(2)
-	if sc, ok := a["scale"].(float64); ok && sc >= 1 && sc <= 3 {
-		scale = float32(sc)
-	}
-	width := 0
-	height := 0
-	if viewport == "narrow" {
-		width = 390
-		height = 844
-	}
-	if w, ok := a["width"].(float64); ok && w > 0 {
-		width = int(w)
-	}
-	if h, ok := a["height"].(float64); ok && h > 0 {
-		height = int(h)
-	}
-
-	outDir, _ := a["outputDir"].(string)
-	outDir = strings.TrimSpace(outDir)
-	if outDir == "" {
-		outDir = filepath.Join(os.TempDir(), "scriptboard-bar-preview")
-	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return "", true, err
-	}
-
-	safeID := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			return r
-		}
-		return '-'
-	}, sb.Spec.ID)
-	if safeID == "" {
-		safeID = "bar-detail"
-	}
-	filePrefix := safeID + "-detail"
-	if viewport == "narrow" {
-		filePrefix += "-narrow"
-	}
-
-	offline, _ := a["offline"].(bool)
-	cacheDir := ""
-	if s.DataDir != "" {
-		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
-	}
-
-	var darkPath, lightPath string
-	var primaryRes barui.PreviewResult
-	var primarySnap bar.Snapshot
-	havePrimary := false
-
-	renderOne := func(dark bool, suffix string) (string, barui.PreviewResult, bar.Snapshot, error) {
-		mode := "light"
-		if dark {
-			mode = "dark"
-		}
-		sb.Instance.SetAppearance(mode, false)
-		sb.Instance.WaitIdle(sb.Timeout)
-		snap := sb.Instance.Snapshot()
-		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
-			Dark:             dark,
-			Surface:          "detail",
-			Spec:             sb.Spec,
-			Width:            width,
-			Height:           height,
-			Scale:            scale,
-			ImageCacheDir:    cacheDir,
-			LoadRemoteImages: !offline,
-		})
-		if err != nil {
-			return "", barui.PreviewResult{}, snap, err
-		}
-		p := filepath.Join(outDir, filePrefix+"-"+suffix+".png")
-		if err := os.WriteFile(p, res.PNG, 0o644); err != nil {
-			return "", barui.PreviewResult{}, snap, err
-		}
-		return p, res, snap, nil
-	}
-
-	if wantDark {
-		p, res, snap, err := renderOne(true, "dark")
-		if err != nil {
-			return "", true, err
-		}
-		darkPath = p
-		primaryRes = res
-		primarySnap = snap
-		havePrimary = true
-	}
-	if wantLight {
-		p, res, snap, err := renderOne(false, "light")
-		if err != nil {
-			return "", true, err
-		}
-		lightPath = p
-		if !havePrimary {
-			primaryRes = res
-			primarySnap = snap
-		}
-	}
-
-	validation := bar.ValidateDetailTree(sb.Spec, primarySnap)
-	audit := barui.AuditDetailSnapshot(primarySnap, sb.Spec)
-	detailSize := barui.DetailSizing(primarySnap, sb.Spec)
-	surfaces := primarySnap.SurfacesSummary(sb.Spec)
-
-	allActions := bar.CollectActions(primarySnap)
-	var detailActions []bar.ActionInfo
-	for _, act := range allActions {
-		if act.Surface == "detail" {
-			detailActions = append(detailActions, act)
-		}
-	}
-
-	payload := map[string]any{
-		"id":             sb.Spec.ID,
-		"settled":        sb.Settled,
-		"actionInvoked":  sb.ActionInvoked,
-		"surface":        "detail",
-		"viewport":       viewport,
-		"darkPath":       darkPath,
-		"lightPath":      lightPath,
-		"width":          primaryRes.Width,
-		"height":         primaryRes.Height,
-		"measuredHeight": primaryRes.MeasuredHeight,
-		"pixelWidth":     primaryRes.PixelWidth,
-		"pixelHeight":    primaryRes.PixelHeight,
-		"scale":          primaryRes.Scale,
-		"surfaces":       surfaces,
-		"detailSize":     detailSize,
-		"validation":     validation,
-		"audit":          audit,
-		"renderedTexts":  primaryRes.Texts,
-		"detailTexts":    extractBarTexts(primarySnap.Detail),
-		"detailActions":  detailActions,
-		"actions":        allActions,
-		"notifications":  sb.Notifications(),
-		"steps":          sb.Steps,
-		"logs":           primarySnap.Logs,
-		"error":          primarySnap.Error,
-		"warnings":       sb.Warnings,
-	}
-	b, _ := json.MarshalIndent(payload, "", "  ")
-	return string(b), true, nil
+	audit := barui.AuditDetailSnapshot(snap, spec)
+	payload["actions"] = allActions
+	payload["surfaces"] = snap.SurfacesSummary(spec)
+	payload["detailSize"] = barui.DetailSizing(snap, spec)
+	payload["audit"] = audit
+	payload["detailTexts"] = extractBarTexts(snap.Detail)
+	payload["detailActions"] = detailActions
+	return bar.ValidateDetailTree(spec, snap), audit
 }
 
 func (s Server) callBarDetailSnapshot(a map[string]any) (string, bool, error) {
@@ -518,32 +340,14 @@ func (s Server) callBarDetailSnapshot(a map[string]any) (string, bool, error) {
 		inst.Close()
 	}
 
-	surfaces := snap.SurfacesSummary(sp)
-	detailSize := barui.DetailSizing(snap, sp)
-	validation := bar.ValidateDetailTree(sp, snap)
-	audit := barui.AuditDetailSnapshot(snap, sp)
-	allActions := bar.CollectActions(snap)
-	var detailActions []bar.ActionInfo
-	for _, act := range allActions {
-		if act.Surface == "detail" {
-			detailActions = append(detailActions, act)
-		}
-	}
-
 	payload := map[string]any{
-		"id":            id,
-		"title":         title,
-		"live":          live,
-		"surfaces":      surfaces,
-		"detailSize":    detailSize,
-		"detailTexts":   extractBarTexts(snap.Detail),
-		"detailActions": detailActions,
-		"actions":       allActions,
-		"validation":    validation,
-		"audit":         audit,
-		"updatedAt":     snap.UpdatedAt,
-		"error":         snap.Error,
+		"id":        id,
+		"title":     title,
+		"live":      live,
+		"updatedAt": snap.UpdatedAt,
+		"error":     snap.Error,
 	}
+	payload["validation"], _ = addDetailFields(payload, sp, snap)
 	if includeTree {
 		payload["detail"] = snap.Detail
 	}

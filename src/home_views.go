@@ -1067,8 +1067,6 @@ func (a *app) cleanupDeletedScript(id string) {
 	delete(a.hiddenSeries, id)
 	delete(a.checkOverrides, id)
 	delete(a.carouselIdx, id)
-	delete(a.pagerDragX, id)
-	delete(a.pagerDragSwiped, id)
 	for k := range a.shown {
 		if k == id || strings.HasPrefix(k, id+"|") {
 			delete(a.shown, k)

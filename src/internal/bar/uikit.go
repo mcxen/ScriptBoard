@@ -1409,6 +1409,7 @@ const barUIKitJS = `(function () {
     // The host reads this to keep one scroll position per page: a sub page
     // opens at its own offset and going back restores the previous one.
     rootProps.pageKey = curPageKey;
+    rootProps.pageDepth = nav && nav.depth || 1;
     return h("Column", rootProps, children);
   }
 

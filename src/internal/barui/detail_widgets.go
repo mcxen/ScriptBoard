@@ -120,6 +120,14 @@ func safeMediaURL(raw string) bool {
 	return (s == "http" || s == "https") && u.Host != ""
 }
 
+func SplitDetailKey(props map[string]any) string {
+	key, _ := PropString(props, "detailKey")
+	if strings.TrimSpace(key) == "" {
+		key, _ = PropString(props, "selectedKey")
+	}
+	return strings.TrimSpace(key)
+}
+
 func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	props := n.Props
 	baseTh := st.themeFor(th)
@@ -184,11 +192,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if strings.TrimSpace(detailEmptyIcon) == "" {
 		detailEmptyIcon = "panel-right"
 	}
-	detailKey, _ := PropString(props, "detailKey")
-	if strings.TrimSpace(detailKey) == "" {
-		detailKey, _ = PropString(props, "selectedKey")
-	}
-	detailKey = strings.TrimSpace(detailKey)
+	detailKey := SplitDetailKey(props)
 
 	retryActionID := n.OnRetryID
 	if retryActionID == "" {
@@ -220,6 +224,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	childOpts := opts
+	childOpts.SplitMotion = mygostyle.Attr{}
 	if childOpts.DefaultImageMaxSide < DefaultDetailImageSide {
 		childOpts.DefaultImageMaxSide = DefaultDetailImageSide
 	}
@@ -428,7 +433,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				availW = fallbackW
 			}
 			if collapsed {
-				col := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.MinHeight(0))
+				col := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.MinHeight(0), opts.SplitMotion)
 				col.Children(func() {
 					narrowOpts := childOpts
 					narrowOpts.Width = availW
@@ -452,6 +457,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				detOpts := childOpts
 				detOpts.Width = width
 				ui.Column().Style(
+					opts.SplitMotion,
 					mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
 					mygostyle.MinWidth(0), mygostyle.MinHeight(0),
 				).Children(func() {
@@ -491,11 +497,6 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			}
 
 			maxFirst := min(DetailSplitFirstMax, max(DetailSplitFirstMin, availW-DetailSplitSecondMin))
-			if cur := splitSig.Peek(); cur > maxFirst {
-				splitSig.Set(maxFirst)
-			} else if cur < DetailSplitFirstMin {
-				splitSig.Set(DetailSplitFirstMin)
-			}
 			sideW := clampF(splitSig.Peek(), DetailSplitFirstMin, maxFirst)
 			sideOpts := childOpts
 			sideOpts.Width = sideW

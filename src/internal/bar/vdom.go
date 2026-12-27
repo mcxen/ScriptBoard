@@ -25,6 +25,7 @@ type Snapshot struct {
 	DetailChrome *DetailChromeSpec `json:"detailChrome,omitempty"`
 	Refreshing   bool              `json:"refreshing,omitempty"`
 	RefreshSeq   uint64            `json:"refreshSeq,omitempty"`
+	DetailSeq    uint64            `json:"-"`
 	UpdatedAt    time.Time         `json:"updatedAt,omitempty"`
 	Error        string            `json:"error,omitempty"`
 	Logs         []string          `json:"logs,omitempty"`

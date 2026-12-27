@@ -23,6 +23,35 @@
 
 内置 `sb-rhythm` 是本规范的样机：`panel` 只记录喝水和站立，`detail` 左侧是“数据概览 / 补水节奏 / 站立与恢复 / 久坐节律”，右侧显示统计、Markdown 指南或图片画廊。组件没有真实视频内容时不必加入 `Video`，富媒体节点按内容需要使用。
 
+## Panel 与 Detail 联动
+
+从面板打开完整详情时，调用 `$metrix.openDetail({ itemId })`。宿主先把参数交给组件的 `onDetail(params, env)`。从托盘或悬浮栏进入时使用独立详情窗，从应用内预览进入时使用主窗口路由。
+
+希望面板保留焦点、已有的独立详情窗跟随选择时，可以这样写。
+
+```js
+let selectedId = ""
+
+function selectItem(id) {
+  const linked = $metrix.openDetail({ itemId: id, keepPanel: true })
+  if (!linked) nav.push("preview", { id })
+}
+
+function onDetail(params) {
+  if (params && params.itemId) selectedId = params.itemId
+}
+```
+
+将 `onDetail` 放入组件的 `export default`，将 `selectItem` 绑定到列表行。这里的 `nav` 是面板通过 `$ui.createNav()` 创建的导航栈，需要在 `$ui.navStack` 中提供 `preview` 页面。`keepPanel` 只联动已经打开的独立详情窗，返回值表示该窗口是否已打开。无论返回值如何，组件都会先收到 `onDetail`。
+
+| 交互 | 组件如何标识变化 | 宿主表现 |
+| --- | --- | --- |
+| 面板钻取和返回 | `$ui.navStack` 自动提供 `pageKey` 和 `pageDepth` | 前进从右侧进入，返回从左侧进入，同层替换轻微上移。各页保留自己的滚动位置 |
+| 双栏切换记录 | 根 `Split` 使用稳定的 `detailKey` 或 `selectedKey`，窄屏配合 `activeDetail` 和 `onBack` | 宽屏只过渡右栏，窄屏在列表和详情之间切换 |
+| 页签切换 | `detailChrome` 胶囊用 `value` 或 `active` 指示选中项，`Segmented` 提供同一展示区域内唯一且稳定的 `key` | 胶囊内容按页签顺序切换，选中底色或下划线移动，文字位置保持稳定 |
+
+保持页面标识与业务对象对应，避免将刷新时间、计数或加载状态写入标识。动效由宿主的帧时钟驱动，持续约 135–220 毫秒，快速切换以最后一次操作为准。系统开启减少动态效果时，内容直接切换。离屏 MCP 预览输出最终状态。
+
 ## 入口和归属
 
 | 组件类型 | 点开组件 | 查看背后的数据 |

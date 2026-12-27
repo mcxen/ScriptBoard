@@ -418,7 +418,7 @@ func (a *app) fullViewBodySized(sc store.Script, meta engine.Meta, st *runState,
 	// button under them.
 	if shown := shownImages(res.Images); len(shown) > 0 {
 		card().Style(mygostyle.Padding(compactPad(compact)), mygostyle.Gap(gapItem)).Children(func() {
-			a.imageCarousel(sc, res.Images, max(chartW, 200), 360)
+			a.imageCarousel(sc, res, a.imageDeck(sc, res), max(chartW, 200), 360)
 			ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 				ui.Spacer()
 				btn(tr("清空图片历史")).OnClick(func() {

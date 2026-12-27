@@ -200,12 +200,10 @@ type app struct {
 	apkErr     string
 	// The decoded pictures, by their copy's path, and the carousel's place per
 	// script (images_ui.go).
-	bitmaps         map[string]*ui.Bitmap
-	bitmapOrder     []string
-	bitmapLoading   map[string]bool
-	carouselIdx     map[string]int
-	pagerDragX      map[string]float32
-	pagerDragSwiped map[string]bool
+	bitmaps       map[string]*ui.Bitmap
+	bitmapOrder   []string
+	bitmapLoading map[string]*ui.Signal[bool]
+	carouselIdx   map[string]*ui.Signal[int]
 
 	// AI usage: the reports kept for a moment, the forms in the settings, and
 	// the folder of Claude Code logs (empty is the default one; tests set it).
@@ -937,8 +935,9 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 	force := a.forced[sc.ID]
 	delete(a.forced, sc.ID)
 	saved := st.res
+	page := a.pageIndexOf(sc.ID)
 	run := func() {
-		res, err := a.executeOpt(sc, vals, force)
+		res, err := a.executePage(sc, vals, force, page)
 		if err == nil {
 			a.saveResult(sc, key, meta, res)
 		}
@@ -1114,6 +1113,10 @@ func (a *app) currentSettings() store.Settings {
 }
 
 func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (engine.Result, error) {
+	return a.executePage(sc, vals, force, a.pageIndexOf(sc.ID))
+}
+
+func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, page int) (engine.Result, error) {
 	if sc.IsTable() {
 		return a.tableResult(sc), nil
 	}
@@ -1251,7 +1254,7 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 		Kind:        caps.Platform(),
 		Granted:     a.grantedList(sc),
 		View:        vals,
-		Page:        a.pageIndexOf(sc.ID),
+		Page:        page,
 		Metrics:     metrics,
 		Feeds:       a.feedInput(s.Meta.Feeds, now),
 		Commands:    a.commandInput(s.Meta.Commands),
@@ -1566,6 +1569,7 @@ func refreshBuiltin(id, source string) bool {
 // so it takes the new script on start; an edited copy is kept.
 var previousBuiltins = map[string][]string{
 	"bing": {
+		"18294423fbf8e4994db8ce521bd35ca31b47dab21ae399baa91549aefc6dee9a",
 		"8b15d573b9f83915094be3f183a400e7da01c1e6b86d0d7ffca34f38df97b362",
 		"bf7b04afa6e6fb29cc8eb09465eef0cbe5b1745f869a620bef48e2525691ba84",
 	},

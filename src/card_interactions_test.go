@@ -95,7 +95,7 @@ func TestBingDeclarativePagerAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res0.Pager == nil || res0.Pager.Total != 2 || !res0.Pager.ShowProgress || !res0.Pager.Drag || !res0.Pager.Wrap {
+	if res0.Pager == nil || res0.Pager.Key != "images" || res0.Pager.Total != 2 || !res0.Pager.ShowProgress || !res0.Pager.Drag || !res0.Pager.Wrap {
 		t.Fatalf("bing pager = %+v", res0.Pager)
 	}
 	if len(res0.Actions) < 3 {

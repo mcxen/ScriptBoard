@@ -303,8 +303,9 @@ func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, actio
 	barui.RenderNode(node, th, a.barRenderOptions(prefix, node, action))
 }
 
-func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, width float32, action func(string, any)) {
+func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, width float32, action func(string, any), splitMotion s.Attr) {
 	opts := a.barRenderOptions(prefix, node, action)
+	opts.SplitMotion = splitMotion
 	if width > 0 {
 		opts.Width = width
 	}

@@ -337,6 +337,10 @@ func fmtScale(s float32) string {
 // card draws one script as a widget in its box: span is its columns on the
 // page, w its width in DIPs.
 func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
+	a.cardIn(sc, b, span, w, false)
+}
+
+func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desktop bool) {
 	p := pal()
 	s := a.scale()
 	if sc.IsBar() {
@@ -488,7 +492,11 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 	}
 	// A card with a picture is the picture, edge to edge, unless its layout says
 	// inline: its text and buttons are over it while the pointer is on it.
-	cv := a.coverOf(sc, st.res, ready && size != sizeMini && !a.editing && lay.Image != "inline")
+	cv := a.coverOf(sc, st.res, ready && !a.editing && lay.Image != "inline")
+	var inline *imageDeck
+	if cv == nil && ready && size > 0 && size != sizeMini {
+		inline = a.imageDeck(sc, st.res)
+	}
 	padding := 18 * s
 	if isMac() {
 		padding = 13 * s
@@ -543,7 +551,7 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 	}
 	el := box.Children(func() {
 		if cv != nil {
-			a.coverCard(sc, cv, st.res, lay, title, alwaysShow, hovered, cardMenuItems)
+			a.coverCard(sc, cv, st.res, coverLayout{w, h, desktop}, alwaysShow, hovered, cardMenuItems)
 			return
 		}
 		if size == sizeMini {
@@ -627,8 +635,8 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 				showLegend := a.legendShown(sc.ID, lay)
 				if size > 0 {
 					a.freshness(st, size)
-					if len(st.res.Images) > 0 {
-						a.imageCarousel(sc, st.res.Images, innerW, 120*s)
+					if inline != nil {
+						a.imageCarousel(sc, st.res, inline, innerW, 120*s)
 					}
 				}
 				switch size {
@@ -725,7 +733,7 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 				if size > 0 && lay.Stats != "hide" && !barsOnMedium {
 					cardStats(st.res.Stats)
 				}
-				if size > 0 && !a.editing {
+				if size > 0 && !a.editing && inline == nil {
 					if st.res.Pager != nil {
 						a.renderCardPager(p, sc, *st.res.Pager)
 					}
@@ -791,15 +799,22 @@ func (a *app) card(sc store.Script, b store.CardBox, span int, w float32) {
 			}
 		})
 	}
+	var consumeSwipe func() bool
 	if !a.editing {
-		if st.res.Pager != nil && st.res.Pager.Drag && st.res.Pager.Total > 1 {
-			a.handleCardPagerDrag(el, sc, st.res.Pager.Total, st.res.Pager.Wrap)
-		} else if cv != nil && len(cv.shown) > 1 {
-			a.handleCardPagerDrag(el, sc, len(cv.shown), true)
+		deck := cv
+		if deck == nil {
+			deck = inline
+		}
+		if deck != nil && deck.drag && len(deck.shown) > 1 {
+			consumeSwipe = handleCardPagerDrag(el, deck.turn)
+		} else if pager := st.res.Pager; deck == nil && pager != nil && pager.Drag && pager.Total > 1 {
+			consumeSwipe = handleCardPagerDrag(el, func(delta int) {
+				a.stepPageIndex(sc.ID, delta, pager.Total, pager.Wrap)
+			})
 		}
 	}
 	el.OnClick(func() {
-		if !a.editing && !a.consumePagerSwipe(sc.ID) {
+		if !a.editing && (consumeSwipe == nil || !consumeSwipe()) {
 			a.router.Push("/full/" + sc.ID)
 		}
 	})

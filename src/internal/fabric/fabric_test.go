@@ -17,6 +17,7 @@ import (
 
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/cred"
+	"scriptboard/src/internal/plugins"
 	"scriptboard/src/internal/store"
 )
 
@@ -75,6 +76,43 @@ func doFabricReq(t *testing.T, handler http.Handler, method, path, apiKey string
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestCatalogPluginFallbackAndStorePrecedence(t *testing.T) {
+	service, storage, _ := newTestFabricService(t, nil)
+	const source = `export function meta() { return {name: "Sensor"} }
+	export function data() {
+		return {operations: {read: {kind: "source"}}}
+	}`
+	manifest := plugins.Manifest{ID: "sensor", Name: "Sensor"}
+	if err := plugins.Save(service.dataDir, manifest, source); err != nil {
+		t.Fatal(err)
+	}
+	plugin := service.discoverComponents()[manifest.ID]
+	if plugin.source != "plugin" || plugin.scriptID != plugins.ScriptPrefix+manifest.ID {
+		t.Fatalf("unexpected plugin mapping: %q %q", plugin.source, plugin.scriptID)
+	}
+	const stored = `export function data() {
+		return {id: "sensor", mode: "data-only", operations: {read: {kind: "source"}}}
+	}
+	export function render() { return {} }
+	export function read() { return 1 }`
+	if err := storage.SaveScript(store.Script{ID: "stored", Name: "Stored", Source: stored}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := CheckSource("stored", stored, false)
+	if err != nil || !report.HasUI || !report.HasData {
+		t.Fatalf("source inspection: %+v, %v", report, err)
+	}
+	for _, component := range service.Catalog(nil).Components {
+		if component.ID == manifest.ID {
+			if component.Source != "script" || component.HasUI {
+				t.Fatalf("expected data-only store entry: %+v", component)
+			}
+			return
+		}
+	}
+	t.Fatal("stored component missing from catalog")
 }
 
 func TestPhase1CatalogAndDataOnlyAndBarComponents(t *testing.T) {

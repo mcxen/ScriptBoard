@@ -2,9 +2,54 @@ package mcpsvc
 
 import (
 	"encoding/json"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestDetailPreviewEntrypoints(t *testing.T) {
+	server := Server{DataDir: t.TempDir()}
+	for _, name := range []string{"bar_preview", "bar_detail_preview"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			output, failed := callMCPTool(t, server, name, map[string]any{
+				"source": `<bar id="preview-test" surfaces="panel,detail"><script><![CDATA[
+					export default { render() { return {
+						panel: h("Text", {}, "Panel"), detail: h("Text", {}, "Detail")
+					} } }
+				]]></script></bar>`,
+				"surface": "detail", "viewport": "narrow", "theme": "light",
+				"offline": true, "scale": 1, "width": 420, "outputDir": dir,
+			})
+			var result struct {
+				Surface, Viewport, LightPath, DarkPath string
+				DetailTexts                            []string
+				Validation, Audit                      json.RawMessage
+				TrayIcon                               json.RawMessage
+			}
+			if failed || json.Unmarshal([]byte(output), &result) != nil {
+				t.Fatal(output)
+			}
+			if result.Surface != "detail" || result.Viewport != "narrow" || result.DarkPath != "" ||
+				result.LightPath != filepath.Join(dir, "preview-test-detail-narrow-light.png") ||
+				result.Validation == nil || result.Audit == nil || result.TrayIcon != nil ||
+				strings.Join(result.DetailTexts, " ") != "Detail" {
+				t.Fatal(output)
+			}
+			file, err := os.Open(result.LightPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			config, err := png.DecodeConfig(file)
+			if err != nil || config.Width != 420 || config.Height != 844 {
+				t.Fatalf("unexpected PNG size %dx%d: %v", config.Width, config.Height, err)
+			}
+		})
+	}
+}
 
 func TestMCPBarDetailSchemaAndValidateLayouts(t *testing.T) {
 	srv := Server{DataDir: t.TempDir()}

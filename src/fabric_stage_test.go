@@ -9,7 +9,32 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/store"
 )
+
+func TestScriptDataCapCacheTracksKindAndSource(t *testing.T) {
+	host := &app{}
+	script := store.Script{ID: "example", Source: `export function data() {
+		return {operations: {read: {kind: "source"}}}
+	}`}
+	check := func(wantData, wantUI bool) {
+		t.Helper()
+		decl, hasUI, pure := host.scriptDataCap(script)
+		if (decl != nil) != wantData || hasUI != wantUI || pure == wantUI {
+			t.Fatalf("kind=%q data=%v ui=%v pure=%v", script.Kind, decl != nil, hasUI, pure)
+		}
+	}
+	check(true, false)
+	script.Kind = store.KindBar
+	check(false, true)
+	script.Kind = ""
+	check(true, false)
+	script.Source += `; export function render() { return {} }`
+	check(true, true)
+	script.Kind = store.KindTable
+	check(false, true)
+}
 
 func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	t.Cleanup(func() {

@@ -63,7 +63,7 @@ func (a *app) clearBitmapCache() {
 // forgetBitmapsForOwner drops decoded bitmaps whose path lives inside the
 // deleted component's image blob directory.
 func (a *app) forgetBitmapsForOwner(owner string) {
-	if a.cache == nil || owner == "" || len(a.bitmaps) == 0 {
+	if a.cache == nil || owner == "" {
 		return
 	}
 	dir := a.cache.OwnerImgDir(owner)
@@ -71,11 +71,15 @@ func (a *app) forgetBitmapsForOwner(owner string) {
 		return
 	}
 	prefix := dir + string(filepath.Separator)
+	for key := range a.bitmapLoading {
+		if strings.Contains(key, prefix) {
+			delete(a.bitmapLoading, key)
+		}
+	}
 	var kept []string
 	for _, key := range a.bitmapOrder {
 		if strings.Contains(key, prefix) {
 			delete(a.bitmaps, key)
-			delete(a.bitmapLoading, key)
 		} else {
 			kept = append(kept, key)
 		}
@@ -118,21 +122,20 @@ func (a *app) storeBitmap(key string, bm *ui.Bitmap) {
 	}
 }
 
-// bitmapOf is the decoded picture at path for cards, decoded once.
-func (a *app) bitmapOf(path string) *ui.Bitmap {
-	return a.bitmapOfMax(path, cardImageMaxSide())
-}
+var bitmapDecodeSlots = make(chan struct{}, 4)
 
-// bitmapOfMax decodes path at up to maxSide pixels on its longest edge,
-// caching the result in a bounded LRU map per (maxSide, path). In live app
-// windows (a.win != nil), decoding runs off the UI thread so mobile scrolling
-// never stalls on disk I/O or JPEG/PNG decompression.
-func (a *app) bitmapOfMax(path string, maxSide int) *ui.Bitmap {
-	if path == "" {
+func decodeImageFile(path string, maxSide int) *ui.Bitmap {
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return nil
 	}
-	if a.bitmaps == nil {
-		a.bitmaps = map[string]*ui.Bitmap{}
+	bitmap, _ := ui.DecodeBitmapScaled(data, maxSide)
+	return bitmap
+}
+
+func (a *app) loadBitmap(path string, maxSide int) (*ui.Bitmap, *ui.Signal[bool]) {
+	if path == "" {
+		return nil, nil
 	}
 	key := path
 	if maxSide != imageMaxSide {
@@ -140,38 +143,35 @@ func (a *app) bitmapOfMax(path string, maxSide int) *ui.Bitmap {
 	}
 	if bm, ok := a.bitmaps[key]; ok {
 		a.touchBitmapKey(key)
-		return bm
+		return bm, nil
 	}
-	if a.win != nil {
-		if a.bitmapLoading == nil {
-			a.bitmapLoading = map[string]bool{}
-		}
-		if a.bitmapLoading[key] {
-			return nil
-		}
-		a.bitmapLoading[key] = true
-		go func() {
-			var bm *ui.Bitmap
-			if data, err := os.ReadFile(path); err == nil {
-				if decoded, err := ui.DecodeBitmapScaled(data, maxSide); err == nil {
-					bm = decoded
-				}
+	if request := a.bitmapLoading[key]; request != nil {
+		return nil, request
+	}
+	if a.win == nil {
+		bitmap := decodeImageFile(path, maxSide)
+		a.storeBitmap(key, bitmap)
+		return bitmap, nil
+	}
+	if a.bitmapLoading == nil {
+		a.bitmapLoading = map[string]*ui.Signal[bool]{}
+	}
+	request := ui.NewSignal(false)
+	a.bitmapLoading[key] = request
+	go func() {
+		bitmapDecodeSlots <- struct{}{}
+		bitmap := decodeImageFile(path, maxSide)
+		<-bitmapDecodeSlots
+		a.postQuiet(func() {
+			if a.bitmapLoading[key] != request {
+				return
 			}
-			a.post(func() {
-				delete(a.bitmapLoading, key)
-				a.storeBitmap(key, bm)
-			})
-		}()
-		return nil
-	}
-	var bm *ui.Bitmap
-	if data, err := os.ReadFile(path); err == nil {
-		if decoded, err := ui.DecodeBitmapScaled(data, maxSide); err == nil {
-			bm = decoded
-		}
-	}
-	a.storeBitmap(key, bm)
-	return bm
+			delete(a.bitmapLoading, key)
+			a.storeBitmap(key, bitmap)
+			request.Set(true)
+		})
+	}()
+	return nil, request
 }
 
 // shownImages are the pictures that have a copy on this computer, in order.
@@ -188,64 +188,22 @@ func shownImages(imgs []engine.Image) []engine.Image {
 // imageCarousel shows one of a script's pictures, at width w and height h, with
 // the arrows that step along them, the caption under it, and its place in the
 // list. The position is kept per script.
-func (a *app) imageCarousel(sc store.Script, imgs []engine.Image, w, h float32) {
-	shown, idx, ok := a.carouselPos(sc, imgs)
-	if !ok {
+func (a *app) imageCarousel(sc store.Script, res engine.Result, deck *imageDeck, w, h float32) {
+	if deck == nil {
 		return
 	}
-	cur := shown[idx]
-	p := pal()
+	stage := a.bindImageStage(deck, cardImageMaxSide())
 	ui.Column().Style(s.Gap(6)).Children(func() {
-		if bm := a.bitmapOf(cur.Local); bm != nil {
-			ui.Image(bm).Fit(ui.Cover).Style(s.Width(w), s.Height(h), s.Radius(radControl))
-		} else {
-			ui.Column().Style(s.Width(w), s.Height(h), s.Radius(radControl), s.Background(p.chip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("图片不能显示")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			})
-		}
-		a.carouselRows(sc, shown, idx)
+		ui.Box().Style(s.Width(w), s.Height(h), s.Radius(radControl), s.Overflow(s.Clip), s.Background(pal().chip)).Children(func() {
+			stage.render(ui.Cover, radControl)
+		})
+		ui.Dynamic(func() {
+			index := stage.frame.Get().index
+			pager, actions := deck.interactions(res, index)
+			renderPager(pal(), sc.ID, pager, deck.selectAt)
+			a.renderCardActions(pal(), sc, actions, &deck.shown[index], &pager)
+		})
 	})
-}
-
-// carouselPos is the pictures a card can show, in order, and the one it is at
-// (kept per script, and wrapped round). ok is false when there is none.
-func (a *app) carouselPos(sc store.Script, imgs []engine.Image) (shown []engine.Image, idx int, ok bool) {
-	shown = shownImages(imgs)
-	if len(shown) == 0 {
-		return nil, 0, false
-	}
-	if a.carouselIdx == nil {
-		a.carouselIdx = map[string]int{}
-	}
-	idx = ((a.carouselIdx[sc.ID] % len(shown)) + len(shown)) % len(shown)
-	a.carouselIdx[sc.ID] = idx
-	return shown, idx, true
-}
-
-// carouselRows delegates to the generalized pager + declarative actions layer,
-// falling back to defaultImageInteractions for legacy image-only scripts.
-func (a *app) carouselRows(sc store.Script, shown []engine.Image, idx int) {
-	a.carouselRowsForResult(sc, shown, idx, engine.Result{})
-}
-
-func (a *app) carouselRowsForResult(sc store.Script, shown []engine.Image, idx int, res engine.Result) {
-	if len(shown) == 0 {
-		return
-	}
-	p := pal()
-	pg, actions := defaultImageInteractions(shown, idx)
-	if res.Pager != nil {
-		pg = *res.Pager
-		pg.Total = len(shown)
-		if pg.Label == "" {
-			pg.Label = shown[idx].Caption
-		}
-	}
-	if len(res.Actions) > 0 {
-		actions = res.Actions
-	}
-	a.renderCardPager(p, sc, pg)
-	a.renderCardActions(p, sc, actions, &shown[idx], &pg)
 }
 
 func (a *app) shareImage(img engine.Image) {
@@ -266,22 +224,23 @@ func (a *app) imageGalleryFull(sc store.Script, res engine.Result, compact bool)
 }
 
 func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, availH float32, compact bool) {
-	shown, idx, ok := a.carouselPos(sc, res.Images)
-	if !ok {
+	deck := a.imageDeck(sc, res)
+	if deck == nil {
 		return
 	}
-	cur := shown[idx]
+	shown := deck.shown
+	photo := a.bindImageStage(deck, fullImageMaxSide())
 	p := pal()
 	if a.galleryZoom == nil {
 		a.galleryZoom = ui.NewSignal(mobile.Zoom{Scale: 1})
 	}
-	zoomKey := fmt.Sprintf("%s:%d", sc.ID, idx)
-	changed := a.galleryZoomKey != zoomKey
-	a.galleryZoomKey = zoomKey
-	ui.Watch(func() bool { return changed }, func(reset, _ bool) {
-		if reset && a.galleryZoom.Peek() != (mobile.Zoom{Scale: 1}) {
+	ui.Watch(func() string {
+		return sc.ID + ":" + shown[photo.frame.Get().index].Local
+	}, func(zoomKey, _ string) {
+		if a.galleryZoomKey != zoomKey && a.galleryZoom.Peek() != (mobile.Zoom{Scale: 1}) {
 			a.galleryZoom.Set(mobile.Zoom{Scale: 1})
 		}
+		a.galleryZoomKey = zoomKey
 	})
 
 	// Size the cinema stage to its own container so standalone detail windows
@@ -309,15 +268,9 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 		// portrait wallpapers are never cropped).
 		stage := ui.Box().Style(s.Height(stageH), s.Background(s.Hex("#0B0F19")), s.Overflow(s.Clip), s.Radius(radCard, radCard, 0, 0))
 		stage.Children(func() {
-			if bm := a.bitmapOfMax(cur.Local, fullImageMaxSide()); bm != nil {
-				mobile.Zoomable(a.galleryZoom, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
-					ui.Image(bm).Fit(ui.Contain).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill))
-				}).Key("gallery-zoom:"+sc.ID).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill))
-			} else {
-				ui.Column().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text(tr("图片不能显示")).Style(s.FontSize(fsSmall), s.TextColor(s.Hex("#94A3B8")))
-				})
-			}
+			mobile.Zoomable(a.galleryZoom, mobile.ZoomOptions{Min: 1, Max: 4, DoubleTap: 2}, func() {
+				photo.render(ui.Contain, 0)
+			}).Key("gallery-zoom:"+sc.ID).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill))
 
 			// Floating prev/next navigation pills over the left/right edges.
 			if len(shown) > 1 {
@@ -333,9 +286,11 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 					} else {
 						attrs = append(attrs, s.Left(14))
 					}
-					ui.ButtonBase().Style(attrs...).OnClick(func() {
-						a.carouselIdx[sc.ID] = idx + delta
-						a.bump()
+					ui.ButtonBase().Style(attrs...).Disabled(func() bool {
+						index := photo.frame.Get().index
+						return !deck.wrap && (index+delta < 0 || index+delta >= len(shown))
+					}).OnClick(func() {
+						deck.turn(delta)
 					}).Children(func() {
 						ui.Text(symbol).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
 					})
@@ -360,7 +315,9 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 
 			// Quiet counter badge at the bottom-right corner of the photo.
 			ui.Row().Style(s.Position(s.Absolute), s.Right(14), s.Bottom(12), s.Padding(4, 10), s.Radius(99), s.Background(s.Hex("#0F172A").Alpha(0.68)), s.Align(s.Center)).Children(func() {
-				ui.Textf("%d / %d", idx+1, len(shown)).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
+				ui.Text(func() string {
+					return fmt.Sprintf("%d / %d", photo.frame.Get().index+1, len(shown))
+				}).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.FontWeight(600), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
 			})
 		})
 
@@ -369,83 +326,119 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 		if compact {
 			barPadY, barPadX = 12, 14
 		}
-		ui.Row().Style(s.Align(s.Center), s.Gap(14), s.Padding(barPadY, barPadX), s.Wrap(true)).Children(func() {
-			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(200)).Children(func() {
-				capText := cur.Caption
-				if capText == "" {
-					capText = res.Title
-				}
-				ui.Text(capText).Style(s.FontSize(fsBody), s.FontWeight(550), s.LineHeight(1.35))
-				note := res.Sub
-				noteColor := p.muted
-				if a.status != "" {
-					note = a.status
-					noteColor = p.accent
-				}
-				if note != "" {
-					ui.Text(note).Style(s.FontSize(fsTiny), s.TextColor(noteColor))
-				}
-			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.NoShrink(true)).Children(func() {
-				if cur.Local != "" {
-					primaryBtn(tr("保存图片")).OnClick(func() {
-						a.saveImageFile(cur)
-					})
-				}
-				if isMobile() {
-					btn(tr("分享")).OnClick(func() {
-						a.shareImage(cur)
-					})
-				}
-				btn(tr("复制链接")).OnClick(func() {
-					copyText(cur.URL)
-					a.status = tr("已复制")
-					a.bump()
-				})
-				if cur.Source != "" {
-					btn(tr("打开来源")).OnClick(func() {
-						if err := mygo.Shell.OpenExternal(cur.Source); err != nil {
-							a.status = err.Error()
-							a.bump()
-						}
-					})
-				}
-				btn(tr("清空图片历史")).OnClick(func() {
-					a.clearImages(sc)
-				})
-			})
+		ui.Dynamic(func() {
+			index := photo.frame.Get().index
+			a.galleryInfo(sc, res, shown[index], barPadX, barPadY)
 		})
-
-		// 3. Horizontal thumbnail filmstrip for quick browsing.
 		if len(shown) > 1 {
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
-			ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Padding(10, barPadX)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					for i, img := range shown {
-						i, img := i, img
-						sel := i == idx
-						thumbAttrs := []s.Attr{s.Width(88), s.Height(50), s.Radius(6), s.Overflow(s.Clip), s.NoShrink(true), s.Cursor(s.CursorPointer)}
-						if sel {
-							thumbAttrs = append(thumbAttrs, s.BorderWidth(2), s.BorderColor(p.accent))
-						} else {
-							thumbAttrs = append(thumbAttrs, s.Opacity(0.68), s.BorderWidth(1), s.BorderColor(p.hairline))
-						}
-						thumb := ui.ButtonBase().Key(fmt.Sprintf("thumb:%s:%d", sc.ID, i)).Style(thumbAttrs...)
-						thumb.OnClick(func() {
-							a.carouselIdx[sc.ID] = i
-							a.bump()
-						})
-						thumb.Children(func() {
-							if bm := a.bitmapOf(img.Local); bm != nil {
-								ui.Image(bm).Fit(ui.Cover).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true)
-							} else {
-								ui.Box().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), s.Background(p.chip)).PassThrough(true)
-							}
-						})
+			a.galleryStrip(sc.ID, deck, photo, contentW, barPadX)
+		}
+	})
+}
+
+func (a *app) galleryInfo(sc store.Script, res engine.Result, cur engine.Image, barPadX, barPadY float32) {
+	p := pal()
+	ui.Row().Style(s.Align(s.Center), s.Gap(14), s.Padding(barPadY, barPadX), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(200)).Children(func() {
+			capText := cur.Caption
+			if capText == "" {
+				capText = res.Title
+			}
+			ui.Text(capText).Style(s.FontSize(fsBody), s.FontWeight(550), s.LineHeight(1.35))
+			note := res.Sub
+			noteColor := p.muted
+			if a.status != "" {
+				note = a.status
+				noteColor = p.accent
+			}
+			if note != "" {
+				ui.Text(note).Style(s.FontSize(fsTiny), s.TextColor(noteColor))
+			}
+		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.NoShrink(true)).Children(func() {
+			if cur.Local != "" {
+				primaryBtn(tr("保存图片")).OnClick(func() {
+					a.saveImageFile(cur)
+				})
+			}
+			if isMobile() {
+				btn(tr("分享")).OnClick(func() {
+					a.shareImage(cur)
+				})
+			}
+			btn(tr("复制链接")).OnClick(func() {
+				copyText(cur.URL)
+				a.status = tr("已复制")
+				a.bump()
+			})
+			if cur.Source != "" {
+				btn(tr("打开来源")).OnClick(func() {
+					if err := mygo.Shell.OpenExternal(cur.Source); err != nil {
+						a.status = err.Error()
+						a.bump()
 					}
 				})
+			}
+			btn(tr("清空图片历史")).OnClick(func() {
+				a.clearImages(sc)
 			})
+		})
+	})
+}
+
+func (a *app) galleryStrip(id string, deck *imageDeck, stage imageStage, width, padding float32) {
+	p := pal()
+	const stride = 96
+	scroll := ui.NewScrollState()
+	strip := ui.ScrollView().TrackScroll(scroll).Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Height(70), s.Padding(10, padding))
+	size := strip.Size()
+	visibleWidth := func() float32 {
+		measured := size.Get().Width
+		if measured <= 0 {
+			measured = width
 		}
+		return max(88, measured-2*padding)
+	}
+	ui.Watch(func() int { return stage.frame.Get().index }, func(index, _ int) {
+		left := float32(index * stride)
+		offset := scroll.X()
+		target := max(left+88-visibleWidth(), min(offset, left))
+		if target != offset {
+			scroll.ScrollTo(target, 0)
+		}
+	})
+	strip.Children(func() {
+		ui.Box().Style(s.Width(float32(len(deck.shown)*stride-8)), s.Height(50), s.NoShrink(true)).Children(func() {
+			ui.DynamicOn(func() [2]int {
+				left := scroll.X()
+				return [2]int{max(0, int(left/stride)-1), min(len(deck.shown), int((left+visibleWidth())/stride)+2)}
+			}, func(bounds [2]int) {
+				for pos := bounds[0]; pos < bounds[1]; pos++ {
+					img := deck.shown[pos]
+					thumb := ui.ButtonBase().Key(fmt.Sprintf("thumb:%s:%d", id, pos)).Label(img.Caption).
+						Style(s.Position(s.Absolute), s.Left(float32(pos*stride)), s.Width(88), s.Height(50), s.Radius(6), s.Overflow(s.Clip), s.Cursor(s.CursorPointer), s.Background(p.chip),
+							s.Dynamic(func() s.Attr {
+								if pos == stage.frame.Get().index {
+									return s.Of(s.BorderWidth(2), s.BorderColor(p.accent))
+								}
+								return s.Of(s.Opacity(0.68), s.BorderWidth(1), s.BorderColor(p.hairline))
+							}))
+					thumb.OnClick(func() { deck.selectAt(pos) }).Children(func() {
+						ui.Image(func() ui.ImageSource {
+							bitmap, request := a.loadBitmap(img.Local, 192)
+							if request != nil {
+								_ = request.Get()
+							}
+							if bitmap == nil {
+								return nil
+							}
+							return bitmap
+						}).Fit(ui.Cover).Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true)
+					})
+				}
+			})
+		})
 	})
 }
 

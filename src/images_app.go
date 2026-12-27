@@ -129,6 +129,8 @@ func (a *app) clearImages(sc store.Script) {
 	if data, err := json.Marshal([]engine.Image{}); err == nil {
 		_ = a.cache.PutResultOf(sc.ID, imageKey, data, a.now())
 	}
+	a.forgetBitmapsForOwner(sc.ID)
+	delete(a.carouselIdx, sc.ID)
 	a.invalidate(sc.ID)
 	a.status = tr("已清空图片历史")
 }

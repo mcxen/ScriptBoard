@@ -21,12 +21,6 @@ import (
 )
 
 func extraTools() []Tool {
-	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	boolProp := func(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
-	intProp := func(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
-	obj := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required}
-	}
 	base := []Tool{
 		{
 			Name: "widget_catalog",

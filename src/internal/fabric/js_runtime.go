@@ -191,35 +191,34 @@ type CheckReport struct {
 	Warnings          []string         `json:"warnings,omitempty"`
 }
 
+type SourceInfo struct {
+	Decl   *DataDecl
+	HasUI  bool
+	Script string
+}
+
+func InspectSource(fallbackID, source string, isBar bool) (SourceInfo, error) {
+	if isBar {
+		decl, spec, err := InspectBar(source)
+		return SourceInfo{Decl: decl, HasUI: true, Script: spec.Script}, err
+	}
+	decl, hasUI, err := InspectJS(fallbackID, source)
+	return SourceInfo{Decl: decl, HasUI: hasUI, Script: source}, err
+}
+
 // CheckSource validates a .js or .bar component's data() declaration and
 // verifies that every declared operation has an exported callable handler.
 func CheckSource(fallbackID, source string, isBar bool) (CheckReport, error) {
-	var (
-		decl      *DataDecl
-		hasUI     bool
-		scriptSrc string
-		err       error
-	)
-	if isBar {
-		var sp bar.Spec
-		decl, sp, err = InspectBar(source)
-		if err != nil {
-			return CheckReport{}, err
-		}
-		hasUI = true
-		scriptSrc = sp.Script
-	} else {
-		decl, hasUI, err = InspectJS(fallbackID, source)
-		if err != nil {
-			return CheckReport{}, err
-		}
-		scriptSrc = source
+	info, err := InspectSource(fallbackID, source, isBar)
+	if err != nil {
+		return CheckReport{}, err
 	}
+	decl := info.Decl
 	if decl == nil {
-		return CheckReport{HasData: false, HasUI: hasUI}, nil
+		return CheckReport{HasUI: info.HasUI}, nil
 	}
 
-	mod, err := moejs.Compile(decl.ID+".check.js", scriptSrc)
+	mod, err := moejs.Compile(decl.ID+".check.js", info.Script)
 	if err != nil {
 		return CheckReport{}, err
 	}
@@ -240,7 +239,7 @@ func CheckSource(fallbackID, source string, isBar bool) (CheckReport, error) {
 
 	rep := CheckReport{
 		HasData: true,
-		HasUI:   hasUI,
+		HasUI:   info.HasUI,
 		ID:      decl.ID,
 		Version: decl.Version,
 		Decl:    decl,

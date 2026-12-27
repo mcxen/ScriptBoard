@@ -9,7 +9,7 @@ func init() {
 // page owns a full-window statistics view with curves, a month calendar and a
 // daily log.
 const BuiltinRhythmBar = `<bar protocol-version="0"
-     version="1.1.2"
+     version="1.1.3"
      id="sb-rhythm"
      title="节律"
      category="life"
@@ -1123,21 +1123,8 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
 
     function controlsRow(c) {
       return h("Row", { fillWidth: true, alignItems: "center", gap: 8, wrap: true },
-        viewMode === "calendar" ? null : h("Segmented", {
-          title: tl("范围", "Range"),
-          value: String(rangeDays),
-          options: [
-            { value: "7", label: tl("7 天", "7D") },
-            { value: "14", label: tl("14 天", "14D") },
-            { value: "30", label: tl("30 天", "30D") }
-          ],
-          onChange: function (v) {
-            rangeDays = Number(v) || 14;
-            $metrix.storage.set(RANGE_KEY, String(rangeDays));
-            $metrix.invalidate();
-          }
-        }),
         h("Segmented", {
+          key: "rhythm-view",
           title: tl("视图", "View"),
           value: viewMode,
           options: [
@@ -1148,6 +1135,21 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
           onChange: function (v) {
             viewMode = String(v);
             $metrix.storage.set(VIEW_KEY, viewMode);
+            $metrix.invalidate();
+          }
+        }),
+        viewMode === "calendar" ? null : h("Segmented", {
+          key: "rhythm-range",
+          title: tl("范围", "Range"),
+          value: String(rangeDays),
+          options: [
+            { value: "7", label: tl("7 天", "7D") },
+            { value: "14", label: tl("14 天", "14D") },
+            { value: "30", label: tl("30 天", "30D") }
+          ],
+          onChange: function (v) {
+            rangeDays = Number(v) || 14;
+            $metrix.storage.set(RANGE_KEY, String(rangeDays));
             $metrix.invalidate();
           }
         }),
@@ -1478,6 +1480,7 @@ const BuiltinRhythmBar = `<bar protocol-version="0"
         sidebarWidth: 272,
         collapseWidth: 760,
         activeDetail: guideKey !== "menu",
+        detailKey: guideKey,
         backLabel: tl("目录", "Contents"),
         onBack: function () { setGuide("menu"); }
       },

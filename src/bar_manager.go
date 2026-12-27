@@ -69,6 +69,7 @@ func (a *app) ensureBuiltinBars() error {
 				const (
 					rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
 					rhythm111Digest = "6e091f957338b1e0d4518644a25ff4775010b4134242a3ee7fddb22bd0a2c415"
+					rhythm112Digest = "24008d1558c1eca68c2872abff2d56116b495caa26e05a5c19b7f4bf8987b123"
 				)
 				rhythmDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 				switch {
@@ -76,7 +77,7 @@ func (a *app) ensureBuiltinBars() error {
 					sc.Source = d.src
 					sc.Name = spec.Title
 					changed = true
-				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest:
+				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest || rhythmDigest == rhythm112Digest:
 					sc.Source = d.src
 					changed = true
 				case strings.Contains(sc.Source, `version="1.1.0"`) &&
@@ -344,30 +345,28 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 			})
 		},
 		OnDetailParams: func(params any) bool {
-			keepPanel := false
-			if pm, ok := params.(map[string]any); ok {
-				if b, ok := pm["keepPanel"].(bool); ok && b {
-					keepPanel = true
-				}
-			}
 			linked := a.isDetailWinOpen(id)
+			if pm, ok := params.(map[string]any); ok && pm["keepPanel"] == true {
+				if linked {
+					a.postQuiet(func() {
+						if win := a.detailWins[id]; win != nil && a.barInsts[id] == inst {
+							win.ShowInactive()
+						}
+					})
+				}
+				return linked
+			}
 			a.post(func() {
 				if _, ok := a.store.Script(id); !ok {
-					return
-				}
-				if keepPanel {
-					// keepPanel 联动：只更新/聚焦已打开的 Detail 窗口，
-					// 绝不销毁 Panel，也不新开窗口（未打开时由组件自行预览）。
-					if a.detailWins != nil && a.detailWins[id] != nil {
-						a.openDetailWindow(id)
-					}
 					return
 				}
 				if a.mainHidden || a.barFlyouts[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id) {
 					a.openTrayDetail(id)
 					return
 				}
-				a.router.Push("/full/" + id)
+				if path := "/full/" + id; a.router.Path() != path {
+					a.router.Push(path)
+				}
 			})
 			return linked
 		},

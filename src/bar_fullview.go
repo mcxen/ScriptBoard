@@ -40,6 +40,7 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 		host.scrollKey = "full:bar:" + id
 	}
 	prefix := "barui:" + id + ":detail:" + host.scope
+	motion := a.barPageMotion(id, true, 9)
 
 	resolveHostDims := func(compact bool) (float32, float32) {
 		var ctxW, ctxH float32
@@ -114,10 +115,17 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 				detail = snap.Card
 			}
 			if detail != nil {
+				bodyMotion, splitMotion := motion, style.Attr{}
+				if detail.Type == "Split" {
+					bodyMotion, splitMotion = style.Attr{}, motion
+				}
+				renderDetail := func(width float32) {
+					a.barRenderDetailNode(detail, th, prefix, width, inst.ActionsFor(snap), splitMotion)
+				}
 				if ds.Layout == "split" || ds.Layout == "full" {
 					if fullViewport {
-						ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-							a.barRenderDetailNode(detail, th, prefix, availW, inst.ActionsFor(snap))
+						ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), bodyMotion).Children(func() {
+							renderDetail(availW)
 						})
 						return
 					}
@@ -129,8 +137,8 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 					if !host.compact {
 						boxH = max(float32(360), boxH)
 					}
-					ui.Column().Style(style.Width(style.Fill), style.Height(boxH), style.MinHeight(0)).Children(func() {
-						a.barRenderDetailNode(detail, th, prefix, availW, inst.ActionsFor(snap))
+					ui.Column().Style(style.Width(style.Fill), style.Height(boxH), style.MinHeight(0), bodyMotion).Children(func() {
+						renderDetail(availW)
 					})
 					return
 				}
@@ -143,11 +151,12 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 					ui.ScrollView().TrackScroll(a.scrollState(host.scrollKey)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(pad(host.compact))).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 							ui.Column().Style(
+								bodyMotion,
 								style.Width(style.Fill),
 								style.MaxWidth(maxW),
 								style.Gap(gapSection),
 							).Children(func() {
-								a.barRenderDetailNode(detail, th, prefix, max(240, contentW-2*pad(host.compact)), inst.ActionsFor(snap))
+								renderDetail(max(240, contentW-2*pad(host.compact)))
 								if hasBottom {
 									ui.Box().Style(style.Height(72), style.NoShrink(true))
 								}
@@ -158,11 +167,12 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 				}
 				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 					ui.Column().Style(
+						bodyMotion,
 						style.Width(style.Fill),
 						style.MaxWidth(maxW),
 						style.Gap(gapSection),
 					).Children(func() {
-						a.barRenderDetailNode(detail, th, prefix, contentW, inst.ActionsFor(snap))
+						renderDetail(contentW)
 						if hasBottom {
 							ui.Box().Style(style.Height(72), style.NoShrink(true))
 						}
@@ -178,7 +188,7 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 					ui.Column().Style(style.Width(style.Fill), style.MaxWidth(fallbackMaxW), style.Gap(gapItem)).Children(func() {
 						ui.Text(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。")).
 							Style(style.FontSize(fsCaption), style.TextColor(pal().muted), style.TextAlign(style.Center))
-						a.barRenderPanel(snap, th, 0, sp.Material, "barui:"+id+":fullpanel:"+host.scope, inst)
+						a.barRenderPanel(snap, th, 0, sp.Material, "barui:"+id+":fullpanel:"+host.scope, inst).Style(motion)
 						if hasBottom {
 							ui.Box().Style(style.Height(72), style.NoShrink(true))
 						}

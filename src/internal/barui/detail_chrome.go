@@ -3,6 +3,7 @@ package barui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -10,6 +11,31 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/colortheme"
 )
+
+type selectionHighlight struct {
+	scope, control string
+}
+
+func (key selectionHighlight) transition() mygostyle.Attr {
+	if key.scope == "" || key.control == "" || ui.Current().Preferences().ReduceMotion {
+		return mygostyle.Attr{}
+	}
+	return ui.Animate(&ui.Transition{
+		Animation:    ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut},
+		Match:        key,
+		ScaleContent: true,
+	})
+}
+
+func (key selectionHighlight) draw(background mygostyle.Color, radius float32) {
+	ui.Box().Style(
+		mygostyle.Position(mygostyle.Absolute),
+		mygostyle.Left(0), mygostyle.Right(0), mygostyle.Top(0), mygostyle.Bottom(0),
+		mygostyle.Radius(radius), mygostyle.Background(background),
+		mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 3, Color: mygostyle.RGBA(0, 0, 0, 0.14)}),
+		key.transition(),
+	)
+}
 
 // RenderDetailCapsule renders a pill-shaped capsule (segmented tabs, view
 // switcher, or compact status pill) for Detail top or bottom shell chrome.
@@ -43,6 +69,7 @@ func RenderDetailCapsule(capSpec *bar.ChromeCapsuleSpec, th Theme, opts RenderOp
 			)
 			return
 		}
+		highlight := selectionHighlight{scope: keyPrefix, control: "capsule"}
 		for idx, it := range capSpec.Items {
 			it := it
 			active := it.Active || (capSpec.Value != "" && it.ID == capSpec.Value)
@@ -57,8 +84,8 @@ func RenderDetailCapsule(capSpec *bar.ChromeCapsuleSpec, th Theme, opts RenderOp
 				mygostyle.NoShrink(true),
 			}
 			fg := th.TextMuted
+			activeBG := th.SurfaceElevated
 			if active {
-				activeBG := th.SurfaceElevated
 				fg = th.Text
 				if it.Tone != "" {
 					if tfg, tbg, ok := th.lookupTone(it.Tone); ok {
@@ -66,10 +93,6 @@ func RenderDetailCapsule(capSpec *bar.ChromeCapsuleSpec, th Theme, opts RenderOp
 						fg = tfg
 					}
 				}
-				btnAttrs = append(btnAttrs,
-					mygostyle.Background(activeBG),
-					mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 1, Blur: 3, Color: mygostyle.RGBA(0, 0, 0, 0.14)}),
-				)
 			} else if clickable {
 				btnAttrs = append(btnAttrs,
 					mygostyle.Cursor(mygostyle.CursorPointer),
@@ -86,6 +109,10 @@ func RenderDetailCapsule(capSpec *bar.ChromeCapsuleSpec, th Theme, opts RenderOp
 				Label(it.Label).
 				Disabled(it.Disabled).
 				Style(btnAttrs...).Children(func() {
+				if active {
+					highlight.draw(activeBG, 999)
+					highlight = selectionHighlight{}
+				}
 				if it.Icon != "" {
 					if ic := opts.lookupIcon(it.Icon); ic != nil {
 						ui.Icon(ic).Style(mygostyle.FontSize(12), mygostyle.TextColor(fg), mygostyle.NoShrink(true))

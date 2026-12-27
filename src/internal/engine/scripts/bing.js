@@ -18,7 +18,7 @@ export function meta(a) {
       "Bing の日替わり画像を閲覧・保存・ソース表示",
       "Ежедневные обои Bing: просмотр, сохранение и источник"
     ),
-    version: "1.2.0",
+    version: "1.2.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "sparkles",
@@ -102,6 +102,7 @@ export function render(ctx) {
     chart: null,
     images: images,
     pager: total > 0 ? {
+      key: "images",
       total: total,
       index: idx,
       label: cur.caption,

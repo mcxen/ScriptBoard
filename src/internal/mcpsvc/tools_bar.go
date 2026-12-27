@@ -29,12 +29,6 @@ import (
 )
 
 func barTools() []Tool {
-	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	boolProp := func(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
-	intProp := func(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
-	obj := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required}
-	}
 	action := map[string]any{
 		"key":       str("unique VDOM key in the current snapshot"),
 		"event":     str("click, change, submit, sort, viewChange, back or shortcut:<name>; required when key has multiple events"),
@@ -546,7 +540,8 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		return strings.TrimSpace(sb.String()), true, nil
 
 	case "bar_preview":
-		return s.callBarPreview(a)
+		surface, _ := a["surface"].(string)
+		return s.callBarPreview(a, surface)
 
 	case "bar_icon_prepare":
 		return s.callBarIconPrepare(a)
@@ -1526,29 +1521,36 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 	return string(b), true, nil
 }
 
-func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
-	surface, _ := a["surface"].(string)
+func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, error) {
 	if surface == "" {
 		surface = "panel"
 	}
-	if surface == "detail" {
-		return s.callBarDetailPreview(a)
-	}
-	if surface != "panel" && surface != "card" {
+	if surface != "panel" && surface != "card" && surface != "detail" {
 		return "", true, fmt.Errorf("unknown preview surface %q (panel, card, or detail)", surface)
 	}
 	themeMode := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "both"))))
-	wantLight := themeMode == "both" || themeMode == "light" || themeMode == ""
-	wantDark := themeMode == "both" || themeMode == "dark" || themeMode == ""
-	if !wantLight && !wantDark {
+	var themes []string
+	switch themeMode {
+	case "both", "":
+		themes = []string{"dark", "light"}
+	case "dark", "light":
+		themes = []string{themeMode}
+	default:
 		return "", true, fmt.Errorf("未知 theme %q（可选 both / light / dark）", themeMode)
 	}
-	initTheme := "dark"
-	if !wantDark && wantLight {
-		initTheme = "light"
+	viewport := "desktop"
+	if surface == "detail" {
+		viewport = strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["viewport"], "desktop"))))
+		switch viewport {
+		case "":
+			viewport = "desktop"
+		case "desktop", "narrow", "custom":
+		default:
+			return "", true, fmt.Errorf("unknown viewport %q (allowed: desktop, narrow, custom)", viewport)
+		}
 	}
 
-	sb, err := s.startBarSandbox(a, initTheme)
+	sb, err := s.startBarSandbox(a, themes[0])
 	if err != nil {
 		return "", true, err
 	}
@@ -1558,11 +1560,13 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	if sc, ok := a["scale"].(float64); ok && sc >= 1 && sc <= 3 {
 		scale = float32(sc)
 	}
-	width := 0
+	width, height := 0, 0
+	if viewport == "narrow" {
+		width, height = 390, 844
+	}
 	if w, ok := a["width"].(float64); ok && w > 0 {
 		width = int(w)
 	}
-	height := 0
 	if h, ok := a["height"].(float64); ok && h > 0 {
 		height = int(h)
 	}
@@ -1584,168 +1588,137 @@ func (s Server) callBarPreview(a map[string]any) (string, bool, error) {
 	}, sb.Spec.ID)
 	if safeID == "" {
 		safeID = "bar-preview"
+		if surface == "detail" {
+			safeID = "bar-detail"
+		}
 	}
-	material := sb.Spec.Material
-	if surface == "card" {
-		safeID += "-card"
-		material = ""
+	if surface != "panel" {
+		safeID += "-" + surface
 	}
-	previewSnapshot := func() bar.Snapshot {
+	if viewport == "narrow" {
+		safeID += "-narrow"
+	}
+
+	offline, _ := a["offline"].(bool)
+	opts := barui.PreviewOptions{Width: width, Height: height, Scale: scale, LoadRemoteImages: !offline}
+	if s.DataDir != "" {
+		opts.ImageCacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
+	}
+	if surface == "detail" {
+		opts.Surface, opts.Spec = surface, sb.Spec
+	} else {
+		if surface == "panel" {
+			opts.Material = sb.Spec.Material
+		}
+		opts.PanelOpacity = sb.Spec.Opacity
+		opts.BackgroundTint = sb.Spec.BackgroundTint
+		opts.BlurRadius = sb.Spec.BlurRadius
+	}
+
+	var primaryRes barui.PreviewResult
+	var primarySnap bar.Snapshot
+	payload := map[string]any{"darkPath": "", "lightPath": ""}
+	for index, theme := range themes {
+		sb.Instance.SetAppearance(theme, false)
+		sb.Instance.WaitIdle(sb.Timeout)
 		snap := sb.Instance.Snapshot()
 		if surface == "card" {
 			snap.Panel = snap.CardNode()
 			snap.Card = nil
 		}
-		return snap
-	}
-
-	var darkPath, lightPath string
-	var primaryRes barui.PreviewResult
-	var primarySnap bar.Snapshot
-	offline, _ := a["offline"].(bool)
-	cacheDir := ""
-	if s.DataDir != "" {
-		cacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
-	}
-
-	if wantDark {
-		sb.Instance.SetAppearance("dark", false)
-		sb.Instance.WaitIdle(sb.Timeout)
-		snap := previewSnapshot()
-		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
-			Dark:             true,
-			Width:            width,
-			Height:           height,
-			Scale:            scale,
-			Material:         material,
-			PanelOpacity:     sb.Spec.Opacity,
-			BackgroundTint:   sb.Spec.BackgroundTint,
-			BlurRadius:       sb.Spec.BlurRadius,
-			ImageCacheDir:    cacheDir,
-			LoadRemoteImages: !offline,
-		})
+		opts.Dark = theme == "dark"
+		res, err := barui.RenderPreview(snap, opts)
 		if err != nil {
 			return "", true, err
 		}
-		p := filepath.Join(outDir, safeID+"-dark.png")
-		if err := os.WriteFile(p, res.PNG, 0o644); err != nil {
+		path := filepath.Join(outDir, safeID+"-"+theme+".png")
+		if err := os.WriteFile(path, res.PNG, 0o644); err != nil {
 			return "", true, err
 		}
-		darkPath = p
-		primaryRes = res
-		primarySnap = snap
-	}
-
-	if wantLight {
-		sb.Instance.SetAppearance("light", false)
-		sb.Instance.WaitIdle(sb.Timeout)
-		snap := previewSnapshot()
-		res, err := barui.RenderPreview(snap, barui.PreviewOptions{
-			Dark:             false,
-			Width:            width,
-			Height:           height,
-			Scale:            scale,
-			Material:         material,
-			PanelOpacity:     sb.Spec.Opacity,
-			BackgroundTint:   sb.Spec.BackgroundTint,
-			BlurRadius:       sb.Spec.BlurRadius,
-			ImageCacheDir:    cacheDir,
-			LoadRemoteImages: !offline,
-		})
-		if err != nil {
-			return "", true, err
-		}
-		p := filepath.Join(outDir, safeID+"-light.png")
-		if err := os.WriteFile(p, res.PNG, 0o644); err != nil {
-			return "", true, err
-		}
-		lightPath = p
-		if primarySnap.Panel == nil {
+		payload[theme+"Path"] = path
+		if index == 0 || (surface != "detail" && primarySnap.Panel == nil) {
 			primaryRes = res
 			primarySnap = snap
 		}
 	}
 
-	audit := barui.AuditSnapshot(primarySnap, sb.Spec)
-	if height > 0 && primaryRes.MeasuredHeight > height {
-		audit.Warnings = append(audit.Warnings, fmt.Sprintf("panel content height %dpx exceeds fixed height %dpx", primaryRes.MeasuredHeight, height))
+	payload["id"] = sb.Spec.ID
+	payload["surface"] = surface
+	payload["settled"] = sb.Settled
+	payload["actionInvoked"] = sb.ActionInvoked
+	payload["width"] = primaryRes.Width
+	payload["height"] = primaryRes.Height
+	payload["measuredHeight"] = primaryRes.MeasuredHeight
+	payload["pixelWidth"] = primaryRes.PixelWidth
+	payload["pixelHeight"] = primaryRes.PixelHeight
+	payload["scale"] = primaryRes.Scale
+	payload["notifications"] = sb.Notifications()
+	payload["steps"] = sb.Steps
+	payload["logs"] = primarySnap.Logs
+	payload["error"] = primarySnap.Error
+	payload["warnings"] = sb.Warnings
+	if surface == "detail" {
+		payload["viewport"] = viewport
+		payload["renderedTexts"] = primaryRes.Texts
+		payload["validation"], _ = addDetailFields(payload, sb.Spec, primarySnap)
+	} else {
+		payload["actions"] = bar.CollectActions(primarySnap)
+		payload["panelSize"] = barui.PanelSizing(primarySnap)
+		payload["tray"] = primarySnap.Tray
+		payload["panelTexts"] = extractBarTexts(primarySnap.Panel)
+		audit := barui.AuditSnapshot(primarySnap, sb.Spec)
+		if height > 0 && primaryRes.MeasuredHeight > height {
+			audit.Warnings = append(audit.Warnings, fmt.Sprintf("panel content height %dpx exceeds fixed height %dpx", primaryRes.MeasuredHeight, height))
+			audit.OK = false
+		}
+		renderIcon, specified := a["renderTrayIcon"].(bool)
+		if !specified || renderIcon {
+			payload["trayIconPath"], payload["trayIcon"] = previewTrayIcon(sb.Spec.Icon, primarySnap, opts, filepath.Join(outDir, safeID+"-tray.png"), &audit)
+		} else {
+			payload["trayIconPath"], payload["trayIcon"] = "", nil
+		}
+		payload["audit"] = audit
+	}
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	return string(encoded), true, err
+}
+
+func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, path string, audit *barui.VisualAudit) (string, map[string]any) {
+	template := true
+	if snap.Tray != nil {
+		if strings.TrimSpace(snap.Tray.Icon) != "" {
+			icon = snap.Tray.Icon
+		}
+		template = snap.Tray.IconTemplate
+	}
+	if strings.TrimSpace(icon) == "" {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	result := barui.RenderTrayIcon(ctx, icon, barui.TrayIconOptions{
+		Size:         36,
+		Template:     template,
+		Ink:          color.NRGBA{A: 255},
+		CacheDir:     opts.ImageCacheDir,
+		Offline:      !opts.LoadRemoteImages,
+		AllowNetwork: opts.LoadRemoteImages,
+	})
+	info := map[string]any{
+		"kind":     string(result.Kind),
+		"template": result.Template,
+		"width":    result.Width,
+		"height":   result.Height,
+		"ok":       result.Err == nil && len(result.PNG) > 0,
+	}
+	if result.Err != nil {
+		info["error"] = result.Err.Error()
+		audit.Warnings = append(audit.Warnings, fmt.Sprintf("tray.icon (%s) failed to render: %v", result.Kind, result.Err))
 		audit.OK = false
+	} else if len(result.PNG) > 0 && os.WriteFile(path, result.PNG, 0o644) == nil {
+		return path, info
 	}
-
-	renderTrayIcon := true
-	if v, ok := a["renderTrayIcon"].(bool); ok {
-		renderTrayIcon = v
-	}
-	var trayIconPath string
-	var trayIconInfo map[string]any
-	if renderTrayIcon {
-		iconSpec := sb.Spec.Icon
-		isTemplate := true
-		if primarySnap.Tray != nil {
-			if strings.TrimSpace(primarySnap.Tray.Icon) != "" {
-				iconSpec = primarySnap.Tray.Icon
-			}
-			isTemplate = primarySnap.Tray.IconTemplate
-		}
-		if strings.TrimSpace(iconSpec) != "" {
-			tctx, tcancel := context.WithTimeout(context.Background(), 10*time.Second)
-			tres := barui.RenderTrayIcon(tctx, iconSpec, barui.TrayIconOptions{
-				Size:         36,
-				Template:     isTemplate,
-				Ink:          color.NRGBA{A: 255},
-				CacheDir:     cacheDir,
-				Offline:      offline,
-				AllowNetwork: !offline,
-			})
-			tcancel()
-			trayIconInfo = map[string]any{
-				"kind":     string(tres.Kind),
-				"template": tres.Template,
-				"width":    tres.Width,
-				"height":   tres.Height,
-				"ok":       tres.Err == nil && len(tres.PNG) > 0,
-			}
-			if tres.Err != nil {
-				trayIconInfo["error"] = tres.Err.Error()
-				audit.Warnings = append(audit.Warnings, fmt.Sprintf("tray.icon (%s) failed to render: %v", tres.Kind, tres.Err))
-				audit.OK = false
-			} else if len(tres.PNG) > 0 {
-				tp := filepath.Join(outDir, safeID+"-tray.png")
-				if err := os.WriteFile(tp, tres.PNG, 0o644); err == nil {
-					trayIconPath = tp
-				}
-			}
-		}
-	}
-
-	payload := map[string]any{
-		"id":             sb.Spec.ID,
-		"settled":        sb.Settled,
-		"actionInvoked":  sb.ActionInvoked,
-		"darkPath":       darkPath,
-		"surface":        surface,
-		"lightPath":      lightPath,
-		"trayIconPath":   trayIconPath,
-		"trayIcon":       trayIconInfo,
-		"width":          primaryRes.Width,
-		"height":         primaryRes.Height,
-		"panelSize":      barui.PanelSizing(primarySnap),
-		"measuredHeight": primaryRes.MeasuredHeight,
-		"pixelWidth":     primaryRes.PixelWidth,
-		"pixelHeight":    primaryRes.PixelHeight,
-		"scale":          primaryRes.Scale,
-		"audit":          audit,
-		"tray":           primarySnap.Tray,
-		"panelTexts":     extractBarTexts(primarySnap.Panel),
-		"actions":        bar.CollectActions(primarySnap),
-		"notifications":  sb.Notifications(),
-		"steps":          sb.Steps,
-		"logs":           primarySnap.Logs,
-		"error":          primarySnap.Error,
-		"warnings":       sb.Warnings,
-	}
-	b, _ := json.MarshalIndent(payload, "", "  ")
-	return string(b), true, nil
+	return "", info
 }
 
 func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {

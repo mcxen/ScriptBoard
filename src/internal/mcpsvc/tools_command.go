@@ -12,12 +12,6 @@ import (
 )
 
 func commandTools() []Tool {
-	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	boolProp := func(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
-	intProp := func(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
-	obj := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required}
-	}
 	return []Tool{
 		{
 			Name:        "cmd_list",
@@ -72,10 +66,10 @@ func commandTools() []Tool {
 				"fallback":     str("shorthand fallback text when value is missing (default \"--\")"),
 				"decimals":     intProp("shorthand decimal places (0..6)"),
 				"dotCount":     intProp("shorthand number of dots for dots/wave/orbit/matrix animations (1..12)"),
-				"dotSize":      map[string]any{"type": "number", "description": "shorthand dot diameter in DIP (4..16)"},
-				"speed":        map[string]any{"type": "number", "description": "shorthand animation speed multiplier (0.25..4.0)"},
-				"min":          map[string]any{"type": "number", "description": "shorthand bar/matrix lower bound"},
-				"max":          map[string]any{"type": "number", "description": "shorthand bar/matrix upper bound"},
+				"dotSize":      numProp("shorthand dot diameter in DIP (4..16)"),
+				"speed":        numProp("shorthand animation speed multiplier (0.25..4.0)"),
+				"min":          numProp("shorthand bar/matrix lower bound"),
+				"max":          numProp("shorthand bar/matrix upper bound"),
 				"thresholds":   map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "shorthand threshold rules [{min, max, equals, color, label, animation}]"},
 				"fields":       map[string]any{"type": "object", "description": "shorthand map of extracted field name -> FieldStyle overrides"},
 				"merge":        boolProp("merge into existing display style instead of replacing it (default true)"),

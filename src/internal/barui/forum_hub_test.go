@@ -1,6 +1,7 @@
 package barui
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,44 @@ import (
 
 	"scriptboard/src/internal/bar"
 )
+
+func TestDetailCapsuleMovesOnlySelection(t *testing.T) {
+	selected := ui.NewSignal("posts")
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			RenderDetailCapsule(&bar.ChromeCapsuleSpec{
+				Items: []bar.ChromeCapsuleItem{{ID: "posts", Label: "Posts"}, {ID: "saved", Label: "Bookmarks"}},
+				Value: selected.Get(), ActionID: "choose",
+			}, ThemeFor(false, false), RenderOptions{
+				OnActionArg: func(_ string, value any) { selected.Set(value.(string)) },
+			}, "tabs")
+		})
+	}, 320, 60)
+	original, ok := tester.Find("Bookmarks")
+	if !ok {
+		t.Fatal("missing tab")
+	}
+	if err := tester.Click("Bookmarks"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(34 * time.Millisecond)
+	during := tester.Image()
+	if rect, ok := tester.Find("Bookmarks"); !ok || rect != original {
+		t.Fatalf("label shifted from %v to %v", original, rect)
+	}
+	tester.Advance(250 * time.Millisecond)
+	if selected.Peek() != "saved" || bytes.Equal(during.Pix, tester.Image().Pix) {
+		t.Fatal("expected the selection indicator to move")
+	}
+	tester.SetReduceMotion(true)
+	selected.Set("posts")
+	tester.Frame()
+	reduced := tester.Image()
+	tester.Advance(250 * time.Millisecond)
+	if !bytes.Equal(reduced.Pix, tester.Image().Pix) {
+		t.Fatal("reduced motion replayed the indicator transition")
+	}
+}
 
 func forumPreviewIconLookup(name string) *ui.SVG {
 	if s := DefaultIcon(name); s != nil {

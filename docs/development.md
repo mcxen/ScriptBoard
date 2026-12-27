@@ -4,6 +4,8 @@
 
 本文档收录 ScriptBoard 的详细架构、图表与组件规范、数据源协议、AI 用量、MCP 工具、本地插件、自动更新与发布流程。
 
+维护已有功能时，可先查[基础能力与代码入口](capabilities.md)。组件作者可直接查阅[远程 JSON 数据源](remote-sources.md)、[组件详情与数据详情](component-details.md)、[Data Fabric](data-fabric.md) 和[设备看板](monitor.md)。
+
 ---
 
 ## 目录
@@ -45,16 +47,16 @@
 
 ## 多语言机制
 
-「设置 → 语言」可选 **自动 / 中文 / English**；自动时依次读取 `SCRIPTBOARD_LANG`、`LC_ALL`、`LANG` 与系统语言。切换后界面、内置脚本标题与维度、窗口标题及应用名（盯盯板 / ScriptBoard）即时生效。
+「设置 → 语言」可选 **自动 / 中文 / English / 日本語 / Русский**。自动模式依次检查 `SCRIPTBOARD_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 和 macOS 的 `AppleLocale`，均未匹配时使用英文。
 
-- 界面文本默认在源码中写中文，`tr("…")` 通过 `src/i18n_en.go` 查找英文；`src/internal/` 错误消息由 `src/i18n_msg.go` 的 `trMsg` 翻译；`src/i18n_test.go` 校验英文界面不漏翻。
-- 脚本通过 `meta({ lang })` 与 `render(ctx).lang` 读取 `"zh"` 或 `"en"`。
+- 界面文本默认在源码中写中文，`tr("…")` 按语言查找 `src/i18n_en.go`、`src/i18n_ja.go` 或 `src/i18n_ru.go`。内部错误消息由 `src/i18n_msg.go` 的 `trMsg` 翻译。
+- 普通脚本通过 `meta({ lang })` 的 `lang` 和 `render(ctx)` 的 `ctx.lang` 读取语言代码。语言代码包括 `zh`、`en`、`ja` 和 `ru`。
 
 ---
 
 ## 原生界面与渲染（MyGo 1.0）
 
-ScriptBoard 基于 **MyGo v1.0**（`github.com/egoist/mygo`）的 retained UI 与响应式信号体系原生渲染，零 Electron、零 WebView 负担。`src/kit.go` 封装了一套统一的纸墨控件原语（按钮、分段选择器、开关、输入框、数字框、面板、菜单、表格等），图表与 Lucide 图标均直接绘制在原生画布上。
+ScriptBoard 使用 MyGo 的 retained UI 与响应式信号体系原生渲染，依赖版本以 [go.mod](../go.mod) 为准。`src/kit.go` 封装按钮、分段选择器、开关、输入框、数字框、面板、菜单和表格等控件。图表与 Lucide 图标直接绘制在原生画布上。
 
 ```go
 Chart(c, ChartProps{
@@ -147,6 +149,8 @@ Chart(c, ChartProps{
 
 脚本在 `meta()` 声明 `feeds: ["id"]`，在 `render(ctx)` 读取 `ctx.feeds.id`（含 `hour`、`day`、`latest`、`latestAt`、`stale`、`error`、`fails`）。
 
+普通脚本的 `meta().sources`、`.bar` 的 `<sources>` 和数据服务的 `data()` 各有独立的调度与缓存规则，见[数据入口选择](capabilities.md#选择数据入口)。
+
 ---
 
 ## AI 用量
@@ -191,6 +195,8 @@ Chart(c, ChartProps{
 
 应用内提供 HTTP MCP 服务器（设置 → MCP 服务器，默认关闭，开启后使用 `Authorization: Bearer <密钥>`，支持局域网、只读模式与一键复制客户端配置），同时支持 `--mcp-stdio` 或独立二进制 `src/cmd/sbmcp`。
 
+下表按功能归类。当前构建的完整输入结构可通过 [`tools/list`](capabilities.md#扩展-mcp) 获取。工具出现在清单中时，调用仍受只读设置、权限和宿主能力限制。
+
 | 工具 | 作用 |
 | --- | --- |
 | `plugin_list` / `plugin_get` | 列出或读取本地插件清单与源码 |
@@ -204,6 +210,23 @@ Chart(c, ChartProps{
 | `bar_inputs_set` | 按清单更新指定配置字段，保留其他值并隐藏返回结果中的密码 |
 | `menubar_show` / `menubar_action` | 获取可用事件，再按 `key` 与 `event` 操作运行中的 `.bar` 面板 |
 | `component_notify` | 通过桌面应用为已授权的组件发送系统通知 |
+| `app_info` / `widget_catalog` / `script_run` | 查看宿主能力和组件类型，试运行普通脚本 |
+| `table_list` / `table_get` / `table_save` / `table_append` | 查看、保存数据表或追加行 |
+| `tray_list` / `desktop_widget_list` / `desktop_widget_set` | 检查菜单栏和桌面挂件，调整挂件设置 |
+| `bar_list` / `bar_get` / `bar_delete` / `bar_template_get` / `bar_icon_prepare` | 管理 `.bar` 组件、读取模板和准备托盘图标 |
+| `bar_cookies_get` / `bar_cookies_clear` / `bar_storage_get` / `bar_storage_set` / `bar_storage_clear` | 管理组件会话与本地存储 |
+| `bar_detail_schema` / `bar_detail_validate` / `bar_detail_preview` / `bar_detail_snapshot` | 查询节点约束，校验、渲染并检查详情快照 |
+| `monitor_guide` / `monitor_status` / `monitor_discover` / `monitor_connect` / `monitor_forget` | 查看设备接入指南、发现设备与管理配对 |
+| `monitor_list` / `monitor_read` / `monitor_publish` / `monitor_reply` / `monitor_remove` / `monitor_pin` / `monitor_control` | 读写共享状态、固定看板和操作远程控件 |
+| `feed_list` / `feed_get` / `feed_save` / `feed_delete` / `feed_test` | 管理和测试定时采样数据源 |
+| `cmd_list` / `cmd_get` / `cmd_save` / `cmd_style_set` / `cmd_delete` | 管理主机命令与结果显示样式 |
+| `cmd_test` / `cmd_run` / `cmd_history` / `cmd_history_clear` | 执行命令和管理历史，`cmd_test` 运行后不写入历史 |
+| `cred_list` / `cred_get` / `cred_save` / `cred_import` / `cred_delete` | 管理凭据配置与导入 |
+| `cred_sync_cdp` / `cred_login` / `cred_cancel` / `cred_history` / `cred_explain` | 同步登录状态、管理登录流程和查看诊断 |
+| `fabric_guide` / `fabric_check` / `fabric_catalog` / `fabric_invoke` / `fabric_traces` | 检查数据声明、浏览操作、调用和查看追踪 |
+| `fabric_config_get` / `fabric_config_set` / `fabric_component_expose` | 管理数据服务配置及组件暴露范围 |
+| `pipeline_list` / `pipeline_get` / `pipeline_save` / `pipeline_delete` / `pipeline_run` | 管理和执行数据流水线 |
+| `fabric_adapter_list` / `fabric_adapter_save` / `fabric_adapter_delete` | 管理协议适配器挂载 |
 
 实时操作和真实通知需要桌面应用的可写 HTTP MCP 服务。`.bar` 使用 `<permissions><notifications/></permissions>` 和 `$metrix.notify`，详见[表单、表格与系统通知](bar-design-guide.md#5-表单表格与系统通知)。普通桌面脚本在 `meta()` 声明 `needs: ["notifications"]`，在触发条件成立时返回 `notification: {title, body, id, subtitle, silent}`，其中 `title` 必填。连续相同的通知会去重，条件解除时省略该字段。编辑器预览和 `script_run` 不实际投递。
 
@@ -300,8 +323,10 @@ export function meta() {
 | `src/bar_*.go`, `src/menubar.go`, `src/floating_bar.go` | `.bar` 运行时、菜单栏管理与跨平台桌面悬浮条 |
 | `src/editor*.go`, `src/table_app.go`, `src/transfer.go` | 可视化 / 源码编辑器、数据表与导入导出 |
 | `src/community.go`, `src/plugins_app.go`, `src/permissions.go` | 社区市场、本地插件热加载与权限授权 |
-| `src/settings*.go`, `src/skin*.go`, `src/i18n*.go` | 独立设置窗口、Paper & Ink / Mac OS 9 主题与双语 |
-| `src/internal/engine`, `src/internal/bar` | `moejs` 脚本引擎、内置脚本与 `.bar` XML 解析/编译 |
+| `src/settings*.go`, `src/skin*.go`, `src/i18n*.go` | 独立设置窗口、Paper & Ink / Mac OS 9 主题与多语言 |
+| `src/internal/engine`, `src/internal/bar`, `src/internal/barui` | `moejs` 脚本引擎、内置脚本、`.bar` XML 解析、实例和原生渲染 |
+| `src/internal/fabric`, `src/fabric_stage.go` | 数据能力发现、操作调用、流水线、协议适配和工作台 |
+| `src/internal/cred`, `src/internal/cmdrun`, `src/internal/monitor` | 凭据管理、主机命令与设备看板 |
 | `src/internal/feed`, `src/internal/netprobe`, `src/internal/usage` | 多协议高可用数据源、网络探测与 AI 用量 |
 | `src/internal/store`, `src/internal/cache`, `src/internal/table` | 本地数据存储、响应历史缓存与表格解析 |
 | `src/internal/spec`, `src/internal/caps`, `src/internal/mcpsvc` | 插件规范校验、平台能力与 MCP 服务 |
@@ -314,5 +339,5 @@ export function meta() {
 
 - AI 余额提供方按公开文档与 Mock 测试编写，首次填入真实 API 密钥时请留意接口变动。
 - 数据源健康状态仅存内存；`file://` 与 `tcp://` 可访问本机与内网，请仅用于本人配置的数据源。
-- 界面内置中英双语；社区脚本的语言由其作者自行决定。
+- 界面内置中文、英语、日语和俄语。社区脚本的语言由其作者自行决定。
 - 本地插件目录采用每秒轮询而非操作系统原生文件监听；Android 后台周期轮询（WorkManager）尚未接入。

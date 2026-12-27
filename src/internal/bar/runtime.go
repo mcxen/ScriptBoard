@@ -106,6 +106,7 @@ type Instance struct {
 	schedIdle      chan struct{}
 	schedSeq       uint64
 	doneSchedSeq   uint64
+	detailSeq      uint64
 	schedManual    bool
 	pendingManual  bool
 	runHadFetchErr bool
@@ -382,6 +383,7 @@ func (inst *Instance) handleOpenDetail(params any) bool {
 	if inst == nil {
 		return false
 	}
+	inst.detailSeq++
 	inst.mu.RLock()
 	defVal := inst.defObj
 	inst.mu.RUnlock()
@@ -2327,6 +2329,7 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 	snap.UpdatedAt = time.Now()
 	snap.Refreshing = inst.schedSeq > inst.doneSchedSeq
 	snap.RefreshSeq = inst.doneSchedSeq
+	snap.DetailSeq = inst.detailSeq
 	if snap.Error == "" && snap.Tray != nil && snap.Tray.Error != "" {
 		snap.Error = snap.Tray.Error
 	}

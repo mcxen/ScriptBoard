@@ -399,7 +399,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 		if vib == nil {
 			vib = c.Vibrancy()
 		}
-		c.Root().Style(s.Background(s.Transparent))
+		c.Root().Style(s.Background(s.Transparent), a.barPageMotion(id, false, -5))
 	}
 
 	type flyoutShellKey struct {

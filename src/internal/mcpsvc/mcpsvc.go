@@ -244,12 +244,28 @@ func AllTools() []Tool {
 	return append(Tools(), extraTools()...)
 }
 
+func str(desc string) map[string]any {
+	return map[string]any{"type": "string", "description": desc}
+}
+
+func boolProp(desc string) map[string]any {
+	return map[string]any{"type": "boolean", "description": desc}
+}
+
+func intProp(desc string) map[string]any {
+	return map[string]any{"type": "integer", "description": desc}
+}
+
+func numProp(desc string) map[string]any {
+	return map[string]any{"type": "number", "description": desc}
+}
+
+func obj(props map[string]any, required ...string) map[string]any {
+	return map[string]any{"type": "object", "properties": props, "required": required}
+}
+
 // Tools lists the tools the server offers.
 func Tools() []Tool {
-	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	obj := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required}
-	}
 	return []Tool{
 		{
 			Name:        "plugin_list",
@@ -271,10 +287,10 @@ func Tools() []Tool {
 				"name":        str("name shown in the app"),
 				"icon":        str("icon name, such as coins (optional)"),
 				"description": str("one line about the plugin (optional)"),
-				"home":        map[string]any{"type": "boolean", "description": "show as a home card"},
-				"position":    map[string]any{"type": "integer", "description": "where the home card sits: 1 is first; leave it out to put it last"},
+				"home":        boolProp("show as a home card"),
+				"position":    intProp("where the home card sits: 1 is first; leave it out to put it last"),
 				"size":        str("default size of the home card: mini, small, medium, large or wide; leave it out for medium"),
-				"menubar":     map[string]any{"type": "boolean", "description": "show the card in the menu bar (notification area) when the plugin first appears; the script must say menubar: true in meta()"},
+				"menubar":     boolProp("show the card in the menu bar (notification area) when the plugin first appears; the script must say menubar: true in meta()"),
 				"source":      str("the script source"),
 			}, "id", "name", "source"),
 		},

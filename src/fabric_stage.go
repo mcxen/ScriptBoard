@@ -17,48 +17,30 @@ import (
 type fabricCapEntry struct {
 	source     string
 	decl       *fabric.DataDecl
-	hasUI      bool
+	isBar      bool
 	isDataOnly bool
 }
 
 // scriptDataCap reports a component's SB Data Fabric capability, memoized per
-// (script ID, source string) on app so UI build frames do a zero-allocation
+// (script ID, kind, source string) on app so UI build frames do a zero-allocation
 // O(1) map lookup with no XML parsing or JS compilation.
 func (a *app) scriptDataCap(sc store.Script) (decl *fabric.DataDecl, hasUI bool, isDataOnly bool) {
 	if sc.IsTable() || strings.TrimSpace(sc.Source) == "" {
 		return nil, true, false
 	}
-	if a.fabricCapCache != nil {
-		if e, ok := a.fabricCapCache[sc.ID]; ok && e.source == sc.Source {
-			return e.decl, e.hasUI, e.isDataOnly
+	entry, found := a.fabricCapCache[sc.ID]
+	if !found || entry.isBar != sc.IsBar() || entry.source != sc.Source {
+		entry = fabricCapEntry{source: sc.Source, isBar: sc.IsBar()}
+		if info, err := fabric.InspectSource(sc.ID, sc.Source, entry.isBar); err == nil {
+			entry.decl = info.Decl
+			entry.isDataOnly = info.Decl.IsDataOnly(info.HasUI)
 		}
-	}
-	var entry fabricCapEntry
-	entry.source = sc.Source
-	if sc.IsBar() {
-		d, _, err := fabric.InspectBar(sc.Source)
-		if err != nil || d == nil {
-			entry.hasUI = true
-		} else {
-			entry.decl = d
-			entry.isDataOnly = d.IsDataOnly(true)
-			entry.hasUI = !entry.isDataOnly
+		if a.fabricCapCache == nil {
+			a.fabricCapCache = map[string]fabricCapEntry{}
 		}
-	} else {
-		d, uiFlag, err := fabric.InspectJS(sc.ID, sc.Source)
-		if err != nil || d == nil {
-			entry.hasUI = true
-		} else {
-			entry.decl = d
-			entry.isDataOnly = d.IsDataOnly(uiFlag)
-			entry.hasUI = !entry.isDataOnly
-		}
+		a.fabricCapCache[sc.ID] = entry
 	}
-	if a.fabricCapCache == nil {
-		a.fabricCapCache = map[string]fabricCapEntry{}
-	}
-	a.fabricCapCache[sc.ID] = entry
-	return entry.decl, entry.hasUI, entry.isDataOnly
+	return entry.decl, !entry.isDataOnly, entry.isDataOnly
 }
 
 // effectiveBarStageMode returns 0 for Visual Preview or 1 for Data Fabric.

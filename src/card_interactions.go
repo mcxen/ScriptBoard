@@ -16,33 +16,34 @@ import (
 
 // pageIndexOf returns the current 0-based page index stored for script id.
 func (a *app) pageIndexOf(id string) int {
+	if position := a.carouselIdx[id]; position != nil {
+		return position.Peek()
+	}
+	return 0
+}
+
+func (a *app) pagePosition(id string) *ui.Signal[int] {
 	if a.carouselIdx == nil {
-		return 0
+		a.carouselIdx = map[string]*ui.Signal[int]{}
+	}
+	if a.carouselIdx[id] == nil {
+		a.carouselIdx[id] = ui.NewSignal(0)
 	}
 	return a.carouselIdx[id]
 }
 
-// normPageIndex wraps or clamps the current page index for id within [0, total-1].
-func (a *app) normPageIndex(id string, total int, wrap bool) int {
+func pageIndex(idx, total int, wrap bool) int {
 	if total <= 0 {
 		return 0
 	}
-	if a.carouselIdx == nil {
-		a.carouselIdx = map[string]int{}
-	}
-	idx := a.carouselIdx[id]
 	if wrap {
-		idx = ((idx % total) + total) % total
-	} else {
-		if idx < 0 {
-			idx = 0
-		}
-		if idx >= total {
-			idx = total - 1
-		}
+		return ((idx % total) + total) % total
 	}
-	a.carouselIdx[id] = idx
-	return idx
+	return min(max(0, idx), total-1)
+}
+
+func (a *app) normPageIndex(id string, total int, wrap bool) int {
+	return pageIndex(a.pageIndexOf(id), total, wrap)
 }
 
 // setPageIndex updates the active page for id and invalidates cached renders so
@@ -51,23 +52,11 @@ func (a *app) setPageIndex(id string, idx, total int, wrap bool) {
 	if total <= 0 {
 		return
 	}
-	if a.carouselIdx == nil {
-		a.carouselIdx = map[string]int{}
-	}
-	if wrap {
-		idx = ((idx % total) + total) % total
-	} else {
-		if idx < 0 {
-			idx = 0
-		}
-		if idx >= total {
-			idx = total - 1
-		}
-	}
-	if a.carouselIdx[id] == idx {
+	idx = pageIndex(idx, total, wrap)
+	if a.pageIndexOf(id) == idx {
 		return
 	}
-	a.carouselIdx[id] = idx
+	a.pagePosition(id).Set(idx)
 	a.invalidate(id)
 	if a.editorID == id {
 		a.invalidate(draftKey)
@@ -188,31 +177,36 @@ func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg 
 
 // renderCardPager renders generic page navigation controls.
 func (a *app) renderCardPager(p palette, sc store.Script, pg engine.Pager) {
+	pg.Index = a.normPageIndex(sc.ID, pg.Total, pg.Wrap)
+	renderPager(p, sc.ID, pg, func(index int) { a.setPageIndex(sc.ID, index, pg.Total, pg.Wrap) })
+}
+
+func renderPager(p palette, id string, pg engine.Pager, selectPage func(int)) {
 	if pg.Total <= 1 {
 		if pg.Label != "" {
 			ui.Text(pg.Label).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
 		}
 		return
 	}
-	idx := a.normPageIndex(sc.ID, pg.Total, pg.Wrap)
+	idx := pg.Index
 	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			btn("‹").Key("pg-prev:" + sc.ID).OnClick(func() {
-				a.stepPageIndex(sc.ID, -1, pg.Total, pg.Wrap)
+			btn("‹").Key("pg-prev:" + id).OnClick(func() {
+				selectPage(idx - 1)
 			})
 			ui.Text(pg.Label).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			ui.Text(fmt.Sprintf("%d / %d", idx+1, pg.Total)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
-			btn("›").Key("pg-next:" + sc.ID).OnClick(func() {
-				a.stepPageIndex(sc.ID, 1, pg.Total, pg.Wrap)
+			btn("›").Key("pg-next:" + id).OnClick(func() {
+				selectPage(idx + 1)
 			})
 		})
 		if pg.ShowProgress {
-			a.renderPagerProgress(p, sc.ID, idx, pg.Total, pg.Wrap)
+			renderPagerProgress(p, id, idx, pg.Total, selectPage)
 		}
 	})
 }
 
-func (a *app) renderPagerProgress(p palette, id string, idx, total int, wrap bool) {
+func renderPagerProgress(p palette, id string, idx, total int, selectPage func(int)) {
 	if total <= 1 {
 		return
 	}
@@ -230,7 +224,7 @@ func (a *app) renderPagerProgress(p palette, id string, idx, total int, wrap boo
 				ui.Box().Key(fmt.Sprintf("pg-dot:%s:%d", id, i)).
 					Style(s.Width(w), s.Height(5), s.Radius(2.5), s.Background(col), s.Cursor(s.CursorPointer)).
 					OnClick(func() {
-						a.setPageIndex(id, i, total, wrap)
+						selectPage(i)
 					})
 			}
 		})
@@ -275,51 +269,40 @@ func (a *app) renderCardActions(p palette, sc store.Script, actions []engine.Car
 
 // handleCardPagerDrag enables horizontal swipe/drag page turning on any card
 // whose Pager has Drag enabled.
-func (a *app) handleCardPagerDrag(el ui.Element, sc store.Script, total int, wrap bool) {
-	if total <= 1 {
-		return
-	}
-	if a.pagerDragX == nil {
-		a.pagerDragX = map[string]float32{}
-	}
-	if a.pagerDragSwiped == nil {
-		a.pagerDragSwiped = map[string]bool{}
-	}
-	var startX float32
-	var dragging bool
+func handleCardPagerDrag(el ui.Element, turn func(int)) func() bool {
+	var startX, startY float32
+	var dragging, swiped bool
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			startX = ev.X
-			dragging = true
-			a.pagerDragX[sc.ID] = 0
+			startX, startY = ev.X, ev.Y
+			dragging, swiped = true, false
 		case ui.PointerMove:
-			if dragging {
-				a.pagerDragX[sc.ID] = ev.X - startX
+			if dragging && (math.Abs(float64(ev.X-startX)) > 8 || math.Abs(float64(ev.Y-startY)) > 8) {
+				swiped = true
 			}
-		case ui.PointerRelease, ui.PointerCancel:
+		case ui.PointerCancel:
+			dragging, swiped = false, false
+		case ui.PointerRelease:
 			if !dragging {
 				return
 			}
 			dragging = false
-			accum := a.pagerDragX[sc.ID]
-			a.pagerDragX[sc.ID] = 0
-			if math.Abs(float64(accum)) >= 32 {
-				if accum < 0 {
-					a.stepPageIndex(sc.ID, 1, total, wrap)
-				} else {
-					a.stepPageIndex(sc.ID, -1, total, wrap)
-				}
-				a.pagerDragSwiped[sc.ID] = true
+			dx, dy := float64(ev.X-startX), float64(ev.Y-startY)
+			swiped = swiped || math.Abs(dx) > 8 || math.Abs(dy) > 8
+			if math.Abs(dx) < 32 || math.Abs(dx) <= math.Abs(dy) {
+				return
+			}
+			if dx < 0 {
+				turn(1)
+			} else {
+				turn(-1)
 			}
 		}
 	})
-}
-
-func (a *app) consumePagerSwipe(id string) bool {
-	if a.pagerDragSwiped == nil || !a.pagerDragSwiped[id] {
-		return false
+	return func() bool {
+		consumed := swiped
+		swiped = false
+		return consumed
 	}
-	delete(a.pagerDragSwiped, id)
-	return true
 }
