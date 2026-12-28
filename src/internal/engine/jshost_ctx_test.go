@@ -122,6 +122,40 @@ export function render(ctx) {
 	}
 }
 
+func TestCtxDecoratorIANAZoneBridge(t *testing.T) {
+	s, err := CompileLang("iana.js", `
+export function meta(ctx) {
+  return { name: "tz-" + ctx.format.inZone(1780000000000, "Asia/Tokyo", { seconds: false }), sources: {} };
+}
+export function render(ctx) {
+  const w = ctx.zonedTime(Date.UTC(2026, 0, 15, 17, 30), "America/New_York");
+  const s = ctx.zonedTime(Date.UTC(2026, 6, 15, 17, 30), "America/New_York");
+  return {
+    title: ctx.format.inZone(Date.UTC(2026, 0, 15, 17, 30), "America/New_York", { seconds: false }),
+    big: String(w.offsetMinutes) + "/" + String(s.offsetMinutes),
+    sub: ctx.format.inZone(1700000000000, "Invalid/Zone", { offset: 480, seconds: false }),
+    lines: [ctx.zonedTime(1700000000000, "../etc/passwd") === null ? "null-ok" : "bad"],
+    chart: null
+  };
+}`, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s.Meta.Name, "tz-") {
+		t.Fatalf("meta name = %q", s.Meta.Name)
+	}
+	res, err := s.Run(context.Background(), Input{Now: time.UnixMilli(1700000000000), Lang: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Title != "2026-01-15 12:30" || res.Big != "-300/-240" || res.Sub != "2023-11-15 06:13" {
+		t.Fatalf("iana render = %+v", res)
+	}
+	if len(res.Lines) != 1 || res.Lines[0] != "null-ok" {
+		t.Fatalf("invalid zone lines = %v", res.Lines)
+	}
+}
+
 func TestCtxDecoratorSecondsOffset(t *testing.T) {
 	// Host convention is seconds east of UTC (UTC+8 = 28800).
 	s, err := Compile("tz.js", `export function meta(){return {name:"tz",sources:{}}}; export function render(ctx){

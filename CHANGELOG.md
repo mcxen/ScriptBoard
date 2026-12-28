@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.9
+
+本版本包含 `0.3.8` 的全部改动（此前 `0.3.8` 标签因更新日志缺少四语小节未能发布安装包）。
+
+### 简体中文
+
+- **社区组件底层能力抽象**：`.js` 卡片的 `meta(ctx)` 与 `render(ctx)` 统一注入 `ctx.t(zh, en)` 与 `ctx.format`；`.bar` 新增实时 `$metrix.lang` / `$metrix.t`、`storage.getJSON/setJSON`、`fetchJSON` 和按 key 隔离的 SWR `$metrix.resource`，减少组件手写请求、缓存与多语言样板。
+- **IANA 时区与夏令时支持**：新增 `ctx.zonedTime` / `$metrix.zonedTime` 与 `format.inZone`，由宿主 Go `time.LoadLocation`（内嵌时区数据库）解析真实时区，自动处理夏令时。
+- **布局与交互预览修复**：`Row`/`Column`/`Box` 等兼容 `justifyContent` 与 `space-around` / `space-evenly` 对齐；修复 MCP 预览/运行 steps 的乐观锁冲突与后台 Promise 排空，支持对异步点击行为做真实预览测试。
+- **桌面与图库体验**：统一组件发现与预览链路，新增卡片动效与自适应图片画廊（`image_deck`），修复 Lucide 图标缺失回退、凭证编辑弹窗固定底栏与视觉克制问题。
+- **酷安与社区组件生态**：酷安阅读器修复 Token 盐、列表参数、登录地址与 Cookie 冲突，新增回复降级、楼中楼与风控冷却；6 个非酷安社区组件首批迁移到新宿主抽象。
+
+### English
+
+- **Shared host helpers for community widgets**: `.js` card `meta(ctx)` and `render(ctx)` now receive `ctx.t(zh, en)` and `ctx.format`; `.bar` gains live `$metrix.lang` / `$metrix.t`, `storage.getJSON/setJSON`, `fetchJSON`, and per-key isolated SWR `$metrix.resource` controllers.
+- **IANA time zones and DST**: Added `ctx.zonedTime` / `$metrix.zonedTime` and `format.inZone`, resolved by the host's Go `time.LoadLocation` with an embedded tz database for exact daylight-saving handling.
+- **Layout & preview ergonomics**: `justifyContent` and `space-around`/`space-evenly` are now honored; MCP preview/run `steps` avoid optimistic-lock races and drain detached background Promises for reliable async interaction previews.
+- **Desktop & gallery polish**: Unified component discovery and previews, card motion and adaptive image decks, Lucide icon fallbacks, and credential modal layout refinements.
+- **Coolapk & market updates**: Coolapk reader fixes token salt, list params, login URL and cookie handling with hot-reply fallback and rate-limit cooldown; six other community widgets adopt the new host helpers.
+
+### 日本語
+
+- **コミュニティ共通ホスト機能**: `.js` の `meta(ctx)` / `render(ctx)` に `ctx.t(zh, en)` と `ctx.format` を注入し、`.bar` にリアルタイム `$metrix.lang` / `$metrix.t`、`storage.getJSON/setJSON`、`fetchJSON`、キー単位に分離された SWR `$metrix.resource` を追加。
+- **IANA タイムゾーン対応**: `ctx.zonedTime` / `$metrix.zonedTime` と `format.inZone` を追加。Go の `time.LoadLocation`（タイムゾーンデータ内包）による夏時間の正確な処理に対応。
+- **レイアウトとプレビュー修正**: `justifyContent` と `space-around` / `space-evenly` をサポート。MCP プレビュー `steps` の競合を解消し、非同期アクション完了を待機するよう改善。
+- **デスクトップとギャラリーの改善**: コンポーネント検出・プレビューの統一、カードモーションと画像デッキ、Lucide アイコンのフォールバック、資格情報モーダルのレイアウト改善。
+- **Coolapk と市場コンポーネント更新**: Coolapk リーダーのトークン salt・一覧パラメータ・ログイン URL を修正し、返信フォールバックを追加。他 6 つの市場コンポーネントも新ホスト API へ移行。
+
+### Русский
+
+- **Общие возможности хоста для виджетов**: в `.js` объекты `meta(ctx)` и `render(ctx)` получают `ctx.t(zh, en)` и `ctx.format`; в `.bar` добавлены `lang`/`$metrix.t`, `storage.getJSON/setJSON`, `fetchJSON` и изолированные SWR-контроллеры `$metrix.resource`.
+- **Часовые пояса IANA и переход на летнее время**: добавлены `ctx.zonedTime` / `$metrix.zonedTime` и `format.inZone` на базе Go `time.LoadLocation` со встроенной базой часовых поясов.
+- **Раскладка и предпросмотр**: поддержаны `justifyContent`, `space-around` и `space-evenly`; исправлены гонки блокировок и ожидание фоновых Promise в шагах MCP-предпросмотра.
+- **Рабочий стол и галерея**: унифицированы поиск компонентов и предпросмотр, добавлены анимация карточек и адаптивная галерея, исправлены резервные иконки Lucide и модальное окно учётных данных.
+- **Coolapk и сообщество**: исправлены salt токена, параметры списков, адрес входа и работа с Cookie Coolapk, добавлено резервное получение ответов; ещё шесть виджетов переведены на новые API хоста.
+
 ## 0.3.8
 
 - **Lucide icon fallback fix**: Added `lucideByName` lookup in [`src/icons.go`](src/icons.go) and missing local Lucide SVGs (`wifi`, `terminal`, `database`, `search`, `chevron-up`, `chevron-left`, `chevron-down`, `shield-alert`, `circle-alert`, `check`) in [`src/lucide_icons.go`](src/lucide_icons.go) so icons no longer silently fall back to `chart-line`.

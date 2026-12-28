@@ -42,6 +42,9 @@ func (inst *Instance) SetSourceTimersPaused(paused bool) {
 // Only the live instance receives native callbacks. They close over the parsed
 // source; component code never supplies an arbitrary URL or credential ID.
 func installSources(rt *moejs.Runtime, sp Spec, inst *Instance, opts Options) (moejs.Value, error) {
+	if err := jshost.InstallTZ(rt); err != nil {
+		return moejs.Undefined(), err
+	}
 	script, err := sourceScript()
 	if err != nil {
 		return moejs.Undefined(), err

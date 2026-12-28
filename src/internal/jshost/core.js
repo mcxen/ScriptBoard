@@ -296,6 +296,44 @@
     };
   }
 
+  // zonedParts resolves wall-clock parts via the host's Go time.LoadLocation
+  // bridge (IANA database embedded in the app, DST-aware). Returns null when
+  // the bridge is unavailable or the zone name is invalid.
+  function zonedParts(value, timeZone) {
+    if (typeof global.__sbZonedTime !== "function") return null;
+    var ms = toMs(value);
+    var z = String(timeZone == null ? "" : timeZone).trim();
+    if (!isFinite(ms) || !z) return null;
+    try {
+      var p = global.__sbZonedTime(ms, z);
+      return p && typeof p === "object" ? p : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function formatInZone(value, timeZone, opts) {
+    var o = opts || {};
+    var p = zonedParts(value, timeZone);
+    if (p) {
+      var t = pad2(p.hour) + ":" + pad2(p.minute) + (o.seconds === false ? "" : ":" + pad2(p.second));
+      var d = p.year + "-" + pad2(p.month) + "-" + pad2(p.day);
+      if (o.dateOnly) return d;
+      if (o.timeOnly) return t;
+      return d + " " + t;
+    }
+    // Fallback on older hosts without the bridge (or invalid zone): fixed offset.
+    var fallbackOpts = {
+      offset: o.offset != null ? o.offset : undefined,
+      seconds: o.seconds,
+      dateOnly: o.dateOnly
+    };
+    if (o.timeOnly) {
+      return formatTime(value, fallbackOpts, null);
+    }
+    return formatDateTime(value, fallbackOpts, null);
+  }
+
   // makeFormat builds the ctx.format / $metrix.format family. getLang and
   // getOffset are called on every invocation so SetLang / offset changes are
   // observed without rebuilding the object.
@@ -311,6 +349,7 @@
       bytes: function (v, o) { return formatBytes(v, o); },
       time: function (v, o) { return formatTime(v, o, getOffset); },
       dateTime: function (v, o) { return formatDateTime(v, o, getOffset); },
+      inZone: formatInZone,
       relative: function (v, o) { return formatRelative(v, o, getLang, getOffset); },
       duration: function (v, o) { return formatDuration(v, o, getLang); },
       pad2: pad2
@@ -325,6 +364,8 @@
     pad2: pad2,
     normalizeOffset: normalizeOffset,
     localOffsetMinutes: localOffsetMinutes,
+    zonedParts: zonedParts,
+    formatInZone: formatInZone,
     makeT: makeT,
     makeFormat: makeFormat
   };

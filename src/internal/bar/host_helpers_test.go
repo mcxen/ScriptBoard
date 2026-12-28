@@ -346,3 +346,33 @@ func TestMetrixFetchJSONStatus(t *testing.T) {
 		t.Fatalf("fetchJSON failure result = %#v", res)
 	}
 }
+
+func TestMetrixZonedTimeIANA(t *testing.T) {
+	inst := newHostHelpersInstance(t, "en")
+	res := evalJS(t, inst, `({
+		s: $metrix.format.inZone(Date.UTC(2026, 6, 15, 17, 30), "America/New_York", { seconds: false }),
+		w: $metrix.zonedTime(Date.UTC(2026, 0, 15, 17, 30), "America/New_York"),
+		bad: $metrix.zonedTime(1700000000000, "No/Such_Zone")
+	})`)
+	m, _ := res.(map[string]any)
+	if m == nil || m["s"] != "2026-07-15 13:30" || m["bad"] != nil {
+		t.Fatalf("bar zonedTime = %#v", res)
+	}
+	wm, _ := m["w"].(map[string]any)
+	if wm == nil || jsNum(wm["hour"]) != 12 || jsNum(wm["offsetMinutes"]) != -300 {
+		t.Fatalf("bar winter parts = %#v", m["w"])
+	}
+
+	// Static CheckRender also runs installSources, so helpers must be present.
+	_, snap, _, err := CheckRender(`<bar id="tzcheck"><script>
+export default { render(env) {
+  return { tray: { title: $metrix.format.inZone(Date.UTC(2026, 0, 15, 17, 30), "Asia/Shanghai", { seconds: false }) } };
+} };
+</script></bar>`, "zh")
+	if err != nil {
+		t.Fatalf("CheckRender: %v", err)
+	}
+	if snap.Tray == nil || snap.Tray.Title != "2026-01-16 01:30" {
+		t.Fatalf("CheckRender tray = %+v", snap.Tray)
+	}
+}

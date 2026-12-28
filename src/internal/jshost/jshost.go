@@ -55,6 +55,9 @@ func Decorate(rt *moejs.Runtime, ctx moejs.Value) (moejs.Value, error) {
 	if rt == nil || !ctx.IsObject() {
 		return ctx, nil
 	}
+	if err := InstallTZ(rt); err != nil {
+		return moejs.Undefined(), err
+	}
 	prog, err := DecoratorScript()
 	if err != nil {
 		return moejs.Undefined(), err

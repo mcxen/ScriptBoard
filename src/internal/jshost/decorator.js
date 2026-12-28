@@ -35,8 +35,14 @@
     var built = SB.makeFormat({ getLang: langOfCtx, getOffset: offsetOfCtx });
     var merged = {};
     var keys = ["number", "compact", "percent", "money", "bytes", "time",
-      "dateTime", "relative", "duration", "pad2"];
+      "dateTime", "inZone", "relative", "duration", "pad2"];
     for (var i = 0; i < keys.length; i++) merged[keys[i]] = built[keys[i]];
+
+    if (typeof ctx.zonedTime !== "function") {
+      ctx.zonedTime = function (value, timeZone) {
+        return SB.zonedParts(value, timeZone);
+      };
+    }
 
     // Seed from a format object the host/argument may already carry.
     var existing = ctx.format;

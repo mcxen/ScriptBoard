@@ -89,6 +89,7 @@
 | `compact(v, {lang,decimals})` | 中文 `万/亿`，英文 `K/M/B/T`，默认 1 位小数。 | `compact(12345)` → `1.2万`；`compact(12345,{lang:"en"})` → `12.3K` |
 | `bytes(v, {base,decimals})` | 默认 1024 进制 `B/KiB/MiB/...`；`base:1000` 使用 SI 单位。 | `bytes(2048)` → `2 KiB` |
 | `time(ts, opts)` / `dateTime(ts, opts)` | 固定 UTC 偏移的纯数学格式化（不依赖沙箱 `Intl` 时区）；`opts.offset` 为分钟，缺省取 `$metrix.tzOffset()`（宿主秒，UTC+8=28800）或运行时本地偏移。 | `dateTime(1700000000000,{offset:480})` → `2023-11-15 06:13:20` |
+| `inZone(ts, ianaZone, opts)` / `$metrix.zonedTime(ts, ianaZone)` | 由宿主 Go `time.LoadLocation`（内嵌 `time/tzdata`）解析真实 IANA 时区，自动处理夏令时。`inZone` 默认 `YYYY-MM-DD HH:mm:ss`（支持 `seconds:false`、`timeOnly`、`dateOnly`）；`zonedTime` 返回 `{year, month, day, hour, minute, second, weekday, offsetSeconds, offsetMinutes, zone, abbreviation}`，未知时区返回 `null`。 | `inZone(ts, "America/New_York", {seconds:false})` |
 | `relative(ts, {now,lang})` | 相对时间，中文 `刚刚/x分钟前`，英文 `just now/x min ago`。 | `relative(ts,{now:Date.now()})` |
 | `duration(ms, {lang})` | 时长，中文 `1时2分5秒`，英文 `1h 2m 5s`。 | `duration(3725000,{lang:"en"})` → `1h 2m 5s` |
 | `pad2(n)` | 两位补零。 | `pad2(7)` → `07` |

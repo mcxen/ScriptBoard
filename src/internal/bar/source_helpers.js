@@ -106,11 +106,12 @@
         }
       }
     });
-    ["number", "compact", "bytes", "time", "dateTime", "relative", "duration", "pad2"].forEach(function (k) {
+    ["number", "compact", "bytes", "time", "dateTime", "inZone", "relative", "duration", "pad2"].forEach(function (k) {
       if (typeof metrix.format[k] !== "function") metrix.format[k] = sharedFormat[k];
     });
     if (typeof metrix.format.percent !== "function") metrix.format.percent = sharedFormat.percent;
     if (typeof metrix.format.money !== "function") metrix.format.money = sharedFormat.money;
+    if (typeof metrix.zonedTime !== "function") metrix.zonedTime = globalThis.__SB.zonedParts;
   }
 
   // Host WaitIdle tracking for detached promises (best-effort no-op when the
