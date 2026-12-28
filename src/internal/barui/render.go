@@ -451,6 +451,7 @@ type renderState struct {
 	gallerySeq   *int
 	popoverSeq   *int
 	popoverClose func()
+	floatingMenu bool
 }
 
 func (st renderState) withProps(props map[string]any) renderState {
@@ -1276,12 +1277,29 @@ func renderButton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	} else {
 		attrs = append(attrs, mygostyle.Opacity(0.5))
 	}
-	b := applySizeProps(ui.Row().Style(attrs...), props)
-
+	// Explicit labels let icon-only actions expose both a usable name and
+	// native keyboard activation without changing legacy button focus order.
+	var b ui.Element
+	if label, ok := PropString(props, "ariaLabel"); ok && label != "" {
+		b = ui.ButtonBase().Label(label).Disabled(disabled)
+		if tooltip, ok := PropString(props, "tooltip"); ok && tooltip != "" {
+			b = b.Tooltip(tooltip)
+		}
+	} else {
+		b = ui.Row()
+	}
 	iconName, _ := PropString(props, "icon")
+	if iconName != "" && lbl == "" && props["iconSize"] != nil {
+		attrs = append(attrs, mygostyle.Padding(0), mygostyle.NoShrink(true))
+	}
+	b = applySizeProps(b.Style(attrs...), props)
+	iconSize := float32(13)
+	if sz, ok := PropFloat(props, "iconSize"); ok && sz > 0 {
+		iconSize = clampF(sz, 10, 32)
+	}
 	res := b.Children(func() {
 		if iconName != "" {
-			renderControlIcon(b, iconName, opts, 13, fg, !disabled && n.OnClickID != "")
+			renderControlIcon(b, iconName, opts, iconSize, fg, !disabled && n.OnClickID != "")
 		}
 		if lbl != "" {
 			ui.Text(lbl).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(fg), mygostyle.NoWrap(true))

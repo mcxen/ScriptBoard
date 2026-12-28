@@ -696,16 +696,7 @@ func renderListCore(
 	showDividers := propBool(props, "dividers", true)
 	bordered := propBool(props, "bordered", false) || propBool(props, "card", false)
 	defaultChevron := propBool(props, "chevron", variant == "icon" && hasCallback)
-	thumbBase := spec.ThumbSize
-	if ts, ok := PropFloat(props, "thumbSize"); ok && ts >= 20 {
-		thumbBase = clampF(ts, 20, 120)
-	}
-	thumbAspect := float32(1.0)
-	if r, _, ok := bar.ParseAspectRatio(props["thumbAspect"]); ok && r > 0 {
-		thumbAspect = float32(r)
-	}
-	thumbH := thumbBase
-	thumbW := clampF(thumbH*thumbAspect, 20, 160)
+	thumbW, thumbH := listThumbnailGeometry(props, spec)
 	imgBase := copyImageAuthProps(props)
 	chevSVG := opts.lookupIcon("chevron-right")
 
@@ -1082,8 +1073,7 @@ func renderListCore(
 						})
 						// Optional right-side thumbnail
 						if imgSrc := firstNonEmpty(it.Thumb, it.Src); imgSrc != "" {
-							fThumbW := clampF(thumbBase*1.6, 60, 96)
-							fThumbH := clampF(thumbBase*1.2, 48, 76)
+							fThumbW, fThumbH := feedThumbnailGeometry(thumbH)
 							imgProps := make(map[string]any, len(imgBase)+8)
 							for k, v := range imgBase {
 								imgProps[k] = v
@@ -1647,17 +1637,6 @@ func renderCardGridItems(
 	if r, ok := PropFloat(props, "radius"); ok && r >= 0 {
 		radius = r
 	}
-	explicitCols := 0
-	if c, ok := PropFloat(props, "columns"); ok && c >= 1 {
-		explicitCols = int(clampF(c, 1, 6))
-	}
-	minColW := DetailCardMinColWidth
-	if explicitCols > 0 {
-		minColW = 160
-	}
-	if mw, ok := PropFloat(props, "minColumnWidth"); ok && mw >= 100 {
-		minColW = clampF(mw, 100, 600)
-	}
 	variant := "card"
 	if v, ok := PropString(props, "variant"); ok {
 		switch strings.ToLower(strings.TrimSpace(v)) {
@@ -1668,7 +1647,7 @@ func renderCardGridItems(
 		}
 	}
 	imgBase := copyImageAuthProps(props)
-	cols := ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gap)
+	cols := resolveCardColumns(props, availW, gap)
 
 	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
 		for start := 0; start < len(items); start += cols {
@@ -2057,6 +2036,55 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 	outer := applySizeProps(ui.Column().Key("collection:"+key).Style(wrapAttrs...), props)
 	measured := outer.Size()
 
+	mergeList := func(mode string) map[string]any {
+		merged := map[string]any{
+			"density":  "standard",
+			"dividers": true,
+		}
+		for k, v := range imgBase {
+			merged[k] = v
+		}
+		for k, v := range listCfg {
+			merged[k] = v
+		}
+		switch mode {
+		case "icons":
+			for k, v := range iconsCfg {
+				merged[k] = v
+			}
+			merged["variant"] = "icon"
+		case "table":
+			if props["columns"] != nil {
+				merged["columns"] = props["columns"]
+			}
+			for k, v := range tableCfg {
+				merged[k] = v
+			}
+			merged["variant"] = "table"
+		case "feed":
+			for k, v := range feedCfg {
+				merged[k] = v
+			}
+			merged["variant"] = "feed"
+		default:
+			merged["variant"] = "default"
+		}
+		return merged
+	}
+	mergeCards := func() map[string]any {
+		mergedCards := make(map[string]any, len(imgBase)+len(gridCfg)+len(cardsCfg)+2)
+		for k, v := range imgBase {
+			mergedCards[k] = v
+		}
+		for k, v := range gridCfg {
+			mergedCards[k] = v
+		}
+		for k, v := range cardsCfg {
+			mergedCards[k] = v
+		}
+		mergedCards["variant"] = "colorCard"
+		return mergedCards
+	}
 	renderBody := func() {
 		ui.Dynamic(func() {
 			mode := currentView()
@@ -2092,13 +2120,26 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 					if sc, ok := PropFloat(props, "skeletonCount"); ok && sc >= 1 {
 						skCount = float64(clampF(sc, 1, 12))
 					}
-					renderSkeleton(&bar.Node{
-						Type: "Skeleton",
-						Props: map[string]any{
-							"variant": skVariant,
-							"count":   skCount,
-						},
-					}, th, opts, st)
+					skProps := map[string]any{"variant": skVariant, "count": skCount}
+					var geometryProps map[string]any
+					switch mode {
+					case "grid":
+						if strings.EqualFold(skVariant, "grid") {
+							geometryProps = gridCfg
+							if geometryProps == nil {
+								geometryProps = map[string]any{}
+							}
+						}
+					case "cards":
+						if strings.EqualFold(skVariant, "colorCard") {
+							geometryProps = mergeCards()
+						}
+					case "list", "icons", "feed":
+						if strings.EqualFold(skVariant, "list") || strings.EqualFold(skVariant, "feedRow") {
+							geometryProps = mergeList(mode)
+						}
+					}
+					renderSkeleton(&bar.Node{Type: "Skeleton", Props: skProps}, th, opts, st, geometryProps)
 					return
 				}
 				if errMsg != "" {
@@ -2119,38 +2160,7 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 			renderActiveMode := func() {
 				switch mode {
 				case "list", "icons", "table", "feed":
-					merged := map[string]any{
-						"density":  "standard",
-						"dividers": true,
-					}
-					for k, v := range imgBase {
-						merged[k] = v
-					}
-					for k, v := range listCfg {
-						merged[k] = v
-					}
-					switch mode {
-					case "icons":
-						for k, v := range iconsCfg {
-							merged[k] = v
-						}
-						merged["variant"] = "icon"
-					case "table":
-						if props["columns"] != nil {
-							merged["columns"] = props["columns"]
-						}
-						for k, v := range tableCfg {
-							merged[k] = v
-						}
-						merged["variant"] = "table"
-					case "feed":
-						for k, v := range feedCfg {
-							merged[k] = v
-						}
-						merged["variant"] = "feed"
-					default:
-						merged["variant"] = "default"
-					}
+					merged := mergeList(mode)
 					// Async chrome is handled once at CollectionView level.
 					delete(merged, "loading")
 					delete(merged, "refreshing")
@@ -2166,17 +2176,7 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 					if availW <= 0 {
 						availW = resolveContainerWidth(opts)
 					}
-					mergedCards := make(map[string]any, len(imgBase)+len(gridCfg)+len(cardsCfg)+2)
-					for k, v := range imgBase {
-						mergedCards[k] = v
-					}
-					for k, v := range gridCfg {
-						mergedCards[k] = v
-					}
-					for k, v := range cardsCfg {
-						mergedCards[k] = v
-					}
-					mergedCards["variant"] = "colorCard"
+					mergedCards := mergeCards()
 					if colsVal, ok := PropFloat(mergedCards, "columns"); ok && colsVal == 1 {
 						renderListCore(items, mergedCards, selID, true, setSelection, listAsyncCallbacks{}, th, opts, st)
 						return
@@ -2186,41 +2186,19 @@ func renderCollectionView(n *bar.Node, th Theme, opts RenderOptions, st renderSt
 				}
 
 				// Grid mode: responsive image/media card grid sharing selection + optional lightbox.
-				gridGap := resolveDetailGap(gridCfg, "gap", DetailGroupGap)
-				radius := DetailRadiusMedia
-				if r, ok := PropFloat(gridCfg, "radius"); ok && r >= 0 {
-					radius = r
-				}
-				explicitCols := 0
-				if c, ok := PropFloat(gridCfg, "columns"); ok && c >= 1 {
-					explicitCols = int(clampF(c, 1, 6))
-				}
-				minColW := DetailGalleryMinColWidth
-				if explicitCols > 0 {
-					minColW = 120
-				}
-				if mw, ok := PropFloat(gridCfg, "minColumnWidth"); ok && mw >= 60 {
-					minColW = clampF(mw, 60, 600)
-				}
-				aspectVal := float32(4.0 / 3.0)
-				if r, _, ok := bar.ParseAspectRatio(gridCfg["aspectRatio"]); ok && r > 0 {
-					aspectVal = float32(r)
-				}
 				fitMode := "cover"
 				if f, ok := PropString(gridCfg, "fit"); ok && (f == "cover" || f == "contain" || f == "fill") {
 					fitMode = f
 				}
 				openLBOnClick := propBool(gridCfg, "lightbox", n.OnChangeID == "")
-				showCaption := propBool(gridCfg, "showCaption", true)
 				cardStyle := propBool(gridCfg, "card", true)
 
 				availW := measured.Get().Width
 				if availW <= 0 {
 					availW = resolveContainerWidth(opts)
 				}
-				cols := ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gridGap)
-				tileW := max(float32(80), (availW-gridGap*float32(cols-1))/float32(cols))
-				imgH := clampF(tileW/aspectVal, 84, 380)
+				geometry := resolveCollectionGridGeometry(gridCfg, availW)
+				cols, gridGap, radius, imgH, showCaption := geometry.cols, geometry.gap, geometry.radius, geometry.imgH, geometry.showCaption
 
 				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gridGap)).Children(func() {
 					for start := 0; start < len(items); start += cols {
@@ -3043,7 +3021,11 @@ func renderEmptyState(n *bar.Node, th Theme, opts RenderOptions, st renderState)
 	})
 }
 
-func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState, target ...map[string]any) {
+	var matched map[string]any
+	if len(target) > 0 {
+		matched = target[0]
+	}
 	props := n.Props
 	baseTh := st.themeFor(th)
 	variant := "lines"
@@ -3157,13 +3139,20 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			})
 		})
 	case "feedrow":
+		rowGap, padY, padX, thumbW, thumbH := float32(10), float32(9), float32(6), float32(44), float32(44)
+		if matched != nil {
+			spec := densitySpecFor(matched["density"])
+			rowGap, padY, padX = 12, spec.PadY+2, spec.PadX
+			_, baseH := listThumbnailGeometry(matched, spec)
+			thumbW, thumbH = feedThumbnailGeometry(baseH)
+		}
 		wrap.Style(mygostyle.Gap(2)).Children(func() {
 			for i := 0; i < count; i++ {
 				ui.Row().Style(
 					mygostyle.Width(mygostyle.Fill),
 					mygostyle.Align(mygostyle.Center),
-					mygostyle.Gap(10),
-					mygostyle.Padding(9, 6),
+					mygostyle.Gap(rowGap),
+					mygostyle.Padding(padY, padX),
 					mygostyle.BorderWidth(0, 0, 1, 0),
 					mygostyle.BorderColor(st.pal.Border),
 				).Children(func() {
@@ -3175,7 +3164,7 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						barBox(mygostyle.Width(mygostyle.Percent(42)), mygostyle.Height(9.5), mygostyle.Radius(4))
 					})
 					if i%3 != 2 {
-						barBox(mygostyle.Width(44), mygostyle.Height(44), mygostyle.Radius(DetailRadiusItem), mygostyle.NoShrink(true))
+						barBox(mygostyle.Width(thumbW), mygostyle.Height(thumbH), mygostyle.Radius(DetailRadiusItem), mygostyle.NoShrink(true))
 					}
 				})
 			}
@@ -3395,11 +3384,12 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						}
 					})
 				}
-				if availW < DetailSplitCollapseWidth {
+				geometry := resolveSplitGeometry(props)
+				if geometry.collapsed(availW) {
 					renderMasterList()
 					return
 				}
-				sideW := clampF(availW*0.32, 200, 300)
+				sideW := geometry.first(availW, geometry.sidebar)
 				ui.Row().Style(
 					mygostyle.Width(mygostyle.Fill),
 					mygostyle.MinWidth(0),
@@ -3512,16 +3502,28 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				if hasExplicitCols {
 					targetCols = explicitCols
 				}
+				cardGap, cardRadius := gap, DetailRadiusCard
 				cols := ComputeResponsiveColumns(availW, targetCols, DetailCardMinColWidth, 6, gap)
-				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
+				if matched != nil {
+					fallbackGap := DetailGroupGap
+					if c, ok := PropFloat(matched, "columns"); ok && c == 1 {
+						fallbackGap = DetailItemGap
+					}
+					cardGap = resolveDetailGap(matched, "gap", fallbackGap)
+					cols = resolveCardColumns(matched, availW, cardGap)
+					if r, ok := PropFloat(matched, "radius"); ok && r >= 0 {
+						cardRadius = r
+					}
+				}
+				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(cardGap)).Children(func() {
 					for start := 0; start < count; start += cols {
 						end := min(count, start+cols)
-						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
+						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(cardGap)).Children(func() {
 							for i := start; i < end; i++ {
 								tint := pastelTints[i%len(pastelTints)]
 								ui.Box().Style(
 									mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
-									mygostyle.Radius(DetailRadiusCard),
+									mygostyle.Radius(cardRadius),
 									mygostyle.Background(tint.bg),
 									mygostyle.BorderWidth(1),
 									mygostyle.BorderColor(tint.border),
@@ -3658,10 +3660,17 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			}
 		})
 	case "list":
+		rowGap, padY, padX, minH, thumbW, thumbH := float32(10), float32(8), float32(4), float32(0), float32(38), float32(38)
+		if matched != nil {
+			spec := densitySpecFor(matched["density"])
+			rowGap, padY, padX, minH = spec.Gap, spec.PadY, spec.PadX, spec.MinHeight
+			thumbW, thumbH = listThumbnailGeometry(matched, spec)
+			wrap.Style(mygostyle.Gap(2))
+		}
 		wrap.Children(func() {
 			for i := 0; i < count; i++ {
-				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Gap(10), mygostyle.Padding(8, 4)).Children(func() {
-					barBox(mygostyle.Width(38), mygostyle.Height(38), mygostyle.Radius(DetailRadiusItem), mygostyle.NoShrink(true))
+				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Gap(rowGap), mygostyle.Padding(padY, padX), mygostyle.MinHeight(minH)).Children(func() {
+					barBox(mygostyle.Width(thumbW), mygostyle.Height(thumbH), mygostyle.Radius(DetailRadiusItem), mygostyle.NoShrink(true))
 					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(6)).Children(func() {
 						wPct := float32(68 - (i%3)*12)
 						barBox(mygostyle.Width(mygostyle.Percent(wPct)), mygostyle.Height(13), mygostyle.Radius(4))
@@ -3686,15 +3695,21 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				cols := ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gap)
 				tileW := max(float32(80), (availW-gap*float32(cols-1))/float32(cols))
 				imgH := clampF(tileW/aspectVal, 80, 260)
+				showCaption := true
+				gridGap, gridRadius := gap, radius
+				if variant == "grid" && matched != nil {
+					g := resolveCollectionGridGeometry(matched, availW)
+					cols, gridGap, gridRadius, imgH, showCaption = g.cols, g.gap, g.radius, g.imgH, g.showCaption
+				}
 
-				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
+				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gridGap)).Children(func() {
 					for start := 0; start < count; start += cols {
 						end := min(count, start+cols)
-						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gap)).Children(func() {
+						ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(gridGap)).Children(func() {
 							for i := start; i < end; i++ {
 								ui.Column().Style(
 									mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.Basis(0), mygostyle.MinWidth(0),
-									mygostyle.Radius(radius),
+									mygostyle.Radius(gridRadius),
 									mygostyle.Background(baseTh.SurfaceCard),
 									mygostyle.BorderWidth(1),
 									mygostyle.BorderColor(st.pal.Border),
@@ -3703,10 +3718,16 @@ func renderSkeleton(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 									if variant == "grid" {
 										barBox(mygostyle.Width(mygostyle.Fill), mygostyle.Height(imgH))
 									}
-									ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(10, 12), mygostyle.Gap(6)).Children(func() {
-										barBox(mygostyle.Width(mygostyle.Percent(72)), mygostyle.Height(13), mygostyle.Radius(4))
-										barBox(mygostyle.Width(mygostyle.Percent(48)), mygostyle.Height(10), mygostyle.Radius(4))
-									})
+									if showCaption {
+										padY, padX, capGap := float32(10), float32(12), float32(6)
+										if matched != nil && variant == "grid" {
+											padY, padX, capGap = 8, 10, 3
+										}
+										ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(padY, padX), mygostyle.Gap(capGap)).Children(func() {
+											barBox(mygostyle.Width(mygostyle.Percent(72)), mygostyle.Height(13), mygostyle.Radius(4))
+											barBox(mygostyle.Width(mygostyle.Percent(48)), mygostyle.Height(10), mygostyle.Radius(4))
+										})
+									}
 								})
 							}
 							for pad := end - start; pad < cols; pad++ {

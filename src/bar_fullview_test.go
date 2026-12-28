@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -507,4 +508,55 @@ func BenchmarkRhythmBarDetailFrame(b *testing.B) {
 			tt.Frame()
 		}
 	})
+}
+
+func TestFieldAtlasFloatingDetailHosts(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	source, err := os.ReadFile("../docs/examples/field-atlas.bar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := a.importBarSource(string(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, _, err := a.ensureBarInstance(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inst.WaitIdle(3 * time.Second) {
+		t.Fatal("atlas did not settle")
+	}
+
+	main := ui.NewTester(a.view, 1280, 900)
+	a.router.Push("/full/" + sc.ID)
+	settle(main)
+	waitForText(t, main, "Stations")
+	click(t, main, "Stations")
+	requireText(t, main, "Kent Ridge")
+	a.bumpBarFor(sc.ID)
+	settle(main)
+	requireText(t, main, "Kent Ridge")
+
+	win := ui.NewTester(func() { a.detailWindowView(sc.ID) }, 900, 640)
+	settle(win)
+	requireText(t, win, "Stations")
+	absent(t, win, "Kent Ridge") // the detached window has its own menu state
+	click(t, win, "Stations")
+	click(t, win, "Kent Ridge")
+	waitForText(t, win, "27.6 °C")
+	win.Key(0, ui.KeyEscape)
+	settle(win)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && win.HasText("27.6 °C") {
+		time.Sleep(time.Millisecond * 10)
+		settle(win)
+	}
+	absent(t, win, "27.6 °C")
+	requireText(t, win, "Station atlas")
+	settle(main)
+	requireText(t, main, "Kent Ridge")
+	click(t, main, "West Lake")
+	waitForText(t, main, "18.4 °C")
 }

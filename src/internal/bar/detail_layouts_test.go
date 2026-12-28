@@ -508,3 +508,17 @@ func TestCategoryRailAndCardRailRuntimeAndRailDemoExample(t *testing.T) {
 		t.Fatalf("rail-demo ValidateDetailTree failed: %+v", val.Errors)
 	}
 }
+
+func TestSplitSkeletonGeometrySchema(t *testing.T) {
+	for _, tc := range []struct {
+		side, collapse float64
+		valid          bool
+	}{
+		{180, 360, true}, {376, 700, true}, {520, 1200, true}, {179, 700, false}, {521, 700, false}, {376, 359, false}, {376, 1201, false},
+	} {
+		node := &Node{Type: "Skeleton", Props: map[string]any{"variant": "split", "sidebarWidth": tc.side, "collapseWidth": tc.collapse}}
+		if result := ValidateNodeTree(node, "detail"); result.OK != tc.valid {
+			t.Errorf("sidebar=%v, collapse=%v: got %+v, valid=%v", tc.side, tc.collapse, result, tc.valid)
+		}
+	}
+}

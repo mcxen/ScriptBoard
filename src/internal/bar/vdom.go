@@ -211,14 +211,25 @@ func (ac *actionCollector) register(v any) (string, bool) {
 	return id, true
 }
 
-// DetailChromeSpec describes declarative shell chrome slots mounted into the
-// host Detail top bar and bottom floating capsule dock.
+// FloatingDetailSpec is a viewport slot, separate from top title-bar actions.
+type FloatingDetailSpec struct {
+	Width     float32 `json:"width,omitempty"`
+	Title     string  `json:"title"`
+	Key       string  `json:"key,omitempty"`
+	Tone      string  `json:"tone,omitempty"`
+	Menu      *Node   `json:"menu"`
+	Actions   *Node   `json:"actions,omitempty"`
+	Inspector *Node   `json:"inspector,omitempty"`
+}
+
+// DetailChromeSpec describes slots in the Detail top bar, viewport and bottom dock.
 type DetailChromeSpec struct {
-	TopCapsule    *ChromeCapsuleSpec `json:"topCapsule,omitempty"`
-	TopActions    []ChromeActionSpec `json:"topActions,omitempty"`
-	BottomCapsule *ChromeCapsuleSpec `json:"bottomCapsule,omitempty"`
-	BottomActions []ChromeActionSpec `json:"bottomActions,omitempty"`
-	BottomStatus  string             `json:"bottomStatus,omitempty"`
+	Floating      *FloatingDetailSpec `json:"floating,omitempty"`
+	TopCapsule    *ChromeCapsuleSpec  `json:"topCapsule,omitempty"`
+	TopActions    []ChromeActionSpec  `json:"topActions,omitempty"`
+	BottomCapsule *ChromeCapsuleSpec  `json:"bottomCapsule,omitempty"`
+	BottomActions []ChromeActionSpec  `json:"bottomActions,omitempty"`
+	BottomStatus  string              `json:"bottomStatus,omitempty"`
 }
 
 // HasTop reports whether any top shell capsule or action is declared.
@@ -302,7 +313,13 @@ func parseDetailChrome(raw any, ac *actionCollector) *DetailChromeSpec {
 			}
 		}
 	}
-	if !spec.HasTop() && !spec.HasBottom() {
+	if floating, ok := m["floating"].(map[string]any); ok {
+		if menu := parseNode(floating["menu"], ac); menu != nil && menu.Type == "Menu" {
+			width, _ := toFloat64(floating["width"])
+			spec.Floating = &FloatingDetailSpec{Title: asString(floating["title"]), Key: asString(floating["key"]), Tone: asString(floating["tone"]), Menu: menu, Actions: parseNode(floating["actions"], ac), Inspector: parseNode(floating["inspector"], ac), Width: float32(width)}
+		}
+	}
+	if !spec.HasTop() && !spec.HasBottom() && spec.Floating == nil {
 		return nil
 	}
 	return spec
@@ -1122,6 +1139,13 @@ func CollectActions(snap Snapshot) []ActionInfo {
 	}
 	if snap.DetailChrome != nil {
 		const chromeScope = "detailChrome"
+		if fl := snap.DetailChrome.Floating; fl != nil {
+			surface, scope = "detail", "detailChrome:floating:toolbar"
+			walk(fl.Menu)
+			walk(fl.Actions)
+			scope = "detailChrome:floating:inspector"
+			walk(fl.Inspector)
+		}
 		collectCapsule := func(capSpec *ChromeCapsuleSpec, slot string) {
 			if capSpec == nil {
 				return

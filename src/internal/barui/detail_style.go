@@ -357,3 +357,83 @@ func resolveContainerWidth(opts RenderOptions) float32 {
 	}
 	return 640
 }
+
+// splitGeometry is shared by the live Split and its loading silhouette.
+type splitGeometry struct{ sidebar, collapse float32 }
+
+func resolveSplitGeometry(props map[string]any) splitGeometry {
+	g := splitGeometry{DetailSplitSidebarWidth, DetailSplitCollapseWidth}
+	if w, ok := PropFloat(props, "sidebarWidth"); ok && w > 0 {
+		g.sidebar = clampF(w, DetailSplitFirstMin, DetailSplitFirstMax)
+	}
+	if w, ok := PropFloat(props, "collapseWidth"); ok && w > 0 {
+		g.collapse = clampF(w, 360, 1200)
+	}
+	return g
+}
+func (g splitGeometry) collapsed(w float32) bool { return w < g.collapse }
+func (g splitGeometry) maxFirst(w float32) float32 {
+	return min(DetailSplitFirstMax, max(DetailSplitFirstMin, w-DetailSplitSecondMin))
+}
+func (g splitGeometry) first(w, desired float32) float32 {
+	return clampF(desired, DetailSplitFirstMin, g.maxFirst(w))
+}
+
+// CollectionGridGeometry keeps media placeholders and populated cards on the same grid.
+type collectionGridGeometry struct {
+	cols              int
+	gap, radius, imgH float32
+	showCaption       bool
+}
+
+func resolveCollectionGridGeometry(props map[string]any, availW float32) collectionGridGeometry {
+	gap := resolveDetailGap(props, "gap", DetailGroupGap)
+	radius := DetailRadiusMedia
+	if r, ok := PropFloat(props, "radius"); ok && r >= 0 {
+		radius = r
+	}
+	explicitCols := 0
+	minColW := DetailGalleryMinColWidth
+	if c, ok := PropFloat(props, "columns"); ok && c >= 1 {
+		explicitCols = int(clampF(c, 1, 6))
+		minColW = 120
+	}
+	if mw, ok := PropFloat(props, "minColumnWidth"); ok && mw >= 60 {
+		minColW = clampF(mw, 60, 600)
+	}
+	aspect := float32(4.0 / 3.0)
+	if r, _, ok := bar.ParseAspectRatio(props["aspectRatio"]); ok && r > 0 {
+		aspect = float32(r)
+	}
+	cols := ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gap)
+	tileW := max(float32(80), (availW-gap*float32(cols-1))/float32(cols))
+	return collectionGridGeometry{cols, gap, radius, clampF(tileW/aspect, 84, 380), propBool(props, "showCaption", true)}
+}
+
+func resolveCardColumns(props map[string]any, availW, gap float32) int {
+	explicitCols := 0
+	minColW := DetailCardMinColWidth
+	if c, ok := PropFloat(props, "columns"); ok && c >= 1 {
+		explicitCols = int(clampF(c, 1, 6))
+		minColW = 160
+	}
+	if mw, ok := PropFloat(props, "minColumnWidth"); ok && mw >= 100 {
+		minColW = clampF(mw, 100, 600)
+	}
+	return ComputeResponsiveColumns(availW, explicitCols, minColW, 6, gap)
+}
+func listThumbnailGeometry(props map[string]any, spec listDensitySpec) (float32, float32) {
+	h := spec.ThumbSize
+	if ts, ok := PropFloat(props, "thumbSize"); ok && ts >= 20 {
+		h = clampF(ts, 20, 120)
+	}
+	aspect := float32(1)
+	if r, _, ok := bar.ParseAspectRatio(props["thumbAspect"]); ok && r > 0 {
+		aspect = float32(r)
+	}
+	return clampF(h*aspect, 20, 160), h
+}
+
+func feedThumbnailGeometry(baseH float32) (float32, float32) {
+	return clampF(baseH*1.6, 60, 96), clampF(baseH*1.2, 48, 76)
+}

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.11
+
+### 简体中文
+
+- **Detail 悬浮菜单**：详情内容区右上角新增可选悬浮工具栏、下拉菜单和独立详情卡，不挤压正文；支持主题一致的 Lucide 图标、键盘操作与 Esc 逐层关闭、焦点恢复和窄屏滚动。打开、关闭及菜单到详情卡的动画遵循系统减少动态效果设置。
+- **加载布局优化**：Split 的骨架与实际页面共用折叠阈值和侧栏宽度；CollectionView 网格骨架继承列数、媒体比例和间距，列表继承密度与缩略图尺寸，彩色卡片继承列数。补齐 18 种骨架文档并保留现有 API。
+- **社区浏览**：纳入 main 上已有的紧凑桌面筛选、Paper & Ink 卡片样式及安装位置引导。
+
+### English
+
+- **Detail floating menu**: Added an optional upper-right floating toolbar, dropdown and independent inspector card that overlays rather than displaces content. Unified Lucide icons, keyboard interaction, layered Esc dismissal, focus restoration and narrow-screen scrolling; transitions respect Reduce Motion.
+- **Loading layout alignment**: Split skeletons share the live layout's breakpoint and sidebar width. CollectionView placeholders inherit grid columns, media proportions and spacing, list density and thumbnail dimensions, and color-card column counts. Documented all 18 skeleton variants while preserving the existing API.
+- **Community browsing**: Includes the compact desktop filters, Paper & Ink card styling and installation placement guidance already on main.
+
+### 日本語
+
+- **Detail フローティングメニュー**: 本文を押しのけない右上のオプションツールバー、ドロップダウン、独立した詳細カードを追加。Lucide アイコン、キーボード操作、Esc による段階的な閉じ方、フォーカス復元、狭い画面でのスクロールに対応。アニメーションは視差効果を減らす設定に従う。
+- **読み込みレイアウトの改善**: Split のスケルトンと実際の画面で折りたたみ幅とサイドバー幅を共通化。CollectionView の骨格にグリッドの列数・画像比率・間隔、リスト密度・サムネイル寸法、カラーカードの列数を反映。既存 API を維持したまま 18 種の骨格を文書化。
+- **コミュニティ閲覧**: main のコンパクトなデスクトップフィルター、Paper & Ink カードスタイル、インストール先の案内を収録。
+
+### Русский
+
+- **Плавающее меню Detail**: Добавлены необязательная панель инструментов в правом верхнем углу, выпадающее меню и отдельная карточка сведений поверх содержимого. Единые значки Lucide, клавиатурное управление, поэтапное закрытие через Esc, восстановление фокуса и прокрутка на узких экранах; анимация учитывает настройку уменьшения движения.
+- **Согласованные каркасы загрузки**: Split использует общие с реальным макетом порог сворачивания и ширину боковой панели. Заглушки CollectionView наследуют число столбцов, пропорции медиа и интервалы сетки, плотность списка, размер миниатюр и число столбцов цветных карточек. Документированы все 18 вариантов с сохранением существующего API.
+- **Просмотр сообщества**: Включены компактные фильтры для десктопа, оформление карточек Paper & Ink и подсказки о месте установки из main.
+
 ## 0.3.10
 
 ### 简体中文

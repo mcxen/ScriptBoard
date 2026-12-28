@@ -203,12 +203,14 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 		})
 	}
 
-	ui.Column().Style(
+	viewport := ui.Column().Style(
 		style.Position(style.Relative),
 		style.Width(style.Fill),
 		style.Grow(1),
 		style.MinHeight(0),
-	).Children(func() {
+	)
+	size := viewport.Size()
+	viewport.Children(func() {
 		if host.scope == "win" {
 			ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 				renderBody(true)
@@ -225,12 +227,18 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 				return
 			}
 			inst, snap, ok := a.barDetailChromeState(sc)
-			if !ok || !snap.DetailChrome.HasBottom() {
+			if !ok || snap.DetailChrome == nil {
 				return
 			}
 			th := barThemeFor(barThemeAuto)
 			chromeOpts := a.barDetailChromeOptions(id, host.scope, snap, inst)
 			barui.RenderDetailBottomDock(snap.DetailChrome, th, chromeOpts, prefix)
+			if f := snap.DetailChrome.Floating; f != nil {
+				ui.Dynamic(func() {
+					sz := size.Get()
+					barui.RenderDetailFloating(f, th, chromeOpts, sz.Width, sz.Height, snap.DetailChrome.HasBottom())
+				})
+			}
 		})
 	})
 }

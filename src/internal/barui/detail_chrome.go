@@ -331,3 +331,187 @@ func RenderDetailBottomDock(chrome *bar.DetailChromeSpec, th Theme, opts RenderO
 		})
 	})
 }
+
+// Floating surfaces use platform presence transitions, not timers or invisible
+// input shields. Exiting nodes are retired from hit testing by MyGo.
+func floatingPanelMotion(key string) mygostyle.Attr {
+	if ui.Current().Preferences().ReduceMotion {
+		return mygostyle.Attr{}
+	}
+	return mygostyle.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 100 * time.Millisecond, ExitEase: ui.EaseOut,
+			Opacity: true, Pose: true,
+			Match: floatingMotionKey(key),
+		}),
+		mygostyle.Enter(mygostyle.Opacity(0), mygostyle.Translate(0, 4)),
+		mygostyle.Exit(mygostyle.Opacity(0), mygostyle.Translate(0, 4)),
+	)
+}
+
+// The native layer removes direct children before playing the root exit;
+// put the exit on the complete surface child to keep its contents visible.
+func floatingContentExit() mygostyle.Attr {
+	if ui.Current().Preferences().ReduceMotion {
+		return mygostyle.Attr{}
+	}
+	return mygostyle.Of(ui.Animate(&ui.Transition{
+		Animation: ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut},
+		Opacity:   true, Pose: true,
+	}), mygostyle.Exit(mygostyle.Opacity(0), mygostyle.Translate(0, 4)))
+}
+
+type floatingMotionKey string
+
+// RenderDetailFloating adds only the actual toolbar and inspector to the hit
+// tree, not a full-window transparent shield. The background remains usable.
+func RenderDetailFloating(f *bar.FloatingDetailSpec, th Theme, opts RenderOptions, w, h float32, dock bool) {
+	if f == nil || f.Menu == nil || w <= 0 || h <= 0 {
+		return
+	}
+	gutter := float32(12)
+	if w < 480 {
+		gutter = 8
+	}
+	width := f.Width
+	if !(width > 0) {
+		width = 284
+	}
+	width = min(clampF(width, 180, 480), max(float32(1), w-2*gutter))
+	reserve := float32(0)
+	if dock {
+		reserve = 64
+	}
+	opts.Width = width
+	bg := th.SurfaceElevated
+	if th.Dark {
+		bg = mygostyle.Hex("#252629")
+	}
+	key := "floating:" + f.Key
+	var open *ui.Signal[bool]
+	if opts.PopoverState != nil {
+		open = opts.PopoverState(opts.pageScrollKey(key))
+	}
+	if open == nil {
+		open = ui.NewSignal(false)
+	}
+	title := f.Title
+	if title == "" {
+		title = "Menu"
+	}
+	maxBody := max(float32(1), h-2*gutter-reserve-52)
+	maxMenu := max(float32(1), h-2*gutter-reserve-56)
+	surface := []mygostyle.Attr{mygostyle.MinWidth(0), mygostyle.Radius(12), mygostyle.BorderWidth(1), mygostyle.BorderColor(th.BorderStrong), mygostyle.Background(bg), mygostyle.Shadow(mygostyle.BoxShadow{Y: 4, Blur: 16, Color: mygostyle.RGBA(0, 0, 0, 0.18)})}
+	ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(gutter), mygostyle.Right(gutter), mygostyle.Width(width), mygostyle.Gap(6)).Children(func() {
+		header := ui.Row().Style(surface...).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(44), mygostyle.Align(mygostyle.Center), mygostyle.Padding(3), mygostyle.Gap(0), mygostyle.Overflow(mygostyle.Clip))
+		var trigger ui.Element
+		header.Children(func() {
+			trigger = ui.ButtonBase().Key(key+":trigger").Label(title).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.Padding(0, 9), mygostyle.Radius(7), mygostyle.Hover(mygostyle.Background(th.SurfaceHover))).Children(func() {
+				if f.Tone != "" {
+					dot, _ := th.toneColors(f.Tone)
+					ui.Box().Style(mygostyle.Width(7), mygostyle.Height(7), mygostyle.Radius(4), mygostyle.Background(dot), mygostyle.NoShrink(true))
+				}
+				ui.Text(title).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true), mygostyle.Ellipsis("…"), mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.TextColor(th.Text))
+				ui.Icon(DefaultIcon("chevron-down")).Style(
+					mygostyle.FontSize(16), mygostyle.TextColor(th.TextMuted), mygostyle.NoShrink(true),
+					ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+					mygostyle.Dynamic(func() mygostyle.Attr {
+						if open.Get() {
+							return mygostyle.Rotate(180)
+						}
+						return mygostyle.Rotate(0)
+					}),
+				)
+			}).OnClick(func() { open.Set(!open.Peek()) })
+			// The host retains field focus state across script snapshots. Use
+			// the same mechanism for this focusable toolbar, not an unconditional
+			// AutoFocus that would steal focus from the canvas.
+			if focus := opts.FieldFocus; focus != nil {
+				focusKey := opts.pageScrollKey(key + ":trigger")
+				restore := focus.key == focusKey
+				trigger.OnFocus(func(active bool) {
+					if active {
+						focus.key = focusKey
+					} else if focus.key == focusKey {
+						*focus = FieldFocus{}
+					}
+				})
+				if restore {
+					trigger.AutoFocus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+			if f.Actions != nil {
+				ui.Box().Style(mygostyle.Width(1), mygostyle.Height(24), mygostyle.NoShrink(true), mygostyle.Background(th.BorderStrong))
+				ui.Row().Style(mygostyle.Padding(0, 2, 0, 3), mygostyle.NoShrink(true), mygostyle.Align(mygostyle.Center)).Children(func() {
+					RenderNode(f.Actions, th, opts)
+				})
+			}
+		})
+		ui.PopoverBase(header, open, func(panel ui.Element) {
+			panel.OverlayShortcut(0, ui.KeyEscape, func() {
+				open.Set(false)
+				trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			})
+			panel.Style(mygostyle.Width(width), floatingPanelMotion(opts.pageScrollKey(key+":surface")), mygostyle.Exit()).Children(func() {
+				ui.Column().Style(surface...).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(4), floatingContentExit()).Children(func() {
+					ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MaxHeight(maxMenu), mygostyle.MinHeight(0)).Children(func() {
+						st := renderState{pal: th.Palette().WithSurface(bg), floatingMenu: true, popoverClose: func() { open.Set(false); trigger.Focus() }}
+						renderMenu(f.Menu, th, opts, st)
+					})
+				})
+			})
+		}, ui.Placement{Side: ui.SideBottom, Align: mygostyle.End, Offset: 2})
+		if f.Inspector != nil {
+			ui.Dynamic(func() {
+				if open.Get() {
+					return
+				}
+				// Both surfaces are native anchored layers. A child inside the
+				// rebuilt snapshot disappears with its parent without exiting;
+				// AttachTo preserves only its non-interactive visual exit.
+				ui.AttachTo(header, ui.Placement{Side: ui.SideBottom, Align: mygostyle.End, Offset: 6}, func(panel ui.Element) {
+					panel.Style(mygostyle.Width(width), floatingPanelMotion(opts.pageScrollKey(key+":surface")), mygostyle.Exit()).Children(func() {
+						ui.Column().Style(surface...).Style(mygostyle.Width(mygostyle.Fill), floatingContentExit()).Children(func() {
+							el := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MaxHeight(maxBody), mygostyle.Padding(12), mygostyle.MinHeight(0))
+							if opts.ScrollState != nil {
+								el = el.TrackScroll(opts.ScrollState(opts.pageScrollKey(key + ":panel:" + asPropStr(f.Inspector.Props["key"]))))
+							}
+							el.Children(func() {
+								panelOpts := opts
+								// The generated inspector uses two independent action IDs
+								// for the close button and its Escape binding.
+								escapeID := f.Inspector.Shortcuts["Escape"]
+								closeID := ""
+								if len(f.Inspector.Children) > 0 {
+									for _, child := range f.Inspector.Children[0].Children {
+										if asPropStr(child.Props["key"]) == f.Key+":close" {
+											closeID = child.OnClickID
+											break
+										}
+									}
+								}
+								if escapeID != "" || closeID != "" {
+									restore := func(id string) {
+										if id == escapeID || id == closeID {
+											trigger.Focus(ui.FocusOptions{PreventScroll: true})
+										}
+									}
+									panelOpts.OnAction = func(id string) {
+										restore(id)
+										opts.fireAction(id)
+									}
+									panelOpts.OnActionArg = func(id string, arg any) {
+										restore(id)
+										opts.fireActionArg(id, arg)
+									}
+								}
+								RenderNode(f.Inspector, th, panelOpts)
+							})
+						})
+					})
+				})
+			})
+		}
+	})
+}

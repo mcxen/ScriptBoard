@@ -2573,9 +2573,31 @@ const barUIKitJS = `(function () {
     return out;
   }
 
+  // A non-modal toolbar and inspector; selecting an item belongs to the script.
+  function floatingMenu(opts) {
+    opts = opts || {};
+    var key = String(opts.key || "floating-menu"), title = String(opts.title || "Menu");
+    var width = Math.max(180, Math.min(480, Number(opts.width) || 284));
+    var actions = Array.isArray(opts.actions) ? opts.actions.filter(Boolean) : [];
+    var inspector = opts.inspector;
+    if (inspector && typeof opts.onClose === "function") {
+      var close = opts.onClose;
+      inspector = h("Column", {key:String(opts.panelKey || key+":inspector"), fillWidth:true, gap:8, shortcuts:{Escape:close}},
+        h("Row",{fillWidth:true,alignItems:"center",gap:8},
+          h("Text",{grow:1,minWidth:0,singleLine:true,fontSize:14,fontWeight:650},String(opts.panelTitle || "")),
+          h("Button",{key:key+":close",variant:"soft",icon:"x",iconSize:16,width:32,height:32,radius:7,ariaLabel:String(opts.closeLabel || "Close"),tooltip:String(opts.closeLabel || "Close"),onClick:close})),
+        inspector);
+    }
+    return {width:width, title:title, key:key, tone:opts.tone,
+      menu: menu(opts.items || [], {key:key+":items",onChange:opts.onSelect}),
+      actions: actions.length ? h("Row",{gap:2,alignItems:"center"}, ...actions) : null,
+      inspector:inspector || null};
+  }
+
   function detailChrome(spec) {
     spec = spec || {};
     var out = {};
+    if (spec.floating && spec.floating.menu) out.floating = spec.floating;
     var rawTopCap = spec.topCapsule !== undefined ? spec.topCapsule : (spec.top && spec.top.capsule);
     if (rawTopCap != null && rawTopCap !== false) {
       var tc = capsule(rawTopCap);
@@ -2684,6 +2706,7 @@ const barUIKitJS = `(function () {
     authBanner: authBanner,
     capsule: capsule,
     detailChrome: detailChrome,
+    floatingMenu: floatingMenu,
     footer: footer,
     divider: function (props) { return h("Divider", props || {}); },
     spacer: function (props) { return h("Spacer", props || {}); }

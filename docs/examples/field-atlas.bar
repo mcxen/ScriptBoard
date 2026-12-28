@@ -1,0 +1,35 @@
+<bar protocol-version="0" version="1.0.0" id="field-atlas" title="Field Atlas" surfaces="detail,panel" detail-layout="full" icon="map" refresh="manual">
+<script><![CDATA[
+const stations = [
+  {id:"HZ",label:"West Lake",subtitle:"Hangzhou · Lake station",lat:30.25,lon:120.13,temp:18.4},
+  {id:"SG",label:"Kent Ridge",subtitle:"Singapore · Ridge station",lat:1.30,lon:103.78,temp:27.6},
+  {id:"IS",label:"Reykjavík",subtitle:"Iceland · Coastal station",lat:64.15,lon:-21.94,temp:5.8}
+];
+let selected="", tab="reading";
+function select(id){selected=id;tab="reading";$metrix.invalidate();}
+export default { render() {
+  const station=stations.find(s=>s.id===selected);
+  const content = station && h("Column",{gap:10,fillWidth:true},
+    h("Text",{fontSize:12,textColor:"textMuted"},station.subtitle),
+    $ui.segmented({key:"measure",value:tab,options:[{value:"reading",label:"Reading"},{value:"location",label:"Position"}],
+      onChange:v=>{tab=v;$metrix.invalidate();}}),
+    h("Text",{fontSize:22,fontWeight:650},tab==="reading"?station.temp+" °C":station.lat+"°, "+station.lon+"°"),
+    h("Text",{fontSize:11,textColor:"textMuted"},"OFFLINE SAMPLE · Not live weather"));
+  return {
+    panel:h("Button",{onClick:()=>$metrix.openDetail()},"Open Field Atlas"),
+    detail:h("Column",{fillWidth:true,fillHeight:true,background:"surface",padding:16,gap:8},
+      h("Text",{fontSize:11,textColor:"textMuted"},"FIELD ATLAS  /  01"),
+      h("Text",{fontSize:20,fontWeight:650},"Station atlas"),
+      h("WorldMap",{height:330,style:"vector",showGrid:true,showDayNight:false,showCrosshair:false,
+        markers:stations.map(s=>({id:s.id,label:s.id,lon:s.lon,lat:s.lat,active:s.id===selected,pulse:false}))})),
+    detailChrome:$ui.detailChrome({floating:$ui.floatingMenu({
+      key:"field-stations",title:"Stations",tone:"success",width:272,items:stations.map(s=>({
+        id:s.id,label:s.label,subtitle:s.subtitle,badge:s.id,icon:"map-pin"})),onSelect:select,
+      actions:[h("Button",{icon:"arrow-right",iconSize:16,ariaLabel:"Next station",tooltip:"Next station",width:38,height:38,radius:7,variant:"ghost",
+        onClick:()=>select(stations[(stations.findIndex(s=>s.id===selected)+1)%stations.length].id)})],
+      inspector:content,panelKey:"station:"+selected,panelTitle:station&&station.label,
+      closeLabel:"Close station",onClose:()=>select("")
+    })})
+  };
+}};
+]]></script></bar>

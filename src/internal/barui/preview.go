@@ -415,6 +415,13 @@ func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewR
 								})
 							})
 						}
+						if c := snap.DetailChrome; c != nil && c.Floating != nil {
+							usable := float32(height)
+							if c.HasTop() {
+								usable -= 42
+							}
+							RenderDetailFloating(c.Floating, th, renderOpts, float32(width), usable, c.HasBottom())
+						}
 						if snap.DetailChrome.HasBottom() {
 							RenderDetailBottomDock(snap.DetailChrome, th, renderOpts, "preview-dock")
 						}

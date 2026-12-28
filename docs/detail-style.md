@@ -127,7 +127,7 @@ Detail 渲染层与主应用 Paper & Ink 视觉体系（`src/skin.go`）统一�
 | `Gallery` | `$ui.gallery(items, props)` | `key`, `items: [url \| {src?/url?, thumb?, title?, caption?, alt?, width?, height?, aspectRatio?}]`, `layout`(`grid\|carousel\|strip`), `columns`(`1..6`), `minColumnWidth`(160), `maxItems`(`0..100`, 超出截断 `+N`), `aspectRatio`(`4:3`/`16:9`/`1:1`/`2:3`/`auto`/数值), `fit`(`cover\|contain\|fill`), `gap`(`none\|xs\|sm\|md\|lg` 或数值), `radius`(10), `lightbox`(true), `showCaptions`(true), `captionMode`(`overlay\|below\|none`), `selected`, `height`(300), `auth` | `onChange(index)` | 网格按容器宽度断点与图片数均衡列数（1/2/3/4/9 图无多余空列），单图自动按解码尺寸保持自然比例并避免小图过度拉伸；超长/宽图自动标「长图/全景」角标，支持 `maxItems` 多图 `+N` 截断与高对比渐暗说明层/图下说明；全屏灯箱支持 `Esc`/`←`/`→`/`Home`/`End`/`+`/`-`/`0`、顶部缩放栏与缩略图切换，并跨刷新保持状态；向后兼容旧 `itemWidth`/`itemHeight` |
 | `KeyValue` | `$ui.keyValue` / `$ui.infoRow` | `items: [{ label, value, secondary?, description?, icon?, badge?, badgeTone?, valueColor?, mono? }]` 或单行 `label`/`value`, `layout`(`row\|stacked\|grid`), `density`(`compact\|standard\|comfortable`), `dividers`(true), `bordered`(false), `columns`(`1..4`), `minColumnWidth`(180), `labelWidth` | — | 统一键值信息展示，等宽数字 `tnum`，支持窄屏自动折行或网格坍缩 |
 | `EmptyState` | `$ui.emptyState(opts)` | `key`, `icon`, `title`, `description`/`subtitle`, `actionLabel`, `actionVariant`(`primary\|soft\|default\|ghost`), `compact`(false), `bordered`(false) | `onAction()` | 统一空状态容器（图标徽章 + 标题 + 说明 + 可选主按钮） |
-| `Skeleton` | `$ui.skeleton(optsOrPreset)` | `variant`(`lines\|card\|list\|grid\|hero`), `count`/`rows`(`1..12`), `columns`(`1..6`), `aspectRatio`(`4:3`), `gap`, `radius`(10), `animate`(true) | — | 声明式加载骨架，与目标布局一致，自动响应 Reduce Motion |
+| `Skeleton` | `$ui.skeleton(optsOrPreset)` | `variant`(`lines\|card\|list\|grid\|hero\|article\|reply\|comment\|feedRow\|post\|feedCard\|thread\|detail\|split\|table\|colorCard\|cardRail\|gallery`), `count`/`rows`(`1..12`), `columns`(`1..6`), `aspectRatio`(`4:3`), `gap`, `radius`(10), `sidebarWidth`(300, split), `collapseWidth`(680, split), `animate`(true) | — | 声明式加载骨架，与目标布局一致，自动响应 Reduce Motion |
 | `Markdown` | `$ui.markdown(text, props)` | `text`, `fontSize`(14), `wrapCode`, `auth` | 链接自动外跳 | 行高 `1.6`，支持标题、列表、表格、代码块、认证内联图 |
 | `RichText` | `$ui.richText(spans, props)` | `text`, `spans: [str \| {text, bold, italic, code, strike, underline, color, fontSize, fontWeight, url}]`, `fontSize`(14), `lineHeight`(1.55) | 链接自动外跳 | 行内富文本段落 |
 | `Text` / `Icon` / `Badge` / `StatusDot` / `ListRow` | `$ui.badge` / `$ui.dot` / `$ui.navRow` | 同菜单栏组件约定 | `onClick()` (`ListRow`) | 侧栏导航推荐使用 `ListRow({ iconPlain: true, active, chevron })` |
@@ -304,3 +304,9 @@ options: [
 | `bar_preview` | 也支持 `surface: "detail"`（与 `panel` / `card` 统一入口） | `surface: "panel" \| "card" \| "detail"` |
 
 参考可运行示例：[detail-controls-demo.bar](examples/detail-controls-demo.bar) · [anime-trending.bar](examples/anime-trending.bar)（`CollectionView` 网格/列表切换 + `List` + `CardGrid` + `KeyValue`） · [rail-demo.bar](examples/rail-demo.bar)（`CategoryRail` 分类栏双向联动 + `CardRail` 三种横向卡片变体）
+
+### 骨架尺寸与实际内容
+
+对于整页双栏加载，使用 `$ui.skeleton("split", { sidebarWidth: 376, collapseWidth: 700 })` 并与 `$ui.masterDetail` 传递相同参数。若已显示真实侧栏，只让右栏使用 `detailSkeleton`，避免重建整页结构。
+
+`CollectionView` 的内置加载骨架自动继承当前视图的网格列数、间距、最小列宽、媒体比例和标题开关，列表/Feed 继承密度及缩略图尺寸，卡片继承列数与间距。动态内容的文本行数和是否有缩略图仍由实际数据决定；骨架不是精确内容预览。指定不匹配当前视图的 `skeletonVariant` 时保留自定义外观。

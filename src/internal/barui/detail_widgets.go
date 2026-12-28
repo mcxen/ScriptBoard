@@ -139,14 +139,8 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	if len(n.Children) > 1 {
 		detailNode = n.Children[1]
 	}
-	sidebarW := DetailSplitSidebarWidth
-	if w, ok := PropFloat(props, "sidebarWidth"); ok && w > 0 {
-		sidebarW = clampF(w, DetailSplitFirstMin, DetailSplitFirstMax)
-	}
-	collapseW := DetailSplitCollapseWidth
-	if cw, ok := PropFloat(props, "collapseWidth"); ok && cw > 0 {
-		collapseW = clampF(cw, 360, 1200)
-	}
+	geometry := resolveSplitGeometry(props)
+	sidebarW := geometry.sidebar
 	activeDetail := propBool(props, "activeDetail", false)
 	detailTitle, _ := PropString(props, "detailTitle")
 	collapsible := propBool(props, "collapsible", false)
@@ -426,7 +420,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 			if availW <= 0 {
 				availW = fallbackW
 			}
-			return availW < collapseW
+			return geometry.collapsed(availW)
 		}, func(collapsed bool) {
 			availW := measuredOuter.Peek().Width
 			if availW <= 0 {
@@ -496,8 +490,8 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				return
 			}
 
-			maxFirst := min(DetailSplitFirstMax, max(DetailSplitFirstMin, availW-DetailSplitSecondMin))
-			sideW := clampF(splitSig.Peek(), DetailSplitFirstMin, maxFirst)
+			maxFirst := geometry.maxFirst(availW)
+			sideW := geometry.first(availW, splitSig.Peek())
 			sideOpts := childOpts
 			sideOpts.Width = sideW
 			ui.Split(splitSig, func() {

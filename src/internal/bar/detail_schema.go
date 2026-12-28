@@ -1244,6 +1244,19 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 				}
 			}
 
+			for _, limit := range []struct {
+				name   string
+				lo, hi float64
+			}{
+				{"sidebarWidth", 180, 520}, {"collapseWidth", 360, 1200},
+			} {
+				if raw, exists := props[limit.name]; exists && raw != nil {
+					if v, ok := toFloat64(raw); !ok || v < limit.lo || v > limit.hi {
+						addErr("invalid_prop_range", path, n.Type, fmt.Sprintf("Skeleton %s must be between %.0f and %.0f DIP", limit.name, limit.lo, limit.hi))
+					}
+				}
+			}
+
 		case "Video":
 			if strings.TrimSpace(asString(props["src"])) == "" {
 				addErr("missing_video_src", path, n.Type, "Video requires a non-empty src URL")
@@ -1837,6 +1850,8 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "aspectRatio", Type: "string | number", Default: "4:3", Description: "Tile aspect ratio for variant='grid' or 'gallery'."},
 				{Name: "gap", Type: "number | string", Default: "sm", Enum: []string{"none", "xs", "sm", "md", "lg"}, Description: "Spacing between skeleton items."},
 				{Name: "radius", Type: "number", Default: 10, Description: "Corner radius in DIP."},
+				{Name: "sidebarWidth", Type: "number", Default: 300, Description: "Split skeleton initial sidebar width, matching Split (180..520 DIP)."},
+				{Name: "collapseWidth", Type: "number", Default: 680, Description: "Split skeleton single-pane breakpoint, matching Split (360..1200 DIP)."},
 				{Name: "animate", Type: "boolean", Default: true, Description: "Subtle pulse animation (respects OS Reduce Motion)."},
 			},
 		},

@@ -425,10 +425,19 @@ func renderMenu(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 						ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
 					)
 				}
-				row := ui.Row().Key("menu-item:" + id).Style(rowAttrs...)
+				if st.floatingMenu {
+					rowAttrs = append(rowAttrs, mygostyle.MinHeight(44), mygostyle.Padding(6, 8), mygostyle.Gap(10))
+				}
+				row := ui.ButtonBase().Key("menu-item:" + id).Label(label).Disabled(disabled).Style(rowAttrs...)
 				res := row.Children(func() {
 					if iconName != "" {
-						renderControlIcon(row, iconName, opts, 14, icCol, !disabled)
+						if st.floatingMenu {
+							ui.Box().Style(mygostyle.Width(28), mygostyle.Height(28), mygostyle.Radius(7), mygostyle.Background(baseTh.SurfaceSubtle), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.NoShrink(true)).Children(func() {
+								renderControlIcon(row, iconName, opts, 16, icCol, false)
+							})
+						} else {
+							renderControlIcon(row, iconName, opts, 14, icCol, !disabled)
+						}
 					}
 					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(1)).Children(func() {
 						ui.Text(label).Style(

@@ -84,3 +84,24 @@ function onDetail(params) {
 - 验证普通组件不显示数据操作入口，纯数据组件不调用可视化渲染，写入操作没有运行按钮。
 - 用 `.bar` 的两个操作验证工作台、全屏页和数据页共用缓存。用独立窗口验证 Esc 与主窗口导航互不干扰。
 - 检查浅色、深色和 390 × 844 手机布局。自动化测试见 `src/data_detail_test.go` 和 `src/fabric_stage_test.go`。
+
+### 右上角悬浮菜单与详情卡
+
+用 `detailChrome.floating` 把工具栏固定在**详情内容区**右上角，不占用系统标题栏，也不会挤压画布。这个插槽可与底部浮条同时使用。可直接导入离线示例 [Field Atlas](examples/field-atlas.bar) 体验。
+
+```js
+floating: $ui.floatingMenu({
+  key: "stations", title: "Stations", tone: "success", width: 284,
+  items, onSelect: id => selectStation(id), // Menu items, including subtitle/badge/disabled
+  actions: [refreshButton],                // optional compact .bar controls
+  inspector: selected ? stationCard : null, // any ordinary .bar node
+  panelTitle: selectedName, panelKey: selectedID,
+  onClose: clearSelection, closeLabel: "Close station"
+})
+```
+
+点击工具栏或聚焦后按 Enter 展开列表；点空白处或按 Esc 收起。选择条目后，列表原位切换为独立详情卡，工具栏和画布保持不动。传入 `onClose` 时，关闭按钮和 Esc 都调用该回调。脚本在选择、关闭时更新自己的状态，再调用 `$metrix.invalidate()`。
+
+工具栏使用固定 `key` 可在刷新时保持展开状态；详情卡用条目 ID 作为 `panelKey` 可分别记录滚动位置。列表与详情卡在小窗口内自动限宽、限高并独立滚动，跟随浅色或深色主题。
+
+浮层采用约 160 ms 入场与 100 ms 退出过渡；列表与详情切换时共享同一表面位置，避免双层卡片叠加。系统启用减少动态效果时直接显示和关闭。退场中的旧画面不再接收输入。
