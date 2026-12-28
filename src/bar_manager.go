@@ -56,11 +56,14 @@ func (a *app) ensureBuiltinBars() error {
 				sc.Origin = store.OriginBuiltin
 				changed = true
 			}
-			// Auto-upgrade unmodified shipped sb-ping to latest v1.2.0 ($metrix.command.resolve and i18n support).
-			const pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
+			// Auto-upgrade unmodified shipped sb-ping to the bundled version; keep user-edited copies.
+			const (
+				pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
+				pingV120Digest    = "ca74b1f4d5e2caf9c51778cacb2e3c944b130747e379b9ade096e5e490f149a7"
+			)
 			pingDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 			if sc.ID == "sb-ping" && sc.Origin == store.OriginBuiltin &&
-				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || pingDigest == pingPreI18nDigest) {
+				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || pingDigest == pingPreI18nDigest || pingDigest == pingV120Digest) {
 				sc.Source = d.src
 				sc.Name = spec.Title
 				changed = true
