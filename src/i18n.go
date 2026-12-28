@@ -157,6 +157,10 @@ func trMeta(s string) string {
 }
 
 var zhMetaText = map[string]string{
+	"Ping Monitor":          "Ping 监控",
+	"Daily water goal (ml)": "每日饮水目标 (ml)",
+	"Daily stands":          "每日站立次数",
+	"Cup size":              "每杯容量",
 	"Quickly ping hosts from this machine to inspect RTT latency, jitter, packet loss, and history.": "快速 Ping 检测本机到目标主机的延迟、抖动、丢包率与历史趋势。",
 	"Target Host": "目标主机",
 	"Hostname or IP address (for example 223.5.5.5, 1.1.1.1, github.com).": "主机名或 IP 地址（例如 223.5.5.5、1.1.1.1、github.com）。",

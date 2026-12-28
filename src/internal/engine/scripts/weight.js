@@ -12,7 +12,7 @@ export function meta(a) {
   return {
     name: t("体重记录", "Weight log", "体重記録", "Дневник веса"),
     description: t("记录体重并画出变化", "Log your weight and chart it", "体重を記録して推移をグラフ表示", "Запись веса и график динамики"),
-    version: "1.1.0",
+    version: "1.1.1",
     platforms: ["desktop", "mobile"],
     needs: [],
     icon: "scale",
@@ -78,12 +78,18 @@ export function render(ctx) {
       chart: null,
     };
   }
-  const off = ctx.tzOffset;
+  const off = ctx.tzOffset || 0;
   const recent = pts.slice(-40);
   const v = recent.map((p) => p.v * k);
   const labels = recent.map((p) => mmdd(dayIndex(p.t, off)) + " " + hhmm(p.t, off));
   const last = v[v.length - 1];
-  const week = v[Math.max(0, v.length - 8)];
+  // 近一周基线：最后一次称重往前 7 天窗口内的首个有效记录（稀疏记录也不会错位到数月前）。
+  const lastT = recent[recent.length - 1].t;
+  const weekStart = lastT - 7 * 86400000;
+  let week = v[0];
+  for (let i = 0; i < recent.length; i++) {
+    if (recent[i].t >= weekStart) { week = v[i]; break; }
+  }
   const d = last - week;
   return {
     title: `${t("体重", "Weight", "体重", "Вес")} · ${unit}`,

@@ -10,8 +10,8 @@ import (
 const barDetailMaxWidth float32 = 1120
 
 type barDetailHost struct {
-	scope       string  // "main" or "win"
-	scrollKey   string  // per-host outer scroll state key
+	scope       string // "main" or "win"
+	scrollKey   string // per-host outer scroll state key
 	compact     bool
 	showSubhead bool    // compact main window renders subheader; detail window has its own title bar
 	availW      float32 // 0 = derive from current context / main window contentW

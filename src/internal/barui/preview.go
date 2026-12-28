@@ -66,7 +66,45 @@ type VisualAudit struct {
 	Warnings         []string `json:"warnings,omitempty"`
 }
 
+// previewMu guards offscreen ui.Tester rendering. It is only ever acquired
+// inside a mygo.RunOnMain closure, so a worker never holds it while waiting
+// for the main thread and the main thread never deadlocks on it.
 var previewMu sync.Mutex
+
+var (
+	previewRunnerMu   sync.RWMutex
+	previewMainRunner func(func())
+)
+
+// SetPreviewMainRunner registers the live window's main-thread dispatcher (mygo.RunOnMain).
+// Until registered (go test, sbmcp headless) or after window close, previews run inline.
+func SetPreviewMainRunner(r func(func())) {
+	previewRunnerMu.Lock()
+	previewMainRunner = r
+	previewRunnerMu.Unlock()
+}
+
+// RunPreviewTester runs fn with previewMu held on the main UI thread when a live
+// window has registered a main runner, serializing offscreen ui.Tester frames
+// against the live window and other preview renders. mygo's ui.Tester shares
+// package-global context stack state with the live window, so running Tester on
+// a background goroutine corrupts the window's context stack. Headless callers
+// without a registered runner run inline and previewMu still serializes them.
+func RunPreviewTester(fn func()) {
+	previewRunnerMu.RLock()
+	r := previewMainRunner
+	previewRunnerMu.RUnlock()
+	run := func() {
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		fn()
+	}
+	if r == nil {
+		run()
+		return
+	}
+	r(run)
+}
 
 // MeasurePanelHeight lays out snap offscreen at opts.Width (or the panel's
 // preferredWidth / default 300px) and returns the clamped content height in
@@ -81,9 +119,6 @@ func MeasurePanelHeight(snap bar.Snapshot, th Theme, opts RenderOptions) int {
 		return int(math.Ceil(float64(size.InitialHeight(DefaultPanelHeight))))
 	}
 
-	previewMu.Lock()
-	defer previewMu.Unlock()
-
 	width := opts.Width
 	if width <= 0 {
 		width = size.Width
@@ -97,36 +132,35 @@ func MeasurePanelHeight(snap bar.Snapshot, th Theme, opts RenderOptions) int {
 	}
 
 	measured := 0
-	measureOpts := opts
-	measureOpts.Width = width
-	measureOpts.Offline = true
-	measureOpts.ImageClient = nil
-	measureOpts.OnAction = nil
-	measureOpts.OnActionArg = nil
-	measureOpts.ScrollState = nil
-	measureOpts.ChartState = nil
-	measureOpts.FieldFocus = nil
-	measureOpts.OnPanelHeight = func(h int) {
-		measured = h
-	}
+	RunPreviewTester(func() {
+		measureOpts := opts
+		measureOpts.Width = width
+		measureOpts.Offline = true
+		measureOpts.ImageClient = nil
+		measureOpts.OnAction = nil
+		measureOpts.OnActionArg = nil
+		measureOpts.ScrollState = nil
+		measureOpts.ChartState = nil
+		measureOpts.FieldFocus = nil
+		measureOpts.OnPanelHeight = func(h int) {
+			measured = h
+		}
 
-	tt := ui.NewTester(func() {
-		ui.Current().DisableAnimations()
-		size.Render(snap, th, measureOpts)
-	}, width, measureH)
-	tt.SetDark(th.Dark)
-	tt.SetVibrancy(th.Vibrancy)
-	tt.Frame()
-	tt.Frame()
+		tt := ui.NewTester(func() {
+			ui.Current().DisableAnimations()
+			size.Render(snap, th, measureOpts)
+		}, width, measureH)
+		tt.SetDark(th.Dark)
+		tt.SetVibrancy(th.Vibrancy)
+		tt.Frame()
+		tt.Frame()
+	})
 	return measured
 }
 
 // RenderPreview renders snap offscreen via ui.NewTester and returns a cleanly
 // framed PNG suitable for visual inspection by MCP clients or tests.
 func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error) {
-	previewMu.Lock()
-	defer previewMu.Unlock()
-
 	if opts.Surface == "detail" {
 		return renderDetailPreviewLocked(snap, opts)
 	}
@@ -194,59 +228,66 @@ func RenderPreview(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error
 		stageBG = s.Hex("#0B0E14")
 	}
 
-	var panelSize ui.Reader[ui.Size]
-	view := func() {
-		ui.Current().DisableAnimations()
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
-			card := size.Render(snap, th, renderOpts)
-			if size.DynamicHeight {
-				panelSize = card.Size()
+	var out PreviewResult
+	var outErr error
+	RunPreviewTester(func() {
+		out, outErr = func() (PreviewResult, error) {
+			var panelSize ui.Reader[ui.Size]
+			view := func() {
+				ui.Current().DisableAnimations()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(stageBG), s.Padding(pad), s.Align(s.Center)).Children(func() {
+					card := size.Render(snap, th, renderOpts)
+					if size.DynamicHeight {
+						panelSize = card.Size()
+					}
+				})
 			}
-		})
-	}
 
-	tt := ui.NewTester(view, float32(canvasW), float32(canvasH))
-	tt.SetDark(opts.Dark)
-	tt.SetScale(scale)
-	tt.Frame()
-	tt.Frame()
-	if panelSize != nil && explicitH <= 0 {
-		explicitH = min(960, max(1, int(math.Ceil(float64(panelSize.Peek().Height)))))
-		canvasH = explicitH + pad*2
-		tt.Resize(float32(canvasW), float32(canvasH))
-		tt.Frame()
-	}
+			tt := ui.NewTester(view, float32(canvasW), float32(canvasH))
+			tt.SetDark(opts.Dark)
+			tt.SetScale(scale)
+			tt.Frame()
+			tt.Frame()
+			if panelSize != nil && explicitH <= 0 {
+				explicitH = min(960, max(1, int(math.Ceil(float64(panelSize.Peek().Height)))))
+				canvasH = explicitH + pad*2
+				tt.Resize(float32(canvasW), float32(canvasH))
+				tt.Frame()
+			}
 
-	img := tt.Image()
-	if img == nil {
-		return PreviewResult{}, fmt.Errorf("failed to render preview image")
-	}
+			img := tt.Image()
+			if img == nil {
+				return PreviewResult{}, fmt.Errorf("failed to render preview image")
+			}
 
-	cropped := img
-	measuredLogicalH := explicitH
-	if explicitH <= 0 {
-		cropped, measuredLogicalH = cropStageImage(img, pad, scale)
-	}
-	b := cropped.Bounds()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, cropped); err != nil {
-		return PreviewResult{}, err
-	}
+			cropped := img
+			measuredLogicalH := explicitH
+			if explicitH <= 0 {
+				cropped, measuredLogicalH = cropStageImage(img, pad, scale)
+			}
+			b := cropped.Bounds()
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, cropped); err != nil {
+				return PreviewResult{}, err
+			}
 
-	logicalH := canvasH
-	if explicitH <= 0 {
-		logicalH = measuredLogicalH + pad*2
-	}
-	return PreviewResult{
-		PNG:            buf.Bytes(),
-		Width:          panelW,
-		Height:         logicalH,
-		MeasuredHeight: measuredLogicalH,
-		PixelWidth:     b.Dx(),
-		PixelHeight:    b.Dy(),
-		Scale:          scale,
-		Texts:          tt.Texts(),
-	}, nil
+			logicalH := canvasH
+			if explicitH <= 0 {
+				logicalH = measuredLogicalH + pad*2
+			}
+			return PreviewResult{
+				PNG:            buf.Bytes(),
+				Width:          panelW,
+				Height:         logicalH,
+				MeasuredHeight: measuredLogicalH,
+				PixelWidth:     b.Dx(),
+				PixelHeight:    b.Dy(),
+				Scale:          scale,
+				Texts:          tt.Texts(),
+			}, nil
+		}()
+	})
+	return out, outErr
 }
 
 func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewResult, error) {
@@ -397,30 +438,37 @@ func renderDetailPreviewLocked(snap bar.Snapshot, opts PreviewOptions) (PreviewR
 		})
 	}
 
-	tt := ui.NewTester(view, float32(width), float32(height))
-	tt.SetDark(opts.Dark)
-	tt.SetScale(scale)
-	tt.Frame()
-	tt.Frame()
-	img := tt.Image()
-	if img == nil {
-		return PreviewResult{}, fmt.Errorf("failed to render detail preview image")
-	}
-	b := img.Bounds()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return PreviewResult{}, err
-	}
-	return PreviewResult{
-		PNG:            buf.Bytes(),
-		Width:          width,
-		Height:         height,
-		MeasuredHeight: height,
-		PixelWidth:     b.Dx(),
-		PixelHeight:    b.Dy(),
-		Scale:          scale,
-		Texts:          tt.Texts(),
-	}, nil
+	var out PreviewResult
+	var outErr error
+	RunPreviewTester(func() {
+		tt := ui.NewTester(view, float32(width), float32(height))
+		tt.SetDark(opts.Dark)
+		tt.SetScale(scale)
+		tt.Frame()
+		tt.Frame()
+		img := tt.Image()
+		if img == nil {
+			outErr = fmt.Errorf("failed to render detail preview image")
+			return
+		}
+		b := img.Bounds()
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			outErr = err
+			return
+		}
+		out = PreviewResult{
+			PNG:            buf.Bytes(),
+			Width:          width,
+			Height:         height,
+			MeasuredHeight: height,
+			PixelWidth:     b.Dx(),
+			PixelHeight:    b.Dy(),
+			Scale:          scale,
+			Texts:          tt.Texts(),
+		}
+	})
+	return out, outErr
 }
 
 func cropStageImage(img *image.RGBA, pad int, scale float32) (*image.RGBA, int) {

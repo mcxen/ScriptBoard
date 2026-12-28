@@ -21,12 +21,12 @@ const (
 
 // Animated indicator modes supported on command return values and StatusDot UI.
 const (
-	AnimNone   = "none"
-	AnimPulse  = "pulse"
-	AnimRipple = "ripple"
-	AnimDots   = "dots"
-	AnimWave   = "wave"
-	AnimOrbit  = "orbit"
+	AnimNone    = "none"
+	AnimPulse   = "pulse"
+	AnimRipple  = "ripple"
+	AnimDots    = "dots"
+	AnimWave    = "wave"
+	AnimOrbit   = "orbit"
 	AnimBlink   = "blink"
 	AnimMatrix  = "matrix"
 	AnimScanner = "scanner"

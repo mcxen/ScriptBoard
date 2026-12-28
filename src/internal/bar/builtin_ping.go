@@ -3,7 +3,7 @@ package bar
 // BuiltinPingBar is ScriptBoard's built-in desktop network ping monitor backed
 // by the host-managed "net-ping" command, its persistent execution history, and
 // customizable DisplayStyle rendering via $metrix.command.resolve().
-const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" title="Ping Monitor"
+const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" title="Ping Monitor"
      category="system" icon="activity"
      description="Quickly ping hosts from this machine to inspect RTT latency, jitter, packet loss, and history."
      refresh="60s" material="glass">
@@ -155,12 +155,20 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.0" id="sb-ping" t
       const ext = rec.extracted || {};
       const avg = typeof ext.avgMs === "number" ? ext.avgMs : null;
       const loss = typeof ext.lossPct === "number" ? ext.lossPct : (rec.ok ? 0 : 100);
-      if (!rec.ok || avg === null) {
+      if (!rec.ok) {
         return {
           label: tl(lang, "不可达", "Unreachable", "到達不可", "Недоступен"),
           tone: "danger",
           icon: "wifi-off",
           tray: "ERR",
+        };
+      }
+      if (avg === null) {
+        return {
+          label: tl(lang, "无法解析延迟", "No RTT data", "解析不可", "Нет RTT"),
+          tone: "warning",
+          icon: "alert-triangle",
+          tray: "--",
         };
       }
       const trayStr = Math.round(avg) + "ms";

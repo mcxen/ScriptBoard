@@ -109,7 +109,7 @@ Export default object:
 - The optional §detail§ becomes the full-window page opened by §$metrix.openDetail()§ (with optional §detailChrome§ mounting top bar tabs/actions and a bottom floating capsule dock). Without it the page shows §panel§, or §card§ for a card-only widget.
 - §env§ fields:
   - §env.inputs§: typed map of resolved §<inputs>§ (§number§ parsed to number, §boolean§ to bool, others string).
-  - §env.lang§: §"zh"§ or §"en"§. The live §$metrix.lang§ getter follows §SetLang§ and §$metrix.t(zh,en)§ localizes strings (Chinese when lang starts with §zh§; otherwise English, falling back to Chinese when §en§ is empty). §sourceStatus§ labels switch automatically.
+  - §env.lang§: §"zh"§, §"en"§, §"ja"§, or §"ru"§. The live §$metrix.lang§ getter follows §SetLang§ and §$metrix.t(zh,en)§ localizes strings (Chinese when lang starts with §zh§; otherwise English, falling back to Chinese when §en§ is empty). §sourceStatus§ labels switch automatically.
   - §env.theme§: §"dark"§ or §"light"§.
   - §env.vibrancy§: boolean indicating whether desktop translucent material is active.
   - §env.platform§: §"darwin"§, §"windows"§, or §"linux"§.
@@ -126,7 +126,7 @@ tray: {
   icon: TRAY_SVG,                      // see formats below
   iconTemplate: true,                  // macOS auto monochrome tinting (default true)
   tooltip: "Douban Daily Poster",
-  menu: [{ label: "刷新", action: () => refresh() }]
+  menu: [{ label: "刷新", onClick: () => refresh() }]
 }
 §§§
 

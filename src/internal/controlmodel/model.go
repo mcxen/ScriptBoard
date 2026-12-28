@@ -321,11 +321,11 @@ type ChartGrid struct {
 
 // ChartEndDot configures the emphasized terminal point marker on line/area charts.
 type ChartEndDot struct {
-	Show   bool
-	Set    bool
-	Radius float64
-	Halo   bool
-	Pulse  bool
+	Show     bool
+	Set      bool
+	Radius   float64
+	Halo     bool
+	Pulse    bool
 	HasPulse bool
 }
 

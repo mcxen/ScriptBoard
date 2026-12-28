@@ -229,49 +229,82 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		state = NewChartState()
 	}
 
-	// Synchronize controlled or initial series / pinned point indices.
-	if chartModel.HasActiveSeries {
-		target := chartModel.ResolveActiveSeries(chartModel.ActiveSeries)
-		if state.activeSeries.Peek() != target {
-			state.activeSeries.Set(target)
-		}
-		state.activeInit = true
-	} else if !state.activeInit {
-		initial := 0
-		if chartModel.DefaultActiveSeries != "" {
-			initial = chartModel.ResolveActiveSeries(chartModel.DefaultActiveSeries)
-		}
-		state.activeSeries.Set(initial)
-		state.activeInit = true
-	} else if cur := state.activeSeries.Peek(); cur >= len(allSeries) {
-		state.activeSeries.Set(0)
+	// Synchronize controlled or initial series / pinned point indices in a
+	// Watch apply step (untracked) rather than writing signals during render.
+	type chartSyncSpec struct {
+		hasActive     bool
+		activeTarget  int
+		defaultTarget int
+		nSeries       int
+		hasPinned     bool
+		pinnedIdx     int
+		defaultPinned int
+		hasDefaultPin bool
 	}
-
-	if chartModel.SelectedIndex != nil {
-		idx := *chartModel.SelectedIndex
-		if idx >= 0 {
-			if state.pinnedIndex.Peek() != idx {
-				state.pinnedIndex.Set(idx)
+	pinnedIdx, defaultPinned := -1, -1
+	hasDefaultPin := chartModel.DefaultSelectedIndex != nil && *chartModel.DefaultSelectedIndex >= 0
+	if hasDefaultPin {
+		defaultPinned = *chartModel.DefaultSelectedIndex
+	}
+	hasPinned := chartModel.SelectedIndex != nil
+	if hasPinned {
+		pinnedIdx = *chartModel.SelectedIndex
+	}
+	spec := chartSyncSpec{
+		hasActive:     chartModel.HasActiveSeries,
+		activeTarget:  chartModel.ResolveActiveSeries(chartModel.ActiveSeries),
+		defaultTarget: chartModel.ResolveActiveSeries(chartModel.DefaultActiveSeries),
+		nSeries:       len(allSeries),
+		hasPinned:     hasPinned,
+		pinnedIdx:     pinnedIdx,
+		defaultPinned: defaultPinned,
+		hasDefaultPin: hasDefaultPin,
+	}
+	ui.Watch(func() chartSyncSpec {
+		_ = state.activeSeries.Get()
+		return spec
+	}, func(_, _ chartSyncSpec) {
+		if spec.hasActive {
+			if state.activeSeries.Peek() != spec.activeTarget {
+				state.activeSeries.Set(spec.activeTarget)
 			}
-			if !state.popoverOpen.Peek() {
+			state.activeInit = true
+		} else if !state.activeInit {
+			initial := 0
+			if chartModel.DefaultActiveSeries != "" {
+				initial = spec.defaultTarget
+			}
+			state.activeSeries.Set(initial)
+			state.activeInit = true
+		} else if cur := state.activeSeries.Peek(); cur >= spec.nSeries {
+			state.activeSeries.Set(0)
+		}
+
+		if spec.hasPinned {
+			if spec.pinnedIdx >= 0 {
+				if state.pinnedIndex.Peek() != spec.pinnedIdx {
+					state.pinnedIndex.Set(spec.pinnedIdx)
+				}
+				if !state.popoverOpen.Peek() {
+					state.popoverOpen.Set(true)
+				}
+			} else {
+				if state.pinnedIndex.Peek() != -1 {
+					state.pinnedIndex.Set(-1)
+				}
+				if state.popoverOpen.Peek() {
+					state.popoverOpen.Set(false)
+				}
+			}
+			state.pinnedInit = true
+		} else if !state.pinnedInit {
+			if spec.hasDefaultPin {
+				state.pinnedIndex.Set(spec.defaultPinned)
 				state.popoverOpen.Set(true)
 			}
-		} else {
-			if state.pinnedIndex.Peek() != -1 {
-				state.pinnedIndex.Set(-1)
-			}
-			if state.popoverOpen.Peek() {
-				state.popoverOpen.Set(false)
-			}
+			state.pinnedInit = true
 		}
-		state.pinnedInit = true
-	} else if !state.pinnedInit {
-		if chartModel.DefaultSelectedIndex != nil && *chartModel.DefaultSelectedIndex >= 0 {
-			state.pinnedIndex.Set(*chartModel.DefaultSelectedIndex)
-			state.popoverOpen.Set(true)
-		}
-		state.pinnedInit = true
-	}
+	})
 
 	// Reference line config.
 	hasRef := chartModel.ReferenceLine != nil

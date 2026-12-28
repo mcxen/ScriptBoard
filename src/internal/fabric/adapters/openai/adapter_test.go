@@ -21,10 +21,10 @@ import (
 )
 
 // TestOpenAIAdapterAsPluggableMount verifies that:
-// 1. Without an enabled "openai" mount in FabricSettings.Adapters, /v1/models and /v1/chat/completions return 404.
-// 2. Once mounted as one pluggable ProtocolAdapter, it routes via ai-model-gateway
-//    (token-hub-usage.js -> model-router.choose -> privacy.filter -> openai-adapter.invoke)
-//    with vision routing, low-quota economy fallback, and streaming backup failover.
+//  1. Without an enabled "openai" mount in FabricSettings.Adapters, /v1/models and /v1/chat/completions return 404.
+//  2. Once mounted as one pluggable ProtocolAdapter, it routes via ai-model-gateway
+//     (token-hub-usage.js -> model-router.choose -> privacy.filter -> openai-adapter.invoke)
+//     with vision routing, low-quota economy fallback, and streaming backup failover.
 func TestOpenAIAdapterAsPluggableMount(t *testing.T) {
 	var quotaRemaining atomic.Int64
 	quotaRemaining.Store(800)

@@ -457,7 +457,7 @@ func init() {
 			},
 		})
 	}
-	for _, typ := range []string{"line", "dot", "candle", "gauge", "barh", "combo", "heat", "panels"} {
+	for _, typ := range []string{"line", "area", "dot", "candle", "gauge", "barh", "combo", "heat", "panels"} {
 		registerPlot(typ)
 	}
 

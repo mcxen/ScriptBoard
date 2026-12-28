@@ -12,7 +12,7 @@ export function meta(a) {
   return {
     name: t("日历", "Calendar", "カレンダー", "Календарь"),
     description: t("农历与国际节日", "Lunar dates and holidays", "旧暦と祝日・記念日", "Лунный календарь и праздники"),
-    version: "1.0.0",
+    version: "1.0.1",
     platforms: ["desktop", "mobile"],
     needs: [],
     icon: "calendar-days",
@@ -29,6 +29,6 @@ export function render(ctx) {
     sub: "",
     lines: [],
     chart: { type: "calendar" },
-    layout: { legend: "hide" },
+    layout: { legend: "hide", title: "show" },
   };
 }

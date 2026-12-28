@@ -1146,4 +1146,3 @@ func TestClearBackoffAndInteractiveUpgradeOverSilent(t *testing.T) {
 		t.Fatalf("expected clean StatusReady with zero backoff after upgrade, got %+v", rec)
 	}
 }
-

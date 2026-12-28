@@ -580,7 +580,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 						case commStatusUpdating:
 							chip(tr("更新中…"), p.accent, p.accentSoft)
 						default:
-							chip(tr("社区"), p.muted, p.chip)
+							chip(tr("已最新"), p.muted, p.chip)
 						}
 					} else {
 						chip(tr("社区"), p.muted, p.chip)

@@ -18,6 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/icons"
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
@@ -97,6 +100,13 @@ type Server struct {
 }
 
 func (s Server) readOnly() bool { return s.ReadOnly != nil && s.ReadOnly() }
+
+// previewIconLookup resolves .bar icon names in headless previews (MCP
+// bar_preview / bar_detail_preview) using the app's icon catalog so icons
+// outside barui's built-in paths do not render blank.
+func previewIconLookup(name string) *ui.SVG {
+	return icons.Lookup(name)
+}
 
 func (s Server) notifyChange() {
 	if s.OnChange != nil {

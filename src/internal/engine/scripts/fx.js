@@ -42,7 +42,7 @@ export function meta(a) {
       "CNY と主要通貨のリアルタイム為替・推移グラフ・メニューバー表示",
       "Курсы к CNY в реальном времени, графики и виджет в строке меню"
     ),
-    version: "2.0.0",
+    version: "2.0.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "dollar-sign",
@@ -198,24 +198,6 @@ function parseBasketCNY(src) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-function sampleUSD() {
-  const values = [];
-  const labels = [];
-  for (let i = 0; i < 30; i++) {
-    values.push(7.12 + 0.06 * Math.sin(i / 4) - i * 0.003);
-    labels.push(t("第" + (i + 1) + "天", "D" + (i + 1)));
-  }
-  return {
-    spot: values[values.length - 1],
-    prevClose: values[values.length - 2],
-    dayHigh: 7.18,
-    dayLow: 7.03,
-    marketTime: 0,
-    labels: labels,
-    values: values,
-  };
-}
-
 function decimalsFor(v) {
   if (v >= 100) return 2;
   if (v >= 10) return 3;
@@ -308,43 +290,30 @@ export function render(ctx) {
     modeLabel = t("实时分时", "1D Live", "1日推移", "1Д лайв");
   }
 
-  // Fallback for offline/error: USD uses sample curve so tests & offline preview stay rich; others degrade cleanly.
+  // All currencies degrade honestly on network/source failure; never fabricate FX curves.
   if (spotCNY <= 0 && seriesValues.length === 0) {
-    const errSrc = (ctx.sources && (ctx.sources.intraday || ctx.sources.daily)) || {};
+    const errSrc = (ctx.sources && (ctx.sources.intraday || ctx.sources.daily || ctx.sources.basket)) || {};
     const why = errSrc.error ? String(errSrc.error) : t("无数据", "no data", "データなし", "нет данных");
-    if (base === "USD") {
-      const s = sampleUSD();
-      spotCNY = s.spot;
-      prevCNY = s.prevClose;
-      dayHighCNY = s.dayHigh;
-      dayLowCNY = s.dayLow;
-      seriesLabels = s.labels;
-      seriesValues = s.values;
-      refValCNY = s.prevClose;
-      modeLabel = t("近 30 天", "30D", "30日", "30Д");
-      note = t("示例数据：", "Sample data: ", "サンプルデータ：", "Пример данных: ") + why;
-    } else {
-      const pairTitle = dir === 0 ? base + " / CNY" : "CNY / " + base;
-      const errMsg = t("未能取到实时汇率：", "Could not fetch live rate: ", "為替レートを取得できませんでした：", "Не удалось получить курс: ") + why;
-      return {
-        title: pairTitle,
-        icon: "dollar-sign",
-        big: "--",
-        sub: errMsg,
-        lines: [errMsg],
-        menubar: {
-          title: base + " --",
-          tooltip: pairTitle + " · " + errMsg,
-          mono: true,
-          click: "panel",
-          icon: "dot",
-          refreshSec: 30,
-        },
-        menu: [{ label: t("立即刷新", "Refresh now", "今すぐ更新", "Обновить"), action: "refresh" }],
-        chart: null,
-        layout: { title: "show" },
-      };
-    }
+    const pairTitle = dir === 0 ? base + " / CNY" : "CNY / " + base;
+    const errMsg = t("未能取到实时汇率：", "Could not fetch live rate: ", "為替レートを取得できませんでした：", "Не удалось получить курс: ") + why;
+    return {
+      title: pairTitle,
+      icon: "dollar-sign",
+      big: "--",
+      sub: errMsg,
+      lines: [errMsg],
+      menubar: {
+        title: base + " --",
+        tooltip: pairTitle + " · " + errMsg,
+        mono: true,
+        click: "menu",
+        icon: "dot",
+        refreshSec: 30,
+      },
+      menu: [{ label: t("立即刷新", "Refresh now", "今すぐ更新", "Обновить"), action: "refresh" }],
+      chart: null,
+      layout: { title: "show" },
+    };
   }
 
   // Apply direction (0: base -> CNY, 1: CNY -> base).
@@ -486,7 +455,7 @@ export function render(ctx) {
       title: (dir === 0 ? base : "CNY") + " " + fmtTrayRate(spot),
       tooltip: pair + " " + bigStr + " (" + signed(pct, 2) + "%) · " + convHint,
       mono: true,
-      click: "panel",
+      click: "menu",
       icon: "dot",
       refreshSec: 30,
     },

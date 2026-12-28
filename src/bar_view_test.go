@@ -276,7 +276,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	requireText(t, tt, "+ .bar")
 
 	click(t, tt, ".bar")
-	requireText(t, tt, "Ping Monitor")
+	requireText(t, tt, trMeta("Ping Monitor"))
 
 	click(t, tt, "数据表")
 	requireText(t, tt, "体重数据")

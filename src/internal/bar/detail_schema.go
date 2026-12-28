@@ -1321,13 +1321,13 @@ type EventSchema struct {
 // NodeSchema documents one Detail VDOM node type, its $ui helper, props, and
 // events.
 type NodeSchema struct {
-	Type        string        `json:"type"`
-	Category    string        `json:"category"` // layout | content | media | interactive | visualization
-	Helper      string        `json:"helper,omitempty"`
-	Summary     string        `json:"summary"`
-	Props       []PropSchema  `json:"props,omitempty"`
-	Events      []EventSchema `json:"events,omitempty"`
-	Notes       string        `json:"notes,omitempty"`
+	Type     string        `json:"type"`
+	Category string        `json:"category"` // layout | content | media | interactive | visualization
+	Helper   string        `json:"helper,omitempty"`
+	Summary  string        `json:"summary"`
+	Props    []PropSchema  `json:"props,omitempty"`
+	Events   []EventSchema `json:"events,omitempty"`
+	Notes    string        `json:"notes,omitempty"`
 }
 
 // LayoutModeSchema documents one detail-layout mode.

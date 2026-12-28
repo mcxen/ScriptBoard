@@ -244,7 +244,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 
 		if detailLoading {
-			ui.Column().Key(paneKey + ":loading").Style(
+			ui.Column().Key(paneKey+":loading").Style(
 				mygostyle.Width(mygostyle.Fill),
 				mygostyle.Height(mygostyle.Fill),
 				mygostyle.MinWidth(0),
@@ -262,7 +262,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 
 		if detailError != "" {
-			ui.Column().Key(paneKey + ":error").Style(
+			ui.Column().Key(paneKey+":error").Style(
 				mygostyle.Width(mygostyle.Fill),
 				mygostyle.Height(mygostyle.Fill),
 				mygostyle.MinWidth(0),
@@ -292,7 +292,7 @@ func renderSplit(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 		}
 
 		if detailEmpty {
-			ui.Column().Key(paneKey + ":empty").Style(
+			ui.Column().Key(paneKey+":empty").Style(
 				mygostyle.Width(mygostyle.Fill),
 				mygostyle.Height(mygostyle.Fill),
 				mygostyle.MinWidth(0),

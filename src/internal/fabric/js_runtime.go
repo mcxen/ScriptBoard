@@ -181,14 +181,14 @@ func installHeadlessBarShims(rt *moejs.Runtime) {
 
 // CheckReport summarizes SB Data Fabric validation of a .js or .bar source.
 type CheckReport struct {
-	HasData           bool             `json:"hasData"`
-	HasUI             bool             `json:"hasUI"`
-	ID                string           `json:"id,omitempty"`
-	Version           string           `json:"version,omitempty"`
-	Decl              *DataDecl        `json:"decl,omitempty"`
-	Refs              []string         `json:"refs,omitempty"`
-	MissingHandlers   []string         `json:"missingHandlers,omitempty"`
-	Warnings          []string         `json:"warnings,omitempty"`
+	HasData         bool      `json:"hasData"`
+	HasUI           bool      `json:"hasUI"`
+	ID              string    `json:"id,omitempty"`
+	Version         string    `json:"version,omitempty"`
+	Decl            *DataDecl `json:"decl,omitempty"`
+	Refs            []string  `json:"refs,omitempty"`
+	MissingHandlers []string  `json:"missingHandlers,omitempty"`
+	Warnings        []string  `json:"warnings,omitempty"`
 }
 
 type SourceInfo struct {

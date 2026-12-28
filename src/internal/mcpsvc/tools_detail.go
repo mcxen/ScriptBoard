@@ -178,7 +178,9 @@ func (s Server) callBarDetailSchema(a map[string]any) (string, bool, error) {
 
 func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 	lang := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["lang"], "zh"))))
-	if lang != "en" {
+	switch lang {
+	case "zh", "en", "ja", "ru":
+	default:
 		lang = "zh"
 	}
 	themeArg := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "dark"))))
@@ -235,7 +237,15 @@ func (s Server) callBarDetailValidate(a map[string]any) (string, bool, error) {
 		})
 	}
 
-	payload["ok"] = len(validation.Errors) == 0 && (!strict || len(allWarnings) == 0)
+	// detail_fallback only reports surface fallback for navStack panel-drill bars,
+	// which intentionally declare no standalone detail surface; do not block strict.
+	blockingWarnings := 0
+	for _, w := range allWarnings {
+		if w.Code != "detail_fallback" {
+			blockingWarnings++
+		}
+	}
+	payload["ok"] = len(validation.Errors) == 0 && (!strict || blockingWarnings == 0)
 	payload["errors"] = validation.Errors
 	payload["warnings"] = allWarnings
 	b, _ := json.MarshalIndent(payload, "", "  ")
@@ -270,7 +280,9 @@ func (s Server) callBarDetailSnapshot(a map[string]any) (string, bool, error) {
 		return "", true, err
 	}
 	lang := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["lang"], "zh"))))
-	if lang != "en" {
+	switch lang {
+	case "zh", "en", "ja", "ru":
+	default:
 		lang = "zh"
 	}
 	themeArg := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "dark"))))

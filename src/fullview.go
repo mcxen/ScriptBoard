@@ -296,7 +296,7 @@ func (a *app) fullViewBodySized(sc store.Script, meta engine.Meta, st *runState,
 					}
 					ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 						if plot {
-							if cs := summarize(viewRes.Chart); cs.ok && len(res.Stats) == 0 {
+							if cs := summarize(viewRes.Chart); cs.ok && len(res.Stats) == 0 && layoutOf(res).Delta != "hide" {
 								deltaChip(cs.pct)
 							}
 						}

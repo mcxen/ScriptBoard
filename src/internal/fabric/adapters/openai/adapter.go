@@ -102,8 +102,10 @@ type Adapter struct{}
 // New returns a new pluggable OpenAI protocol adapter.
 func New() Adapter { return Adapter{} }
 
-func (Adapter) Protocol() string      { return ProtocolName }
-func (Adapter) Description() string   { return "可选协议适配器：将 Pipeline 暴露为 OpenAI 兼容 /v1/models 与 /v1/chat/completions" }
+func (Adapter) Protocol() string { return ProtocolName }
+func (Adapter) Description() string {
+	return "可选协议适配器：将 Pipeline 暴露为 OpenAI 兼容 /v1/models 与 /v1/chat/completions"
+}
 func (Adapter) DefaultPrefix() string { return "/v1" }
 
 func (Adapter) RegisterPipelines() []string {

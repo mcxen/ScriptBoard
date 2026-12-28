@@ -519,12 +519,12 @@ func (s *Service) AdapterConfig(protocol string) map[string]any {
 }
 
 // Helper conversions exported for adapter packages.
-func AsString(v any) string                              { return asString(v) }
-func AsBool(v any) bool                                  { return asBool(v) }
-func AsFloat(v any) float64                              { return asFloat(v) }
-func FirstNonEmpty(vals ...string) string                { return firstNonEmpty(vals...) }
-func DeepCloneJSON(v any) any                            { return deepCloneJSON(v) }
-func BoolPtr(b bool) *bool                               { return boolPtr(b) }
+func AsString(v any) string                               { return asString(v) }
+func AsBool(v any) bool                                   { return asBool(v) }
+func AsFloat(v any) float64                               { return asFloat(v) }
+func FirstNonEmpty(vals ...string) string                 { return firstNonEmpty(vals...) }
+func DeepCloneJSON(v any) any                             { return deepCloneJSON(v) }
+func BoolPtr(b bool) *bool                                { return boolPtr(b) }
 func FirstFloat(m map[string]any, keys ...string) float64 { return firstFloat(m, keys...) }
 func FirstFloatOK(m map[string]any, keys ...string) (float64, bool) {
 	return firstFloatOK(m, keys...)

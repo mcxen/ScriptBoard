@@ -26,7 +26,7 @@ export function meta(a) {
       "選択した都市の US AQI・PM2.5・PM10 をバー表示",
       "Шкалы US AQI, PM2.5 и PM10 для выбранного города"
     ),
-    version: "1.1.0",
+    version: "1.1.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "wind",
@@ -36,6 +36,16 @@ export function meta(a) {
         label: t("城市", "City", "都市", "Город"),
         default: CITIES[0].value,
         options: CITIES.map((c) => ({ value: c.value, label: t(c.zh, c.en, c.ja, c.ru) })),
+      },
+    ],
+    dims: [
+      {
+        key: "style",
+        label: t("进度条样式", "Bar style", "バースタイル", "Стиль шкалы"),
+        options: [
+          { value: 0, label: t("霓虹", "Neon", "ネオン", "Неон") },
+          { value: 1, label: t("分段", "Segmented", "セグメント", "Сегменты") },
+        ],
       },
     ],
     sources: {
@@ -95,10 +105,16 @@ export function render(ctx) {
     };
   }
 
-  const lv = levelInfo(aqi);
+  // 当 US AQI 缺测（0）但 PM2.5/PM10 有值时，按 PM 档位推等级，避免把污染误报为「优」。
+  let pmDerivedAqi = 0;
+  if (aqi <= 0) {
+    if (pm25 > 0) pmDerivedAqi = pm25 <= 12 ? 25 : pm25 <= 35.4 ? 75 : pm25 <= 55.4 ? 125 : pm25 <= 150.4 ? 175 : 225;
+    else pmDerivedAqi = pm10 <= 54 ? 25 : pm10 <= 154 ? 75 : pm10 <= 254 ? 125 : 225;
+  }
+  const lv = levelInfo(aqi > 0 ? aqi : pmDerivedAqi);
   const c25 = pmColor(pm25, 35, 75);
   const c10 = pmColor(pm10, 50, 150);
-  const style = (ctx.view && ctx.view.style) === 1 ? "segmented" : "neon";
+  const style = Number(ctx.view && ctx.view.style) === 1 ? "segmented" : "neon";
   const items = [];
   if (aqi > 0) {
     items.push({ name: "US AQI", value: Math.round(aqi), max: 300, unit: "", color: lv.color, to: lv.to });

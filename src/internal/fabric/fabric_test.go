@@ -527,8 +527,8 @@ output: ${emit}
 
 	// 3. Generic http-json protocol adapter exposes the exact same pipeline at /v1/endpoints/clean-quota.
 	epRec := doFabricReq(t, h, http.MethodPost, "/v1/endpoints/clean-quota", key, map[string]any{
-		"total": 400,
-		"used":  100,
+		"total":  400,
+		"used":   100,
 		"cookie": "STRIP_ME",
 	})
 	if epRec.Code != http.StatusOK {

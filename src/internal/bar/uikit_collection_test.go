@@ -912,4 +912,3 @@ export default {
 		t.Fatalf("expected stale-snapshot DetailChrome + onRetry dispatch to succeed, got %q", got)
 	}
 }
-

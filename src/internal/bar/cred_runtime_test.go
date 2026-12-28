@@ -392,4 +392,3 @@ func TestBarInstancePurgeCredentialCookies(t *testing.T) {
 		t.Fatalf("expected only keep.other.test cookie to remain after purge, got %+v", remaining)
 	}
 }
-

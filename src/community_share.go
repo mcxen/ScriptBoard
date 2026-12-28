@@ -117,7 +117,7 @@ func (a *app) widgetShareDialog(compact bool) {
 			barui.RenderNode(&bar.Node{Type: "QRCode", Props: map[string]any{
 				"value": link, "size": 180.0, "quietZone": 4.0, "radius": 8.0, "ec": "M",
 			}}, barui.ThemeFor(pal().dark, false), barui.RenderOptions{})
-			ui.Text("GitHub  ·  ScriptBoard-Market  /  " + widget.ID).Style(s.FontSize(fsSmall), s.TextColor(pal().muted), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(s.Percent(100)))
+			ui.Text("GitHub  ·  ScriptBoard-Market  /  "+widget.ID).Style(s.FontSize(fsSmall), s.TextColor(pal().muted), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(s.Percent(100)))
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				primaryBtn(tr("复制链接")).Style(s.Grow(1)).OnClick(func() { copyValue(link) })
 				btn(tr("复制文案")).Style(s.Grow(1)).OnClick(func() { copyValue(caption + "\n" + link) })

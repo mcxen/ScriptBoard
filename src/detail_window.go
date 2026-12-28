@@ -394,7 +394,7 @@ func (a *app) detailWindowView(id string) {
 					return
 				}
 
-				scroll := ui.ScrollView().Key(fmt.Sprintf("detwin-scroll:%s", id)).TrackScroll(a.scrollState("detwin:full:" + id)).
+				scroll := ui.ScrollView().Key(fmt.Sprintf("detwin-scroll:%s", id)).TrackScroll(a.scrollState("detwin:full:"+id)).
 					Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 				scroll.Children(func() {
 					ui.Dynamic(func() {

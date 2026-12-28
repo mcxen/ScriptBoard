@@ -132,6 +132,18 @@ var WidgetSpecs = []WidgetSpec{
 		SchemaHint:   `chart: { type: "line", labels: [...], series: [{ name, color, points: [...] }] }`,
 	},
 	{
+		Type: "area", Category: CategoryPlot, Icon: "chart-line",
+		ZhName: "面积图表", EnName: "Area chart", JaName: "面グラフ", RuName: "Диаграмма с областью",
+		DescZh:       "带面积填充的走势图，展示数值随时间的变化趋势",
+		DescEn:       "Area-filled trend chart for values over time",
+		DescJa:       "面で塗りつぶした推移グラフ",
+		DescRu:       "График с заливкой области для значений во времени",
+		DefaultColor: "#3B82F6",
+		Capabilities: WidgetCapabilities{Plot: true, HasDetail: true, Interactive: true, SupportsTable: true},
+		Swappable:    []string{"area", "line", "barh", "table"},
+		SchemaHint:   `chart: { type: "area", labels: [...], series: [{ name, color, points: [...] }] }`,
+	},
+	{
 		Type: "dot", Category: CategoryPlot, Icon: "chart-scatter",
 		ZhName: "散点图", EnName: "Dot chart", JaName: "ドットチャート", RuName: "Точечный график",
 		DescZh:       "离散数据点与连线分布图",

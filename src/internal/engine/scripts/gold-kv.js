@@ -30,7 +30,7 @@ export function meta(a) {
       "JD Finance リアルタイム金価格・周大福公式価格・店頭ブランド相場",
       "Биржевое золото JD Finance, официальные цены CTF и ювелирные сети"
     ),
-    version: "2.1.0",
+    version: "2.1.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "coins",
@@ -174,6 +174,9 @@ export function render(ctx) {
   if (storeRows.length === 0 && ctf && ctf.jewelry > 0) {
     storeRows = [{ name: t("周大福（官方）", "Chow Tai Fook", "周大福（公式）", "Chow Tai Fook"), v: ctf.jewelry, chg: 0, time: 0 }];
   }
+  else if (storeRows.length === 0 && ctf && ctf.bar > 0) {
+    storeRows = [{ name: t("周大福 · 金条", "CTF · Gold bar", "周大福 · 金条", "CTF · слитки"), v: ctf.bar, chg: 0, time: 0 }];
+  }
   // Legacy mock compatibility (ctx.sources.gold).
   const legacy = parseLegacyGold(ctx.sources && ctx.sources.gold);
   if (storeRows.length === 0 && legacy.rows.length > 0) {
@@ -197,7 +200,7 @@ export function render(ctx) {
         title: "¥--",
         tooltip: title + ": " + String(why),
         mono: true,
-        click: "panel",
+        click: "menu",
         icon: "dot",
         refreshSec: 15,
       },
@@ -206,7 +209,8 @@ export function render(ctx) {
     };
   }
 
-  const kind = (ctx.view && ctx.view.kind) || 0;
+  const kindRaw = ctx.view && ctx.view.kind;
+  const kind = kindRaw === undefined || kindRaw === null || kindRaw === "" ? 0 : Number(kindRaw) || 0;
   const spot = liveJD ? liveJD.price : legacy.spot;
   const kv = [];
   let kindName = t("金店", "Stores", "店頭", "Магазины");
@@ -359,7 +363,10 @@ export function render(ctx) {
     stats.push({ label: t("周大福金条", "CTF Bar", "周大福金塊", "CTF Слиток"), value: ctf.bar.toFixed(0) });
   }
 
-  const bigNum = liveJD ? liveJD.price : storeRows.length > 0 ? storeRows[0].v : ctf.jewelry;
+  let bigNum = liveJD ? liveJD.price : storeRows.length > 0 ? storeRows[0].v : 0;
+  if (!bigNum && ctf) {
+    bigNum = ctf.jewelry || ctf.bar || ctf.craftBar || ctf.recycle || 0;
+  }
   const bigStr = bigNum.toFixed(2);
   const subStr = liveJD
     ? t("京东金融实时", "JD Finance live", "JD Finance ライブ", "JD Finance лайв") +
@@ -405,7 +412,7 @@ export function render(ctx) {
       title: "¥" + trayVal,
       tooltip: title + " · " + subStr,
       mono: true,
-      click: "panel",
+      click: "menu",
       icon: "dot",
       refreshSec: 15,
     },

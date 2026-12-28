@@ -387,7 +387,7 @@ func (a *app) cmdCard(sp cmdrun.Spec, compact bool) {
 	refKey := "cmd:" + sp.ID
 	running := a.isRefreshing(refKey)
 
-	card().Key("cmd:" + sp.ID).Style(style.Padding(16), style.Gap(10)).Children(func() {
+	card().Key("cmd:"+sp.ID).Style(style.Padding(16), style.Gap(10)).Children(func() {
 		// Header
 		ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Wrap(true)).Children(func() {
 			iconName := "terminal"

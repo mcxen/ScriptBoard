@@ -529,9 +529,16 @@ func renderStepper(node *bar.Node, th Theme, opts RenderOptions, st renderState)
 	canInc := !disabled && current < hi-1e-9
 	decLabel := "减少"
 	incLabel := "增加"
-	if strings.HasPrefix(strings.ToLower(opts.Lang), "en") {
+	langLower := strings.ToLower(opts.Lang)
+	if strings.HasPrefix(langLower, "en") {
 		decLabel = "Decrease"
 		incLabel = "Increase"
+	} else if strings.HasPrefix(langLower, "ja") {
+		decLabel = "減らす"
+		incLabel = "増やす"
+	} else if strings.HasPrefix(langLower, "ru") {
+		decLabel = "Уменьшить"
+		incLabel = "Увеличить"
 	}
 	if label != "" {
 		decLabel = label + " " + decLabel

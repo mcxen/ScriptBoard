@@ -59,7 +59,7 @@ func TestBuiltinNeedsMatchTheirUse(t *testing.T) {
 		"fx": true, "weather": true, "bing": true, "hs300": true, "btc": true,
 		"gold-kv": true, "aqi-neon": true,
 		"year-countdown": false, "world-clock": false,
-		"ip-dashboard": true,
+		"ip-dashboard":    true,
 		"token-hub-usage": true,
 	}
 	for _, b := range engine.Builtins() {

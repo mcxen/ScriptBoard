@@ -23,7 +23,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	if a.router.Path() != "/edit" {
 		t.Fatalf("path = %q, want /edit", a.router.Path())
 	}
-	for _, want := range []string{"金融行情", "生活与天气", "网络与监控", "数据表", "实时汇率", "七日天气", "Ping Monitor", "体重数据", "菜单栏"} {
+	for _, want := range []string{"金融行情", "生活与天气", "网络与监控", "数据表", "实时汇率", "七日天气", trMeta("Ping Monitor"), "体重数据", "菜单栏"} {
 		requireText(t, tt, want)
 	}
 	absent(t, tt, "编辑脚本", "保存")
@@ -38,7 +38,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 
 	// 2. Clicking a .bar widget opens its dedicated detail settings screen (/edit/{id})
 	// with unified Basics/Placements/Source tabs and live panel preview.
-	click(t, tt, "Ping Monitor")
+	click(t, tt, trMeta("Ping Monitor"))
 	if a.router.Path() != "/edit/sb-ping" {
 		t.Fatalf("path after clicking Ping Monitor = %q, want /edit/sb-ping", a.router.Path())
 	}

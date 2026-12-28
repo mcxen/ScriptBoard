@@ -127,7 +127,7 @@ func calendarMonth(v calView) ui.Element {
 	}
 
 	colGap := float32(8)
-	tightDesktop := !v.Compact && !v.Clickable && v.Height > 0 && v.Height < 180
+	tightDesktop := !v.Compact && !v.Clickable && v.Height > 0 && v.Height < 140
 	if v.Compact {
 		colGap = 3
 	} else if tightDesktop {
@@ -296,7 +296,7 @@ func calendarCellFace(cell time.Time, day calendar.Day, fg style.Color, inMonth,
 	capSize := fsTiny
 	padY, padX := float32(4), float32(2)
 	cellGap := float32(1)
-	tightDesktop := !v.Compact && !v.Clickable && v.Height > 0 && v.Height < 180
+	tightDesktop := !v.Compact && !v.Clickable && v.Height > 0 && v.Height < 140
 	switch {
 	case v.Compact:
 		numSize = 10.5
@@ -313,7 +313,7 @@ func calendarCellFace(cell time.Time, day calendar.Day, fg style.Color, inMonth,
 		caption = day.CellCaption(curLang())
 	}
 	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(cellGap), style.Padding(padY, padX)).Children(func() {
-		nAttrs := []style.Attr{style.FontSize(numSize), style.TextColor(fg), style.TextAlign(style.Center), style.NoWrap(true)}
+		nAttrs := []style.Attr{style.FontSize(numSize), style.LineHeight(1.12), style.TextColor(fg), style.TextAlign(style.Center), style.NoWrap(true)}
 		if isToday {
 			nAttrs = append(nAttrs, style.FontWeight(style.Bold))
 		}
@@ -330,7 +330,7 @@ func calendarCellFace(cell time.Time, day calendar.Day, fg style.Color, inMonth,
 		if !inMonth {
 			capColor = p.faint
 		}
-		capAttrs := []style.Attr{style.FontSize(capSize), style.TextColor(capColor), style.TextAlign(style.Center), style.NoWrap(true)}
+		capAttrs := []style.Attr{style.FontSize(capSize), style.LineHeight(1.05), style.TextColor(capColor), style.TextAlign(style.Center), style.NoWrap(true)}
 		if len(day.Holidays) > 0 {
 			capAttrs = append(capAttrs, style.FontWeight(600))
 		}
@@ -470,7 +470,7 @@ func (a *app) calendarPageIn(sel *int, availW, availH float32, compact bool) {
 
 // calendarHomeCard draws the month itself on a home card, not a headline
 // number with a spark under it.
-func (a *app) calendarHomeCard(size int, s, cardH, innerW float32) {
+func (a *app) calendarHomeCard(size int, s, availH, innerW float32) {
 	now := a.now()
 	lang := curLang()
 	day := calendar.Lookup(now)
@@ -498,7 +498,7 @@ func (a *app) calendarHomeCard(size int, s, cardH, innerW float32) {
 				ui.Text(sub).Style(style.FontSize(10), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 			})
 		})
-		gridH := max(96, cardH*s-46*s)
+		gridH := max(96, availH-24)
 		calendarMonth(calView{
 			Now:      now,
 			Height:   gridH,
@@ -515,7 +515,7 @@ func (a *app) calendarHomeCard(size int, s, cardH, innerW float32) {
 			ui.Text(day.Headline(lang)).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	})
-	gridH := max(96, cardH*s-64*s)
+	gridH := max(96, availH-26)
 	calendarMonth(calView{
 		Now:      now,
 		Height:   gridH,

@@ -42,6 +42,10 @@ func extraTools() []Tool {
 				"dims":         map[string]any{"type": "object", "description": "optional map of dim key -> number value"},
 				"mockSources":  map[string]any{"type": "object", "description": "optional map of source name -> JSON value for ctx.sources"},
 				"mockCommands": map[string]any{"type": "object", "description": "optional map of command id -> CommandData object for ctx.commands"},
+				"metrics":      map[string]any{"type": "object", "description": "optional map of metric name -> array of {t,v} points for ctx.metrics"},
+				"settings":     map[string]any{"type": "object", "description": "optional map for ctx.settings (e.g. weightUnit)"},
+				"now":          map[string]any{"type": "number", "description": "optional epoch milliseconds for ctx.now (default: current time)"},
+				"netprobe":     map[string]any{"type": "object", "description": "optional structured network probe snapshot for ctx.netprobe"},
 			}, "source"),
 		},
 		{
@@ -237,8 +241,26 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				_ = json.Unmarshal(b, &mockCmds)
 			}
 		}
+		nowMs := float64(time.Now().UnixMilli())
+		if f, ok := a["now"].(float64); ok && f > 0 {
+			nowMs = f
+		}
+		mockMetrics := map[string][]engine.Point{}
+		if rawMetrics, ok := a["metrics"].(map[string]any); ok {
+			if b, mErr := json.Marshal(rawMetrics); mErr == nil {
+				_ = json.Unmarshal(b, &mockMetrics)
+			}
+		}
+		mockSettings := map[string]any{}
+		if rawSettings, ok := a["settings"].(map[string]any); ok {
+			mockSettings = rawSettings
+		}
+		var mockNetProbe any
+		if np, ok := a["netprobe"]; ok && np != nil {
+			mockNetProbe = np
+		}
 		res, err := sc.Run(context.Background(), engine.Input{
-			Now:      time.Now(),
+			Now:      time.UnixMilli(int64(nowMs)),
 			Lang:     lang,
 			OS:       caps.OS(),
 			Kind:     caps.Platform(),
@@ -246,6 +268,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			View:     dims,
 			Sources:  mockSrc,
 			Commands: mockCmds,
+			Metrics:  mockMetrics,
+			Settings: mockSettings,
+			NetProbe: mockNetProbe,
 		})
 		if err != nil {
 			return "", true, err

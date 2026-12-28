@@ -20,7 +20,7 @@ import (
 type Var struct {
 	Key         string      `json:"key"`
 	Label       string      `json:"label"`
-	Type        string      `json:"type,omitempty"`        // "", "select", "string", "password"
+	Type        string      `json:"type,omitempty"` // "", "select", "string", "password"
 	Default     string      `json:"default"`
 	Placeholder string      `json:"placeholder,omitempty"`
 	Help        string      `json:"help,omitempty"`

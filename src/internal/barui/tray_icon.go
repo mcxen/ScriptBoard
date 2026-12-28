@@ -697,7 +697,7 @@ func ValidateTrayIcon(raw string, iconLookup func(string) *ui.SVG) (TrayIconKind
 		if DefaultIcon(name) != nil {
 			return kind, nil
 		}
-		return kind, nil
+		return kind, fmt.Errorf("unknown icon %q", name)
 	default:
 		return kind, errors.New("unsupported tray icon format")
 	}

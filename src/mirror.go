@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -15,8 +16,20 @@ import (
 )
 
 func isBuiltinMirror(script store.Script) bool {
-	return runtime.GOOS == "darwin" && script.ID == "sb-mirror" && script.IsBar() &&
-		script.Source == bar.BuiltinMirrorBar
+	if runtime.GOOS != "darwin" || script.ID != "sb-mirror" || !script.IsBar() {
+		return false
+	}
+	if script.Source == bar.BuiltinMirrorBar {
+		return true
+	}
+	// Reviewed Market updates of the sb-mirror wrapper evolve version/copy/i18n and
+	// would otherwise silently lose the native camera flyout. Allow community
+	// packages that still identify as sb-mirror and explicitly declare the
+	// camera-preview permission; mirrorFlyout still gates camera startup on the
+	// user's explicit a.granted(script, caps.CameraPreview) authorization.
+	return script.Origin == store.OriginCommunity &&
+		strings.Contains(script.Source, `id="sb-mirror"`) &&
+		strings.Contains(script.Source, "<camera-preview")
 }
 
 func (a *app) mirrorViewport() barViewport {

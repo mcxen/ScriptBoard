@@ -400,10 +400,11 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	// Compute chip state once so title width only reserves badge space when a
 	// delta/gauge tag actually renders, and avoid calling summarize() twice per frame.
 	var chartSum stats
+	lay := layoutOf(st.res)
 	chipOK := false
 	if g := st.res.Chart; ready && g != nil && g.Type == "gauge" && g.Gauge != nil {
 		chipOK = true
-	} else if ready && size > 0 && len(st.res.Stats) == 0 {
+	} else if ready && size > 0 && lay.Delta != "hide" && len(st.res.Stats) == 0 {
 		chartSum = summarize(st.res.Chart)
 		chipOK = chartSum.ok
 	}
@@ -432,7 +433,6 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	}
 	title = fitText(title, max(titleW, 44), fsCaption)
 
-	lay := layoutOf(st.res)
 	showTitle := lay.Title == "show"
 	// A wide card is a strip with a chart in it: the chart takes what the rest
 	// of the content (the headline, the selectors, the detail line, the values to
@@ -486,6 +486,16 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 			}
 		}
 	}
+	if ready && isCalendar(st.res.Chart) && size >= 1 {
+		// A month grid with lunar captions needs enough row height for two
+		// lines per day (and up to 6 weeks in a month); never squeeze it into
+		// the default card height where captions touch the next week's digits.
+		needCal := float32(262)
+		if showTitle {
+			needCal += 32
+		}
+		h = max(h, needCal*s)
+	}
 	base := card().Style(style.Width(w), style.Overflow(style.Clip))
 	if h > 0 {
 		base = base.Style(style.Height(h))
@@ -505,6 +515,10 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	}
 	if cv != nil {
 		padding = 0
+	}
+	availCalH := h - 2*padding - 6*s
+	if showTitle {
+		availCalH -= 32 * s
 	}
 	innerW := max(w-2*padding, 80)
 	hovered := ui.NewSignal(false)
@@ -558,7 +572,7 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 			// The smallest card: its number and nothing else. A click opens the
 			// full view and the right-click menu still picks a size.
 			if ready && isCalendar(st.res.Chart) {
-				a.calendarHomeCard(size, s, b.Height, innerW)
+				a.calendarHomeCard(size, s, availCalH, innerW)
 			} else {
 				ui.Spacer()
 				ui.Text(tickText("card:"+sc.ID, st.res.Big)).
@@ -587,7 +601,7 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 				ui.Text(st.err.Error()).Style(style.FontSize(fsTiny), style.TextColor(p.up))
 			default:
 				if isCalendar(st.res.Chart) {
-					a.calendarHomeCard(size, s, b.Height, innerW)
+					a.calendarHomeCard(size, s, availCalH, innerW)
 					break
 				}
 				// A card with no headline, or no summary, does not keep a line empty.

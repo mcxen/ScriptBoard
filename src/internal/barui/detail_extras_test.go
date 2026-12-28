@@ -26,8 +26,8 @@ func TestRenderAvatarPopoverMenuPaginationAndSkeletons(t *testing.T) {
 			{
 				Type: "Row",
 				Props: map[string]any{
-					"fillWidth": true,
-					"justify":   "spaceBetween",
+					"fillWidth":  true,
+					"justify":    "spaceBetween",
 					"alignItems": "center",
 				},
 				Children: []*bar.Node{

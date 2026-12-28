@@ -221,6 +221,7 @@ func TestStoppedComponentStillShowsItsPlaces(t *testing.T) {
 		t.Fatalf("componentStatus = %q, %v; want the stopped label", status, live)
 	}
 }
+
 // On a phone the header switch has its name in front of it, so it reads as the
 // menu bar switch instead of a bare toggle.
 func TestPhoneHeaderNamesTheMenuBarSwitch(t *testing.T) {

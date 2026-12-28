@@ -1,15 +1,18 @@
 // TokenHub 周期额度组件（UI + SB Data Fabric 双能力组件）：
 // 1. 通过 meta() + render(ctx) 提供首页卡片与菜单栏额度展示
 // 2. 通过 data() + quota() + normalize() 向 /v1/data/token-hub-usage/* 和 Pipeline 提供统一额度数据
-let EN = false;
-const t = (zh, en) => (EN ? en : zh);
+let LANG = "zh";
+const setLang = (l) => {
+  LANG = !l || l === "zh" ? "zh" : l === "ja" || l === "ru" ? l : "en";
+};
+const t = (zh, en, ja, ru) => (LANG === "zh" ? zh : LANG === "ja" ? (ja || en) : LANG === "ru" ? (ru || en) : en);
 
 const DEFAULT_ENDPOINT = "https://token-hub.alibaba-inc.com/bridge/usage/credits";
 
 export function data() {
   return {
     id: "token-hub-usage",
-    version: "1.0.0",
+    version: "1.0.1",
     description: "TokenHub 周期额度和用量数据源与标准化组件",
     credentials: [
       {
@@ -120,14 +123,14 @@ export async function quota(input, context) {
 }
 
 export function meta(a) {
-  EN = !!a && a.lang === "en";
+  setLang(a && a.lang);
   return {
-    name: t("TokenHub 额度", "TokenHub Quota"),
+    name: t("TokenHub 额度", "TokenHub Quota", "TokenHub クォータ", "Квота TokenHub"),
     description: t(
       "监控 TokenHub 周期剩余额度与模型消耗，同时作为 SB Data Fabric 数据源服务网关路由",
       "Monitor TokenHub cycle credits and model usage, also serving SB Data Fabric routing"
     ),
-    version: "1.0.0",
+    version: "1.0.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "gauge",
@@ -137,7 +140,7 @@ export function meta(a) {
       {
         key: "endpoint",
         type: "string",
-        label: t("额度接口地址", "Quota Endpoint"),
+        label: t("额度接口地址", "Quota Endpoint", "クォータ API URL", "URL квоты"),
         default: DEFAULT_ENDPOINT,
         placeholder: DEFAULT_ENDPOINT,
         options: [
@@ -173,14 +176,16 @@ function fmtNum(n) {
 }
 
 export function render(ctx) {
+  setLang(ctx && ctx.lang);
   const raw = ctx && ctx.sources ? ctx.sources.quota : null;
   if (!raw || raw.error) {
+    const why = raw && raw.error ? String(raw.error) : t("请先在凭据管理中登录 TokenHub", "Sign in to TokenHub in Credentials", "資格情報で TokenHub にログインしてください", "Войдите в TokenHub в учётных данных");
     return {
-      title: t("TokenHub 额度", "TokenHub Quota"),
+      title: t("TokenHub 额度", "TokenHub Quota", "TokenHub クォータ", "Квота TokenHub"),
       layout: { title: "show" },
       big: "--",
-      sub: raw && raw.error ? String(raw.error) : t("请先在凭据管理中登录 TokenHub", "Sign in to TokenHub in Credentials"),
-      menubar: { text: "TH --" },
+      sub: why,
+      menubar: { title: "TH --", tooltip: why, mono: true, click: "menu" },
       lines: [],
       chart: null,
     };
@@ -188,20 +193,22 @@ export function render(ctx) {
   const norm = normalize(raw, ctx);
   const pct = norm.total > 0 ? Math.round((norm.remaining / norm.total) * 100) : 0;
   const lines = [
-    { label: t("已用", "Used"), value: fmtNum(norm.used) },
-    { label: t("总额", "Total"), value: fmtNum(norm.total) },
-    { label: t("剩余占比", "Remaining"), value: `${pct}%` },
+    `${t("已用", "Used", "使用済み", "Использовано")}: ${fmtNum(norm.used)}`,
+    `${t("总额", "Total", "合計", "Всего")}: ${fmtNum(norm.total)}`,
+    `${t("剩余占比", "Remaining", "残り割合", "Остаток")}: ${pct}%`,
   ];
   for (let i = 0; i < Math.min(norm.models.length, 4); i++) {
     const m = norm.models[i];
-    lines.push({ label: m.id, value: fmtNum(m.used) });
+    lines.push(`${m.id}: ${fmtNum(m.used)}`);
   }
+  const title = t("TokenHub 额度", "TokenHub Quota", "TokenHub クォータ", "Квота TokenHub");
+  const sub = t(`剩余 ${pct}% · ${norm.models.length} 个模型`, `${pct}% left · ${norm.models.length} models`, `残り ${pct}% · ${norm.models.length} モデル`, `Осталось ${pct}% · моделей: ${norm.models.length}`);
   return {
-    title: t("TokenHub 额度", "TokenHub Quota"),
+    title,
     layout: { title: "show" },
     big: fmtNum(norm.remaining),
-    sub: t(`剩余 ${pct}% · ${norm.models.length} 个模型`, `${pct}% left · ${norm.models.length} models`),
-    menubar: { text: `TH ${pct}%` },
+    sub,
+    menubar: { title: `TH ${pct}%`, tooltip: `${title} · ${sub}`, mono: true, click: "menu" },
     lines,
     chart: null,
   };

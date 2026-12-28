@@ -424,7 +424,9 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 	case "bar_check":
 		source := str("source")
 		lang := str("lang")
-		if lang != "en" {
+		switch lang {
+		case "zh", "en", "ja", "ru":
+		default:
 			lang = "zh"
 		}
 		sp, snap, warnings, err := bar.CheckRender(source, lang)
@@ -1240,7 +1242,9 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	}
 
 	lang := str("lang")
-	if lang != "en" {
+	switch lang {
+	case "zh", "en", "ja", "ru":
+	default:
 		lang = "zh"
 	}
 	sp, _, warnings, err := bar.CheckRender(source, lang)
@@ -1600,7 +1604,7 @@ func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, 
 	}
 
 	offline, _ := a["offline"].(bool)
-	opts := barui.PreviewOptions{Width: width, Height: height, Scale: scale, LoadRemoteImages: !offline}
+	opts := barui.PreviewOptions{Width: width, Height: height, Scale: scale, LoadRemoteImages: !offline, IconLookup: previewIconLookup}
 	if s.DataDir != "" {
 		opts.ImageCacheDir = filepath.Join(s.DataDir, "cache", "bar-images")
 	}
@@ -1700,6 +1704,7 @@ func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, 
 		Size:         36,
 		Template:     template,
 		Ink:          color.NRGBA{A: 255},
+		IconLookup:   previewIconLookup,
 		CacheDir:     opts.ImageCacheDir,
 		Offline:      !opts.LoadRemoteImages,
 		AllowNetwork: opts.LoadRemoteImages,
@@ -1834,13 +1839,14 @@ func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {
 				return "", true, fmt.Errorf("unknown Kubai icon %q", iconName)
 			}
 			kind = "kubai"
-		} else if barui.DefaultIcon(iconName) == nil {
+		} else if previewIconLookup(iconName) == nil {
 			return "", true, fmt.Errorf("未知 Lucide 图标 %q（用 icon_catalog 查看可用图标）", iconName)
 		}
 		res := barui.RenderTrayIcon(context.Background(), iconName, barui.TrayIconOptions{
-			Size:     size,
-			Template: template,
-			Ink:      ink,
+			Size:       size,
+			Template:   template,
+			Ink:        ink,
+			IconLookup: previewIconLookup,
 		})
 		if res.Err != nil {
 			return "", true, res.Err
@@ -1900,7 +1906,7 @@ func barTrayIconValidation(sp bar.Spec, snap bar.Snapshot) (map[string]any, []st
 		}
 		template = snap.Tray.IconTemplate
 	}
-	kind, err := barui.ValidateTrayIcon(spec, nil)
+	kind, err := barui.ValidateTrayIcon(spec, previewIconLookup)
 	info := map[string]any{
 		"kind":     string(kind),
 		"template": template,

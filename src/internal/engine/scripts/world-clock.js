@@ -16,7 +16,7 @@ export function meta(a) {
       "複数タイムゾーン・アナログ文字盤・デジタル時計（オフライン対応）",
       "Мировые часовые пояса, аналоговые и цифровые часы, офлайн"
     ),
-    version: "1.1.0",
+    version: "1.1.1",
     platforms: ["desktop", "mobile"],
     needs: [],
     icon: "calendar-days",
@@ -35,19 +35,60 @@ function localHHMM(nowMs, offSec) {
   return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor((s % 3600) / 60));
 }
 
+// nthSundayUTC(y, m0, nth) 返回第 nth 个周日的 UTC 毫秒（m0 为 0 起始月份）。
+function nthSundayUTC(y, m0, nth) {
+  const first = Date.UTC(y, m0, 1);
+  const dow = new Date(first).getUTCDay();
+  const day = 1 + ((7 - dow) % 7) + (nth - 1) * 7;
+  return Date.UTC(y, m0, day, 2, 0, 0, 0);
+}
+function lastSundayUTC(y, m0) {
+  const lastDay = new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+  return nthSundayUTC(y, m0, Math.floor((lastDay - 1) / 7) + 1);
+}
+
+// fallbackOffset 在旧宿主无 ctx.zonedTime 时按美/欧夏令时规则做纯 UTC 计算。
+function fallbackOffset(ms, iana, base) {
+  const y = new Date(ms).getUTCFullYear();
+  if (iana.indexOf("Europe/") === 0) {
+    // 英国夏令时：3 月最后一个周日 01:00 UTC 至 10 月最后一个周日 01:00 UTC
+    const start = lastSundayUTC(y, 2) - 3600000;
+    const end = lastSundayUTC(y, 9) - 3600000;
+    return ms >= start && ms < end ? base + 1 : base;
+  }
+  if (iana.indexOf("America/") === 0) {
+    // 美国夏令时：3 月第 2 个周日 07:00 UTC 至 11 月第 1 个周日 06:00 UTC
+    const start = nthSundayUTC(y, 2, 2) + 5 * 3600000;
+    const end = nthSundayUTC(y, 10, 1) + 4 * 3600000;
+    return ms >= start && ms < end ? base + 1 : base;
+  }
+  return base;
+}
+
 export function render(ctx) {
   setLang(ctx && ctx.lang);
+  const zfn = ctx && typeof ctx.zonedTime === "function" ? ctx.zonedTime : null;
+  const zoneOff = (iana, base) => {
+    if (zfn) {
+      try {
+        const p = zfn(ctx.now, iana);
+        if (p && typeof p.offsetSeconds === "number") return p.offsetSeconds / 3600;
+        if (p && typeof p.offsetMinutes === "number") return p.offsetMinutes / 60;
+      } catch (_) {}
+    }
+    return fallbackOffset(ctx.now, iana, base);
+  };
   const modes = ["world", "analog", "digital"];
   const idx = (ctx.view && ctx.view.style) || 0;
   const style = modes[idx] || "world";
   const hhmm = localHHMM(ctx.now, ctx.tzOffset);
 
   const zones = [
-    { label: t("北京 / 上海", "Shanghai", "北京 / 上海", "Пекин / Шанхай"), offset: 8 },
-    { label: t("东京", "Tokyo", "東京", "Токио"), offset: 9 },
-    { label: t("伦敦", "London", "ロンドン", "Лондон"), offset: 0 },
-    { label: t("纽约", "New York", "ニューヨーク", "Нью-Йорк"), offset: -5 },
-    { label: t("旧金山", "San Francisco", "サンフランシスコ", "Сан-Франциско"), offset: -8 },
+    { label: t("北京 / 上海", "Shanghai", "北京 / 上海", "Пекин / Шанхай"), offset: zoneOff("Asia/Shanghai", 8) },
+    { label: t("东京", "Tokyo", "東京", "Токио"), offset: zoneOff("Asia/Tokyo", 9) },
+    { label: t("伦敦", "London", "ロンドン", "Лондон"), offset: zoneOff("Europe/London", 0) },
+    { label: t("纽约", "New York", "ニューヨーク", "Нью-Йорк"), offset: zoneOff("America/New_York", -5) },
+    { label: t("旧金山", "San Francisco", "サンフランシスコ", "Сан-Франциско"), offset: zoneOff("America/Los_Angeles", -8) },
   ];
 
   return {

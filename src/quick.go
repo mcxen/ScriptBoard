@@ -54,8 +54,8 @@ func (a *app) quickEntryWidth(scriptID string, in engine.ManualInput, width floa
 	}
 	if narrow {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Overflow(s.ClipX)).Children(func() {
-				numberInputCompact(v, 0, 1e6, step).Style(s.Width(s.Fill))
+			ui.Row().Style(s.Grow(1), s.Shrink(0), s.MinWidth(0)).Children(func() {
+				numberInputCompact(v, 0, 1e6, step)
 			})
 			recordBtn()
 		})
@@ -67,8 +67,11 @@ func (a *app) quickEntryWidth(scriptID string, in engine.ManualInput, width floa
 		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Overflow(s.ClipX)).Children(func() {
 			ui.Text(in.Label+"（"+unit+"）").Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
 		})
-		ui.Row().Style(s.NoShrink(true), s.Width(104), s.Overflow(s.ClipX)).Children(func() {
-			numberInput(v, 0, 1e6, step).Style(s.Width(s.Fill))
+		// mygo's NumberInput sizes itself from its fixed-width text field and
+		// NoShrink step buttons; never pin it narrower or clip it, or its step
+		// buttons end up covering the digits.
+		ui.Row().Style(s.NoShrink(true)).Children(func() {
+			numberInput(v, 0, 1e6, step)
 		})
 		recordBtn()
 	})

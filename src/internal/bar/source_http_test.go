@@ -345,4 +345,3 @@ func TestFetchSourceInteractiveLoginSurvivesAttemptTimeoutAndRecordsDiagnostics(
 		t.Fatalf("expected full diagnostics on Explain(), got ok=%v exp=%+v", ok, exp)
 	}
 }
-

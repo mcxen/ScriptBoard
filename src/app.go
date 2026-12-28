@@ -84,9 +84,9 @@ type app struct {
 	// openDetailHook, when non-nil in tests, intercepts opening a standalone
 	// detail window from menu bar actions.
 	openDetailHook func(id string)
-	router           *ui.Router
-	store            *store.Store
-	dataDir          string // the folder of data.json; plugins and icons live under it
+	router         *ui.Router
+	store          *store.Store
+	dataDir        string // the folder of data.json; plugins and icons live under it
 	// cache keeps the responses of the sources, their history and the last
 	// result of each card, for offline use and for opening quickly.
 	cache *cache.Store
@@ -163,8 +163,8 @@ type app struct {
 	settingsFlushTimer *time.Timer
 	settingsDirty      bool
 	settingsTab        string // active left-sidebar tab key in the settings UI
-	langIdx     int    // the language row of the settings: 0 auto, 1 中文, 2 English
-	skinIdx     int    // the appearance row of the settings: 0 default, 1 Mac OS 9
+	langIdx            int    // the language row of the settings: 0 auto, 1 中文, 2 English
+	skinIdx            int    // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
 	cardMenus map[string]*bool
 	themeIdx  int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
@@ -523,6 +523,10 @@ func (a *app) seed() error {
 // starts background maintenance loops appropriate for the platform.
 func (a *app) attach(w *mygo.Window) {
 	a.win = w
+	if w != nil {
+		barui.SetPreviewMainRunner(mygo.RunOnMain)
+		w.OnClosed(func() { barui.SetPreviewMainRunner(nil) })
+	}
 	a.syncAppearance()
 	mygo.Theme.OnUpdated(func() {
 		a.post(func() {
@@ -1568,12 +1572,16 @@ func refreshBuiltin(id, source string) bool {
 // shipped in earlier versions. A stored copy with one of them was never edited,
 // so it takes the new script on start; an edited copy is kept.
 var previousBuiltins = map[string][]string{
+	"token-hub-usage": {
+		"bd6ecc1fd5dd3166cd17b7ef8894b8c9fcf5ea15d53d897821158d71f3887e4a",
+	},
 	"bing": {
 		"18294423fbf8e4994db8ce521bd35ca31b47dab21ae399baa91549aefc6dee9a",
 		"8b15d573b9f83915094be3f183a400e7da01c1e6b86d0d7ffca34f38df97b362",
 		"bf7b04afa6e6fb29cc8eb09465eef0cbe5b1745f869a620bef48e2525691ba84",
 	},
 	"gold-kv": {
+		"599d1236b7442081e2e93ee659e36fe71f73c3ffc2a5979fd197395553edec75",
 		"865b9be09016f6a43aab052d86af0fee41a7acf519d69bf7abdb6480ed697a2c",
 		"92959b191307ed3967f47288532e4c11c59bebf2be7793dc4ee89b970cbdce66",
 	},
@@ -1614,8 +1622,10 @@ var previousBuiltins = map[string][]string{
 		"d5822e515716e7897db2c56f25fb739e8e2ec8f75a7a7e2eed60af8e104eb7c7",
 		"f680c5fe268f5fefd8f75094611dbfceedeb557302800fc8446327ab480abb0e",
 		"6b3d14d325c5eee9cafabce0b30c2c99675244e6627576bd0c3a3fe7e7031baa",
+		"9ce541b1f15e902ee890ba02f65ccc960d5b9bb0d5eb3e35710815b7f6178fb8",
 	},
 	"weight": {
+		"253e69d92ae30573fd1b20077b69dd3864daa16359f41abd564ab22eae57149d",
 		"0f43a5ce93da26669fb0c5b462257d093695fa31d9558afb9a2ad7062d3617af",
 		"2dddafbc1938f5294f9d73c207ed5ff7e16c1f81d13a67687601809d162f8944",
 		"4cc49d899f15ab6c805525f5d4330ca0524ce51cd828ff8fff65eb35f165e99e",
@@ -1629,6 +1639,7 @@ var previousBuiltins = map[string][]string{
 		"deaf30589c4cbdb5f65446f58f319cfae4c8e3aea697f50b74aa04f3163766b7",
 	},
 	"fx": {
+		"8ba1977dc55355659f51fb6f43f3b80f4fedd83753bd91e03b8778615aa9cafb",
 		"0d878adca9d18e653d30d766289e01adeb8db6dac7f19f7f64caee3e53c57468",
 		"bef1d20129a0faa4d8ee06c34319bdc80746996bc2b52b9fba60794b11b9fed6",
 		"e1c51dfb3ea10b04344eafd0327876f56b5f0465e9d581a3db9849c06e1a6907",
@@ -1637,11 +1648,13 @@ var previousBuiltins = map[string][]string{
 		"2bceaa99adcbf55fe59d52942be5a327ee906c876b2019966226c7ed91d15db9",
 	},
 	"weather": {
+		"80201f5db46003ae5310433214c8db0641f41d6241152672f534a0c21d0ae643",
 		"0098ead3b6349df77d9ddb91495179ff02d1b07a6a460c9d25d3d484e355b56a",
 		"61d32c7ea19e34e37492597deaabcc9e3e8701ea86240f0344fec04966abb30c",
 		"bb2691362cba6f5a58efe1b72ec03fdf0b1a5c70037d33c1b689b98cfb2c2471",
 		"df88f52041b64e51c335b67c86de9818178d13c4acde824ce6b799dc5b1abd84",
 		"9c6e27652d48ed658e16f54a312db4bed5e5fd77d52c3476d3c80bf5413e500a",
+		"308614df85d571d29d7f25fbb0327e5ed459bc85ff8e92e1813c732e8a92e96e",
 	},
 	"aqi": {
 		"8577e85043f4d9529b62ecb2abe1a28ec4de9d213a8afe77e4912ae671f84289",
@@ -1652,6 +1665,7 @@ var previousBuiltins = map[string][]string{
 		"8a04a645d916fe443f0b450518db27a4fcbeec5324122bae51da2c97cf117f6e",
 		"abe59a2b07c31ef986f3af058828b88865afc623fcafb003519a3ccdaba5ec4d",
 		"3628005b1dea6bef99fae799b93556a9fb5b4986f6864506e2e919fa8fe58653",
+		"d0e2959e396e753d3ddd3052fde2e07c80999391430c6753b68274c6bc1b64e1",
 	},
 	"cnwx": {
 		"a2a145f8e9f4c9e4bbfe5c60b7366640e17b25c8cbadee83d8e5de28d37dac34",
@@ -1662,15 +1676,20 @@ var previousBuiltins = map[string][]string{
 		"d87f8755bd9cb8a05dcfc91a7c300b18f4c43e4641da24e4e83e316742d9c50d",
 	},
 	"aqi-neon": {
+		"393623c84e61852fd19b8de7b925e207027a5aba63fa0795fd2d0749640c4457",
 		"b2b06c747f4e0ebeeb556e54683501fade18c713ef72c8ef9537eb86b9115af1",
 	},
 	"cal": {
 		"ba3aec5acad14d0f9051df8b316aa219ee9227654635f08899eabbd7c23d25ee",
+		"4053ad7389aa232c915f67dda960217c3ccaa518b962c14c835cf904059600b8",
 	},
 	"ip-dashboard": {
 		"3c78b224b2c2796d5cb9fbf82594d317db93798023a462259c4cfa026b099e74",
+		"84e4a451a9b4ab2f66836acf2d060dcfa959c36c8f1c65a9b0d51c77e3b7f9e5",
+		"d0fbe9202838429389a70d11f9d94f73ebd8b5b393c032020d61abab4c4bcc85",
 	},
 	"world-clock": {
+		"24cc764d05a84c28e93735e418b9db4931491920c1e69d95e4238d2c2095f33b",
 		"f5e9f94c21057311d3d286230f8348e9cf67faa8e5825a96c41e3f7330ef6714",
 	},
 	"year-countdown": {

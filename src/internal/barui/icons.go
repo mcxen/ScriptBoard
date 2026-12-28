@@ -52,13 +52,13 @@ func DefaultIcon(name string) *ui.SVG {
 }
 
 var builtinIconPaths = map[string]string{
-	"activity":       `<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>`,
-	"alert-circle":   `<circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/>`,
-	"alert-triangle": `<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4m0 4h.01"/>`,
-	"arrow-down":     `<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`,
-	"arrow-left":     `<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>`,
-	"arrow-up":       `<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>`,
-	"arrow-up-right": `<path d="M7 7h10v10M7 17 17 7"/>`,
+	"activity":         `<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>`,
+	"alert-circle":     `<circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/>`,
+	"alert-triangle":   `<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4m0 4h.01"/>`,
+	"arrow-down":       `<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`,
+	"arrow-left":       `<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>`,
+	"arrow-up":         `<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>`,
+	"arrow-up-right":   `<path d="M7 7h10v10M7 17 17 7"/>`,
 	"battery":          `<rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/>`,
 	"bell":             `<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`,
 	"bookmark":         `<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>`,

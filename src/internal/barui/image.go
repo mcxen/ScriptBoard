@@ -39,8 +39,8 @@ const (
 	barImageDiskTTL        = 7 * 24 * time.Hour
 	barImageTimeout        = 10 * time.Second
 	barImageFailBackoff    = 30 * time.Second
-	barImageFailCacheLimit = 512      // cap failed-URL backoff map
-	barImageMaxConcurrent  = 4        // max simultaneous network/disk decode workers
+	barImageFailCacheLimit = 512 // cap failed-URL backoff map
+	barImageMaxConcurrent  = 4   // max simultaneous network/disk decode workers
 	barImageMaxSide        = 640
 	barImageFullMaxSide    = 1600
 	barImageSyncDataMaxLen = 4 * 1024 // larger data URLs decode asynchronously off UI thread

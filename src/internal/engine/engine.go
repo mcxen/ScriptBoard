@@ -661,6 +661,10 @@ type Layout struct {
 	// picture, edge to edge, with its text and buttons over it while the pointer
 	// is on it; or the picture is a block among the card's other contents.
 	Image string `json:"image,omitempty"`
+	// Delta is "show" (the default) or "hide": the change-percent chip beside
+	// a card's summary. Non-financial series such as temperatures can hide it
+	// where a percentage change of degrees is misleading.
+	Delta string `json:"delta,omitempty"`
 }
 
 // Image is a picture of a result: its address, a caption under it, and, once the

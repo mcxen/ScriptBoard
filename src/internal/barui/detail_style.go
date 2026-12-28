@@ -11,40 +11,40 @@ import (
 // and typography scale (src/skin.go).
 const (
 	// Layout & spacing tokens (DIP)
-	DetailCanvasPadding      float32 = 20
-	DetailSectionGap         float32 = 16
-	DetailGroupGap           float32 = 12
-	DetailItemGap            float32 = 8
-	DetailControlGap         float32 = 6
-	DetailFieldLabelGap      float32 = 4
-	DetailGapNone            float32 = 0
-	DetailGapXS              float32 = 4
-	DetailGapSM              float32 = 8
-	DetailGapMD              float32 = 12
-	DetailGapLG              float32 = 16
+	DetailCanvasPadding          float32 = 20
+	DetailSectionGap             float32 = 16
+	DetailGroupGap               float32 = 12
+	DetailItemGap                float32 = 8
+	DetailControlGap             float32 = 6
+	DetailFieldLabelGap          float32 = 4
+	DetailGapNone                float32 = 0
+	DetailGapXS                  float32 = 4
+	DetailGapSM                  float32 = 8
+	DetailGapMD                  float32 = 12
+	DetailGapLG                  float32 = 16
 	DetailGalleryMinColWidth     float32 = 160
 	DetailGalleryMinTileHeight   float32 = 72
 	DetailGalleryMaxTileHeight   float32 = 380
 	DetailGalleryMaxSingleHeight float32 = 440
 	DetailCardMinColWidth        float32 = 200
-	DetailSplitSidebarWidth  float32 = 300
-	DetailSplitCollapseWidth float32 = 680
-	DetailSplitFirstMin      float32 = 180
-	DetailSplitFirstMax      float32 = 520
-	DetailSplitSecondMin     float32 = 260
-	DetailBackBarHeight      float32 = 36
-	DetailBackBarPadX        float32 = 12
+	DetailSplitSidebarWidth      float32 = 300
+	DetailSplitCollapseWidth     float32 = 680
+	DetailSplitFirstMin          float32 = 180
+	DetailSplitFirstMax          float32 = 520
+	DetailSplitSecondMin         float32 = 260
+	DetailBackBarHeight          float32 = 36
+	DetailBackBarPadX            float32 = 12
 
 	// CategoryRail & CardRail tokens (DIP)
-	DetailRailWidth          float32 = 136
-	DetailRailMinWidth       float32 = 88
-	DetailRailMaxWidth       float32 = 280
-	DetailRailCollapseWidth  float32 = 640
-	DetailRailSectionGap     float32 = 20
-	DetailRailSpyThreshold   float32 = 36
-	DetailCardRailPeek       float32 = 28
-	DetailCardRailMinWidth   float32 = 100
-	DetailCardRailMaxWidth   float32 = 520
+	DetailRailWidth         float32 = 136
+	DetailRailMinWidth      float32 = 88
+	DetailRailMaxWidth      float32 = 280
+	DetailRailCollapseWidth float32 = 640
+	DetailRailSectionGap    float32 = 20
+	DetailRailSpyThreshold  float32 = 36
+	DetailCardRailPeek      float32 = 28
+	DetailCardRailMinWidth  float32 = 100
+	DetailCardRailMaxWidth  float32 = 520
 
 	// Typography hierarchy (DIP)
 	DetailFontPageTitle    float32 = 22

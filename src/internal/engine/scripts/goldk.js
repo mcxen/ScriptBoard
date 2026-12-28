@@ -23,7 +23,7 @@ export function meta(a) {
   return {
     name: t("金价 K 线", "Gold candles", "金価格ローソク足", "Свечи золота"),
     description: t("把你录入的金价按周期聚合成 K 线", "Candles of the gold prices you record, by period", "記録した金価格を期間ごとにローソク足へ集計", "Свечной график по вашим записям цены золота"),
-    version: "1.1.0",
+    version: "1.1.1",
     platforms: ["desktop", "mobile"],
     needs: [],
     icon: "candlestick-chart",
@@ -56,8 +56,10 @@ function periodName(value) {
 
 export function render(ctx) {
   setLang(ctx && ctx.lang);
-  const period = ctx.view.period ?? 86400;
-  const range = ctx.view.range ?? 0;
+  const pv = Number(ctx.view && ctx.view.period != null ? ctx.view.period : 86400);
+  const period = Number.isFinite(pv) ? Math.round(pv) : 86400;
+  const rv = Number(ctx.view && ctx.view.range != null ? ctx.view.range : 0);
+  const range = Number.isFinite(rv) ? rv : 0;
   const since = range > 0 ? ctx.now - range * 86400000 : 0;
   const ticks = (ctx.metrics.gold ?? [])
     .slice()

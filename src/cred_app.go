@@ -1326,7 +1326,7 @@ func (a *app) barCredentialRecoveryStrip(sc store.Script, sp bar.Spec, scope str
 		} else {
 			outerAttrs = append(outerAttrs, s.Padding(0, 0, 8, 0))
 		}
-		ui.Column().Key("cred-strip:"+sc.ID+":"+scope).Style(outerAttrs...).Children(func() {
+		ui.Column().Key("cred-strip:" + sc.ID + ":" + scope).Style(outerAttrs...).Children(func() {
 			for _, it := range items {
 				it := it
 				stText, stCol := a.credStatusBadge(p, it.status.Status)
@@ -2099,4 +2099,3 @@ func (a *app) credEditFormCard(compact bool) {
 		})
 	})
 }
-

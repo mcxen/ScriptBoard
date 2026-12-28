@@ -248,3 +248,25 @@ func TestMirrorPreviewDimensions(t *testing.T) {
 		}
 	}
 }
+
+func TestMirrorCommunityVersionedWrapper(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	community := store.Script{
+		ID: "sb-mirror", Kind: store.KindBar, Origin: store.OriginCommunity,
+		Source: `<bar id="sb-mirror" version="1.0.2"><permissions><camera-preview /></permissions><script>export default {render(){return {}}}</script></bar>`,
+	}
+	if !isBuiltinMirror(community) {
+		t.Fatal("versioned community mirror wrapper with camera-preview permission should use native mirror flyout")
+	}
+	noPerm := community
+	noPerm.Source = `<bar id="sb-mirror" version="1.0.2"><script>export default {render(){return {}}}</script></bar>`
+	if isBuiltinMirror(noPerm) {
+		t.Fatal("community mirror without camera-preview permission declaration must not get native camera")
+	}
+	community.Origin = store.OriginUser
+	if isBuiltinMirror(community) {
+		t.Fatal("arbitrary user-edited wrapper must not claim native camera via permission tag alone")
+	}
+}

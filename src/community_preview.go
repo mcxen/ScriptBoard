@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -36,8 +35,6 @@ const (
 	commCacheMaxAge       = 30 * 24 * time.Hour
 	commPreviewCacheLimit = 40 // max decoded community card previews in RAM LRU
 )
-
-var commRenderMu sync.Mutex
 
 type commPreviewEntry struct {
 	loading   bool
@@ -874,21 +871,21 @@ func (a *app) renderJSSandboxImages(name, src string, mockJSON []byte, live bool
 		}
 		box := store.CardBox{Span: span, Height: cardH}
 
-		commRenderMu.Lock()
-		defer commRenderMu.Unlock()
-
-		tt := ui.NewTester(func() {
-			c := ui.Current()
-			c.SetTheme(brandDefault.theme(dark))
-			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(stageBG), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				scratch.card(sc, box, span, cardW)
-			})
-		}, float32(stageW), float32(stageH))
-		tt.SetDark(dark)
-		tt.SetScale(2)
-		tt.Frame()
-		tt.Frame()
-		img := tt.Image()
+		var img image.Image
+		barui.RunPreviewTester(func() {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				c.SetTheme(brandDefault.theme(dark))
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(stageBG), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					scratch.card(sc, box, span, cardW)
+				})
+			}, float32(stageW), float32(stageH))
+			tt.SetDark(dark)
+			tt.SetScale(2)
+			tt.Frame()
+			tt.Frame()
+			img = tt.Image()
+		})
 		if img == nil {
 			return nil, fmt.Errorf("failed to encode preview image")
 		}

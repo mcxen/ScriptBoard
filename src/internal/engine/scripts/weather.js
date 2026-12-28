@@ -1,5 +1,5 @@
 // 七日天气：所选城市的最高、最低气温，来自 open-meteo（无需 key）。
-// 网络失败时用示例数据，并在 lines 里标明。
+// 网络失败时诚实显示 -- 与原因，不伪造气温数据。
 // 语言：meta({lang}) 和 render(ctx) 都带 lang（"zh"、"en"、"ja"、"ru"）。
 // Language: meta({lang}) and render(ctx) both get lang ("zh", "en", "ja", "ru").
 // 城市是 vars 里的一个变量：要加城市，在 CITIES 里加一行即可。
@@ -24,7 +24,7 @@ export function meta(a) {
   return {
     name: t("七日天气", "7-day weather", "7日間天気", "Погода на 7 дней"),
     description: t("所选城市未来七日气温", "A city's temperatures for the next seven days", "選択した都市の7日間気温予報", "Прогноз температуры на 7 дней"),
-    version: "1.1.0",
+    version: "1.1.2",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "cloud-sun",
@@ -42,10 +42,13 @@ export function meta(a) {
   };
 }
 
-// 缺失值（null）沿用前一天，保证两条线长度一致。
+// 缺失值（null）沿用上一个有效值；前导缺失回填首个有效值，避免制造虚假的 0° 尖峰。
 function filled(arr) {
   const out = [];
   let prev = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (typeof arr[i] === "number") { prev = arr[i]; break; }
+  }
   for (let i = 0; i < arr.length; i++) {
     const x = arr[i];
     if (typeof x === "number") prev = x;
@@ -56,23 +59,30 @@ function filled(arr) {
 
 export function render(ctx) {
   setLang(ctx && ctx.lang);
-  const city = CITIES.find((c) => c.value === ctx.vars.city) || CITIES[0];
+  const city = CITIES.find((c) => c.value === (ctx.vars && ctx.vars.city)) || CITIES[0];
   const place = t(city.zh, city.en, city.ja, city.ru);
-  const src = ctx.sources.wx;
+  const src = ctx.sources && ctx.sources.wx;
   let days = null;
-  let note = "";
-  if (src && !src.error && src.daily && src.daily.time) {
+  if (src && !src.error && src.daily && Array.isArray(src.daily.time) && src.daily.time.length > 0 &&
+      Array.isArray(src.daily.temperature_2m_max) && src.daily.temperature_2m_max.length > 0 &&
+      Array.isArray(src.daily.temperature_2m_min) && src.daily.temperature_2m_min.length > 0) {
     days = {
       time: src.daily.time,
       max: filled(src.daily.temperature_2m_max),
       min: filled(src.daily.temperature_2m_min),
     };
-  } else {
-    note = t("示例数据：", "Sample data: ", "サンプルデータ：", "Пример данных: ") + (src && src.error ? src.error : t("无数据", "no data", "データなし", "нет данных"));
-    days = {
-      time: ["11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24"],
-      max: [18, 19, 21, 22, 20, 17, 16],
-      min: [11, 12, 13, 14, 12, 10, 9],
+  }
+  if (!days) {
+    const why = src && src.error ? String(src.error) : t("暂无数据", "No data yet", "データなし", "Нет данных");
+    const msg = t("未能取到天气：", "Could not fetch weather: ", "天気を取得できませんでした：", "Не удалось получить погоду: ") + why;
+    return {
+      title: t("七日天气 · ", "7-day weather · ", "7日間天気 · ", "Погода 7д · ") + place,
+      icon: "cloud-sun",
+      big: "--",
+      sub: msg,
+      lines: [msg],
+      chart: null,
+      layout: { title: "show", delta: "hide" },
     };
   }
   const hi = days.max[0];
@@ -82,7 +92,7 @@ export function render(ctx) {
     icon: "cloud-sun",
     big: `${Math.round(hi)}°`,
     sub: `${t("今天", "Today", "今日", "Сегодня")} ${Math.round(lo)}° ~ ${Math.round(hi)}°`,
-    lines: note ? [note] : [],
+    lines: [],
     chart: {
       type: "line",
       series: [
@@ -92,6 +102,6 @@ export function render(ctx) {
       labels: days.time,
       xLabels: [String(days.time[0]), String(days.time[days.time.length - 1])],
     },
-    layout: { title: "show" },
+    layout: { title: "show", delta: "hide" },
   };
 }

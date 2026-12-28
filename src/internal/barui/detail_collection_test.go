@@ -758,12 +758,12 @@ func TestCollectionViewSixViewsAsyncAndInfiniteScroll(t *testing.T) {
 		errNode := &bar.Node{
 			Type: "CollectionView",
 			Props: map[string]any{
-				"key":      "cv-err",
-				"title":    "Broken Feed",
-				"views":    []any{"feed", "cards"},
-				"items":    []any{},
-				"error":    "Failed to fetch feed",
-				"hasMore":  false,
+				"key":       "cv-err",
+				"title":     "Broken Feed",
+				"views":     []any{"feed", "cards"},
+				"items":     []any{},
+				"error":     "Failed to fetch feed",
+				"hasMore":   false,
 				"showCount": true,
 			},
 			OnRetryID: "cv-retry",

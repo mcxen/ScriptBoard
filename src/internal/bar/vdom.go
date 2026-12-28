@@ -534,7 +534,12 @@ func parseTray(m map[string]any, ac *actionCollector) *TraySpec {
 					Disabled: asBool(v["disabled"], false),
 				}
 				if !mi.Disabled {
-					mi.ActionID, _ = ac.register(v["onClick"])
+					if aid, ok := ac.register(v["onClick"]); ok {
+						mi.ActionID = aid
+					} else if aid, ok := ac.register(v["action"]); ok {
+						// bar_guide and older wrappers use action: () => ... in tray menus.
+						mi.ActionID = aid
+					}
 				}
 				if mi.Label != "" || mi.ActionID != "" {
 					t.Menu = append(t.Menu, mi)

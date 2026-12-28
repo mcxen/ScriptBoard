@@ -170,4 +170,3 @@ func lucideByName(name string) *ui.SVG {
 	}
 	return nil
 }
-

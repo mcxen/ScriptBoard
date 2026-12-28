@@ -62,13 +62,13 @@ function maskIP(ip) {
 
 function catLabel(cat) {
   const m = {
-    social: "Social",
+    social: t("社交", "Social", "ソーシャル", "Соцсети"),
     ai: "AI",
-    crypto: "Crypto",
-    tools: "Tools",
-    speed: "Speed",
-    dev: "Dev",
-    static: "Static",
+    crypto: t("加密", "Crypto", "暗号資産", "Крипто"),
+    tools: t("工具", "Tools", "ツール", "Инструменты"),
+    speed: t("测速", "Speed", "速度", "Скорость"),
+    dev: t("开发", "Dev", "開発", "Разработка"),
+    static: t("静态", "Static", "静的", "Статика"),
   };
   return m[cat] || "";
 }
@@ -130,7 +130,7 @@ export function meta(a) {
       "現在の IP・地域・6拠点12回疎通マトリクス・サイト別出口 IP 一覧",
       "Текущий IP, геолокация, матрица 12 проверок и маршрутизация сайтов"
     ),
-    version: "1.0.0",
+    version: "1.0.2",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "globe",
@@ -253,7 +253,8 @@ export function render(ctx) {
     };
   });
 
-  const groupVal = (ctx.view && typeof ctx.view.group === "number") ? ctx.view.group : 0;
+  const rawGroup = Number((ctx.view && ctx.view.group != null) ? ctx.view.group : 0);
+  const groupVal = Number.isFinite(rawGroup) ? rawGroup : 0;
   const rows = [];
   for (let i = 0; i < splits.length; i++) {
     const sp = splits[i];
@@ -362,7 +363,7 @@ export function render(ctx) {
       },
     },
     layout: {
-      title: "hide",
+      title: "show",
       summary: "hide",
       stats: "hide",
       legend: "hide",

@@ -11,9 +11,12 @@ import (
 // the summary sits at the top, the stats at the bottom, the buttons show on
 // hover, a picture fills its card, and a card has no title row.
 func layoutOf(res engine.Result) engine.Layout {
-	l := engine.Layout{Legend: "show", Summary: "top", Stats: "bottom", Actions: "hover", Image: "cover", Title: "hide"}
+	l := engine.Layout{Legend: "show", Summary: "top", Stats: "bottom", Actions: "hover", Image: "cover", Title: "hide", Delta: "show"}
 	if res.Layout == nil {
 		return l
+	}
+	if res.Layout.Delta != "" {
+		l.Delta = res.Layout.Delta
 	}
 	if res.Layout.Legend != "" {
 		l.Legend = res.Layout.Legend

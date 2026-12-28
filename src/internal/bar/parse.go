@@ -21,38 +21,38 @@ import (
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
 	source            string
-	ProtocolVersion   string      `json:"protocolVersion,omitempty"`
-	Version           string      `json:"version,omitempty"`
-	ID                string      `json:"id"`
-	Title             string      `json:"title"`
-	Category          string      `json:"category,omitempty"`
-	Icon              string      `json:"icon,omitempty"`
-	Description       string      `json:"description,omitempty"`
-	License           string      `json:"license,omitempty"`
-	Homepage          string      `json:"homepage,omitempty"`
-	Refresh           string      `json:"refresh,omitempty"`
-	Material          string      `json:"material,omitempty"`
-	Opacity           *float64    `json:"opacity,omitempty"`
-	BackgroundTint    string      `json:"backgroundTint,omitempty"`
-	BlurRadius        *float64    `json:"blurRadius,omitempty"`
-	Platforms         []string    `json:"platforms,omitempty"`
-	MenuOnly          bool        `json:"menuOnly,omitempty"`
-	Surfaces          []string    `json:"surfaces,omitempty"`
-	DetailLayout      string      `json:"detailLayout,omitempty"`
-	Permissions       []string    `json:"permissions,omitempty"`
-	CommandPerms      []string    `json:"commandPerms,omitempty"`
-	CookieDomains     []string    `json:"cookieDomains,omitempty"`
-	CookiePerm        bool        `json:"cookies,omitempty"`
-	StoragePerm       bool        `json:"storage,omitempty"`
-	TaskPerm          bool        `json:"task,omitempty"`
-	ClipboardPerm     bool        `json:"clipboard,omitempty"`
-	NotificationPerm  bool        `json:"notifications,omitempty"`
-	CameraPreviewPerm bool        `json:"cameraPreview,omitempty"`
-	Credentials       []cred.Spec `json:"credentials,omitempty"`
-	Inputs            []InputSpec `json:"inputs,omitempty"`
+	ProtocolVersion   string       `json:"protocolVersion,omitempty"`
+	Version           string       `json:"version,omitempty"`
+	ID                string       `json:"id"`
+	Title             string       `json:"title"`
+	Category          string       `json:"category,omitempty"`
+	Icon              string       `json:"icon,omitempty"`
+	Description       string       `json:"description,omitempty"`
+	License           string       `json:"license,omitempty"`
+	Homepage          string       `json:"homepage,omitempty"`
+	Refresh           string       `json:"refresh,omitempty"`
+	Material          string       `json:"material,omitempty"`
+	Opacity           *float64     `json:"opacity,omitempty"`
+	BackgroundTint    string       `json:"backgroundTint,omitempty"`
+	BlurRadius        *float64     `json:"blurRadius,omitempty"`
+	Platforms         []string     `json:"platforms,omitempty"`
+	MenuOnly          bool         `json:"menuOnly,omitempty"`
+	Surfaces          []string     `json:"surfaces,omitempty"`
+	DetailLayout      string       `json:"detailLayout,omitempty"`
+	Permissions       []string     `json:"permissions,omitempty"`
+	CommandPerms      []string     `json:"commandPerms,omitempty"`
+	CookieDomains     []string     `json:"cookieDomains,omitempty"`
+	CookiePerm        bool         `json:"cookies,omitempty"`
+	StoragePerm       bool         `json:"storage,omitempty"`
+	TaskPerm          bool         `json:"task,omitempty"`
+	ClipboardPerm     bool         `json:"clipboard,omitempty"`
+	NotificationPerm  bool         `json:"notifications,omitempty"`
+	CameraPreviewPerm bool         `json:"cameraPreview,omitempty"`
+	Credentials       []cred.Spec  `json:"credentials,omitempty"`
+	Inputs            []InputSpec  `json:"inputs,omitempty"`
 	Sources           []SourceSpec `json:"sources,omitempty"`
-	Script            string      `json:"-"`
-	ScriptAPIs        []string    `json:"scriptAPIs,omitempty"`
+	Script            string       `json:"-"`
+	ScriptAPIs        []string     `json:"scriptAPIs,omitempty"`
 }
 
 func (sp Spec) MatchesSource(source string) bool {
@@ -77,33 +77,33 @@ type InputOption struct {
 }
 
 type xmlBar struct {
-	XMLName         xml.Name        `xml:"bar"`
-	ProtocolVersion string          `xml:"protocol-version,attr"`
-	Version         string          `xml:"version,attr"`
-	ID              string          `xml:"id,attr"`
-	Title           string          `xml:"title,attr"`
-	Category        string          `xml:"category,attr"`
-	Icon            string          `json:"icon,attr" xml:"icon,attr"`
-	Description     string          `xml:"description,attr"`
-	License         string          `xml:"license,attr"`
-	Homepage        string          `xml:"homepage,attr"`
-	Refresh            string          `xml:"refresh,attr"`
-	Material           string          `xml:"material,attr"`
-	Opacity            string          `xml:"opacity,attr"`
-	BackgroundTint     string          `xml:"background-tint,attr"`
-	BackgroundTintAlt  string          `xml:"backgroundTint,attr"`
-	BlurRadius         string          `xml:"blur-radius,attr"`
-	BlurRadiusAlt      string          `xml:"blurRadius,attr"`
-	Platforms          string          `xml:"platforms,attr"`
-	MenuOnly           bool            `xml:"menu-only,attr"`
-	Surfaces           string          `xml:"surfaces,attr"`
-	DetailLayout       string          `xml:"detail-layout,attr"`
-	DetailLayoutAlt    string          `xml:"detailLayout,attr"`
-	Permissions        *xmlPermissions `xml:"permissions"`
-	Credentials     *xmlCredentials `xml:"credentials"`
-	Inputs          *xmlInputs      `xml:"inputs"`
-	Sources         []xmlSources    `xml:"sources"`
-	Script          xmlScript       `xml:"script"`
+	XMLName           xml.Name        `xml:"bar"`
+	ProtocolVersion   string          `xml:"protocol-version,attr"`
+	Version           string          `xml:"version,attr"`
+	ID                string          `xml:"id,attr"`
+	Title             string          `xml:"title,attr"`
+	Category          string          `xml:"category,attr"`
+	Icon              string          `json:"icon,attr" xml:"icon,attr"`
+	Description       string          `xml:"description,attr"`
+	License           string          `xml:"license,attr"`
+	Homepage          string          `xml:"homepage,attr"`
+	Refresh           string          `xml:"refresh,attr"`
+	Material          string          `xml:"material,attr"`
+	Opacity           string          `xml:"opacity,attr"`
+	BackgroundTint    string          `xml:"background-tint,attr"`
+	BackgroundTintAlt string          `xml:"backgroundTint,attr"`
+	BlurRadius        string          `xml:"blur-radius,attr"`
+	BlurRadiusAlt     string          `xml:"blurRadius,attr"`
+	Platforms         string          `xml:"platforms,attr"`
+	MenuOnly          bool            `xml:"menu-only,attr"`
+	Surfaces          string          `xml:"surfaces,attr"`
+	DetailLayout      string          `xml:"detail-layout,attr"`
+	DetailLayoutAlt   string          `xml:"detailLayout,attr"`
+	Permissions       *xmlPermissions `xml:"permissions"`
+	Credentials       *xmlCredentials `xml:"credentials"`
+	Inputs            *xmlInputs      `xml:"inputs"`
+	Sources           []xmlSources    `xml:"sources"`
+	Script            xmlScript       `xml:"script"`
 }
 
 type xmlPermissions struct {

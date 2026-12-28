@@ -21,7 +21,7 @@ export function meta(a) {
       "選択した銘柄のリアルタイム価格・現物・日足・資金調達率",
       "Спот, живой график, дневные свечи и фандинг выбранной монеты"
     ),
-    version: "1.2.0",
+    version: "1.2.1",
     platforms: ["desktop", "mobile"],
     needs: ["network"],
     icon: "circle-dollar-sign",
@@ -147,7 +147,8 @@ export function render(ctx) {
   const coin = COINS.includes(ctx.vars.coin) ? ctx.vars.coin : "BTC";
   const title = coin + " · USDT";
   const sources = ctx.sources || {};
-  const n = ctx.view.range ?? 30;
+  const rv = Number(ctx.view && ctx.view.range != null ? ctx.view.range : 30);
+  const n = Number.isFinite(rv) ? rv : 30;
   const live = n === 0;
   let bars = barsOf(sources.klines);
   if (!live && n > 0 && bars.length > n) bars = bars.slice(-n);
