@@ -518,7 +518,15 @@ func (a *app) finishCommunityInstall(w community.Widget, detail community.Widget
 	if sc.IsBar() {
 		targetRoute = "/bar/" + sc.ID
 	}
-	a.pushToast(title, "", "success", tr("查看"), func() {
+	toastDesc := ""
+	if !updated {
+		if sc.IsBar() || !sc.Home {
+			toastDesc = tr("已加入菜单栏，点「查看」配置面板与授权")
+		} else {
+			toastDesc = tr("已加入首页看板，点「查看」调整展示或配置")
+		}
+	}
+	a.pushToast(title, toastDesc, "success", tr("查看"), func() {
 		a.router.Push(targetRoute)
 	})
 	a.bump()
@@ -1049,7 +1057,96 @@ func (a *app) community(compact bool) {
 
 func (a *app) communityFilterBar(compact bool, installedCount, updatableCount int) {
 	p := pal()
-	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
+	renderStatusBtns := func() {
+		statusOpts := []struct {
+			idx   int
+			label string
+			warn  bool
+		}{
+			{0, tr("所有状态"), false},
+			{1, fmt.Sprintf(tr("已安装 (%d)"), installedCount), false},
+			{2, fmt.Sprintf(tr("可更新 (%d)"), updatableCount), updatableCount > 0},
+		}
+		for _, opt := range statusOpts {
+			opt := opt
+			active := a.comm.statusFilter == opt.idx
+			fg, bg := p.muted, p.chip
+			if opt.warn && !active {
+				fg, bg = p.warn, p.warn.Alpha(0.14)
+			}
+			if active {
+				fg, bg = p.accent, p.accentSoft
+				if opt.warn {
+					fg, bg = p.warn, p.warn.Alpha(0.22)
+				}
+			}
+			r := float32(radControl)
+			if isMac() {
+				r = 0
+				if active {
+					fg, bg = macWhite, macAccent
+				} else {
+					fg, bg = macBlack, macFace
+				}
+			}
+			bAttrs := []style.Attr{
+				style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
+				style.Background(bg), style.Cursor(style.CursorPointer),
+			}
+			if isMac() {
+				bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
+			}
+			ui.ButtonBase().Key(fmt.Sprintf("comm-status-%d", opt.idx)).
+				Style(bAttrs...).
+				Label(opt.label).
+				Children(func() {
+					ui.Text(opt.label).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
+				}).OnClick(func() {
+				a.comm.statusFilter = opt.idx
+				a.bump()
+			})
+		}
+	}
+	renderCats := func() {
+		for _, cat := range communityCategories {
+			cat := cat
+			active := a.comm.category == cat.key
+			fg, bg := p.muted, p.chip
+			if active {
+				fg, bg = p.accent, p.accentSoft
+			}
+			r := float32(radControl)
+			if isMac() {
+				r = 0
+				if active {
+					fg, bg = macWhite, macAccent
+				} else {
+					fg, bg = macBlack, macFace
+				}
+			}
+			bAttrs := []style.Attr{
+				style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
+				style.Background(bg), style.Cursor(style.CursorPointer),
+			}
+			if isMac() {
+				bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
+			}
+			ui.ButtonBase().Key("comm-cat-" + cat.key).
+				Style(bAttrs...).
+				Label(tr(cat.label)).
+				Children(func() {
+					ui.Text(tr(cat.label)).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
+				}).OnClick(func() {
+				if a.comm.category != cat.key {
+					a.hapticSelection()
+				}
+				a.comm.category = cat.key
+				a.bump()
+			})
+		}
+	}
+
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		if compact {
 			textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(style.Fill))
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -1060,127 +1157,42 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 					})
 				}
 			})
-		} else {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
-				textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(260))
-				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
-				ui.Spacer()
-				repoLabel := a.comm.repo
-				if repoLabel == "" {
-					repoLabel = community.DefaultRepo
-				}
-				if a.comm.loading {
-					ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
-				} else {
-					ui.Text(repoLabel).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
-				}
-			})
-		}
-		renderCats := func() {
-			for _, cat := range communityCategories {
-				cat := cat
-				active := a.comm.category == cat.key
-				fg, bg := p.muted, p.chip
-				if active {
-					fg, bg = p.accent, p.accentSoft
-				}
-				r := float32(radControl)
-				if isMac() {
-					r = 0
-					if active {
-						fg, bg = macWhite, macAccent
-					} else {
-						fg, bg = macBlack, macFace
-					}
-				}
-				bAttrs := []style.Attr{
-					style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
-					style.Background(bg), style.Cursor(style.CursorPointer),
-				}
-				if isMac() {
-					bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
-				}
-				ui.ButtonBase().Key("comm-cat-" + cat.key).
-					Style(bAttrs...).
-					Label(tr(cat.label)).
-					Children(func() {
-						ui.Text(tr(cat.label)).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
-					}).OnClick(func() {
-					if a.comm.category != cat.key {
-						a.hapticSelection()
-					}
-					a.comm.category = cat.key
-					a.bump()
-				})
-			}
-		}
-		if compact {
 			ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(renderCats)
 			})
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+				renderStatusBtns()
+				ui.Spacer()
+				if a.comm.batchUpdating {
+					chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
+				} else if updatableCount > 0 {
+					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
+						a.updateAllCommunityWidgets()
+					})
+				}
+			})
 		} else {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(renderCats)
+			// Desktop: 2 compact rows so catalog cards sit cleanly above the fold.
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+				textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(250))
+				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				ui.Spacer()
+				if a.comm.batchUpdating {
+					chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
+				} else if updatableCount > 0 {
+					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
+						a.updateAllCommunityWidgets()
+					})
+				} else if a.comm.loading {
+					ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				}
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+				renderCats()
+				ui.Spacer()
+				renderStatusBtns()
+			})
 		}
-
-		// Status filter & batch update row (below categories so category Y never shifts).
-		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
-			statusOpts := []struct {
-				idx   int
-				label string
-				warn  bool
-			}{
-				{0, tr("所有状态"), false},
-				{1, fmt.Sprintf(tr("已安装 (%d)"), installedCount), false},
-				{2, fmt.Sprintf(tr("可更新 (%d)"), updatableCount), updatableCount > 0},
-			}
-			for _, opt := range statusOpts {
-				opt := opt
-				active := a.comm.statusFilter == opt.idx
-				fg, bg := p.muted, p.chip
-				if opt.warn && !active {
-					fg, bg = p.warn, p.warn.Alpha(0.14)
-				}
-				if active {
-					fg, bg = p.accent, p.accentSoft
-					if opt.warn {
-						fg, bg = p.warn, p.warn.Alpha(0.22)
-					}
-				}
-				r := float32(radControl)
-				if isMac() {
-					r = 0
-					if active {
-						fg, bg = macWhite, macAccent
-					} else {
-						fg, bg = macBlack, macFace
-					}
-				}
-				bAttrs := []style.Attr{
-					style.NoShrink(true), style.Padding(4, 10), style.Radius(r),
-					style.Background(bg), style.Cursor(style.CursorPointer),
-				}
-				if isMac() {
-					bAttrs = append(bAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
-				}
-				ui.ButtonBase().Key(fmt.Sprintf("comm-status-%d", opt.idx)).
-					Style(bAttrs...).
-					Label(opt.label).
-					Children(func() {
-						ui.Text(opt.label).Style(style.FontSize(fsSmall), style.TextColor(fg), style.NoWrap(true))
-					}).OnClick(func() {
-					a.comm.statusFilter = opt.idx
-					a.bump()
-				})
-			}
-			ui.Spacer()
-			if a.comm.batchUpdating {
-				chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
-			} else if updatableCount > 0 {
-				primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
-					a.updateAllCommunityWidgets()
-				})
-			}
-		})
 	})
 }
 
@@ -1199,10 +1211,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 
 	card().Key("comm-card-"+w.ID).Style(style.Width(width), style.Padding(14), style.Gap(10)).Children(func() {
 		// Clickable preview stage + header + description navigates straight to /community/{id}.
-		stageBG := style.Hex("#EAEFF6")
-		if p.dark {
-			stageBG = style.Hex("#0B0E14")
-		}
+		stageBG := p.sidebar
 		if isMac() {
 			stageBG = macFace
 		}
@@ -1245,7 +1254,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 							ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
 							lbl := tr("本地渲染预览中…")
 							if !available {
-								lbl = tr("说明文档") + " · " + tr("源码")
+								lbl = tr("说明文档")
 							} else if prev != nil && !prev.loading {
 								lbl = tr("点击进入详情实时预览")
 							}
@@ -1265,18 +1274,24 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 							ui.Icon(icon(iconName)).Style(style.FontSize(15), style.TextColor(p.accent))
 						})
 					}
-					ui.Column().Style(style.Gap(1), style.Grow(1)).Children(func() {
+					ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0)).Children(func() {
 						ui.Text(w.Name).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
-						sub := w.Author
-						if sub == "" {
-							sub = tr("匿名开发者")
+						author := w.Author
+						if author == "" {
+							author = tr("匿名开发者")
 						}
+						verLabel := ""
 						if status == commStatusUpdateAvailable && localVer != "" && w.Version != "" && localVer != w.Version {
-							sub = "v" + localVer + " → v" + w.Version + " · " + sub
+							verLabel = "v" + localVer + " → v" + w.Version
 						} else if w.Version != "" {
-							sub = "v" + w.Version + " · " + sub
+							verLabel = "v" + w.Version
 						}
-						ui.Text(sub).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+							ui.Text(author).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
+							if verLabel != "" {
+								ui.Text(verLabel).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.FontFeatures("tnum"), style.NoWrap(true))
+							}
+						})
 					})
 					chip(kindTag, p.accent, p.accentSoft)
 				})
@@ -1289,7 +1304,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 			a.openCommunityDetailPage(w.ID)
 		})
 
-		// Category + permissions + version status badges.
+		// Category + exceptions-only alerts & actionable status.
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			chip(categoryLabel(w.Category), p.muted, p.chip)
 			if label := platformLabel(resolved); label != "" && !(resolved.MenuOnly && resolved.Supports(caps.Desktop)) {
@@ -1299,11 +1314,8 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 				chip(tr("仅菜单栏"), p.muted, p.chip)
 			}
 			for _, perm := range w.Permissions {
-				lbl, danger := permissionLabel(perm)
-				if danger {
+				if lbl, danger := permissionLabel(perm); danger {
 					chip(lbl, p.warn, p.warn.Alpha(0.16))
-				} else {
-					chip(lbl, p.muted, p.chip)
 				}
 			}
 			switch status {
@@ -1566,6 +1578,15 @@ func (a *app) communityDetailPage(id string, compact bool) {
 							})
 						}
 					}
+				})
+
+				placementText := tr("首页卡片看板")
+				if m.Kind == "bar" || bar.IsBarSource(detail.Source) || m.MenuOnly {
+					placementText = tr("系统顶部菜单栏")
+				}
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+					ui.Text(tr("安装后位置")).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
+					ui.Text(placementText).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 				})
 
 				if m.SHA256 != "" && len(m.SHA256) >= 12 {
