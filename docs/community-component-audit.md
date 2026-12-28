@@ -144,3 +144,41 @@ Market follow-up commit `04caf4b` (`fix: repair timezone dims, quota security, w
 3. ~~IANA time-zone aware formatting~~: **implemented in v0.3.9** (`src/internal/jshost/tz.go` Go `time.LoadLocation` bridge exposed as `ctx.zonedTime` / `$metrix.zonedTime` and `format.inZone`); clock widgets can now drop hand-rolled DST approximations.
 4. **Image loading consolidation:** native `Image` already provides remote download and disk caching; documenting when it suffices (and adding an authenticated image-fetch option for `image.coolapk.com` style CDNs) could retire custom base64 queues in the anime widgets.
 5. **Secret storage for WiFi/credentials:** `wifi-permit` 1.0.1 now keeps WiFi passwords in session memory only; host keychain-backed non-Cookie secret storage would let users opt into persistence without bar KV.
+
+---
+
+## 0.3.10 全插件与全宿主能力多轮联合优化审计（2026-12-28）
+
+本轮以多子代理与主代理协作方式，对本机真实桌面隔离实例（`SCRIPTBOARD_DATA` 指向 `/tmp` 隔离库，不触碰用户真实数据与已安装正式 App）、`sbmcp` 全工具面和 ScriptBoard-Market 24 个插件完成了至少 3 轮完整遍历与优化。
+
+### 第 1 轮：功能契约与稳定性基线（Market `e17a247` + Host R1）
+
+- 子代理按 4 组审计 Market 24 组件与 14 个内置 JS，报告落盘后由主代理逐条修复宿主侧根因；Market R1 提交 `e17a247` 推送 `origin/main` 并通过 CI。
+- 宿主核心修复：
+  - 社区实时预览后台 worker 与主线程并发修改 mygo 全局 UI 栈导致必现 panic/竞争：`src/internal/barui/preview.go` 引入 `previewMu` 串行化、窗口 attach 时通过 `mygo.RunOnMain` 投递主线程执行 `ui.NewTester`，网络预载放锁外避免 AB-BA 死锁；`-race` 下 `barui` 包与桌面 24 插件实例验证 0 DATA RACE。
+  - 图表渲染期写 signal 告警改为 `ui.Watch` 同步；步进器 `quickEntryWidth` 去掉固定裁切；新增 `layout.delta`（天气关闭误导性涨跌角标，保留金价/体重角标）；日历农历行距与「详情」按钮遮挡修复。
+  - 内置脚本契约与诚实降级：Token `lines` 数组类型修复、fx/weather 移除断网伪造曲线并诚实报错（SWR 缓存保留）、gold-kv 金条兜底、aqi-neon 参考 AQI 推导、weight 7 天窗口基线、world-clock 真实 IANA DST 偏移；老用户按 `previousBuiltins` 历史 sha256 自动升级（桌面隔离库实测升级生效）。
+
+### 第 2 轮：UI/视觉响应式、四语一致性与创作工具链（Market R2 + Host R2）
+
+- Market R2 由 4 个子代理分组进行大规模真实截图目检（累计 500+ 张 PNG 覆盖 zh/en/ja/ru、light/dark、260–400pt 窄宽、panel/card/detail、丰富/空/503 错误/SWR stale 状态），重点优化窄宽截断、对比度、空错态、图标语义与文案；R2 全部 24 组件版本升级、源码与 manifest 一致，`bar_check`/`script_check` 共 38/38 0 error 通过。
+- 宿主 MCP 与 `.bar` 能力补强：
+  - `bar_run`/`bar_preview`/`bar_detail_preview` 语言参数门禁支持 `zh/en/ja/ru`（原代码将非 en 一律改 zh）。
+  - 新建共享包 `src/icons`（内嵌 SVG + Lucide + 酷安图标查询，并发安全），修复 `bar_preview` 图标丢失与托盘图标未知时假校验通过问题。
+  - `parseTray` 兼容 `action` 与 `onClick` 回调；`bar_detail_validate strict` 不因信息性 `detail_fallback` 失败；注册 `area` 图表类型。
+  - 原生化妆镜入口兼容社区 `<camera-preview>` 演进包装版本（仍强制校验用户显式相机权限）。
+  - `ip-dashboard` 分类四语与 `group` 数值化、`goldk`/`btc` 字符串 dim 兼容、`sb-ping` 无 RTT 中性警告态及 v1.2.0 指纹自动升级（桌面隔离库实测商店副本从 1.2.0 自动升至 1.2.1）。
+
+### 第 3 轮：真实桌面全能力遍历、跨宿主兼容与故障注入回归
+
+- 隔离桌面实例通过 GUI 完成 **24/24 Market 插件搜索与安装**（库内 35 个脚本），遍历首页总览/网络排查视图、组件管理（35 组件与状态 chip 修复）、菜单管理（17 `.bar` + 8 脚本菜单）、设备（连接设备 + 本机共享双 tab）、社区市场与详情页，以及独立设置窗口的外观（中/英/日/俄、浅色/深色、Mac OS 9 风格、数据、数据源、数据网关、MCP、社区、关于 7 个子页全语言审计无漏翻；修复日语「データゲートウェイ」截断为「ゲートウェイ」）。
+- `sbmcp` 工具面遍历：`tools/list` 共 **98 个工具**，只读与沙箱写工具冒烟 0 崩溃/异常；14 个内置 JS 经 `script_run` 四语矩阵 **56/56** 通过，`script_check` 14/14 通过；新增 `script_run` 的 `netprobe` 入参与既有 `metrics`/`settings`/`now` 入参补齐。
+- 市场插件跨宿主与容错回归（Market `0083913`）：
+  - 新版本 `sbmcp` 与 `v0.3.9`（`fc5d246`）`sbmcp` 双宿主回归 48/48 通过（新市场组件不绑架老宿主）。
+  - 坏 JSON/空串/null/超长串/XSS 变量故障注入与 99 例极端数值输入/时间边界压测均 0 失败；14 个 `.bar` `strict` 详情校验全过；性能实测 23/24 组件 5–15ms，`coolapk-reader` 的耗时确认为后台网络 `WaitIdle` 而非渲染阻塞。
+  - 修复 R2 漏更新的 3 组商店封面（coolapk-reader、douban-daily-poster、magpie-quotas）并逐张 Read 目检真实富数据渲染；重算全部 `manifest.sha256`/`updated_at`、重建 `index.json` 并同步 `share/*.md` 指南。
+
+### 发布记录
+
+- 宿主：`0.3.10` 版本号与四语 `CHANGELOG.md` 已更新；代码提交 `1376c43`、`9af769b` 均已推 `origin/main` 且 CI 通过，随后打 annotated tag `v0.3.10` 发布正式 Release。
+- 市场：R1 `e17a247` 与 R2+R3 `0083913` 均已推 `origin/main`，`Validate & Sync Market Index` 与 `Community share images` 两个 Actions 均验证通过，工作区与远端同步无残留差异。
