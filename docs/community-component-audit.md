@@ -13,8 +13,9 @@ Audit date: 2026-12-27. Scope: all 24 widgets in `ScriptBoard-Market` at baselin
 | `ctx.lang` | Requested language tag (for example `zh`, `en`); `ctx.t` uses Chinese when it starts with `zh`. |
 | `ctx.t(zh, en)` | Returns `zh` when `ctx.lang` starts with `zh` (otherwise `en`, falling back to `zh` when `en` is empty). Does not overwrite an existing function-valued `ctx.t`. |
 | `ctx.format` | Lazily merged formatter table; keys assigned by the component on `ctx.format` win. |
+| `ctx.zonedTime(value, timeZone)` | Resolves an IANA time zone via the host Go bridge and returns `{year, month, day, hour, minute, second, weekday, offsetSeconds, offsetMinutes, zone, abbreviation}` (`weekday` 0=Sunday), or `null` for an invalid zone. |
 
-`ctx.format` helpers: `number(value, opts?)`, `compact`, `percent`, `money(value, currency, decimals)`, `bytes`, `time`, `dateTime`, `relative`, `duration`, `pad2`. Timestamps below `1e12` are treated as seconds, larger values as milliseconds. Date/time math uses a fixed UTC offset and does not rely on sandbox `Intl` time zones.
+`ctx.format` helpers: `number(value, opts?)`, `compact`, `percent`, `money(value, currency, decimals)`, `bytes`, `time`, `dateTime`, `inZone(value, timeZone, opts?)`, `relative`, `duration`, `pad2`. Timestamps below `1e12` are treated as seconds, larger values as milliseconds. Fixed-offset date/time math uses a pure UTC offset and does not rely on sandbox `Intl` time zones; `ctx.zonedTime(value, ianaZone)` and `ctx.format.inZone` use the host's Go `time.LoadLocation` with embedded `time/tzdata` (`src/internal/jshost/tz.go`) for DST-correct IANA lookups. `inZone` accepts `{seconds:false, timeOnly:true, dateOnly:true}` and falls back to fixed-offset formatting when the bridge is unavailable or the zone invalid.
 
 **Offset units:** host `ctx.tzOffset` and `$metrix.tzOffset()` are in **seconds** (`UTC+8` = `28800`), matching the existing `Input.TZOffset` convention. Formatter `opts.offset` (and `normalizeOffset` inputs with magnitude `<= 1000`) are in **minutes**; magnitudes above `1000` are auto-treated as seconds.
 
@@ -25,7 +26,8 @@ Avoid module-level mutable `let EN` state. Although `engine.invoke` currently cr
 | API | Behavior |
 | --- | --- |
 | `$metrix.lang` / `$metrix.t(zh, en)` | Live getter backed by atomic language state; follows `SetLang` without deadlocking the instance mutex. `$metrix.t` and `sourceStatus` update immediately. |
-| `$metrix.format` | Existing `percent`, `quota`, `money`, `resetTime`, `updatedAt` are unchanged. Added `number`, `compact`, `bytes`, `time`, `dateTime`, `relative`, `duration`, `pad2`. |
+| `$metrix.format` | Existing `percent`, `quota`, `money`, `resetTime`, `updatedAt` are unchanged. Added `number`, `compact`, `bytes`, `time`, `dateTime`, `inZone`, `relative`, `duration`, `pad2`. |
+| `$metrix.zonedTime(value, timeZone)` | Same IANA parts object as `ctx.zonedTime` (Go `time.LoadLocation` + embedded tzdata); available in live instances and `CheckRender`. |
 | `$metrix.storage.getJSON(key, fallback)` / `setJSON(key, val)` | Synchronous JSON persistence; missing or invalid JSON returns `fallback`; `undefined` deletes the key. |
 | `$metrix.fetchJSON(url, init)` | Calls `fetch`; non-2xx rejects with an `Error` carrying `.status`; invalid JSON rejects with a readable error. Tracked by `WaitIdle`. |
 | `$metrix.resource(key, {fetch, ttl, storageKey, minInterval})` | SWR controller registry. Same key returns the same controller; different keys keep separate state. |
@@ -94,8 +96,8 @@ Counts below are measured over all 24 source files. Long minified third-party bu
   - `fx-rates` meta `2.0.0` vs manifest `1.2.0` — **fixed (`2.0.1`)**.
   - `aqi-neon` meta `1.1.0` vs manifest `1.0.0` — **fixed (`1.1.1`)**.
   - `gold-kv` meta `2.1.0` vs manifest `1.2.0` — **fixed (`2.1.1`)**.
-  - `ip-dashboard` meta `1.0.0` vs manifest `1.1.0` — **still open**.
-  - `douban-daily-poster` XML `version="1.0.0"` vs manifest `1.0.1` — **still open**.
+  - `ip-dashboard` meta `1.0.0` vs manifest `1.1.0` — **fixed (`1.1.1` in both)** in Market `04caf4b`.
+  - `douban-daily-poster` XML `version="1.0.0"` vs manifest `1.0.1` — **fixed (`1.0.2` in both)** in Market `04caf4b`.
 - **Four XML root `id` mismatches (deliberately left unchanged):** `makeup-mirror` (`sb-mirror`), `edge-health-glass` (`native-glass`), `sb-ping-bar` (`sb-ping`), `sb-weather-bar` (`sb-weather`). Renaming root ids changes bar identity/KV isolation and can orphan installed instances' data, so a safe migration needs host-side identity mapping first.
 
 ### Duplication patterns measured
@@ -109,14 +111,14 @@ Counts below are measured over all 24 source files. Long minified third-party bu
 
 - `coolapk-reader` also called `$metrix.openUrl` instead of `$metrix.openURL` (fixed separately in its 1.1.3 overhaul).
 - `aqi-neon` read `ctx.view.style` without declaring a `style` dim — **fixed with numeric `dims.style` (0 neon, 1 segmented)** because `ctx.view` is `map[string]float64` (numeric dims only; string options must map numbers or use `vars`).
-- `world-clock` (`widget.js`) has the same dead `ctx.view.style` read without a `dims` declaration — still open.
-- `world-clock-map` defined `async init()` which bar runtime never invokes — **fixed by synchronous top-level storage restore**.
+- `world-clock` (`widget.js`) had the same dead `ctx.view.style` read without a `dims` declaration — **fixed with declared numeric `dims` + numeric `ctx.view.style` coercion** (1.2.0, Market `04caf4b`).
+- `world-clock-map` defined `async init()` which bar runtime never invokes — **fixed by synchronous top-level storage restore** (1.2.1).
 - `anime-airing` declared a `sort` input that was never passed to its hardcoded GraphQL query — **fixed via `$sort:MediaSort` variable and whitelist**.
-- `magpie-quotas` calls `$metrix.openDetail()` without declaring a `detail` surface (host returns `false`), and declares wildcard `http://*`/`https://*` network permissions alongside `Authorization: Bearer` (plaintext HTTP credential risk). It also hardcodes `magpie` credential/source handling in ways that do not fit a trivial `<sources>` swap (declarative sources do not support custom headers/body; POST GraphQL needs `fetch`).
-- `magpie-quotas-card` normalizes trailing `/` or `/v1` only at render time, while source URLs interpolate raw `{gateway}`.
-- `wifi-permit` stores WiFi passwords in plaintext KV and falls back to hardcoded demo values (`10.0.0.127`) when the command bridge is unavailable — demo fallback needs unmistakable labeling.
-- `makeup-mirror` is a 28-line static placeholder (no camera interaction) and `edge-health-glass` is pure static mock data with an `example.com` link while declaring network permissions.
-- `world-clock` and `world-clock-map` use fixed UTC offsets without DST rules.
+- `magpie-quotas` called `$metrix.openDetail()` without declaring a `detail` surface (host returns `false`), and sent `Authorization: Bearer` under wildcard `http://*`/`https://*` (plaintext HTTP credential risk) — **fixed in 1.1.0 (Market `04caf4b`)**: removed ineffective `openDetail` action, and added a code-level guard rejecting Bearer over plain `http:` to non-loopback hosts (`localhost`/`127.0.0.1`/`[::1]` allowed) with bilingual explanation (wildcard `http://*` retained in `<network>` so self-hosted remote gateways still pass origin policy once HTTPS is used or loopback is targeted; declarative `<sources>` still cannot express custom bearer headers/body).
+- `magpie-quotas-card` normalized trailing `/` or `/v1` only at render time, while source URLs interpolated raw `{gateway}` — **fixed in 1.0.2 (Market `04caf4b`)** with shared gateway normalization for `meta().sources` and candidate fallback URLs.
+- `wifi-permit` stored WiFi passwords in plaintext KV (`guestPass`) and fell back to hardcoded fake IP `10.0.0.127` when the command bridge was unavailable — **fixed in 1.0.1 (Market `04caf4b`)**: password kept in session memory only (never written to storage/logs, legacy `guestPass` key deleted on load), and unavailable bridge surfaces an explicit unavailable state instead of fake IP. Keychain-backed secret storage remains a future host direction below.
+- `makeup-mirror` was a 28-line static placeholder and `edge-health-glass` static mock data with an `example.com` link — **cleaned in 1.0.1 each (Market `04caf4b`)**: descriptions/labels explicitly mark built-in sample/template data, misleading external links/unnecessary network claims removed, legacy XML root ids (`sb-mirror`, `native-glass`) preserved.
+- `world-clock` and `world-clock-map` used fixed UTC offsets without DST rules — **fixed with `ctx.zonedTime` / `$metrix.zonedTime` IANA lookup plus fixed-offset fallback when run on pre-0.3.9 hosts** (1.2.0 / 1.3.0, verified on both pre-IANA and IANA host `sbmcp` binaries for winter/summer DST).
 
 ## Components migrated in this change
 
@@ -127,12 +129,18 @@ Counts below are measured over all 24 source files. Long minified third-party bu
 | `gold-kv` (JS) | `2.1.1` | `ctx.t`, `ctx.format.number/time`, explicit `t` param in parsers, removed dead `ctx.sources.gold` branch | `script_run` zh/en, fallback sources, partial/all failure (23 assertions) |
 | `anime-airing` (bar) | `1.1.1` | `$metrix.t` (zh/en), `$metrix.format.pad2`, `$metrix.fetchJSON`, `$metrix.storage.getJSON/setJSON`, `<storage/>`, GraphQL `$sort` variable + whitelist | `bar_run` mockFetch zh/en, sort validation, cache + HTTP 500 stale fallback, new light/dark previews (21 assertions) |
 | `open-slum` (bar) | `1.1.0` | Lazy `$metrix.resource` (HTML -> structured data, legacy key migration), `<storage/>` | `bar_run` fixture HTML, cache restore, HTTP 500 keeping stale data, transition notifications once, light/dark previews (28 assertions) |
-| `world-clock-map` (bar) | `1.2.1` | Top-level `storage.get` restore (replacing dead `init()`), `$metrix.format.pad2`, `$metrix.t` zh/en, `<storage/>` | `bar_run` preference persistence across instances, navigation steps, zh/en (22 assertions) |
+| `world-clock-map` (bar) | `1.2.1` → `1.3.0` (DST follow-up) | Top-level `storage.get` restore (replacing dead `init()`), `$metrix.format.pad2`, `$metrix.t` zh/en, `<storage/>`, `$metrix.zonedTime` IANA lookup with legacy fixed-offset fallback | `bar_run` preference persistence across instances, navigation steps, zh/en; winter/summer DST verified on pre-IANA and IANA `sbmcp` binaries |
+| `world-clock` (JS) | `1.2.0` | `ctx.zonedTime` IANA lookup (fixed-offset fallback), declared numeric `dims` + `ctx.view.style` fix | `script_run` winter/summer DST on both `sbmcp` binaries, style dims |
+| `ip-dashboard` / `douban-daily-poster` | `1.1.1` / `1.0.2` | Code `version` aligned with `manifest.json` | `node scripts/build-index.mjs --check` (`Validated 24 widgets OK.`) |
+| `magpie-quotas` / `magpie-quotas-card` | `1.1.0` / `1.0.2` | `openDetail` removed; non-loopback plain-HTTP Bearer blocked; shared gateway URL normalization + fallback candidates | Offline sandbox regression on both `sbmcp` binaries |
+| `wifi-permit` / `makeup-mirror` / `edge-health-glass` | `1.0.1` each | Session-only WiFi password (legacy KV key purged), explicit bridge-unavailable state (no fake IP), sample/template labeling, preserved root ids | Offline `bar_run` regression + refreshed light/dark previews on both `sbmcp` binaries |
+
+Market follow-up commit `04caf4b` (`fix: repair timezone dims, quota security, wifi fallback and version drift`) was pushed to `mcxen/ScriptBoard-Market` `main`; push workflows `Validate & Sync Market Index` and `Community share images` both succeeded on that commit.
 
 ## Future host abstraction directions (grounded in remaining repetition)
 
 1. **Declarative `<sources>` custom headers and request bodies:** GraphQL POSTs and bearer-authenticated feeds currently cannot move from `fetch` into `<sources>` without these.
 2. **Safe identity migration for mismatched XML `id`s:** 4 community bars carry legacy internal ids; migrating them requires host-level alias mapping to preserve existing storage/cookies.
-3. **IANA time-zone aware formatting:** multiple clock/reset components hand-roll fixed offsets and drift by 1 hour during DST. A pure-Go tz lookup bridge (host-side `time.LoadLocation`) exposed to `$metrix`/`ctx` would remove per-component approximations.
+3. ~~IANA time-zone aware formatting~~: **implemented in v0.3.9** (`src/internal/jshost/tz.go` Go `time.LoadLocation` bridge exposed as `ctx.zonedTime` / `$metrix.zonedTime` and `format.inZone`); clock widgets can now drop hand-rolled DST approximations.
 4. **Image loading consolidation:** native `Image` already provides remote download and disk caching; documenting when it suffices (and adding an authenticated image-fetch option for `image.coolapk.com` style CDNs) could retire custom base64 queues in the anime widgets.
-5. **Secret storage for WiFi/credentials:** extending credential storage to structured non-Cookie secrets would avoid plaintext WiFi passwords in bar KV.
+5. **Secret storage for WiFi/credentials:** `wifi-permit` 1.0.1 now keeps WiFi passwords in session memory only; host keychain-backed non-Cookie secret storage would let users opt into persistence without bar KV.
