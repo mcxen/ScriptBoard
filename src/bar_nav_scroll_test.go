@@ -194,7 +194,9 @@ func TestMenubarNavPagesKeepTheirOwnScroll(t *testing.T) {
 		t.Fatalf("expected the list page to overflow the flyout, maxY=%v", list.MaxY())
 	}
 
-	tt.Scroll(ui.Point{X: 160, Y: 200}, 0, 300)
+	// Put Row #15 well inside the viewport before trying to open it. The old
+	// offset left its hit target at the very bottom edge on some render sizes.
+	tt.Scroll(ui.Point{X: 160, Y: 200}, 0, 500)
 	settle(tt)
 	listY := list.Y()
 	if listY <= 0 {
