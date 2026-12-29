@@ -552,6 +552,9 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	}
 	a.barSpecs[sc.ID] = sp
 	a.bumpBarFor(sc.ID)
+	// Saving/importing is a structural change, unlike a runtime snapshot.
+	// The compact rail follows app state without rebuilding on every frame.
+	a.bump()
 	return nil
 }
 
