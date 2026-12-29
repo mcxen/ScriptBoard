@@ -52,7 +52,11 @@ func TestRhythmFlyoutHeight(t *testing.T) {
 func TestRhythmBuiltinUpgrade(t *testing.T) {
 	board := newTestApp(t)
 	script, _ := board.store.Script("sb-rhythm")
-	shipped := strings.Replace(bar.BuiltinRhythmBar, `version="1.1.3"`, `version="1.1.2"`, 1)
+	source113, err := os.ReadFile("testdata/legacy/sb-rhythm-1.1.3.bar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped := strings.Replace(string(source113), `version="1.1.3"`, `version="1.1.2"`, 1)
 	shipped = strings.Replace(shipped, `          key: "rhythm-range",`+"\n", "", 1)
 	shipped = strings.Replace(shipped, `          key: "rhythm-view",`+"\n", "", 1)
 	shipped = strings.Replace(shipped, "        detailKey: guideKey,\n", "", 1)
@@ -69,7 +73,7 @@ func TestRhythmBuiltinUpgrade(t *testing.T) {
 	previous := strings.Replace(shipped, `version="1.1.2"`, `version="1.1.0"`, 1)
 	previous = strings.Replace(previous, "        preferredHeight: 387,\n        dynamicHeight: true,\n", "", 1)
 	previous = strings.Replace(previous, `lang = !env || !env.lang || env.lang === "zh" ? "zh" : "en";`, `lang = env && env.lang === "en" ? "en" : "zh";`, 1)
-	for _, source := range []string{previous, shipped, strings.Replace(previous, "Daily rhythm", "My rhythm", 1), shipped + "\n"} {
+	for _, source := range []string{previous, shipped, string(source113), string(source113) + "\n", strings.Replace(previous, "Daily rhythm", "My rhythm", 1), shipped + "\n"} {
 		script.Source = source
 		script.Name = "My Rhythm"
 		if err := board.store.SaveScript(script); err != nil {
@@ -80,7 +84,7 @@ func TestRhythmBuiltinUpgrade(t *testing.T) {
 		}
 		got, _ := board.store.Script(script.ID)
 		want := source
-		if source == previous || source == shipped {
+		if source == previous || source == shipped || source == string(source113) {
 			want = bar.BuiltinRhythmBar
 		}
 		if got.Source != want || got.Name != script.Name {

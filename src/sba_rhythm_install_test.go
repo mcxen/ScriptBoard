@@ -91,7 +91,7 @@ func TestSBARhythmLegacyCopyUpgradeAndBuiltinIsolation(t *testing.T) {
 		t.Fatal("package contained test data")
 	}
 	originalRef := sc.SBAPackage
-	b.Detail.SBA.Manifest.Version = "1.1.4"
+	b.Detail.SBA.Manifest.Version = "1.2.1"
 	b.Detail.SBA.ProviderSource = "<bar><script>invalid"
 	bad, e := community.PackSBA(b)
 	if e != nil {
@@ -101,7 +101,7 @@ func TestSBARhythmLegacyCopyUpgradeAndBuiltinIsolation(t *testing.T) {
 		t.Fatal("bad update replaced working version")
 	}
 	sc, _ = a.installedCommunityScript(id)
-	if sc.SBAPackage != originalRef || sc.CommunityVersion != "1.1.3" {
+	if sc.SBAPackage != originalRef || sc.CommunityVersion != "1.2.0" {
 		t.Fatal("failed update changed active copy")
 	}
 	fresh, e := newApp(a.dataDir, true)

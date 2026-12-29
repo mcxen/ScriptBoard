@@ -46,12 +46,14 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	fourDaysAgo := time.Now().AddDate(0, 0, -4).Format("2006-01-02")
 	twoDaysAgo := time.Now().AddDate(0, 0, -2).Format("2006-01-02")
 	seed, err := json.Marshal(map[string]any{
 		"v": 1,
 		"days": map[string]any{
-			yesterday:  map[string]any{"w": 2000, "s": 6, "ev": []any{}},
-			twoDaysAgo: map[string]any{"w": 2250, "s": 7, "ev": []any{}},
+			yesterday:   map[string]any{"w": 2000, "s": 6, "ev": []any{}},
+			fourDaysAgo: map[string]any{"w": 2250, "s": 7, "ev": []any{}},
+			twoDaysAgo:  map[string]any{"w": 2250, "s": 7, "ev": []any{}},
 		},
 	})
 	if err != nil {
@@ -87,7 +89,7 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 		t.Fatalf("detail root = %q, want Split", snap.Detail.Type)
 	}
 	detailTexts := CollectTexts(snap.Detail)
-	for _, want := range []string{"节律统计", "喝水曲线", "站立节律", "连续达标", "近 7 天节奏"} {
+	for _, want := range []string{"节律统计", "喝水曲线", "站立节律", "连续达标", "近 7 天节奏", "最佳 2 天"} {
 		if !containsText(detailTexts, want) {
 			t.Fatalf("detail page missing %q: %v", want, detailTexts)
 		}
@@ -115,6 +117,24 @@ func TestRhythmTrackerLogsAndDetailPages(t *testing.T) {
 	}
 	if got := snap.Tray.Title; got != "1/8 · 1/6" {
 		t.Fatalf("tray title after stand = %q, want 1/8 · 1/6", got)
+	}
+
+	// A correction and undo must affect the same day and restore both projections.
+	for _, step := range []struct{ key, want string }{{"rhythm-minus-water", "0/8 · 1/6"}, {"rhythm-undo", "1/8 · 1/6"}} {
+		var id string
+		for _, act := range CollectActions(snap) {
+			if act.Surface == "panel" && act.Key == step.key {
+				id = act.ID
+				break
+			}
+		}
+		if id == "" {
+			t.Fatalf("missing %s", step.key)
+		}
+		snap, ok = inst.InvokeActionSync(id, 3*time.Second)
+		if !ok || snap.Error != "" || snap.Tray.Title != step.want {
+			t.Fatalf("%s tray=%q error=%s", step.key, snap.Tray.Title, snap.Error)
+		}
 	}
 
 	// The detail page keeps logging too: its own +250 ml / +1 buttons are

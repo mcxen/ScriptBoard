@@ -1,11 +1,19 @@
-# 节律 · SBA v1
+# 节律 1.2.0
 
-本例包装 ScriptBoard 已有的 `bar.BuiltinRhythmBar` v1.1.3 原始 XML/JavaScript，字节不变。其原生 Panel 和 Split Detail 共用一份水量、站立记录与参数，不重新实现界面。卡片与普通悬浮等旧宿主可从已有 Panel 回退；没有额外的原生投影。
+从菜单栏记下每一杯水和每一次起身。深蓝表示饮水，松绿表示站立。点击加号记录一次，减号可以修正数量，撤销可以恢复上一次操作前的数值。杯量和每日目标在组件参数中设置。
 
-IR 选择原生 BAR 适配器和 `sqlite-kv.v1` 本地存储；从此包安装的组件记录由支持 SQLite 的宿主维护，包内没有 DB、个人记录或宿主配置。预览由真实 MyGo 副本使用合成离线记录渲染。
+打开「统计详情」查看今天的进度和最近的记录。曲线和明细可切换最近 7、14 或 30 天。月历里的两条色带分别表示当天的饮水和站立进度。日均按所选范围的全部天数计算，漏记的日期会中断连续达标。
 
-宿主版本须支持 SBA v1 和 SQLite 功能。本例没有远端调用。正式源文件历史仍在 ScriptBoard 的既有 Git 仓库，本包只是已有 v1.1.3 源码的分发示例，不是伪造新版本。
+## 本地数据
 
-预览由测试使用 MyGo 原生渲染输出：Panel 364×438、Detail 实际首屏可见内容 1180×760（外层 1180×900 舞台空边裁去），并排组合，无缩放；详情下方可继续滚动。命令：
+这个 SBA v1 示例与内置的 `bar.BuiltinRhythmBar` 使用相同的源码。安装包中的独立副本需要支持 `sqlite-kv.v1` 的宿主。饮水记录、站立记录、视图偏好和组件参数保存在本机。内置组件和单独安装的副本各自保存数据。
 
-    SB_RHYTHM_PREVIEW_DIR=/tmp/rhythm-preview go test -count=1 -run '^TestSBARhythmSQLiteSyntheticHistoryAndNativePreviews$' ./src
+## 预览
+
+社区封面由原生详情窗口使用 30 天合成历史渲染。包内只有浅色和深色截图，首次使用时没有示例记录。实时预览的操作只影响预览副本。
+
+在 ScriptBoard 仓库根目录执行以下命令可生成两套配色的面板图和详情图。
+
+```sh
+SB_RHYTHM_PREVIEW_DIR=/tmp/rhythm-preview go test -count=1 -run '^TestSBARhythmSQLiteSyntheticHistoryAndNativePreviews$' ./src
+```

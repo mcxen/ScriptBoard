@@ -72,6 +72,7 @@ func (a *app) ensureBuiltinBars() error {
 					rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
 					rhythm111Digest = "6e091f957338b1e0d4518644a25ff4775010b4134242a3ee7fddb22bd0a2c415"
 					rhythm112Digest = "24008d1558c1eca68c2872abff2d56116b495caa26e05a5c19b7f4bf8987b123"
+					rhythm113Digest = "60e6c569a2973d6244092e283ff427fa8b45cba5b3a84b8a9e3d8eb98208d16d"
 				)
 				rhythmDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 				switch {
@@ -79,7 +80,7 @@ func (a *app) ensureBuiltinBars() error {
 					sc.Source = d.src
 					sc.Name = spec.Title
 					changed = true
-				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest || rhythmDigest == rhythm112Digest:
+				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest || rhythmDigest == rhythm112Digest || rhythmDigest == rhythm113Digest:
 					sc.Source = d.src
 					changed = true
 				case strings.Contains(sc.Source, `version="1.1.0"`) &&

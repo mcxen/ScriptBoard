@@ -111,8 +111,7 @@ func TestRhythmTemplatePanelAndDetailScreenshots(t *testing.T) {
 	saveBarTestPNG(t, dark, "38-rhythm-panel-dark")
 
 	// Also render an in-progress mid-day state floating directly over an
-	// atmospheric desktop wallpaper gradient to verify the dark translucent
-	// glass gradient (material="hud") with vibrancy active.
+	// atmospheric desktop wallpaper to check readability with vibrancy active.
 	midDays := map[string]any{}
 	for k, v := range days {
 		midDays[k] = v

@@ -118,6 +118,37 @@ func TestSBACommunitySurfaceSwitching(t *testing.T) {
 	}
 }
 
+func TestSBARhythmCommunityPreview(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeCommunitySandbox)
+	b, err := community.ReadSBADir(os.DirFS("../examples/sba/rhythm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := installPreviewExample(t, a, b)
+	tt := ui.NewTester(a.view, 1440, 945)
+	a.router.Push(componentEditorURL(sc.ID, ""))
+	settle(tt)
+	requireText(t, tt, tr("实时预览：应用内面板"))
+	savePNG(t, tt, "rhythm-workspace")
+	a.openCommunityDetailPage(sc.CommunityID)
+	settle(tt)
+	savePNG(t, tt, "rhythm-catalog")
+	click(t, tt, tr("实时预览"))
+	click(t, tt, "+250")
+	waitForText(t, tt, "13%")
+	savePNG(t, tt, "rhythm-community")
+	click(t, tt, "统计详情")
+	waitForText(t, tt, "节律统计")
+	if a.comm.detailSurface != "detail" || a.comm.sandboxBarInst.Snapshot().Tray.Title != "1/8 · 0/6" || a.barInsts[sc.ID].Snapshot().Tray.Title != "0/8 · 0/6" {
+		t.Fatal("community navigation lost the preview or changed installed state")
+	}
+	if a.comm.sandboxBarInst.Snapshot().Detail == nil {
+		t.Fatal("missing native split detail")
+	}
+	savePNG(t, tt, "rhythm-community-detail")
+}
+
 func TestSBADarkOnlyOfflineReopenAndReinstall(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeCommunitySandbox)

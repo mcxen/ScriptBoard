@@ -40,7 +40,7 @@ func rhythmContents(t *testing.T) community.WidgetBundle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Detail.SBA == nil || b.Detail.SBA.Manifest.ID != "sb-rhythm" || b.Detail.SBA.Manifest.Version != "1.1.3" || b.Detail.SBA.Definition.Storage != sba.SQLiteKV {
+	if b.Detail.SBA == nil || b.Detail.SBA.Manifest.ID != "sb-rhythm" || b.Detail.SBA.Manifest.Version != "1.2.0" || b.Detail.SBA.Definition.Storage != sba.SQLiteKV {
 		t.Fatal("rhythm package lost ID, version, or SQLite contract")
 	}
 	if b.Detail.Source != bar.BuiltinRhythmBar || b.Detail.SBA.ProviderSource != bar.BuiltinRhythmBar {
@@ -115,7 +115,7 @@ func TestSBARhythmSQLiteSyntheticHistoryAndNativePreviews(t *testing.T) {
 	state := rhythmFixtureState{V: 1, Days: map[string]rhythmFixtureDay{}}
 	for i := 1; i <= 30; i++ {
 		day := now.AddDate(0, 0, -i).Format("2006-01-02")
-		state.Days[day] = rhythmFixtureDay{W: 1200 + (i*300)%1500, S: 2 + i%8, Ev: []rhythmFixtureEvent{}}
+		state.Days[day] = rhythmFixtureDay{W: 300 * (5 + (i*i+3*i+i/4)%6), S: 4 + (i*3+i/3)%7, Ev: []rhythmFixtureEvent{}}
 	}
 	initialEvents := []rhythmFixtureEvent{{"w", 300, now.Add(-2 * time.Minute).UnixMilli()}, {"s", 1, now.Add(-3 * time.Minute).UnixMilli()}}
 	state.Days[today] = rhythmFixtureDay{1200, 3, initialEvents}
@@ -265,7 +265,7 @@ func TestSBARhythmSQLiteSyntheticHistoryAndNativePreviews(t *testing.T) {
 			for _, surface := range []string{"panel", "detail"} {
 				opts := barui.PreviewOptions{Dark: dark, Spec: sp, Surface: surface, Width: 332, Scale: 1, Material: sp.Material, IconLookup: icon}
 				if surface == "detail" {
-					opts.Width, opts.Height = 1180, 900
+					opts.Width, opts.Height = 1120, 760
 				}
 				got, e := barui.RenderPreview(inst.Snapshot(), opts)
 				if e != nil || len(got.PNG) == 0 || got.PixelWidth < 300 || got.PixelHeight < 120 {

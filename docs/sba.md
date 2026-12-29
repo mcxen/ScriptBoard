@@ -1,6 +1,6 @@
 # SBA v1：一个组件，一份数据，多种窗口
 
-SBA 是 ScriptBoard 的单组件发布包，文件扩展名为 `.sba`，容器采用 ZIP。它不是第三种脚本语言，也不需要第三个编辑器。在开发目录里写代码，在 Git 里看变更，把一个版本装进一个包；浏览市场介绍不必运行组件。正式示例：[节律 Rhythm 1.1.3](../examples/sba/rhythm)。它逐字采用内置 .bar，使用 SQLite 状态库并原样保留 Panel 和 Split Detail。另有[数据优先小例](../examples/sba/waterlog)演示六种窗口。
+SBA 是 ScriptBoard 的单组件发布包，文件扩展名为 `.sba`，容器采用 ZIP。它不是第三种脚本语言，也不需要第三个编辑器。在开发目录里写代码，在 Git 里看变更，把一个版本装进一个包；浏览市场介绍不必运行组件。正式示例：[节律 Rhythm 1.2.0](../examples/sba/rhythm)。它逐字采用内置 .bar，使用 SQLite 状态库并原样保留 Panel 和 Split Detail。另有[数据优先小例](../examples/sba/waterlog)演示六种窗口。
 
 ## 先分清三件事
 
