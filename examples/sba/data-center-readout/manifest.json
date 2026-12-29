@@ -1,0 +1,12 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "entry": "component.ir.json",
+  "hostApi": {
+    "min": 1
+  },
+  "id": "readout-example",
+  "name": "Shared readout",
+  "version": "1.0.0",
+  "description": "One pure calculation used by the UI and an explicitly registered Data Center operation."
+}

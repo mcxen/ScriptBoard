@@ -53,9 +53,14 @@ func communitySourceSpec(detail community.WidgetDetail) (spec.Resolved, error) {
 	} else {
 		script, err := engine.CompileLang(detail.Manifest.Name, detail.Source, curLang())
 		if err != nil {
-			return spec.Resolved{}, err
+			fallback, pure := sbaDataOnlyMeta(detail)
+			if !pure {
+				return spec.Resolved{}, err
+			}
+			meta = fallback
+		} else {
+			meta = script.Meta
 		}
-		meta = script.Meta
 	}
 	return spec.Resolve(meta).Intersect(manifest), nil
 }

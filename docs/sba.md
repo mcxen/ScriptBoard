@@ -106,6 +106,10 @@ const add = () => localStorage.setItem("count", String(n + 1));
 - SQLite 仅在组件实际要求时加载。利用项目已依赖的 FFI 和系统 SQLite；不添加 Go 模块版本、不拉取新运行时，也不注册新的编辑器。实际运行验证为 Linux x86-64，库为系统的 `libsqlite3.so.0`；macOS（`/usr/lib/libsqlite3.dylib`）与 Windows（`winsqlite3.dll`）提供 amd64/arm64 加载入口，不能把交叉编译当作本机验证。Android、iOS 和其他未支持体系结构，以及系统库缺失时，导入带此能力的组件会明确失败，绝不假装已转用 JSON。参见 [SQLite 预编译语句](https://www.sqlite.org/c3ref/stmt.html)。
 - 当前没有跨设备数据库同步、任意数据表 SQL 或自动移除用户数据的按钮。这些不是 v1 已有能力。
 
+## 现有数据中心（SB Data Fabric）
+
+SBA 使用原有 Data Center，不是新增服务。原生 JS、原生 .bar 或 model-js 可通过作者明确导出的 `data().operations` 注册数据操作，也可只做 UI，不注册。真实节律原版没有该声明，所以不把用户饮水、站立记录暴露为服务。参见[数据中心支持范围](sba-data-center.md)和[可安装的本地计算示例](../examples/sba/data-center-readout)：同一个函数让菜单显示 30，同一输入在数据中心返回 30；这不是跨运行环境自动共享储存。
+
 ## MCP 客户端
 
 使用 [SBA MCP 接口](sba-mcp.md) 的 `sba_inspect`、`sba_install`、`sba_list`、`sba_export`；提交/返回附件字节，无需向应用提供文件路径或网络链接。安装使用相同宿主流程；5 MiB 附件上限、独立 stdio 和运行中宿主的差别详见接口说明。

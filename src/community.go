@@ -625,9 +625,13 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 		return sc, false, err
 	}
 
+	pureMeta, dataOnly := sbaDataOnlyMeta(detail)
 	parsed, err := parseScript(src)
 	if err != nil {
-		return store.Script{}, false, err
+		if !dataOnly {
+			return store.Script{}, false, err
+		}
+		parsed = store.Script{Name: pureMeta.Name, Source: src}
 	}
 	if detail.Manifest.Name != "" {
 		parsed.Name = detail.Manifest.Name
@@ -647,7 +651,9 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			return store.Script{}, false, err
 		}
 		a.invalidate(existing.ID)
-		a.refreshScript(existing)
+		if !dataOnly {
+			a.refreshScript(existing)
+		}
 		return existing, true, nil
 	}
 	parsed.ID = fmt.Sprintf("comm-%s-%d", id, a.now().UnixNano()%100000)
@@ -658,8 +664,8 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 	parsed.CommunityUpdatedAt = nowUnix
 	advanceSBAArchive(&parsed, archiveRef)
 	applyCommunityLimits(&parsed, resolved)
-	parsed.Home = !resolved.MenuOnly
-	if resolved.MenuOnly {
+	parsed.Home = !resolved.MenuOnly && !dataOnly
+	if resolved.MenuOnly && !dataOnly {
 		settings := a.set
 		settings.SetPlacement(parsed.ID, false, store.BarPlacement{Enabled: true, MenuBar: true})
 		if err := a.store.SaveComponent(parsed, &settings); err != nil {
