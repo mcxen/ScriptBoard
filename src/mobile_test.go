@@ -450,6 +450,7 @@ func TestMobileBarSchedulerIgnoresLastSelectionOutsideMenu(t *testing.T) {
 	if last[sc.ID] != now {
 		t.Fatal("visible Menu Management component was not refreshed")
 	}
+	inst.WaitIdle(time.Second)
 	a.refreshBarsDue(now.Add(time.Second), last)
 	if last[sc.ID] != now {
 		t.Fatal("mobile component was refreshed before its next interval")

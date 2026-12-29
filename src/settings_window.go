@@ -29,6 +29,9 @@ func (a *app) goTo(path string) {
 			return
 		}
 	}
+	if a.router != nil && a.router.Path() == path {
+		return
+	}
 	a.router.Push(path)
 }
 

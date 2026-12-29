@@ -38,6 +38,9 @@ func setSkin(name string) {
 			break
 		}
 	}
+	if resolved == skinMac9 {
+		_ = ensurePlatinumFont()
+	}
 	skin.Store(resolved)
 	skinSig.Set(resolved)
 }

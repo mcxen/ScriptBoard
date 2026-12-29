@@ -20,7 +20,8 @@ import (
 
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
-	source            string
+	sourceHash        [32]byte
+	sourceLen         int
 	ProtocolVersion   string       `json:"protocolVersion,omitempty"`
 	Version           string       `json:"version,omitempty"`
 	ID                string       `json:"id"`
@@ -56,7 +57,10 @@ type Spec struct {
 }
 
 func (sp Spec) MatchesSource(source string) bool {
-	return sp.source != "" && sp.source == source
+	if sp.sourceLen <= 0 || len(source) != sp.sourceLen {
+		return false
+	}
+	return sha256.Sum256([]byte(source)) == sp.sourceHash
 }
 
 // InputSpec describes one configurable input parameter declared in <inputs>.
@@ -263,7 +267,8 @@ func Parse(source string) (Spec, error) {
 		bgTint = strings.TrimSpace(doc.BackgroundTintAlt)
 	}
 	spec := Spec{
-		source:          source,
+		sourceHash:      sha256.Sum256([]byte(source)),
+		sourceLen:       len(source),
 		ProtocolVersion: doc.ProtocolVersion,
 		Version:         doc.Version,
 		ID:              strings.TrimSpace(doc.ID),

@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"hash/maphash"
 	"strings"
 	"sync"
 	"time"
@@ -898,21 +899,81 @@ type Script struct {
 	mod  *moejs.Module
 }
 
-type compileKey struct {
-	name   string
-	lang   string
-	source string
+type sourceFingerprint struct {
+	h1  uint64
+	h2  uint64
+	len int
+}
+
+type scriptCacheKey struct {
+	fp   sourceFingerprint
+	lang string
 }
 
 var (
-	compileCacheMu sync.RWMutex
-	compileCache   = map[compileKey]*Script{}
+	compileSeed1 = maphash.MakeSeed()
+	compileSeed2 = maphash.MakeSeed()
+
+	compileCacheMu  sync.RWMutex
+	compileModCache = map[sourceFingerprint]*moejs.Module{}
+	compileModOrder []sourceFingerprint
+	compileScripts  = map[scriptCacheKey]*Script{}
 )
 
 const (
-	maxCompileCacheEntries = 128
-	maxCacheableSourceLen  = 256 << 10
+	maxCompileModEntries    = 16
+	maxCompileScriptEntries = 32
+	maxCacheableSourceLen   = 256 << 10
 )
+
+func fingerprintSource(source string) sourceFingerprint {
+	return sourceFingerprint{
+		h1:  maphash.String(compileSeed1, source),
+		h2:  maphash.String(compileSeed2, source),
+		len: len(source),
+	}
+}
+
+// ClearCompileCache releases cached compiled JS modules and metadata under memory pressure.
+func ClearCompileCache() {
+	compileCacheMu.Lock()
+	clear(compileModCache)
+	compileModOrder = compileModOrder[:0]
+	clear(compileScripts)
+	compileCacheMu.Unlock()
+}
+
+func touchCompileModLocked(fp sourceFingerprint) {
+	n := len(compileModOrder)
+	if n > 0 && compileModOrder[n-1] == fp {
+		return
+	}
+	for i := n - 2; i >= 0; i-- {
+		if compileModOrder[i] == fp {
+			copy(compileModOrder[i:], compileModOrder[i+1:])
+			compileModOrder[n-1] = fp
+			return
+		}
+	}
+	compileModOrder = append(compileModOrder, fp)
+}
+
+func evictCompileCacheLocked() {
+	for len(compileModOrder) > maxCompileModEntries {
+		ev := compileModOrder[0]
+		copy(compileModOrder, compileModOrder[1:])
+		compileModOrder = compileModOrder[:len(compileModOrder)-1]
+		delete(compileModCache, ev)
+		for k := range compileScripts {
+			if k.fp == ev {
+				delete(compileScripts, k)
+			}
+		}
+	}
+	if len(compileScripts) > maxCompileScriptEntries {
+		clear(compileScripts)
+	}
+}
 
 // Compile compiles source and reads its meta(). Errors carry the syntax or
 // runtime error from moejs.
@@ -920,23 +981,31 @@ func Compile(name, source string) (*Script, error) { return CompileLang(name, so
 
 // CompileLang is Compile for a user who reads lang ("zh", "en"): meta() is
 // called with {lang}, so a script can name its dimensions in that language.
-// Compiled immutable Scripts are memoized by (name, lang, source) so repeated
-// executions and UI checks avoid re-lexing, re-parsing, and re-invoking meta().
+// Compiled immutable *moejs.Module values are shared across name/lang variants
+// and memoized in a bounded LRU so repeated calls avoid re-lexing and double
+// bytecode retention.
 func CompileLang(name, source, lang string) (*Script, error) {
 	cacheable := len(source) <= maxCacheableSourceLen
-	var key compileKey
+	var fp sourceFingerprint
+	var skey scriptCacheKey
+	var mod *moejs.Module
 	if cacheable {
-		key = compileKey{name: name, lang: lang, source: source}
+		fp = fingerprintSource(source)
+		skey = scriptCacheKey{fp: fp, lang: lang}
 		compileCacheMu.RLock()
-		if cached, ok := compileCache[key]; ok {
+		if cached, ok := compileScripts[skey]; ok {
 			compileCacheMu.RUnlock()
 			return cached, nil
 		}
+		mod = compileModCache[fp]
 		compileCacheMu.RUnlock()
 	}
-	mod, err := moejs.Compile(name, source)
-	if err != nil {
-		return nil, err
+	if mod == nil {
+		var err error
+		mod, err = moejs.Compile(name, source)
+		if err != nil {
+			return nil, err
+		}
 	}
 	s := &Script{mod: mod}
 	var meta Meta
@@ -967,10 +1036,10 @@ func CompileLang(name, source, lang string) (*Script, error) {
 	s.Meta = meta
 	if cacheable {
 		compileCacheMu.Lock()
-		if len(compileCache) >= maxCompileCacheEntries {
-			compileCache = make(map[compileKey]*Script, 32)
-		}
-		compileCache[key] = s
+		compileModCache[fp] = mod
+		touchCompileModLocked(fp)
+		compileScripts[skey] = s
+		evictCompileCacheLocked()
 		compileCacheMu.Unlock()
 	}
 	return s, nil

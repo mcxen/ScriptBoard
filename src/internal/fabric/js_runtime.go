@@ -39,6 +39,13 @@ var (
 	inspectCache   = map[string]inspectedEntry{}
 )
 
+// ClearInspectCache drops cached Data Fabric inspection results under memory pressure.
+func ClearInspectCache() {
+	inspectCacheMu.Lock()
+	clear(inspectCache)
+	inspectCacheMu.Unlock()
+}
+
 func sourceDigest(kind, id, src string) string {
 	h := sha256.New()
 	h.Write([]byte(kind))
@@ -47,6 +54,94 @@ func sourceDigest(kind, id, src string) string {
 	h.Write([]byte{0})
 	h.Write([]byte(src))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// hasBarDataCandidate performs a cheap lexical pre-check before compiling a
+// .bar component's script solely to check for a SB Data Fabric data() export.
+// Returns true for named exports (`export function data`, `export const data`,
+// `export { ... data ... }`) or default-object `data(...)` / `data:` members.
+func hasBarDataCandidate(src string) bool {
+	if !strings.Contains(src, "data") {
+		return false
+	}
+	for i := 0; i < len(src); {
+		idx := strings.Index(src[i:], "data")
+		if idx < 0 {
+			return false
+		}
+		pos := i + idx
+		i = pos + 4
+		if pos > 0 && isJSIdentChar(src[pos-1]) {
+			continue
+		}
+		if pos+4 < len(src) && isJSIdentChar(src[pos+4]) {
+			continue
+		}
+		// Skip member access such as `obj.data(`.
+		k := pos - 1
+		for k >= 0 && (src[k] == ' ' || src[k] == '\t') {
+			k--
+		}
+		if k >= 0 && src[k] == '.' {
+			continue
+		}
+		// Look ahead past whitespace.
+		j := pos + 4
+		for j < len(src) && (src[j] == ' ' || src[j] == '\t' || src[j] == '\r' || src[j] == '\n') {
+			j++
+		}
+		if j >= len(src) {
+			continue
+		}
+		switch src[j] {
+		case '(':
+			// `export function data(` or object method `data(...) {`
+			if rest := src[j+1:]; strings.Contains(rest, "{") {
+				return true
+			}
+		case ':':
+			// Property `data: function`, `data: (`, `data: {`, or `data: async ...`
+			v := j + 1
+			for v < len(src) && (src[v] == ' ' || src[v] == '\t' || src[v] == '\r' || src[v] == '\n') {
+				v++
+			}
+			if v < len(src) && (src[v] == '{' || src[v] == '(' ||
+				strings.HasPrefix(src[v:], "function") || strings.HasPrefix(src[v:], "async")) {
+				return true
+			}
+		case '=':
+			// Only match named `export const/let/var data = ...`, not local `const data = ...`.
+			lineStart := strings.LastIndexByte(src[:pos], '\n') + 1
+			prefix := strings.TrimSpace(src[lineStart:pos])
+			if strings.HasPrefix(prefix, "export ") || strings.HasPrefix(prefix, "export\t") {
+				return true
+			}
+		case '}', ',':
+			// `export { ..., data }` or shorthand `{ data }`
+			lineStart := strings.LastIndexByte(src[:pos], '\n') + 1
+			prefix := strings.TrimSpace(src[lineStart:pos])
+			if strings.Contains(prefix, "export") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasJSDataCandidate checks whether a .js module could export a data() function
+// (either `export ... data` or `export default`).
+func hasJSDataCandidate(src string) bool {
+	if !strings.Contains(src, "data") || !strings.Contains(src, "export") {
+		return false
+	}
+	if strings.Contains(src, "export default") {
+		return true
+	}
+	return hasBarDataCandidate(src)
+}
+
+func isJSIdentChar(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$'
 }
 
 // InspectJS checks whether a JS module exports a data() function and decodes
@@ -62,6 +157,12 @@ func InspectJS(fallbackID, source string) (*DataDecl, bool, error) {
 		return cloneDataDecl(cached.decl), cached.hasUI, cached.err
 	}
 	inspectCacheMu.RUnlock()
+
+	if !hasJSDataCandidate(source) {
+		hasUI := strings.Contains(source, "render")
+		storeInspectCache(key, inspectedEntry{hasUI: hasUI})
+		return nil, hasUI, nil
+	}
 
 	mod, err := moejs.Compile(fallbackID+".js", source)
 	if err != nil {
@@ -94,26 +195,34 @@ func InspectBar(source string) (*DataDecl, bar.Spec, error) {
 		storeInspectCache(rawKey, inspectedEntry{err: err})
 		return nil, bar.Spec{}, err
 	}
-	if strings.TrimSpace(sp.Script) == "" {
-		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: sp})
+	if strings.TrimSpace(sp.Script) == "" || !hasBarDataCandidate(sp.Script) {
+		slim := sp
+		slim.Script = ""
+		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: slim})
 		return nil, sp, nil
 	}
 
 	mod, err := moejs.Compile(sp.ID+".bar.js", sp.Script)
 	if err != nil {
-		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: sp, err: err})
+		slim := sp
+		slim.Script = ""
+		storeInspectCache(rawKey, inspectedEntry{hasUI: true, spec: slim, err: err})
 		return nil, sp, err
 	}
 	decl, err := readDataDeclFromModule(mod, sp.ID, sp.Credentials, sp.Permissions)
-	storeInspectCache(rawKey, inspectedEntry{decl: cloneDataDecl(decl), hasUI: true, spec: sp, err: err})
+	cachedSpec := sp
+	if decl == nil {
+		cachedSpec.Script = ""
+	}
+	storeInspectCache(rawKey, inspectedEntry{decl: cloneDataDecl(decl), hasUI: true, spec: cachedSpec, err: err})
 	return decl, sp, err
 }
 
 func storeInspectCache(key string, entry inspectedEntry) {
 	inspectCacheMu.Lock()
 	defer inspectCacheMu.Unlock()
-	if len(inspectCache) >= 256 {
-		inspectCache = map[string]inspectedEntry{}
+	if len(inspectCache) >= 64 {
+		clear(inspectCache)
 	}
 	inspectCache[key] = entry
 }

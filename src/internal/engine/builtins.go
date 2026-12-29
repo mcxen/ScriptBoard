@@ -2,7 +2,9 @@ package engine
 
 import (
 	"embed"
+	"slices"
 	"strings"
+	"sync"
 )
 
 //go:embed scripts/*.js
@@ -29,8 +31,7 @@ var optionalBuiltins = map[string]bool{
 	"token-hub-usage": true,
 }
 
-// Builtins returns the scripts bundled with the app, in a fixed order.
-func Builtins() []Builtin {
+var cachedBuiltins = sync.OnceValue(func() []Builtin {
 	order := []string{
 		"weight", "cal", "world-clock", "year-countdown",
 		"fx", "bing", "weather", "aqi-neon",
@@ -51,6 +52,11 @@ func Builtins() []Builtin {
 		})
 	}
 	return out
+})
+
+// Builtins returns the scripts bundled with the app, in a fixed order.
+func Builtins() []Builtin {
+	return slices.Clone(cachedBuiltins())
 }
 
 // DefaultSource is what a new script starts with.

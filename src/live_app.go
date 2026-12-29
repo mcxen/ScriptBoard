@@ -38,7 +38,9 @@ func (a *app) watchLive(id string, m engine.Meta) {
 		a.live.seen = map[string]time.Time{}
 	}
 	a.live.seen[id] = a.now()
-	a.live.on.Store(true)
+	if !a.live.on.Swap(true) && a.sched != nil {
+		a.sched.Wake()
+	}
 }
 
 // liveLoop posts a tick each second, while a live card is drawn and the app is active.

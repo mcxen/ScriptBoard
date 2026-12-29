@@ -75,6 +75,13 @@ func (a *app) view() {
 			a.width, a.height = sz.Width, sz.Height
 		}
 	})
+	ui.Effect(func() {
+		path := a.router.Path()
+		if path != "/community" && !strings.HasPrefix(path, "/community/") {
+			a.releaseCommunityPreviews()
+			a.closeCommunitySandbox()
+		}
+	})
 
 	compactMemo := ui.NewMemo(func() bool {
 		sz := c.Size().Get()
@@ -216,31 +223,53 @@ func (a *app) view() {
 				pages := func() {
 					skinSurface(ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))).Children(func() {
 						a.router.View(func(r *ui.Route) {
+							routePath := r.Path()
+							a.routeMountSeq++
+							mountSeq := a.routeMountSeq
+							if a.routeLatestMount == nil {
+								a.routeLatestMount = map[string]uint64{}
+							}
+							a.routeLatestMount[routePath] = mountSeq
+							activeRoute := func(tracked bool, body func()) {
+								ui.Dynamic(func() {
+									if a.router.Path() != routePath {
+										return
+									}
+									if !a.router.CanGoForward() && a.routeLatestMount[routePath] != mountSeq {
+										return
+									}
+									if tracked {
+										a.trackUI()
+									}
+									body()
+								})
+							}
+
 							switch {
 							case r.Match("/"):
 								r.Title(func() string { _ = langSig.Get(); return tr("首页") })
-								a.homeView(c, compact)
+								activeRoute(false, func() { a.homeView(c, compact) })
 							case r.Match("/bar/{id}"):
 								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
 								id := r.Param("id")
-								if id != a.barRouteID {
-									a.barRouteID = id
-									a.selectBarComponent(id)
-								}
-								a.barView(compact)
+								activeRoute(false, func() {
+									if id != a.barRouteID {
+										a.barRouteID = id
+										a.selectBarComponent(id)
+									}
+									a.barView(compact)
+								})
 							case r.Match("/bar"):
 								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
-								a.barRouteID = ""
-								a.barView(compact)
+								activeRoute(false, func() {
+									a.barRouteID = ""
+									a.barView(compact)
+								})
 							case r.Match("/devices"):
 								r.Title(func() string { _ = langSig.Get(); return tr("设备") })
-								a.devicesPage(compact)
+								activeRoute(false, func() { a.devicesPage(compact) })
 							case r.Match("/edit/{id}"):
 								id := r.Param("id")
-								if id != a.editorRouteID {
-									a.editorRouteID = id
-									a.openEditor(id)
-								}
 								r.Title(func() string {
 									a.trackUI()
 									if a.draft.Name != "" {
@@ -248,42 +277,39 @@ func (a *app) view() {
 									}
 									return tr("组件设置")
 								})
-								a.componentDetailPage(compact)
+								activeRoute(false, func() {
+									if id != a.editorRouteID {
+										a.editorRouteID = id
+										a.openEditor(id)
+									}
+									a.componentDetailPage(compact)
+								})
 							case r.Match("/edit"):
 								r.Title(func() string { _ = langSig.Get(); return tr("组件管理") })
-								a.editorRouteID = ""
-								a.componentListPage(compact)
+								activeRoute(false, func() {
+									a.editorRouteID = ""
+									a.componentListPage(compact)
+								})
 							case r.Match("/full/{id}/data"):
 								r.Title(func() string { _ = langSig.Get(); return tr("数据详情") })
-								a.dataDetailPage(r.Param("id"), compact)
+								id := r.Param("id")
+								activeRoute(false, func() { a.dataDetailPage(id, compact) })
 							case r.Match("/full/{id}"):
 								r.Title(func() string { _ = langSig.Get(); return tr("查看") })
 								id := r.Param("id")
-								a.fullViewWithContext(c, id, compact)
+								activeRoute(false, func() { a.fullViewWithContext(c, id, compact) })
 							case r.Match("/feeds"):
 								r.Title(func() string { _ = langSig.Get(); return tr("数据源") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.feedsPage(compact)
-								})
+								activeRoute(true, func() { a.feedsPage(compact) })
 							case r.Match("/commands"):
 								r.Title(func() string { _ = langSig.Get(); return tr("命令任务") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.commandsPage(compact)
-								})
+								activeRoute(true, func() { a.commandsPage(compact) })
 							case r.Match("/credentials"):
 								r.Title(func() string { _ = langSig.Get(); return tr("凭据管理") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.credentialsPage(compact)
-								})
+								activeRoute(true, func() { a.credentialsPage(compact) })
 							case r.Match("/community/publish"):
 								r.Title(func() string { _ = langSig.Get(); return tr("发布组件") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.communityPublishPage(compact)
-								})
+								activeRoute(true, func() { a.communityPublishPage(compact) })
 							case r.Match("/community/{id}"):
 								id := r.Param("id")
 								r.Title(func() string {
@@ -296,22 +322,13 @@ func (a *app) view() {
 									}
 									return tr("组件详情")
 								})
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.communityDetailPage(id, compact)
-								})
+								activeRoute(true, func() { a.communityDetailPage(id, compact) })
 							case r.Match("/community"):
 								r.Title(func() string { _ = langSig.Get(); return tr("社区") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.community(compact)
-								})
+								activeRoute(true, func() { a.community(compact) })
 							case r.Match("/settings"):
 								r.Title(func() string { _ = langSig.Get(); return tr("设置") })
-								ui.Dynamic(func() {
-									a.trackUI()
-									a.settings(compact)
-								})
+								activeRoute(true, func() { a.settings(compact) })
 							default:
 								ui.Text(tr("页面不存在"))
 							}

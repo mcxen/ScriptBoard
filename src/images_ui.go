@@ -21,12 +21,14 @@ import (
 // uses tighter decode targets and a bounded LRU cache to keep RAM low and scroll
 // frames smooth.
 const (
-	imageMaxSide            = 960
-	imageFullMaxSide        = 1920
-	mobileImageMaxSide      = 640
-	mobileImageFullMaxSide  = 1440
-	desktopBitmapCacheLimit = 64
-	mobileBitmapCacheLimit  = 24
+	imageMaxSide               = 960
+	imageFullMaxSide           = 1920
+	mobileImageMaxSide         = 640
+	mobileImageFullMaxSide     = 1440
+	desktopBitmapCacheLimit    = 32
+	mobileBitmapCacheLimit     = 16
+	desktopBitmapCacheMaxBytes = 20 << 20 // 20 MiB decoded bitmap RAM budget on desktop
+	mobileBitmapCacheMaxBytes  = 8 << 20  // 8 MiB decoded bitmap RAM budget on mobile
 )
 
 func cardImageMaxSide() int {
@@ -50,11 +52,30 @@ func bitmapCacheLimit() int {
 	return desktopBitmapCacheLimit
 }
 
+func bitmapCacheMaxBytes() int64 {
+	if isMobile() {
+		return mobileBitmapCacheMaxBytes
+	}
+	return desktopBitmapCacheMaxBytes
+}
+
+func estimateBitmapBytes(bm *ui.Bitmap) int64 {
+	if bm == nil {
+		return 0
+	}
+	w, h := bm.Size()
+	if w <= 0 || h <= 0 {
+		return 0
+	}
+	return int64(w) * int64(h) * 4
+}
+
 func (a *app) clearBitmapCache() {
 	if a.bitmaps != nil {
 		clear(a.bitmaps)
 	}
 	a.bitmapOrder = a.bitmapOrder[:0]
+	a.bitmapBytes = 0
 	if a.bitmapLoading != nil {
 		clear(a.bitmapLoading)
 	}
@@ -79,16 +100,23 @@ func (a *app) forgetBitmapsForOwner(owner string) {
 	var kept []string
 	for _, key := range a.bitmapOrder {
 		if strings.Contains(key, prefix) {
+			if bm := a.bitmaps[key]; bm != nil {
+				a.bitmapBytes -= estimateBitmapBytes(bm)
+			}
 			delete(a.bitmaps, key)
 		} else {
 			kept = append(kept, key)
 		}
 	}
 	a.bitmapOrder = kept
-	for key := range a.bitmaps {
+	for key, bm := range a.bitmaps {
 		if strings.Contains(key, prefix) {
+			a.bitmapBytes -= estimateBitmapBytes(bm)
 			delete(a.bitmaps, key)
 		}
+	}
+	if a.bitmapBytes < 0 {
+		a.bitmapBytes = 0
 	}
 }
 
@@ -111,14 +139,28 @@ func (a *app) storeBitmap(key string, bm *ui.Bitmap) {
 	if a.bitmaps == nil {
 		a.bitmaps = map[string]*ui.Bitmap{}
 	}
+	if old := a.bitmaps[key]; old != nil {
+		a.bitmapBytes -= estimateBitmapBytes(old)
+	}
 	a.bitmaps[key] = bm
+	a.bitmapBytes += estimateBitmapBytes(bm)
+	if a.bitmapBytes < 0 {
+		a.bitmapBytes = 0
+	}
 	a.touchBitmapKey(key)
 	limit := bitmapCacheLimit()
-	for len(a.bitmapOrder) > limit {
+	maxBytes := bitmapCacheMaxBytes()
+	for len(a.bitmapOrder) > 1 && (len(a.bitmapOrder) > limit || a.bitmapBytes > maxBytes) {
 		evict := a.bitmapOrder[0]
 		copy(a.bitmapOrder, a.bitmapOrder[1:])
 		a.bitmapOrder = a.bitmapOrder[:len(a.bitmapOrder)-1]
+		if old := a.bitmaps[evict]; old != nil {
+			a.bitmapBytes -= estimateBitmapBytes(old)
+		}
 		delete(a.bitmaps, evict)
+	}
+	if a.bitmapBytes < 0 {
+		a.bitmapBytes = 0
 	}
 }
 

@@ -23,11 +23,10 @@ import (
 )
 
 func (a *app) ensureBuiltinBars() error {
+	var upserts []store.Script
 	for _, script := range a.store.Scripts() {
 		if monitor.UpgradeWidget(&script) {
-			if err := a.store.SaveScript(script); err != nil {
-				return err
-			}
+			upserts = append(upserts, script)
 		}
 	}
 	type builtinDef struct {
@@ -92,20 +91,21 @@ func (a *app) ensureBuiltinBars() error {
 				}
 			}
 			if changed {
-				if err := a.store.SaveScript(sc); err != nil {
-					return err
-				}
+				upserts = append(upserts, sc)
 			}
 			continue
 		}
-		if err := a.store.SaveScript(store.Script{
+		upserts = append(upserts, store.Script{
 			ID:     spec.ID,
 			Name:   spec.Title,
 			Source: d.src,
 			Home:   d.home,
 			Origin: store.OriginBuiltin,
 			Kind:   store.KindBar,
-		}); err != nil {
+		})
+	}
+	if len(upserts) > 0 {
+		if err := a.store.ApplyScriptChanges(nil, upserts); err != nil {
 			return err
 		}
 	}
@@ -267,6 +267,7 @@ func (a *app) setBarInput(id, key, val string) {
 	}
 	a.syncInputDraft("bar:"+id+":"+key, val)
 	if sc, ok := a.store.Script(id); ok {
+		delete(a.barCachedSnaps, id)
 		if sp, err := a.barSpecOf(sc); err == nil {
 			if inst, ok := a.barInsts[id]; ok {
 				inst.UpdateInputs(a.barInputs(id, sp), curLang())
@@ -287,6 +288,8 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		}
 		return nil, bar.Spec{}, errUnsupported(resolved)
 	}
+	delete(a.barInactiveSince, sc.ID)
+	a.touchBarActive(sc.ID)
 	a.ensureRev()
 	if inst, ok := a.barInsts[sc.ID]; ok {
 		if sp := inst.Spec(); sp.MatchesSource(sc.Source) {
@@ -378,6 +381,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 		return nil, sp, err
 	}
 	a.barInsts[id] = inst
+	a.cacheBarSnapshot(sc, inst.Snapshot(), themeName, curLang())
 	if remote != nil && a.win != nil {
 		a.scheduleMonitor(id, inst)
 	}
@@ -392,6 +396,12 @@ func (a *app) onBarUpdate(id string, snap bar.Snapshot) {
 			errMsg = latestLogError(snap.Logs)
 		}
 		a.finishRefresh(id, errMsg == "", errMsg)
+	}
+	if !snap.Refreshing {
+		if sc, ok := a.store.Script(id); ok && sc.IsBar() {
+			a.cacheBarSnapshot(sc, snap, a.effectiveThemeName(), curLang())
+		}
+		a.enforceBarWarmPool(a.now())
 	}
 	if w := a.desktopWins[id]; w != nil {
 		w.Update(func() {})
@@ -544,6 +554,7 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
+	delete(a.barCachedSnaps, sc.ID)
 	if inst := a.barInsts[sc.ID]; inst != nil && !inst.Spec().MatchesSource(sc.Source) {
 		a.retireBar(sc.ID)
 	}
@@ -555,6 +566,9 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	// Saving/importing is a structural change, unlike a runtime snapshot.
 	// The compact rail follows app state without rebuilding on every frame.
 	a.bump()
+	if a.sched != nil {
+		a.sched.Wake()
+	}
 	return nil
 }
 
@@ -574,6 +588,9 @@ func (a *app) pauseBar(id string) {
 }
 
 func (a *app) retireBar(id string) {
+	delete(a.barInactiveSince, id)
+	delete(a.barCachedSnaps, id)
+	delete(a.barLastTouched, id)
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
 		a.floatingBarFlyout.Close()
 	}
@@ -634,6 +651,240 @@ func (a *app) retireBar(id string) {
 			delete(a.scrolls, key)
 		}
 	}
+}
+
+// cachedBarSnap stores the lightweight pure-Go VDOM snapshot of a hibernated
+// .bar component so Home cards and Menu Bar titles keep rendering with zero
+// flicker while its JS runtime and event loop are shut down.
+type cachedBarSnap struct {
+	snap       bar.Snapshot
+	sourceHash [32]byte
+	sourceLen  int
+	theme      string
+	lang       string
+}
+
+const (
+	barWarmPoolDesktop = 4
+	barWarmPoolMobile  = 2
+	barMaxWakesPerTick = 2
+)
+
+func barWarmPoolLimit() int {
+	if isMobile() {
+		return barWarmPoolMobile
+	}
+	return barWarmPoolDesktop
+}
+
+func barIdleHibernateAfter() time.Duration {
+	if isMobile() {
+		return 20 * time.Second
+	}
+	return 45 * time.Second
+}
+
+func (a *app) touchBarActive(id string) {
+	if id == "" {
+		return
+	}
+	if a.barLastTouched == nil {
+		a.barLastTouched = map[string]time.Time{}
+	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
+	a.barLastTouched[id] = now
+}
+
+func (a *app) cacheBarSnapshot(sc store.Script, snap bar.Snapshot, theme, lang string) {
+	if sc.ID == "" || !sc.IsBar() {
+		return
+	}
+	if snap.Tray == nil && snap.Panel == nil && snap.Card == nil {
+		return
+	}
+	if a.barCachedSnaps == nil {
+		a.barCachedSnaps = map[string]cachedBarSnap{}
+	}
+	a.barCachedSnaps[sc.ID] = cachedBarSnap{
+		snap:       snap.ForHibernation(),
+		sourceHash: sha256.Sum256([]byte(sc.Source)),
+		sourceLen:  len(sc.Source),
+		theme:      theme,
+		lang:       lang,
+	}
+}
+
+func (a *app) cachedBarSnapshot(sc store.Script, theme, lang string) (bar.Snapshot, bool) {
+	if a.barCachedSnaps == nil {
+		return bar.Snapshot{}, false
+	}
+	entry, ok := a.barCachedSnaps[sc.ID]
+	if !ok || entry.sourceLen != len(sc.Source) || entry.theme != theme || entry.lang != lang {
+		return bar.Snapshot{}, false
+	}
+	if sha256.Sum256([]byte(sc.Source)) != entry.sourceHash {
+		return bar.Snapshot{}, false
+	}
+	return entry.snap, true
+}
+
+// barPinnedInWarmPool reports whether component id is currently bound to an
+// interactive surface or in-flight refresh that requires its JS VM to stay warm.
+func (a *app) barPinnedInWarmPool(id string) bool {
+	if id == "" {
+		return false
+	}
+	if a.barFlyouts[id] != nil || a.detailWins[id] != nil || a.homePreviewID == id || a.barOverlayID == id {
+		return true
+	}
+	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID != nil && a.floatingBarFlyoutID.Peek() == id {
+		return true
+	}
+	if a.router != nil {
+		path := a.router.Path()
+		if path == "/full/"+id || path == "/bar/"+id || path == "/edit/"+id || (path == "/bar" && a.barSelectedID == id) {
+			return true
+		}
+	}
+	if inst := a.barInsts[id]; inst != nil && inst.Refreshing() {
+		return true
+	}
+	return false
+}
+
+// hibernateBar saves the component's latest lightweight snapshot and shuts down
+// its JS runtime and event loop to reclaim ~1-2 MB of VM memory while preserving
+// its rendered card/tray snapshot, parsed spec, and UI/scroll state.
+func (a *app) hibernateBar(id string) bool {
+	inst, ok := a.barInsts[id]
+	if !ok || inst == nil {
+		delete(a.barInactiveSince, id)
+		return false
+	}
+	if sc, exists := a.store.Script(id); exists && sc.IsBar() {
+		a.cacheBarSnapshot(sc, inst.Snapshot(), a.effectiveThemeName(), curLang())
+	}
+	inst.Close()
+	delete(a.barInsts, id)
+	delete(a.barInactiveSince, id)
+	return true
+}
+
+// enforceBarWarmPool caps the number of simultaneously resident .bar JS VMs by
+// hibernating the least-recently-used unpinned idle instances into lightweight
+// cached snapshots so RAM stays O(1) even with dozens of installed widgets.
+func (a *app) enforceBarWarmPool(now time.Time) int {
+	limit := barWarmPoolLimit()
+	if len(a.barInsts) <= limit {
+		return 0
+	}
+	type candidate struct {
+		id      string
+		touched time.Time
+	}
+	candidates := make([]candidate, 0, len(a.barInsts))
+	for id, inst := range a.barInsts {
+		if inst == nil || a.barPinnedInWarmPool(id) {
+			continue
+		}
+		candidates = append(candidates, candidate{id: id, touched: a.barLastTouched[id]})
+	}
+	if len(candidates) == 0 {
+		return 0
+	}
+	slices.SortFunc(candidates, func(x, y candidate) int {
+		if x.touched.Before(y.touched) {
+			return -1
+		}
+		if x.touched.After(y.touched) {
+			return 1
+		}
+		return strings.Compare(x.id, y.id)
+	})
+	hibernated := 0
+	for _, c := range candidates {
+		if len(a.barInsts) <= limit {
+			break
+		}
+		if a.hibernateBar(c.id) {
+			hibernated++
+		}
+	}
+	return hibernated
+}
+
+// hibernateInactiveBars closes running .bar VMs that have no active UI or
+// background surface. When immediate is false, only instances idle longer than
+// barIdleHibernateAfter are hibernated.
+func (a *app) hibernateInactiveBars(now time.Time, immediate bool) int {
+	if len(a.barInsts) == 0 {
+		return 0
+	}
+	idleLimit := barIdleHibernateAfter()
+	hibernated := 0
+	for id := range a.barInsts {
+		sc, ok := a.store.Script(id)
+		if !ok || !sc.IsBar() {
+			if a.hibernateBar(id) {
+				hibernated++
+			}
+			continue
+		}
+		if a.componentActive(sc) {
+			delete(a.barInactiveSince, id)
+			continue
+		}
+		if immediate {
+			if a.hibernateBar(id) {
+				hibernated++
+			}
+			continue
+		}
+		if a.barInactiveSince == nil {
+			a.barInactiveSince = map[string]time.Time{}
+		}
+		since, tracked := a.barInactiveSince[id]
+		if !tracked {
+			a.barInactiveSince[id] = now
+			continue
+		}
+		if now.Sub(since) >= idleLimit {
+			if a.hibernateBar(id) {
+				hibernated++
+			}
+		}
+	}
+	return hibernated
+}
+
+// hibernateIdleBackgroundBars hibernates idle .bar VMs that have no open
+// flyout, detail window, desktop widget, or in-flight refresh when the main
+// window is hidden in the tray (or under memory pressure). Their menu bar
+// titles/icons remain served from barCachedSnaps and wake automatically on
+// click or scheduled refresh.
+func (a *app) hibernateIdleBackgroundBars() int {
+	if len(a.barInsts) == 0 {
+		return 0
+	}
+	hibernated := 0
+	for id, inst := range a.barInsts {
+		if inst == nil || inst.Refreshing() {
+			continue
+		}
+		if a.barFlyouts[id] != nil || a.detailWins[id] != nil || a.isDesktopWidgetEnabled(id) {
+			continue
+		}
+		if a.floatingBarFlyout != nil && a.floatingBarFlyoutID != nil && a.floatingBarFlyoutID.Peek() == id {
+			continue
+		}
+		if a.hibernateBar(id) {
+			hibernated++
+		}
+	}
+	return hibernated
 }
 
 func (a *app) deleteBarComponent(id string) error {
@@ -770,6 +1021,10 @@ func (a *app) componentActive(sc store.Script) bool {
 }
 
 func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
+	idleLimit := barIdleHibernateAfter()
+	themeName := a.effectiveThemeName()
+	lang := curLang()
+	wakes := 0
 	for _, sc := range a.barScripts() {
 		active := a.componentActive(sc)
 		if inst := a.barInsts[sc.ID]; inst != nil {
@@ -777,13 +1032,45 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 		}
 		if !active {
 			delete(last, sc.ID)
+			if a.barInsts[sc.ID] != nil {
+				if a.barInactiveSince == nil {
+					a.barInactiveSince = map[string]time.Time{}
+				}
+				if since, tracked := a.barInactiveSince[sc.ID]; !tracked {
+					a.barInactiveSince[sc.ID] = now
+				} else if now.Sub(since) >= idleLimit {
+					a.hibernateBar(sc.ID)
+				}
+			}
 			continue
 		}
+		delete(a.barInactiveSince, sc.ID)
 		sp, err := a.barSpecOf(sc)
 		if err != nil || a.set.Offline && (len(sp.Permissions) > 0 || len(sp.CommandPerms) > 0) {
 			continue
 		}
 		existing := a.barInsts[sc.ID]
+		if existing == nil {
+			// Hibernated active component with a valid cached snapshot stays asleep
+			// until its scheduled refresh interval is actually due, staggering wakes
+			// so many installed components never spike memory together.
+			if cached, ok := a.cachedBarSnapshot(sc, themeName, lang); ok {
+				if last[sc.ID].IsZero() {
+					if !cached.UpdatedAt.IsZero() {
+						last[sc.ID] = cached.UpdatedAt
+					} else {
+						last[sc.ID] = now
+					}
+				}
+				if now.Sub(last[sc.ID]) < bar.RefreshDuration(sp) {
+					continue
+				}
+			}
+			if wakes >= barMaxWakesPerTick {
+				continue
+			}
+			wakes++
+		}
 		inst, _, err := a.ensureBarInstance(sc)
 		if err != nil {
 			continue
@@ -795,9 +1082,14 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 			inst.Refresh()
 		}
 	}
+	a.enforceBarWarmPool(now)
 }
 
 func (a *app) closeBarInstances() {
+	if a.sched != nil {
+		a.sched.Stop()
+	}
+	a.cancelHideMemoryTrim()
 	a.monitor.service.Close()
 	a.monitor.service = nil
 	a.closeBarDraftInst()

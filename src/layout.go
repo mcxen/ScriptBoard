@@ -329,7 +329,7 @@ type homeLayoutCache struct {
 	activeView string
 	cardSize   int
 	contentW   string
-	storeCount int
+	storeRev   uint64
 	rows       [][]placed
 	ids        []string
 	byID       map[string]homeCardGeom
@@ -347,7 +347,7 @@ func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
 	if a.rev != nil {
 		rev = a.rev.Peek()
 	}
-	storeCount := len(a.store.Scripts())
+	storeRev := a.store.Revision()
 	if a.rz == nil && a.homeLayout.valid &&
 		a.homeLayout.rev == rev &&
 		a.homeLayout.width == a.width &&
@@ -359,7 +359,7 @@ func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
 		a.homeLayout.activeView == a.set.ActiveHomeView &&
 		a.homeLayout.cardSize == a.cardSize &&
 		a.homeLayout.contentW == a.set.ContentWidth &&
-		a.homeLayout.storeCount == storeCount {
+		a.homeLayout.storeRev == storeRev {
 		return a.homeLayout.rows, a.homeLayout.ids
 	}
 
@@ -396,7 +396,7 @@ func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
 		activeView: a.set.ActiveHomeView,
 		cardSize:   a.cardSize,
 		contentW:   a.set.ContentWidth,
-		storeCount: storeCount,
+		storeRev:   storeRev,
 		rows:       rows,
 		ids:        ids,
 		byID:       byID,

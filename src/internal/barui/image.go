@@ -27,27 +27,46 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"scriptboard/src/internal/bar"
+	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/colortheme"
 )
 
 const (
-	barImageMaxBytes       = 6 << 20  // 6 MiB max download per remote image
-	barImageCacheLimit     = 96       // max decoded images in RAM LRU
-	barImageCacheMaxBytes  = 64 << 20 // 64 MiB max decoded pixel memory in RAM LRU
-	barImageDiskMaxFiles   = 120      // max cached files on disk
-	barImageDiskMaxBytes   = 64 << 20 // 64 MiB max cached files on disk
-	barImageDiskTTL        = 7 * 24 * time.Hour
-	barImageTimeout        = 10 * time.Second
-	barImageFailBackoff    = 30 * time.Second
-	barImageFailCacheLimit = 512 // cap failed-URL backoff map
-	barImageMaxConcurrent  = 4   // max simultaneous network/disk decode workers
-	barImageMaxSide        = 640
-	barImageFullMaxSide    = 1600
-	barImageSyncDataMaxLen = 4 * 1024 // larger data URLs decode asynchronously off UI thread
-	barImageDefaultUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-	barImageSlotLimit      = 48
-	barImageSlotMaxBytes   = 24 << 20 // 24 MiB max decoded pixel memory in slots
+	barImageMaxBytes             = 6 << 20  // 6 MiB max download per remote image
+	barImageCacheLimit           = 48       // max decoded images in RAM LRU (desktop)
+	barImageCacheLimitMobile     = 24       // max decoded images in RAM LRU (mobile)
+	barImageCacheMaxBytes        = 24 << 20 // 24 MiB max decoded pixel memory in RAM LRU (desktop)
+	barImageCacheMaxBytesMobile  = 10 << 20 // 10 MiB max decoded pixel memory in RAM LRU (mobile)
+	barImageDiskMaxFiles         = 120      // max cached files on disk
+	barImageDiskMaxBytes         = 64 << 20 // 64 MiB max cached files on disk
+	barImageDiskTTL              = 7 * 24 * time.Hour
+	barImageTimeout              = 10 * time.Second
+	barImageFailBackoff          = 30 * time.Second
+	barImageFailCacheLimit       = 512 // cap failed-URL backoff map
+	barImageMaxConcurrent        = 4   // max simultaneous network/disk decode workers
+	barImageMaxSide              = 640
+	barImageFullMaxSide          = 1600
+	barImageSyncDataMaxLen       = 4 * 1024 // larger data URLs decode asynchronously off UI thread
+	barImageDefaultUA            = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+	barImageSlotLimit            = 24
+	barImageSlotLimitMobile      = 12
+	barImageSlotMaxBytes         = 8 << 20 // 8 MiB max decoded pixel memory in slots (desktop)
+	barImageSlotMaxBytesMobile   = 4 << 20 // 4 MiB max decoded pixel memory in slots (mobile)
 )
+
+func activeBarImageCacheLimit() (int, int64) {
+	if caps.Platform() == caps.Mobile {
+		return barImageCacheLimitMobile, barImageCacheMaxBytesMobile
+	}
+	return barImageCacheLimit, barImageCacheMaxBytes
+}
+
+func activeBarImageSlotLimit() (int, int64) {
+	if caps.Platform() == caps.Mobile {
+		return barImageSlotLimitMobile, barImageSlotMaxBytesMobile
+	}
+	return barImageSlotLimit, barImageSlotMaxBytes
+}
 
 // normalizeImageKey turns potentially large inline data:image/ URLs into a
 // fixed-size SHA-256 digest so maps never retain hundreds of KB of base64 keys.
@@ -115,7 +134,8 @@ func putImageSlot(key string, src string, img ui.ImageSource) {
 	}
 	imageSlots[key] = imageSlot{src: src, img: img, bytes: bytes}
 	imageSlotBytes += bytes
-	for len(imageSlotOrder) > 1 && (len(imageSlotOrder) > barImageSlotLimit || imageSlotBytes > barImageSlotMaxBytes) {
+	slotLimit, slotMaxBytes := activeBarImageSlotLimit()
+	for len(imageSlotOrder) > 1 && (len(imageSlotOrder) > slotLimit || imageSlotBytes > slotMaxBytes) {
 		ev := imageSlotOrder[0]
 		imageSlotOrder = imageSlotOrder[1:]
 		if entry, ok := imageSlots[ev]; ok {
@@ -526,7 +546,8 @@ func putImageCacheLocked(key string, src ui.ImageSource) {
 	imgCacheBytes += sz
 	promoteImageCacheLocked(key)
 
-	for len(imgCacheOrder) > 1 && (len(imgCacheOrder) > barImageCacheLimit || imgCacheBytes > barImageCacheMaxBytes) {
+	cacheLimit, cacheMaxBytes := activeBarImageCacheLimit()
+	for len(imgCacheOrder) > 1 && (len(imgCacheOrder) > cacheLimit || imgCacheBytes > cacheMaxBytes) {
 		evict := imgCacheOrder[0]
 		imgCacheOrder = imgCacheOrder[1:]
 		if entry, ok := imgCache[evict]; ok {

@@ -60,6 +60,17 @@ func communitySourceSpec(detail community.WidgetDetail) (spec.Resolved, error) {
 	return spec.Resolve(meta).Intersect(manifest), nil
 }
 
+func stripLegacyShellPermission(perms []string) []string {
+	var out []string
+	for _, p := range perms {
+		if strings.EqualFold(strings.TrimSpace(p), "shell") {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 func communityCatalog(widgets []community.Widget) []community.Widget {
 	catalog := slices.Clone(widgets)
 	for index, widget := range catalog {
@@ -73,6 +84,10 @@ func communityCatalog(widgets []community.Widget) []community.Widget {
 		component, err := bar.Parse(bundle.Detail.Source)
 		if err != nil {
 			continue
+		}
+		if len(component.CommandPerms) == 0 {
+			widget.Permissions = stripLegacyShellPermission(widget.Permissions)
+			catalog[index].Permissions = widget.Permissions
 		}
 		resolved := spec.Resolve(spec.BarMeta(component)).Intersect(communityIndexSpec(widget))
 		if len(resolved.OSes) > 0 {

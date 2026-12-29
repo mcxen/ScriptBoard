@@ -203,6 +203,7 @@ type app struct {
 	// script (images_ui.go).
 	bitmaps       map[string]*ui.Bitmap
 	bitmapOrder   []string
+	bitmapBytes   int64
 	bitmapLoading map[string]*ui.Signal[bool]
 	carouselIdx   map[string]*ui.Signal[int]
 
@@ -258,8 +259,11 @@ type app struct {
 	// Unified non-intrusive toast queue (drained in view/settingsView).
 	pendingToasts []ui.Toast
 
-	// .bar component runtime, menu bar flyouts, and Component Studio state.
+	// .bar component runtime, shared warm pool, menu bar flyouts, and Component Studio state.
 	barInsts              map[string]*bar.Instance
+	barCachedSnaps        map[string]cachedBarSnap
+	barLastTouched        map[string]time.Time
+	barInactiveSince      map[string]time.Time
 	pausedBarTitles       map[string]string
 	barDraftInst          *bar.Instance
 	barSpecs              map[string]bar.Spec
@@ -320,7 +324,12 @@ type app struct {
 	galleryZoomKey string
 	lastBarStyle   mygo.BarStyle
 	shareFn        func(mygo.ShareOptions) error
-	paused         atomic.Bool
+	paused           atomic.Bool
+	sched            *componentScheduler
+	routeMountSeq    uint64
+	routeLatestMount map[string]uint64
+	hideTrimMu       sync.Mutex
+	hideTrimTimer  *time.Timer
 	headlessMu     sync.Mutex
 	headlessClosed bool
 	headlessPosts  []func()
@@ -535,18 +544,27 @@ func (a *app) attach(w *mygo.Window) {
 			a.syncAppearanceState(false)
 		})
 	})
-	w.OnHide(func() { a.setPaused(true) })
-	w.OnShow(func() { a.setPaused(false) })
-	mygo.Power.OnResume(func() { a.setPaused(false) })
+	w.OnHide(func() {
+		a.setPaused(true)
+		a.scheduleHideMemoryTrim()
+	})
+	w.OnShow(func() {
+		a.cancelHideMemoryTrim()
+		a.setPaused(false)
+		a.sched.Wake()
+	})
+	mygo.Power.OnResume(func() {
+		a.cancelHideMemoryTrim()
+		a.setPaused(false)
+		a.sched.Wake()
+	})
 	mygo.App.OnMemoryWarning(func() { a.post(a.onMemoryWarning) })
-	go a.feedLoop()
-	go a.barLoop()
-	go a.liveLoop()
-	go a.cacheMaintenanceLoop()
+	schedulePostStartupMemoryReturn()
+	a.sched = newComponentScheduler(a)
+	a.sched.Start()
 	go a.checkCommunityUpdatesBackground()
 	if !isMobile() {
 		go a.watchPlugins()
-		go a.commandLoop()
 		a.startMonitor()
 		a.applyMCP()
 		a.syncMenuBar()
@@ -783,18 +801,20 @@ func (a *app) metaOf(sc store.Script) (engine.Meta, error) {
 		}
 	} else {
 		m := s.Meta
-		if decl, hasUI, derr := fabric.InspectJS(sc.ID, sc.Source); derr == nil && decl != nil && decl.IsDataOnly(hasUI) {
-			if m.Icon == "" {
-				m.Icon = "server"
-			}
-			if m.Description == "" {
-				m.Description = decl.Description
-			}
-			if m.Version == "" {
-				m.Version = firstNonEmpty(decl.Version, "1.0.0")
-			}
-			if len(m.Credentials) == 0 {
-				m.Credentials = decl.Credentials
+		if s.HasData() || strings.Contains(sc.Source, "export default") {
+			if decl, hasUI, derr := fabric.InspectJS(sc.ID, sc.Source); derr == nil && decl != nil && decl.IsDataOnly(hasUI) {
+				if m.Icon == "" {
+					m.Icon = "server"
+				}
+				if m.Description == "" {
+					m.Description = decl.Description
+				}
+				if m.Version == "" {
+					m.Version = firstNonEmpty(decl.Version, "1.0.0")
+				}
+				if len(m.Credentials) == 0 {
+					m.Credentials = decl.Credentials
+				}
 			}
 		}
 		e.meta = m

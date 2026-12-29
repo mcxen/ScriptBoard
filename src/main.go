@@ -20,6 +20,7 @@ import (
 )
 
 func main() {
+	tuneRuntimeMemory()
 	dir, err := plugins.DefaultDataDir()
 	if err != nil {
 		log.Fatal(err)

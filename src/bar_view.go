@@ -2041,6 +2041,12 @@ func (a *app) barSnapshotForTheme(sc store.Script, themeChoice int) (bar.Spec, b
 	if !th.Dark {
 		themeStr = "light"
 	}
+	if a.barInsts[sc.ID] == nil && !a.barPinnedInWarmPool(sc.ID) {
+		if snap, ok := a.cachedBarSnapshot(sc, themeStr, curLang()); ok {
+			sp, err := a.barSpecOf(sc)
+			return sp, th, snap, err
+		}
+	}
 	inst, sp, err := a.ensureBarInstance(sc)
 	var snap bar.Snapshot
 	if err == nil && inst != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"errors"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -14,8 +15,28 @@ import (
 //go:embed assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf
 var platinumFont []byte
 
-// registerSkinFonts makes the bundled faces available to Font(family). It is
-// called once, before the window opens.
+var (
+	platinumFontOnce sync.Once
+	platinumFontErr  error
+)
+
+// ensurePlatinumFont registers the bundled 6.8 MB pixel font lazily the first
+// time the Mac OS 9 skin is selected so default-skin launches never parse or
+// retain its native glyph tables.
+func ensurePlatinumFont() error {
+	platinumFontOnce.Do(func() {
+		platinumFontErr = ui.RegisterFont(platinumFont, "")
+	})
+	return platinumFontErr
+}
+
+// registerSkinFonts makes required startup UI faces available to Font(family).
+// It is called once before the window opens; the Mac OS 9 pixel font is
+// registered lazily on demand via ensurePlatinumFont.
 func registerSkinFonts() error {
-	return errors.Join(ui.RegisterFont(platinumFont, ""), loadLinuxPreviewFont())
+	var err error
+	if curSkin() == skinMac9 {
+		err = ensurePlatinumFont()
+	}
+	return errors.Join(err, loadLinuxPreviewFont())
 }

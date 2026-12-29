@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/store"
 )
@@ -55,22 +54,11 @@ func (a *app) isPaused() bool {
 	return a.paused.Load()
 }
 
-// onMemoryWarning releases non-essential decoded image and preview caches when
-// iOS or Android signals memory pressure. Cached artifacts remain on disk or in
-// the embedded snapshot and reload lazily on demand.
+// onMemoryWarning releases non-essential decoded image, preview, and compiled
+// script caches and hibernates inactive .bar runtimes when iOS, Android, or the
+// OS signals memory pressure. Cached artifacts reload lazily on demand.
 func (a *app) onMemoryWarning() {
-	a.clearBitmapCache()
-	barui.ClearImageCache()
-	if len(a.comm.previews) > 0 {
-		clear(a.comm.previews)
-	}
-	a.comm.previewOrder = a.comm.previewOrder[:0]
-	if a.router == nil || !strings.HasPrefix(a.router.Path(), "/community/") {
-		a.closeCommunitySandbox()
-	}
-	if len(a.shown) > 16 {
-		clear(a.shown)
-	}
+	a.trimIdleMemory(true)
 }
 
 func (a *app) hapticSelection() {

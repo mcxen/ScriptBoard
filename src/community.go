@@ -78,6 +78,7 @@ type commState struct {
 	cacheDirPath  string
 	previews      map[string]*commPreviewEntry
 	previewOrder  []string
+	previewBytes  int64
 
 	// Dedicated detail page (/community/{id}).
 	shareOpen         bool

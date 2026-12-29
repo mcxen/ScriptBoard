@@ -339,6 +339,41 @@ func (a *app) barDetailChromeState(sc store.Script) (*bar.Instance, bar.Snapshot
 	return inst, inst.Snapshot(), true
 }
 
+// barActionHandler returns an action dispatcher for a .bar snapshot. If the
+// component VM is currently hibernated in the warm pool, clicking any control
+// transparently wakes the instance, remaps the action ID onto the fresh tree,
+// and executes the callback.
+func (a *app) barActionHandler(id string, snap bar.Snapshot) func(string, any) {
+	if inst := a.barInsts[id]; inst != nil {
+		if fn := inst.ActionsFor(snap); fn != nil {
+			return func(actionID string, arg any) {
+				a.touchBarActive(id)
+				fn(actionID, arg)
+			}
+		}
+	}
+	return func(actionID string, arg any) {
+		if actionID == "" {
+			return
+		}
+		sc, ok := a.store.Script(id)
+		if !ok || !sc.IsBar() {
+			return
+		}
+		inst, _, err := a.ensureBarInstance(sc)
+		if err != nil || inst == nil {
+			return
+		}
+		a.touchBarActive(id)
+		mapped := snap.RemapAction(inst.Snapshot(), actionID)
+		if mapped == "" {
+			mapped = actionID
+		}
+		inst.InvokeActionWithArg(mapped, arg)
+		a.bumpBarFor(id)
+	}
+}
+
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
 	key := surface + ":bar:" + id
 	node := snap.Panel
@@ -351,7 +386,7 @@ func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, s
 	}
 	render := func() {
 		if node != nil {
-			a.barRenderNode(node, th, "barui:"+id+":"+surface, a.barInsts[id].ActionsFor(snap))
+			a.barRenderNode(node, th, "barui:"+id+":"+surface, a.barActionHandler(id, snap))
 		} else if snap.Error != "" {
 			ui.Text(snap.Error).Style(s.Padding(16), s.FontSize(fsSmall), s.TextColor(th.Danger))
 		}

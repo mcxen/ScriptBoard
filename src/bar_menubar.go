@@ -136,10 +136,25 @@ func (a *app) syncBarMenuBarFor(id string) {
 }
 
 func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
-	inst, sp, err := a.ensureBarInstance(sc)
-	var snap bar.Snapshot
-	if err == nil {
+	var (
+		sp   bar.Spec
+		snap bar.Snapshot
+	)
+	if a.barInsts[sc.ID] == nil {
+		if cached, ok := a.cachedBarSnapshot(sc, a.effectiveThemeName(), curLang()); ok {
+			sp, _ = a.barSpecOf(sc)
+			snap = cached
+		} else if inst, parsed, err := a.ensureBarInstance(sc); err == nil {
+			sp = parsed
+			snap = inst.Snapshot()
+		} else {
+			sp = parsed
+		}
+	} else if inst, parsed, err := a.ensureBarInstance(sc); err == nil {
+		sp = parsed
 		snap = inst.Snapshot()
+	} else {
+		sp = parsed
 	}
 	mode := pl.MenuBarMode
 	if mode == "" {

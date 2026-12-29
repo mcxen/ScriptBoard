@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/engine"
@@ -393,6 +394,37 @@ type Store struct {
 	path string
 	mu   sync.Mutex
 	f    file
+	rev  atomic.Uint64
+}
+
+// Revision returns a monotonically increasing version counter incremented on
+// every store mutation so UI layout caches can validate without cloning scripts.
+func (s *Store) Revision() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.rev.Load()
+}
+
+// ScriptCount returns the number of stored scripts without cloning slices.
+func (s *Store) ScriptCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.f.Scripts)
+}
+
+// FeedCount returns the number of configured data feeds without cloning slices.
+func (s *Store) FeedCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.f.Feeds)
+}
+
+// CommandCount returns the number of configured command tasks without cloning slices.
+func (s *Store) CommandCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.f.Commands)
 }
 
 // Open loads the data in dir, creating an empty store when there is none.
@@ -438,6 +470,7 @@ func (s *Store) Reload() error {
 		}
 	}
 	s.f = next
+	s.rev.Add(1)
 	return nil
 }
 
@@ -723,6 +756,7 @@ func (s *Store) SetSettingsMemory(v Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.f.Settings = v
+	s.rev.Add(1)
 }
 
 // Flush writes the current in-memory store state to disk atomically.
@@ -754,5 +788,6 @@ func (s *Store) commitLocked(next file) error {
 		return err
 	}
 	s.f = next
+	s.rev.Add(1)
 	return nil
 }

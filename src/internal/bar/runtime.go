@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"maps"
 	"net/http"
 	"net/url"
@@ -32,6 +33,80 @@ import (
 // enough for live multi-provider aggregators (such as Magpie /v1/magpie/quotas)
 // while still bounding hung sockets.
 const barFetchTimeout = 25 * time.Second
+
+type barModKey struct {
+	id  string
+	h1  uint64
+	h2  uint64
+	len int
+}
+
+const (
+	barModCacheCap         = 8
+	barModMaxCacheableSize = 256 << 10
+)
+
+var (
+	barModSeed1 = maphash.MakeSeed()
+	barModSeed2 = maphash.MakeSeed()
+
+	barModMu    sync.RWMutex
+	barModCache = map[barModKey]*moejs.Module{}
+	barModOrder []barModKey
+)
+
+// ClearModuleCache drops cached compiled .bar ES modules under memory pressure.
+func ClearModuleCache() {
+	barModMu.Lock()
+	clear(barModCache)
+	barModOrder = barModOrder[:0]
+	barModMu.Unlock()
+}
+
+func compileBarModule(id, script string) (*moejs.Module, error) {
+	if len(script) > barModMaxCacheableSize {
+		return moejs.Compile(id+".js", script)
+	}
+	key := barModKey{
+		id:  id,
+		h1:  maphash.String(barModSeed1, script),
+		h2:  maphash.String(barModSeed2, script),
+		len: len(script),
+	}
+	barModMu.RLock()
+	if mod, ok := barModCache[key]; ok {
+		barModMu.RUnlock()
+		return mod, nil
+	}
+	barModMu.RUnlock()
+
+	mod, err := moejs.Compile(id+".js", script)
+	if err != nil {
+		return nil, err
+	}
+	barModMu.Lock()
+	barModCache[key] = mod
+	found := false
+	for i, k := range barModOrder {
+		if k == key {
+			copy(barModOrder[i:], barModOrder[i+1:])
+			barModOrder[len(barModOrder)-1] = key
+			found = true
+			break
+		}
+	}
+	if !found {
+		barModOrder = append(barModOrder, key)
+	}
+	for len(barModOrder) > barModCacheCap {
+		ev := barModOrder[0]
+		copy(barModOrder, barModOrder[1:])
+		barModOrder = barModOrder[:len(barModOrder)-1]
+		delete(barModCache, ev)
+	}
+	barModMu.Unlock()
+	return mod, nil
+}
 
 // CommandBridge connects .bar components to host-managed CLI/shell commands and history.
 type CommandBridge interface {
@@ -70,7 +145,6 @@ type Options struct {
 // event loop. Its public methods are safe to call from any goroutine.
 type Instance struct {
 	spec           Spec
-	mod            *moejs.Module
 	rt             *moejs.Runtime
 	loop           *eventloop.Loop
 	web            *webapi.API
@@ -179,10 +253,12 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 	if strings.TrimSpace(spec.Script) == "" {
 		return nil, errors.New("bar: empty script")
 	}
-	mod, err := moejs.Compile(spec.ID+".js", spec.Script)
+	mod, err := compileBarModule(spec.ID, spec.Script)
 	if err != nil {
 		return nil, fmt.Errorf("bar compile %s: %w", spec.ID, err)
 	}
+	storedSpec := spec
+	storedSpec.Script = ""
 	cookies := opts.Cookies
 	if cookies == nil {
 		var cookiePath string
@@ -221,8 +297,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	instCtx, cancel := context.WithCancel(context.Background())
 	inst := &Instance{
-		spec:           spec,
-		mod:            mod,
+		spec:           storedSpec,
 		rt:             rt,
 		cookies:        cookies,
 		storage:        storage,
@@ -2468,7 +2543,10 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 	}
 	inst.rendering = true
 	inst.renderQueued.Store(false)
-	defer func() { inst.rendering = false }()
+	defer func() {
+		inst.rendering = false
+		r.ReleaseCallData()
+	}()
 
 	inst.mu.RLock()
 	defVal := inst.defObj
@@ -2711,7 +2789,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 		}
 	}
 
-	mod, err := moejs.Compile(sp.ID+".js", sp.Script)
+	mod, err := compileBarModule(sp.ID, sp.Script)
 	if err != nil {
 		return sp, Snapshot{}, warnings, fmt.Errorf("bar script compile error: %w", err)
 	}

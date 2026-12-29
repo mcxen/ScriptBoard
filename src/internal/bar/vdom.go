@@ -144,6 +144,25 @@ func (snap Snapshot) Retired() bool {
 	}
 }
 
+// ForHibernation returns a lightweight copy of snap retaining only the tray,
+// card, and panel trees needed to render an idle or hibernated component while
+// dropping large detail trees and debug logs.
+func (snap Snapshot) ForHibernation() Snapshot {
+	snap.Detail = nil
+	snap.DetailChrome = nil
+	snap.Logs = nil
+	snap.Refreshing = false
+	snap.done = nil
+	return snap
+}
+
+// RemapAction maps an action ID captured from snap onto the corresponding
+// action ID in current so clicks on a hibernated snapshot replay cleanly after
+// the component runtime wakes.
+func (snap Snapshot) RemapAction(current Snapshot, actionID string) string {
+	return snap.currentAction(current, actionID)
+}
+
 // TraySpec describes the menu bar / tray icon, title, tooltip and menu.
 type TraySpec struct {
 	Title        string         `json:"title,omitempty"`
