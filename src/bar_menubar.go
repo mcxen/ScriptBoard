@@ -311,9 +311,9 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 			},
 		},
 		&mygo.MenuItem{
-			Label: tr("打开菜单管理"),
+			Label: tr("配置菜单栏"),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.goTo("/bar/" + id)
+				a.goTo(componentEditorURL(id, "menubar"))
 				a.showWindow()
 			},
 		},

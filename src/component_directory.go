@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"scriptboard/src/internal/caps"
-	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
 
@@ -62,7 +61,7 @@ func (a *app) componentDirectoryTabs() {
 				} else {
 					a.router.Replace("/edit")
 				}
-			}, tr("卡片"), tr("放置矩阵"))
+			}, tr("卡片"), tr("投放矩阵"))
 		})
 	})
 }
@@ -86,18 +85,11 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		return tr("无法读取组件声明")
 	}
 	resolved := a.specOf(sc)
+	// Match the actual preview/runtime gate, including legacy menu-only
+	// declarations and community platform restrictions. A panel preview
+	// needs no system tray, but cannot run an unsupported component.
 	if !resolved.SupportsOS(caps.OS()) {
-		// “Menu only” limits placement, not an application-side preview.
-		// Do not relax a declared OS restriction or a genuine desktop need.
-		if surface != "panel" || !isMobile() || !resolved.MenuOnly {
-			return tr("此设备不支持")
-		}
-		meta.MenuOnly = false
-		preview := sc
-		preview.CommunityMenuOnly = false
-		if !spec.Resolve(meta).ForScript(preview).SupportsOS(caps.OS()) {
-			return tr("此设备不支持")
-		}
+		return tr("此设备不支持")
 	}
 	hasCard, hasPanel := true, !sc.IsTable() && meta.Menubar
 	if sc.IsBar() {

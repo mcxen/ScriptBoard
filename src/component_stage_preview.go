@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -90,7 +91,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 		}
 		return
 	}
-	frame := ui.Column().Key("stage-frame:"+outlet).Style(s.Width(s.Fill), s.Height(h), s.MinWidth(0), s.Overflow(s.Clip), s.Radius(radControl+3), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline))
+	frame := ui.Column().Key("stage-frame:"+outlet).Label(tr("组件预览窗口")).Style(s.Width(s.Fill), s.Height(h), s.MinWidth(0), s.Overflow(s.Clip), s.Radius(radControl+3), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline))
 	size := frame.Size()
 	frame.Children(func() {
 		type paintKey struct {
@@ -262,7 +263,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 				ph := min(h-18, float32(dh))
 				bg, bd := a.desktopWidgetSurfaceColors(p, cfg.Material)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
+					ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.Opacity(float32(cfg.Opacity)), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
 						scroll(outlet, func() { renderContent("desktop", pw, ph) })
 					})
 				})
@@ -270,11 +271,30 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 				scroll(outlet, func() { renderContent("detail", k.width, h) })
 			case "home", "panel":
 				scroll(outlet, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center)).Children(func() { renderContent(outlet, min(w, 440), h-16) })
+					ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center)).Children(func() {
+						if outlet != "home" {
+							renderContent(outlet, min(w, 440), h-16)
+							return
+						}
+						// Match Home's active card span and breakpoints at the
+						// viewport's width, not a hard-coded preview width.
+						cw := stageHomeCardWidth(w, k.box.Span, compact, a.gridGap())
+						ui.Column().Key("stage-home-card:"+sc.ID).Label(tr("首页卡片预览")).Style(s.Width(cw), s.MaxWidth(s.Fill)).Children(func() { renderContent("home", cw, h-16) })
+					})
 				})
 			}
 		})
 	})
+}
+
+// A single card on Home keeps its own span (the last row is not stretched).
+// Use the host's breakpoint/span rules and its hundredth-DIP unit rounding.
+func stageHomeCardWidth(width float32, span int, compact bool, gap float32) float32 {
+	cols := colsFor(width, compact)
+	n := toCols(span, cols)
+	raw := (width - gap*float32(cols-1)) / float32(cols)
+	unit := float32(math.Floor(float64(raw)*100)) / 100
+	return min(width, max(1, unit*float32(n)+gap*float32(n-1)))
 }
 
 func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet string, w, h float32, draft bool) {

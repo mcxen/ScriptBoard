@@ -262,7 +262,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 							})
 						})
 					} else {
-						empty("layout-grid", tr("还没有组件"), tr("在「组件管理」里新建脚本，或到「社区」下载别人写好的。"))
+						empty("layout-grid", tr("还没有组件"), tr("在「组件」里新建脚本，或到「社区」下载别人写好的。"))
 					}
 				})
 			})
@@ -1136,7 +1136,7 @@ func (a *app) removeFromHome(sc store.Script) {
 	if a.componentConfig(sc).Home.Visible {
 		return
 	}
-	a.pushToast(tr("已从首页移除，在「组件管理」里可以再显示"), "", "success", "", nil)
+	a.pushToast(tr("已从首页移除，在「组件」里可以再显示"), "", "success", "", nil)
 }
 
 func (a *app) pausedBarView(sc store.Script) {
@@ -1258,9 +1258,9 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		closeMenu()
 		a.openHomePreview(sc.ID)
 	})
-	paperMenuRow("", lucideExternalLink(), tr("打开菜单管理"), false, false).OnClick(func() {
+	paperMenuRow("", lucideExternalLink(), tr("配置面板"), false, false).OnClick(func() {
 		closeMenu()
-		a.router.Push("/bar/" + sc.ID)
+		a.router.Push(componentEditorURL(sc.ID, "panel"))
 	})
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()

@@ -77,37 +77,6 @@ func (a *app) setBarStageMode(id string, mode int) {
 	a.bump()
 }
 
-// dataOnlyScripts returns all supported pure-data components (scripts that
-// export data() without visual UI or with mode: "data-only").
-func (a *app) dataOnlyScripts() []store.Script {
-	var out []store.Script
-	for _, sc := range a.store.Scripts() {
-		if sc.IsTable() || sc.IsBar() || !a.supported(sc) {
-			continue
-		}
-		if _, _, dataOnly := a.scriptDataCap(sc); dataOnly {
-			out = append(out, sc)
-		}
-	}
-	return out
-}
-
-// workbenchScripts returns every component managed in the /bar 3-column
-// studio workbench: .bar components, menubar scripts, and pure-data components.
-func (a *app) workbenchScripts() []store.Script {
-	base := a.menuManageScripts()
-	seen := make(map[string]bool, len(base))
-	for _, sc := range base {
-		seen[sc.ID] = true
-	}
-	for _, sc := range a.dataOnlyScripts() {
-		if !seen[sc.ID] {
-			base = append(base, sc)
-		}
-	}
-	return base
-}
-
 func orderedDataOps(decl *fabric.DataDecl) []string {
 	if decl == nil || len(decl.Operations) == 0 {
 		return nil
@@ -1104,6 +1073,24 @@ func (a *app) fabricDataInspector(p palette, sc store.Script, decl *fabric.DataD
 		})
 	}
 
+	a.fabricRecentTraces(p, compID)
+
+	// 5. Source summary.
+	ver := firstNonEmpty(decl.Version, "1.0.0")
+	kindTag := tr("纯数据")
+	if sc.IsBar() {
+		kindTag = ".bar"
+	} else if _, hasUI, _ := a.scriptDataCap(sc); hasUI {
+		kindTag = tr("双能力")
+	}
+	a.componentSourceSummary(p, sc, ver, kindTag, decl.Description, func() {
+		a.invokeFabricOpAsync(sc, compID, opName, true)
+	})
+}
+
+// fabricRecentTraces is the existing read-only recent-operation summary,
+// shared by the legacy inspector and the unified component workspace.
+func (a *app) fabricRecentTraces(p palette, compID string) {
 	// 4. Recent Traces (last 5 for this component).
 	svc := a.ensureFabricService()
 	var matched []fabric.TraceRecord
@@ -1146,17 +1133,6 @@ func (a *app) fabricDataInspector(p palette, sc store.Script, decl *fabric.DataD
 		})
 	})
 
-	// 5. Source summary.
-	ver := firstNonEmpty(decl.Version, "1.0.0")
-	kindTag := tr("纯数据")
-	if sc.IsBar() {
-		kindTag = ".bar"
-	} else if _, hasUI, _ := a.scriptDataCap(sc); hasUI {
-		kindTag = tr("双能力")
-	}
-	a.componentSourceSummary(p, sc, ver, kindTag, decl.Description, func() {
-		a.invokeFabricOpAsync(sc, compID, opName, true)
-	})
 }
 
 // fabricQuickBridgeSummary renders a quiet 1-card Data Fabric entry in the

@@ -50,17 +50,6 @@ func (a *app) selectBarComponent(id string) {
 	a.bump()
 }
 
-// Legacy route callers land on the same editor or directory; there is no
-// second form with its own draft, placement switches or preview runtime.
-func (a *app) barView(compact bool) {
-	if id := strings.TrimPrefix(a.router.Path(), "/bar/"); id != "" && id != "/bar" {
-		a.openEditor(id)
-		a.componentDetailPage(compact)
-		return
-	}
-	a.componentListPage(compact)
-}
-
 func (a *app) barImportBox(p palette) {
 	if !a.barImportOpen {
 		return
@@ -270,103 +259,9 @@ func (a *app) barPlacementToggleRow(p palette, svg *ui.SVG, lbl string, divider 
 	})
 }
 
-func (a *app) barInputsSection(p palette, id string, sp bar.Spec) {
-	saved := a.barInputs(id, sp)
-	if a.barInputDrafts == nil {
-		a.barInputDrafts = map[string]map[string]string{}
-	}
-	if a.barInputDrafts[id] == nil {
-		a.barInputDrafts[id] = map[string]string{}
-	}
-	drafts := a.barInputDrafts[id]
-
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		ui.Text(tr("输入参数")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
-		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(12)).Children(func() {
-			for _, in := range sp.Inputs {
-				in := in
-				curVal := saved[in.Name]
-				ui.Column().Key("bar-in:"+id+":"+in.Name).Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Text(trMeta(in.Label)).Style(s.FontSize(fsSmall), s.FontWeight(500), s.Shrink(1), s.MinWidth(0))
-						if in.Required {
-							ui.Text(tr("必填")).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.NoShrink(true))
-						}
-					})
-
-					switch in.Type {
-					case "select":
-						if len(in.Options) > 0 {
-							labels := make([]string, len(in.Options))
-							for i, opt := range in.Options {
-								labels[i] = trMeta(opt.Label)
-							}
-							a.boundSelect("bar-in-sel:"+id+":"+in.Name, labels, func() int {
-								a.trackBarComponentUI(id)
-								a.trackUI()
-								liveVal := a.barInputs(id, sp)[in.Name]
-								for i, opt := range in.Options {
-									if opt.Value == liveVal {
-										return i
-									}
-								}
-								return 0
-							}, func(selIdx int) {
-								a.setBarInput(id, in.Name, in.Options[selIdx].Value)
-								a.bump()
-							})
-						}
-					case "boolean":
-						a.boundSwitch("bar-in-sw:"+id+":"+in.Name, func() bool {
-							a.trackBarComponentUI(id)
-							a.trackUI()
-							liveVal := a.barInputs(id, sp)[in.Name]
-							return strings.EqualFold(liveVal, "true") || liveVal == "1"
-						}, func(on bool) {
-							v := "false"
-							if on {
-								v = "true"
-							}
-							a.setBarInput(id, in.Name, v)
-							a.bump()
-						})
-					default:
-						scopeKey := "bar:" + id + ":" + in.Name
-						st := a.ensureInputDraft(scopeKey, curVal)
-						a.syncInputDraft(scopeKey, curVal)
-						drafts[in.Name] = st.draft.Peek()
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-							onCh := func() {
-								drafts[in.Name] = st.draft.Peek()
-							}
-							onSub := func() {
-								val := st.draft.Peek()
-								drafts[in.Name] = val
-								st.committed.Set(val)
-								a.setBarInput(id, in.Name, val)
-								a.bump()
-							}
-							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								boundTextInput(st.draft, in.Default, in.Type == "password", onCh).
-									OnSubmit(onSub).
-									Key("bar-in-field:" + id + ":" + in.Name).
-									Style(s.Width(s.Fill))
-							})
-							ui.Show(func() bool {
-								return st.draft.Get() != st.committed.Get()
-							}, func() {
-								primaryBtn(tr("应用")).OnClick(onSub)
-							})
-						})
-					}
-
-					if in.Help != "" {
-						ui.Text(trMeta(in.Help)).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
-					}
-				})
-			}
-		})
-	})
+func (a *app) barInputsSection(_ palette, id string, sp bar.Spec) {
+	sc := a.configScript(id)
+	a.componentParameterForm(sc, barParamFields(sp), func() map[string]string { return bar.MergeInputs(sp, a.componentConfig(sc).Params) })
 }
 
 func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {

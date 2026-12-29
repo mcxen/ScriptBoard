@@ -134,7 +134,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
 
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	click(t, tt, "体重记录")
 	requireText(t, tt, "可视化")
 	requireText(t, tt, "源码")

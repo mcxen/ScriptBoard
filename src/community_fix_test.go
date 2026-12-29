@@ -501,7 +501,7 @@ export function render() { return { title: "USD/CNY", big: "7.24", sub: "离岸�
 	writeShot("market-fix-catalog-updatable.png", tt)
 
 	// Screenshot 2: /edit component manager showing bridged "可更新" & "社区" badges.
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	settle(tt)
 	settle(tt)
 	writeShot("market-fix-edit-bridge.png", tt)

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -147,7 +146,7 @@ func (a *app) refreshActive(id string) bool {
 	return a.refreshStateOf(id).phase != refreshIdle
 }
 
-// While the mobile Menu Management page is active, no desktop flyout
+// While the mobile component directory or stage is active, no desktop flyout
 // is available and the .bar preview, status, and controls subscribe to the
 // component revision. A global wake here remounted unrelated previews on
 // every manual refresh phase. Keep the established notification path for
@@ -155,7 +154,7 @@ func (a *app) refreshActive(id string) bool {
 func (a *app) redrawRefreshUI(id string) {
 	if isMobile() && a.router != nil && a.store != nil {
 		path := a.router.Path()
-		if path == "/bar" || strings.HasPrefix(path, "/bar/") {
+		if inComponentDirectoryOrStage(path) {
 			if sc, ok := a.store.Script(id); ok && sc.IsBar() {
 				a.bumpBarFor(id)
 				return

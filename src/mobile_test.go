@@ -18,21 +18,21 @@ func TestMobileTabBarHidesForKeyboard(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "组件管理")
-	requireText(t, tt, "菜单管理")
+	requireText(t, tt, "组件")
+	absent(t, tt, "菜单管理")
 
 	// Opening the on-screen keyboard raises the bottom safe-area inset above 120 DIPs.
 	tt.SetInsets(0, 0, 260, 0)
 	settle(tt)
-	if tt.HasText("组件管理") || tt.HasText("菜单管理") {
+	if tt.HasExactText("组件") || tt.HasExactText("社区") {
 		t.Errorf("bottom tabBar still visible while software keyboard inset is active: %v", tt.Texts())
 	}
 
 	// Dismissing the keyboard back to the home-indicator inset restores the tab bar.
 	tt.SetInsets(0, 0, 34, 0)
 	settle(tt)
-	requireText(t, tt, "组件管理")
-	requireText(t, tt, "菜单管理")
+	requireText(t, tt, "组件")
+	absent(t, tt, "菜单管理")
 }
 
 func TestMobileCardLongPressActionSheet(t *testing.T) {
@@ -202,7 +202,7 @@ func TestMobilePlatformAndSystemBarsAndState(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	a.router.Push("/bar")
 	settle(tt)
-	requireText(t, tt, "移动端在应用内「菜单管理」与首页卡片中显示")
+	requireText(t, tt, "手机上可设置总开关和首页；菜单栏、桌面悬浮窗和停靠区仅限电脑。")
 
 	// SystemBars style mapping across modes & skins.
 	cases := []struct {

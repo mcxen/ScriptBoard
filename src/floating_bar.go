@@ -367,9 +367,9 @@ func (a *app) floatingBarView() {
 			m.Item(tr("打开主窗口")).OnClick(func() {
 				a.showMain()
 			})
-			m.Item(tr("菜单管理")).OnClick(func() {
+			m.Item(tr("投放矩阵")).OnClick(func() {
 				a.showMain()
-				a.router.Push("/bar")
+				a.router.Push(componentMatrixURL)
 			})
 			m.Separator()
 			m.Item(tr("重置位置")).OnClick(func() {
@@ -400,7 +400,7 @@ func (a *app) floatingBarView() {
 						ui.Text(tr("点击配置菜单组件")).Style(floatingTitleStyle(), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 					}).OnClick(func() {
 					a.showMain()
-					a.router.Push("/bar")
+					a.router.Push(componentMatrixURL)
 				})
 			} else {
 				ui.ScrollView().Key("fb-items").TrackScroll(a.scrollState("floating-bar:items")).Scrollbars(false).

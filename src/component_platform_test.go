@@ -232,8 +232,8 @@ func TestMenubarImportAndDuplicateDoNotForceHomeOnDesktop(t *testing.T) {
 	if jsSc.Home || onHome(host, jsSc.ID) || !host.componentInMenuBar(jsSc) {
 		t.Fatalf("menuOnly JS import: home=%v onHome=%v inMenuBar=%v", jsSc.Home, onHome(host, jsSc.ID), host.componentInMenuBar(jsSc))
 	}
-	if host.router.Path() != "/bar/"+jsSc.ID {
-		t.Fatalf("menuOnly JS route = %q, want /bar/%s", host.router.Path(), jsSc.ID)
+	if host.router.Location() != componentEditorURL(jsSc.ID, "panel") {
+		t.Fatalf("menuOnly JS did not open its panel in Components: %q", host.router.Location())
 	}
 
 	// On mobile (no system menu bar), importing a card-capable .bar still lands on Home.

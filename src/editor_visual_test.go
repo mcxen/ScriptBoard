@@ -50,6 +50,7 @@ func TestVisualEditorTableAndInPlaceSwap(t *testing.T) {
 	tt := ui.NewTester(a.view, 1400, 900)
 	a.router.Push("/edit/" + a.draft.ID)
 	settle(tt)
+	click(t, tt, "可视化")
 	// Tab 0 (内容): data table config.
 	requireText(t, tt, "数据表格配置")
 	// Tab 1 (样式): table style + card display.

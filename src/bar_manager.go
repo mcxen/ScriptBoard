@@ -254,28 +254,11 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 }
 
 func (a *app) barInputs(id string, spec bar.Spec) map[string]string {
-	return bar.MergeInputs(spec, a.set.ParamsFor(id))
+	return bar.MergeInputs(spec, a.runtimeParams(id))
 }
 
 func (a *app) setBarInput(id, key, val string) {
-	next := a.set
-	next.SetParam(a.configScript(id), key, val)
-	if !a.commitSurfaceSettings(next) {
-		return
-	}
-	if a.barInputDrafts != nil && a.barInputDrafts[id] != nil {
-		a.barInputDrafts[id][key] = val
-	}
-	a.syncInputDraft("bar:"+id+":"+key, val)
-	if sc, ok := a.store.Script(id); ok {
-		delete(a.barCachedSnaps, id)
-		if sp, err := a.barSpecOf(sc); err == nil {
-			if inst, ok := a.barInsts[id]; ok {
-				inst.UpdateInputs(a.barInputs(id, sp), curLang())
-			}
-		}
-	}
-	a.bumpBarFor(id)
+	a.writeComponentParam(a.configScript(id), key, val, false)
 }
 
 func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error) {
@@ -747,7 +730,7 @@ func (a *app) barPinnedInWarmPool(id string) bool {
 	}
 	if a.router != nil {
 		path := a.router.Path()
-		if path == "/full/"+id || path == "/bar/"+id || path == "/edit/"+id || (path == "/bar" && a.barSelectedID == id) {
+		if path == "/full/"+id || path == "/bar/"+id || path == "/edit/"+id {
 			return true
 		}
 	}
@@ -952,13 +935,7 @@ func (a *app) openBarFileDialog() {
 			a.barImportErr = ""
 			a.barImportOpen = false
 			a.barImportText = ""
-			if strings.HasPrefix(a.router.Path(), "/edit") || !a.supported(sc) {
-				a.openEditor(sc.ID)
-				a.editorRouteID = sc.ID
-				a.router.Push("/edit/" + sc.ID)
-			} else {
-				a.router.Push("/bar/" + sc.ID)
-			}
+			a.router.Push(componentEditorURL(sc.ID, ""))
 			a.syncBarMenuBar()
 		})
 	}()
@@ -1010,7 +987,7 @@ func (a *app) componentActive(sc store.Script) bool {
 	}
 	path := a.router.Path()
 	if path == "/full/"+sc.ID || path == "/bar/"+sc.ID || path == "/edit/"+sc.ID ||
-		path == "/bar" && a.barSelectedID == sc.ID || a.homePreviewID == sc.ID {
+		a.homePreviewID == sc.ID {
 		return true
 	}
 	if path != "/" || !a.supportsCard(sc) {

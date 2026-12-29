@@ -135,7 +135,7 @@ func TestHomeCenteredPreviewModalAndDualNavigation(t *testing.T) {
 	if a.homePreviewID != "sb-ping" {
 		t.Fatalf("homePreviewID = %q, want sb-ping", a.homePreviewID)
 	}
-	requireText(t, tt, "菜单管理")
+	requireText(t, tt, "配置面板")
 	tt.Key(0, ui.KeyEscape)
 	settle(tt)
 	if a.homePreviewID != "" {

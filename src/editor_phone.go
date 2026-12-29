@@ -21,28 +21,35 @@ import (
 func (a *app) phoneList() {
 	p := pal()
 	a.pageTracked("edit:list", true, func() {
+		header(tr("组件"), tr("脚本与数据表"), nil)
+		a.componentDirectoryTabs()
+		// Keep the input mounted on search/filter and background updates.
+		textInput(&a.editorSearch, tr("搜索组件…"), a.bump).Style(s.Width(s.Fill))
 		ui.Dynamic(func() {
 			a.trackUI()
-			header(tr("组件管理"), tr("脚本与数据表"), nil)
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				primaryBtn(tr("+ 脚本")).OnClick(func() {
-					a.newScript()
-					a.router.Push("/edit/" + a.editorID)
-					a.bump()
-				})
-				btn(tr("+ 数据表")).OnClick(func() {
-					a.newTable()
-					a.router.Push("/edit/" + a.editorID)
-					a.bump()
-				})
-				btn(tr("导入脚本")).OnClick(func() {
-					a.panel, a.transferText, a.transferErr = "import", "", ""
-					a.bump()
-				})
+				for _, cmd := range directoryActions {
+					var b ui.Element
+					if cmd.key == "new-data" {
+						b = actionIcon(icon(cmd.icon), tr(cmd.label), false)
+					} else if cmd.key == "new-script" {
+						b = primaryBtn(tr(cmd.label))
+					} else {
+						b = btn(tr(cmd.label))
+					}
+					b.Key("edit-phone-" + cmd.key).OnClick(func() { a.runDirectoryAction(cmd.key) })
+				}
 			})
 			a.transferPanel()
+			a.barImportBox(p)
+			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
 
-			for _, g := range a.categorizeScripts(a.store.Scripts()) {
+			filtered := a.filteredComponents()
+			if a.router.Query("view") == "matrix" {
+				a.placementMatrix(filtered, true)
+				return
+			}
+			for _, g := range a.categorizeScripts(filtered) {
 				label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
 				card().Style(s.Padding(4, 0)).Children(func() {
 					for i, sc := range g.scripts {
@@ -61,16 +68,16 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 	if line {
 		rowAttrs = append(rowAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
-	row := ui.Row().Style(rowAttrs...)
+	row := ui.ButtonBase().Key("ecard:" + sc.ID).Style(rowAttrs...).Label(a.scriptDisplayName(sc))
 	row.Children(func() {
 		ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent), s.NoShrink(true))
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 			ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(tr(sc.Name)).Style(s.FontSize(fsBody), s.NoWrap(true))
-				if sc.Home && a.supportsCard(sc) {
+				ui.Text(a.scriptDisplayName(sc)).Style(s.FontSize(fsBody), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+				if a.componentSurfaceOn(sc, "home") && a.componentSurfaceReason(sc, "home") == "" {
 					chip(tr("首页"), p.down, p.down.Alpha(0.11))
 				}
-				if (sc.IsBar() || meta.Menubar) && !isMobile() && a.supported(sc) {
+				if a.componentSurfaceOn(sc, "menubar") && a.componentSurfaceReason(sc, "menubar") == "" {
 					chip(tr("菜单栏"), p.accent, p.accentSoft)
 				}
 			})
@@ -83,10 +90,7 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 		ui.Icon(icon("chevron-right")).Style(s.FontSize(16), s.TextColor(p.faint))
 	})
 	row.OnClick(func() {
-		a.openEditor(sc.ID)
-		a.editorRouteID = sc.ID
-		a.router.Push("/edit/" + sc.ID)
-		a.bump()
+		a.router.Push(componentEditorURL(sc.ID, ""))
 	})
 }
 

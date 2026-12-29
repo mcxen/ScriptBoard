@@ -50,6 +50,20 @@ func TestUnifiedStageLiveOutputsAndVisibility(t *testing.T) {
 		t.Fatal("live instance missing")
 	}
 	first.WaitIdle(time.Second)
+	view, ok := tt.AccessNamed(tr("组件预览窗口"))
+	ins, ok2 := tt.AccessNamed(tr("显示位置设置"))
+	if !ok || !ok2 || view.Bounds.W < 600 || ins.Bounds.Y < view.Bounds.Y+view.Bounds.H-1 {
+		t.Fatalf("wide inspector must sit below a full-width viewport: preview=%v inspector=%v", view.Bounds, ins.Bounds)
+	}
+	target := fmt.Sprintf(tr("预览：%s"), tr("详情"))
+	if err := tt.Focus(target); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.router.Query("surface") != "detail" || !tt.Focused(target) {
+		t.Fatal("keyboard activation lost the selected surface/focus")
+	}
 	before := a.componentConfig(sc)
 	for _, route := range []struct{ surface, want string }{
 		{"panel", "Panel sample 0"}, {"menubar", "Tray sample"}, {"desktop", "Panel sample 0"}, {"dock", "Panel sample 0"}, {"detail", "Detail sample 0"}, {"home", "Home sample 0"},
@@ -185,6 +199,38 @@ func TestUnifiedStageCompactTableAndSkinLanguageParity(t *testing.T) {
 			}
 			click(t, tt, tr("配置"))
 			savePNG(t, tt, "stage-table-"+scn.lang)
+		})
+	}
+}
+
+func TestUnifiedStageHomeCardFollowsHostGrid(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH); setSkin(skinDefault); setThemeMode(themeSystem) })
+	for _, width := range []int{390, 1280} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a := newTestApp(t)
+			setLang(langEN)
+			setSkin(skinMac9) // Native segments expose both sizes for real pointer clicks.
+			sc := stageFixture(t, a)
+			tt := ui.NewTester(a.view, float32(width), 1040)
+			a.router.Push(componentEditorURL(sc.ID, "home"))
+			settle(tt)
+			box := func() float32 {
+				t.Helper()
+				card, ok := tt.AccessNamed(tr("首页卡片预览"))
+				frame, ok2 := tt.AccessNamed(tr("组件预览窗口"))
+				if !ok || !ok2 || card.Bounds.W < 10 || card.Bounds.W > frame.Bounds.W {
+					t.Fatalf("outside Home viewport: card=%v, viewport=%v", card.Bounds, frame.Bounds)
+				}
+				return card.Bounds.W
+			}
+			click(t, tt, tr("小"))
+			small := box()
+			click(t, tt, tr("宽"))
+			wide := box()
+			if wide <= small*1.8 || a.boxOf(sc.ID).Span != gridCols {
+				t.Fatalf("choosing Wide did not resize the real preview (Small %.1f, Wide %.1f, box %+v)", small, wide, a.boxOf(sc.ID))
+			}
+			requireText(t, tt, "Home sample 0")
 		})
 	}
 }

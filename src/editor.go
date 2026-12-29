@@ -398,12 +398,17 @@ func (a *app) componentListPage(compact bool) {
 		}
 		p := pal()
 		a.pageFullTracked("edit:list", false, func() {
+			a.componentDirectoryTabs()
 			// On desktop, the fused traffic-light top control bar owns the page title,
 			// component count, + Script / + Table / + .bar / Import actions, and (on
 			// wide windows) kind filter tabs.
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
-				ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.NoWrap(true))
+				ui.DynamicOn(func() bool { return a.router.Query("view") != "matrix" }, func(cards bool) {
+					if cards {
+						ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
+					}
+				})
 				ui.Spacer()
 				ui.Dynamic(func() {
 					a.trackUI()
@@ -426,11 +431,16 @@ func (a *app) componentListPage(compact bool) {
 					}
 				}
 				filtered := a.filteredComponents()
+				a.transferPanel()
+				a.barImportBox(p)
+				if a.router.Query("view") == "matrix" {
+					left, right, _ := a.dockInsets()
+					a.placementMatrix(filtered, a.width-a.sidebarW()-left-right-padPage*2 < 690)
+					return
+				}
 				groups := a.categorizeScripts(filtered)
 				marketByID := a.communityWidgetMap()
 				installedByComm := a.installedCommunityMap()
-
-				a.transferPanel()
 
 				if len(groups) == 0 {
 					card().Children(func() {
@@ -535,10 +545,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 		b = macBevel(b, false)
 	}
 	b.OnClick(func() {
-		a.openEditor(sc.ID)
-		a.editorRouteID = sc.ID
-		a.router.Push("/edit/" + sc.ID)
-		a.bump()
+		a.router.Push(componentEditorURL(sc.ID, ""))
 	})
 	el := b.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
@@ -555,26 +562,22 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 				decl, hasUI, isDataOnly := a.scriptDataCap(sc)
+				if !a.componentSurfaceOn(sc, "master") {
+					chip(tr("已停用"), p.muted, p.chip)
+				}
 				if isDataOnly {
 					chip(tr("纯数据"), p.accent, p.accentSoft)
 				} else {
-					if sc.Home && a.supportsCard(sc) {
-						chip(tr("首页"), p.down, p.down.Alpha(0.11))
+					for _, outlet := range placementColumns[1:] {
+						if a.componentSurfaceOn(sc, outlet.surface) && a.componentSurfaceReason(sc, outlet.surface) == "" {
+							chip(tr(outlet.label), p.down, p.down.Alpha(0.11))
+						}
 					}
 					if sc.IsBar() {
 						chip(".bar", p.accent, p.accentSoft)
 						if hasDetail, _, _ := a.barDetailInfo(sc); hasDetail {
 							chip(tr("详情页"), p.down, p.down.Alpha(0.11))
 						}
-						if a.componentInMenuBar(sc) {
-							chip(tr("菜单栏"), p.accent, p.accentSoft)
-						}
-					} else if meta.Menubar && !isMobile() && a.supported(sc) {
-						fg, bg := p.muted, p.chip
-						if a.menuBarOn(sc.ID) {
-							fg, bg = p.accent, p.accentSoft
-						}
-						chip(tr("菜单栏"), fg, bg)
 					} else if sc.IsTable() {
 						chip(tr("数据表"), p.muted, p.chip)
 					}
@@ -600,10 +603,10 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			})
 		})
 	})
-	a.editorCardContextMenu(sc, meta, el, marketByID, installedByComm)
+	a.editorCardContextMenu(sc, el, marketByID, installedByComm)
 }
 
-func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Element, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
+func (a *app) editorCardContextMenu(sc store.Script, el ui.Element, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
 	c := ui.Current()
 	p := pal()
 	open := a.cardMenuOpen("edit:" + sc.ID)
@@ -637,38 +640,29 @@ func (a *app) editorCardContextMenu(sc store.Script, meta engine.Meta, el ui.Ele
 			}
 			if !sc.IsTable() {
 				item(tr("编辑源码"), false, func() {
-					a.openEditor(sc.ID)
-					if sc.IsBar() {
-						a.barDetailTab = 1
-					} else {
-						a.editMode = 1
-					}
-					a.editorRouteID = sc.ID
-					a.router.Push("/edit/" + sc.ID)
+					a.router.Push(componentEditorURL(sc.ID, "source"))
 				})
 			}
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
-			if a.supportsCard(sc) {
-				item(tr("显示在总览"), sc.Home, func() {
-					a.toggleScriptHome(sc)
-				})
+			if a.componentSurfaceReason(sc, "home") == "" {
+				on := a.componentSurfaceOn(sc, "home")
+				item(tr("显示在总览"), on, func() { a.setComponentSurface(sc, "home", !on) })
 			}
-			if (sc.IsBar() || meta.Menubar) && a.supported(sc) && !isMobile() {
+			if a.componentSurfaceReason(sc, "menubar") == "" {
 				// Checked means "in the menu bar" — the same state the menu
 				// manager and the card show. It used to count the sidebars too,
 				// so unchecking it also switched off places it never showed.
-				inBar := a.componentInMenuBar(sc)
+				inBar := a.componentSurfaceOn(sc, "menubar")
 				item(tr("在菜单栏显示"), inBar, func() {
 					a.setComponentInMenuBar(sc, !inBar)
 				})
-				item(tr("在菜单管理中配置"), false, func() {
-					a.router.Push("/bar/" + sc.ID)
+				item(tr("配置菜单栏"), false, func() {
+					a.router.Push(componentEditorURL(sc.ID, "menubar"))
 				})
 			}
 			if decl, _, _ := a.scriptDataCap(sc); decl != nil {
 				item(tr("在数据工厂中打开"), false, func() {
-					a.setBarStageMode(sc.ID, 1)
-					a.router.Push("/bar/" + sc.ID)
+					a.router.Push(componentEditorURL(sc.ID, "data"))
 				})
 			}
 			if sc.CommunityID != "" {

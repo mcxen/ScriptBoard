@@ -14,8 +14,8 @@ import (
 // around the graph writes a preference, starts a second saved runtime, or
 // copies the source into settings.
 type componentEditorStage struct {
-	id, lastSurface string
-	visual          bool
+	id, lastSurface, pendingFocus string
+	visual                        bool
 }
 
 type stageOutlet struct{ key, label, icon string }
@@ -73,7 +73,7 @@ func (a *app) showStageSurface(key string) {
 	if a.draft.ID == "" {
 		return
 	}
-	a.stage.id, a.stage.lastSurface = a.draft.ID, key
+	a.stage.id, a.stage.lastSurface, a.stage.pendingFocus = a.draft.ID, key, key
 	a.editMode, a.barDetailTab = 0, 0
 	a.replaceComponentSurface(a.draft.ID, key)
 	a.bump()
@@ -111,7 +111,7 @@ func (a *app) stageComponent() (store.Script, bool) {
 func (a *app) componentDetailPage(compact bool) {
 	type shell struct {
 		id, surface, skin, mode, lang, schema string
-		compact, split, source, saved         bool
+		compact, source, saved                bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() shell {
@@ -125,7 +125,7 @@ func (a *app) componentDetailPage(compact bool) {
 		sc, saved := a.stageComponent()
 		surface, source := a.stageLocation(sc)
 		key := shell{id: sc.ID, surface: surface, source: source, saved: saved, compact: compact,
-			split: !compact && a.width-a.sidebarW() >= 800, skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get()}
+			skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get()}
 		if !source {
 			key.schema = sc.Source
 		} // saved definition replaces only this component; not on source keystrokes
@@ -144,12 +144,18 @@ func (a *app) componentDetailPage(compact bool) {
 			a.stage = componentEditorStage{id: k.id, visual: !k.saved && !sc.IsTable() && !sc.IsBar() && a.visual.tplOpen}
 		}
 		a.stage.lastSurface = k.surface
+		if k.source && !k.saved {
+			a.editMode = 1
+		} // saving the first draft must not move the user out of its editor
 		if compact {
 			ui.Column().Style(s.Padding(8, 12), s.Gap(5), s.NoShrink(true)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.BackButton(a.router)
 					ui.Text(a.scriptDisplayName(sc)).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(fsBody), s.FontWeight(600))
 					if k.source {
+						if a.canDelete(sc) {
+							toolbarIconBtn("stage-delete:"+sc.ID, "trash-2", tr("删除"), true, false).OnClick(func() { a.askDelete(sc) })
+						}
 						primaryBtn(tr("保存")).Key("stage-save:" + k.id).OnClick(func() {
 							if sc.IsTable() {
 								a.saveTable()
@@ -223,6 +229,10 @@ func (a *app) componentDetailPage(compact bool) {
 						reason := a.stageSurfaceReason(sc, out.key)
 						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 							b := a.stageNode(out.key, out.icon, tr(out.label), k.surface == out.key, reason)
+							if a.stage.pendingFocus == out.key && k.surface == out.key {
+								b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+								a.stage.pendingFocus = ""
+							}
 							b.OnClick(func() { a.showStageSurface(out.key) })
 							if stageCanShow(out.key) {
 								a.stageVisibility(sc, out.key, fmt.Sprintf(tr("显示位置：%s"), tr(out.label)), k.saved && reason == "")
@@ -231,21 +241,10 @@ func (a *app) componentDetailPage(compact bool) {
 					}
 				})
 			})
-			stageBody := func() {
-				ui.Column().Key("stage-viewport:"+k.surface).Style(s.Grow(1), s.MinWidth(0), s.Gap(9)).Children(func() { a.stagePreview(sc, k.surface, compact) })
-				inspector := card().Key("stage-inspector:"+k.surface).Style(s.Padding(14), s.Gap(10))
-				if k.split {
-					inspector = inspector.Style(s.Width(256), s.NoShrink(true))
-				} else {
-					inspector = inspector.Style(s.Width(s.Fill))
-				}
-				inspector.Children(func() { a.stageInspector(sc, k.surface, k.saved) })
-			}
-			if k.split {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14), s.Align(s.Start)).Children(stageBody)
-			} else {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(stageBody)
-			}
+			// The preview owns the center of the page, at every width. Its
+			// inspector follows, never taking width away from a Split/Full view.
+			ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9)).Children(func() { a.stagePreview(sc, k.surface, compact) })
+			card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() { a.stageInspector(sc, k.surface, k.saved) })
 			params = card().Key("stage-parameters:"+k.id).Style(s.Padding(14), s.Gap(9))
 			params.Children(func() { a.stageParameters(sc, k.saved) })
 			access = card().Key("stage-access:"+k.id).Style(s.Padding(14), s.Gap(9))

@@ -4,6 +4,16 @@ package main
 // translations take precedence when the same term is also used by other views.
 func init() {
 	for key, t := range map[string][3]string{
+		"首页卡片预览":   {"Home card preview", "ホームカードのプレビュー", "Предпросмотр карточки на главной"},
+		"组件预览窗口":   {"Component preview viewport", "コンポーネントのプレビュー領域", "Область предпросмотра компонента"},
+		"显示位置设置":   {"Surface settings", "表示先の設定", "Параметры области"},
+		"窗口宽度":     {"Window width", "ウィンドウの幅", "Ширина окна"},
+		"窗口高度":     {"Window height", "ウィンドウの高さ", "Высота окна"},
+		"主显示器":     {"Primary display", "メインディスプレイ", "Основной экран"},
+		"不透明度":     {"Opacity", "不透明度", "Непрозрачность"},
+		"管理此组件的会话": {"Manage this component’s session", "このコンポーネントのセッションを管理", "Управление сеансом компонента"},
+		"数据工厂设置":   {"Data Fabric settings", "データファクトリの設定", "Настройки Data Fabric"},
+		"未启用":      {"Off", "無効", "Выключено"},
 		"切换组件启用状态": {"Toggle component enabled", "コンポーネントの有効状態を切り替える", "Переключить состояние компонента"},
 		"预览：%s":    {"Preview %s", "%sをプレビュー", "Предпросмотр: %s"},
 		"在应用内面板预览，也可在首页显示。": {"Preview in the app panel or show it on Home.", "アプリ内パネルでプレビューでき、ホームにも表示できます。", "Доступны предпросмотр в панели приложения и показ на главной."},

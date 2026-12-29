@@ -515,10 +515,7 @@ func (a *app) finishCommunityInstall(w community.Widget, detail community.Widget
 		}
 	}
 	a.setCommItemFeedback(w.ID, "ok", fbMsg)
-	targetRoute := "/edit/" + sc.ID
-	if sc.IsBar() {
-		targetRoute = "/bar/" + sc.ID
-	}
+	targetRoute := componentEditorURL(sc.ID, "")
 	toastDesc := ""
 	if !updated {
 		if sc.IsBar() || !sc.Home {
@@ -1357,11 +1354,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 					})
 				case commStatusUpToDate:
 					btn(tr("打开")).Key("comm-openlocal-" + w.ID).OnClick(func() {
-						if localSc.IsBar() {
-							a.router.Push("/bar/" + localSc.ID)
-						} else {
-							a.router.Push("/edit/" + localSc.ID)
-						}
+						a.router.Push(componentEditorURL(localSc.ID, ""))
 					})
 				default:
 					btn(tr("安装")).Key("comm-inst-" + w.ID).OnClick(func() {
@@ -1670,11 +1663,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					if installed && status != commStatusUpdating {
 						ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 							btn(tr("在组件中打开")).Style(style.Grow(1)).OnClick(func() {
-								if localSc.IsBar() {
-									a.router.Push("/bar/" + localSc.ID)
-								} else {
-									a.router.Push("/edit/" + localSc.ID)
-								}
+								a.router.Push(componentEditorURL(localSc.ID, ""))
 							})
 							toggleLbl := tr("停用")
 							if !a.isCommunityComponentEnabled(localSc) {

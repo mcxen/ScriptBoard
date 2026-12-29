@@ -50,6 +50,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	a.draft.Name = "内网设备桥接"
 	a.saveDraft()
 	pureID := a.draft.ID
+	pureScript, _ := a.store.Script(pureID)
 
 	// Pure-data component must never show on Home cards.
 	for _, sc := range a.homeScripts() {
@@ -69,18 +70,20 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	requireText(t, tt, "内网设备桥接")
 	requireText(t, tt, "纯数据")
 
-	// 3. Open pure-data component in /bar/{id}:
-	//    - Appears under "数据组件" in left rail
+	// 3. Open the pure-data component in the workbench Data preview:
 	//    - Renders Data Fabric stage directly (no visual placement clutter)
 	//    - Runs operation, caches items, filters locally, switches Table/JSON views
-	a.router.Push("/bar/" + pureID)
+	a.router.Push(componentEditorURL(pureID, "data"))
 	settle(tt)
-	requireText(t, tt, "数据组件")
-	requireText(t, tt, "纯数据")
+	requireText(t, tt, "实时预览：数据工厂")
+	requireText(t, tt, "1 个操作")
 	requireText(t, tt, "尚无缓存数据")
+	requireText(t, tt, "数据详情")
 	requireText(t, tt, "数据暴露")
 	requireText(t, tt, "近期追踪")
-	absent(t, tt, "显示位置", "桌面悬浮窗")
+	if a.stageSurfaceReason(pureScript, "desktop") == "" {
+		t.Fatal("pure data accepted a desktop outlet")
+	}
 
 	// Run & cache the pure-data operation.
 	click(t, tt, "运行并缓存")
@@ -125,9 +128,13 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	scPure, _ := a.store.Script(pureID)
 	scPure.Name = "LAN Device Bridge"
 	_ = a.store.SaveScript(scPure)
-	a.bump()
+	a.router.Push("/edit")
 	settle(tt)
-	requireText(t, tt, "Data components")
+	a.openEditor(pureID)
+	a.router.Push(componentEditorURL(pureID, "data"))
+	settle(tt)
+	requireText(t, tt, "Live preview: Data Fabric")
+	requireText(t, tt, "Data details")
 	requireText(t, tt, "Data exposure")
 	requireText(t, tt, "Recent traces")
 	onlyEnglish(t, tt, "fabric-pure-data-en")
@@ -181,14 +188,13 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 
 	// Open dual-capability open-slum.bar in /bar/open-slum:
 	// Default mode is Visual Preview, with [ 预览 | 数据 ] toggle in the top bar.
-	a.router.Push("/bar/" + scBar.ID)
+	a.router.Push(componentEditorURL(scBar.ID, "panel"))
 	settle(tt)
-	requireText(t, tt, "预览")
-	requireText(t, tt, "数据")
-	requireText(t, tt, "数据能力")
+	requireText(t, tt, "实时预览：应用内面板")
+	requireText(t, tt, "数据工厂")
 
-	// Flip to Data Fabric mode via top bar toggle.
-	click(t, tt, "数据")
+	// Flip to Data Fabric using the outlet in the graph.
+	click(t, tt, "预览：数据工厂")
 	settle(tt)
 	requireText(t, tt, "snapshot")
 	requireText(t, tt, "issues")
@@ -213,7 +219,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	absent(t, tt, "数据暴露", "近期追踪")
 	tt.Key(0, ui.KeyEscape)
 	settle(tt)
-	if a.router.Path() != "/bar/"+scBar.ID {
+	if a.router.Path() != "/edit/"+scBar.ID {
 		t.Fatalf("unexpected workbench return path %q", a.router.Path())
 	}
 	a.router.Push("/full/" + scBar.ID)
@@ -226,16 +232,18 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	savePNG(t, tt, "41-data-detail-bar")
 
 	// Verify /edit/{id} for pure-data component opens cleanly with Data Fabric preview.
-	a.router.Push("/edit/" + pureID)
+	a.router.Push(componentEditorURL(pureID, "data"))
 	settle(tt)
-	requireText(t, tt, "纯数据组件")
+	requireText(t, tt, "实时预览：数据工厂")
 	requireText(t, tt, "Edge Gateway")
-	absent(t, tt, "显示在总览")
+	if a.stageSurfaceReason(pureScript, "home") == "" {
+		t.Fatal("pure data accepted a Home outlet")
+	}
 	savePNG(t, tt, "40-fabric-edit-pure-data")
 
 	// Compact phone viewport QA (390x844).
 	tp := ui.NewTester(a.view, 390, 844)
-	a.router.Push("/bar/" + scBar.ID)
+	a.router.Push(componentEditorURL(scBar.ID, "panel"))
 	settle(tp)
 	savePNG(t, tp, "40-fabric-dual-phone")
 }

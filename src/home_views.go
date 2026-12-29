@@ -1045,6 +1045,7 @@ func (a *app) cleanupDeletedScript(id string) {
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
 		a.floatingBarFlyout.Close()
 	}
+	a.cancelComponentParam(id)
 	delete(a.barInputDrafts, id)
 	delete(a.pausedBarTitles, id)
 	for key := range a.inputDrafts {

@@ -21,8 +21,7 @@ type navItem struct {
 
 var navItems = []navItem{
 	{path: "/", icon: "layout-grid", label: "首页", also: []string{"/full/"}},
-	{path: "/edit", icon: "pencil-line", label: "组件管理", also: []string{"/edit/"}},
-	{path: "/bar", icon: "gauge", label: "菜单管理", also: []string{"/bar/"}},
+	{path: "/edit", icon: "puzzle", label: "组件", also: []string{"/bar"}},
 	{path: "/devices", icon: "kubai:monitor-smartphone", label: "设备"},
 	{path: "/community", icon: "users", label: "社区", also: []string{"/community/"}},
 	{path: "/settings", icon: "settings", label: "设置", also: []string{"/feeds", "/commands", "/credentials"}},
@@ -45,7 +44,8 @@ func (n navItem) active(path string) bool {
 		return true
 	}
 	for _, p := range n.also {
-		if strings.HasPrefix(path, p) {
+		base := strings.TrimSuffix(p, "/")
+		if path == base || strings.HasPrefix(path, base+"/") {
 			return true
 		}
 	}
@@ -152,25 +152,16 @@ func (a *app) view() {
 		root.OverlayShortcut(ui.Cmd, ui.KeyComma, func() {
 			a.goTo(settingsNavItem.path)
 		})
-		// Cmd+1 / Cmd+2 toggles between Visual Preview and Data Fabric mode in /bar.
+		// The shortcuts act on the component in the URL, not the last
+		// item selected in the retired menu workbench.
 		root.OverlayShortcut(ui.Cmd, ui.Key1, func() {
-			path := a.router.Path()
-			if path == "/bar" || strings.HasPrefix(path, "/bar/") {
-				if sc, ok := a.store.Script(a.barSelectedID); ok {
-					if decl, hasUI, _ := a.scriptDataCap(sc); decl != nil && hasUI {
-						a.setBarStageMode(sc.ID, 0)
-					}
-				}
+			if strings.HasPrefix(a.router.Path(), "/edit/") {
+				a.selectStageMode(false)
 			}
 		})
 		root.OverlayShortcut(ui.Cmd, ui.Key2, func() {
-			path := a.router.Path()
-			if path == "/bar" || strings.HasPrefix(path, "/bar/") {
-				if sc, ok := a.store.Script(a.barSelectedID); ok {
-					if decl, _, _ := a.scriptDataCap(sc); decl != nil {
-						a.setBarStageMode(sc.ID, 1)
-					}
-				}
+			if strings.HasPrefix(a.router.Path(), "/edit/") {
+				a.selectStageMode(true)
 			}
 		})
 	}
@@ -202,9 +193,6 @@ func (a *app) view() {
 						p := pal()
 						a.lastDark = p.dark
 						a.syncSystemBars(p.dark)
-						if !strings.HasPrefix(path, "/bar/") {
-							a.barRouteID = ""
-						}
 						if !strings.HasPrefix(path, "/full/") {
 							a.fullSwitcherOpen = false
 						}
@@ -250,21 +238,23 @@ func (a *app) view() {
 								r.Title(func() string { _ = langSig.Get(); return tr("首页") })
 								activeRoute(false, func() { a.homeView(c, compact) })
 							case r.Match("/bar/{id}"):
-								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
+								// Replace, don't push: Back must return to the page before
+								// the bookmark, not loop through the obsolete URL.
 								id := r.Param("id")
 								activeRoute(false, func() {
-									if id != a.barRouteID {
-										a.barRouteID = id
-										a.selectBarComponent(id)
+									surface := r.Query("surface")
+									if surface == "" {
+										surface = "panel"
+										if sc, ok := a.store.Script(id); ok {
+											if _, _, pure := a.scriptDataCap(sc); pure {
+												surface = "data"
+											}
+										}
 									}
-									a.barView(compact)
+									a.router.Replace(componentEditorURL(id, surface))
 								})
 							case r.Match("/bar"):
-								r.Title(func() string { _ = langSig.Get(); return tr("菜单管理") })
-								activeRoute(false, func() {
-									a.barRouteID = ""
-									a.barView(compact)
-								})
+								activeRoute(false, func() { a.router.Replace(componentMatrixURL) })
 							case r.Match("/devices"):
 								r.Title(func() string { _ = langSig.Get(); return tr("设备") })
 								activeRoute(false, func() { a.devicesPage(compact) })
@@ -272,20 +262,20 @@ func (a *app) view() {
 								id := r.Param("id")
 								r.Title(func() string {
 									a.trackUI()
-									if a.draft.Name != "" {
+									if a.draft.ID == id && a.draft.Name != "" {
 										return a.scriptDisplayName(a.draft)
 									}
 									return tr("组件设置")
 								})
 								activeRoute(false, func() {
-									if id != a.editorRouteID {
-										a.editorRouteID = id
-										a.openEditor(id)
+									if !a.prepareComponentEditor(id) {
+										subheader(a, tr("找不到组件"), "", func() { btn(tr("组件")).OnClick(func() { a.router.Replace("/edit") }) })
+										return
 									}
 									a.componentDetailPage(compact)
 								})
 							case r.Match("/edit"):
-								r.Title(func() string { _ = langSig.Get(); return tr("组件管理") })
+								r.Title(func() string { _ = langSig.Get(); return tr("组件") })
 								activeRoute(false, func() {
 									a.editorRouteID = ""
 									a.componentListPage(compact)
@@ -682,7 +672,7 @@ func (a *app) tabBar(p palette, path string) {
 	if bottom > 120 {
 		return
 	}
-	ui.Row().Style(
+	ui.Row().Role(ui.RoleTabList).Style(
 		s.Background(p.card),
 		s.Padding(7, 6, 9+bottom, 6),
 		s.Margin(0, 0, -bottom, 0),
@@ -692,15 +682,15 @@ func (a *app) tabBar(p palette, path string) {
 			n := n
 			active := n.active(path)
 			fg := p.muted
-			attrs := []s.Attr{s.Grow(1), s.Align(s.Center), s.Gap(3), s.Padding(4, 0), s.Radius(radControl)}
+			attrs := []s.Attr{s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(3), s.Padding(4, 0), s.Radius(radControl)}
 			if active {
 				fg = p.text
 				attrs = append(attrs, s.Background(p.chip))
 			}
-			el := ui.Column().Key("tab:" + n.path).Style(attrs...)
+			el := ui.Column().Key("tab:" + n.path).Role(ui.RoleTab).Focusable().AccessSelected(active).Label(tr(n.label)).Style(attrs...)
 			el.Children(func() {
 				buttonIcon(el, n.icon, 20, fg)
-				ui.Text(tr(n.label)).Style(s.FontSize(fsTiny), s.TextColor(fg))
+				ui.Text(tr(n.label)).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(fsTiny), s.TextColor(fg), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center))
 			})
 			el.OnClick(func() {
 				if !active {

@@ -46,11 +46,11 @@ func TestEnglish(t *testing.T) {
 	onlyEnglish(t, tt, "home")
 	savePNG(t, tt, "14-en-home")
 
-	click(t, tt, "Widgets")
+	click(t, tt, "Components")
 	onlyEnglish(t, tt, "edit")
 	savePNG(t, tt, "14-en-edit")
 
-	click(t, tt, "Menu bar")
+	click(t, tt, "Placement matrix")
 	onlyEnglish(t, tt, "menubar")
 
 	click(t, tt, "Community")

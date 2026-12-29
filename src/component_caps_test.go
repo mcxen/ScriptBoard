@@ -139,30 +139,27 @@ func TestEditorDualPreviewForGoldAndEnglish(t *testing.T) {
 	a.router.Push("/edit/gold-kv")
 	settle(tt)
 
-	// Dual-capability gold-kv offers both Menu panel and Both (双览) preview modes.
-	requireText(t, tt, "菜单面板")
-	requireText(t, tt, "双览")
-
-	// Switch to 双览 and verify both Home card and Menu bar styles render together.
-	click(t, tt, "双览")
-	requireText(t, tt, "首页卡片样式")
-	requireText(t, tt, "菜单栏样式")
-	requireText(t, tt, "菜单栏预览")
-
-	// Switch to 菜单面板 and verify dropdown menu entries preview renders.
-	click(t, tt, "菜单面板")
-	requireText(t, tt, "菜单栏预览")
-	requireText(t, tt, "下拉菜单项")
-
-	// Verify English translation of the dual preview controls.
+	// The existing card and menu capabilities now have independent live
+	// viewports rather than a two-up rendering in a second editor.
+	stageClick(t, tt, "home")
+	requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr("首页卡片")))
+	absent(t, tt, tr("菜单栏预览"))
+	stageClick(t, tt, "menubar")
+	requireText(t, tt, tr("菜单栏预览"))
+	requireText(t, tt, tr("下拉菜单项"))
+	stageClick(t, tt, "panel")
+	requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr("应用内面板")))
+	absent(t, tt, tr("菜单栏预览"))
 	setLang(langEN)
 	settle(tt)
-	requireText(t, tt, "Menu panel")
-	requireText(t, tt, "Both")
-	click(t, tt, "Both")
-	requireText(t, tt, "Home card style")
-	requireText(t, tt, "Menu bar style")
-	requireText(t, tt, "Menu bar preview")
+	for _, key := range []string{"home", "menubar", "panel"} {
+		stageClick(t, tt, key)
+		o, _ := stageOutletFor(key)
+		requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr(o.label)))
+	}
+	stageClick(t, tt, "menubar")
+	requireText(t, tt, tr("菜单栏预览"))
+	requireText(t, tt, tr("下拉菜单项"))
 }
 
 func TestScriptCookieJarRuntimeInjectionAndEditorUI(t *testing.T) {
@@ -279,7 +276,13 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 	a.selectBarComponent(cardOnly.ID)
 	a.router.Push("/bar/" + cardOnly.ID)
 	settle(tt)
-	absent(t, tt, "详情", "放大面板")
+	for _, node := range tt.Access().Nodes {
+		if node.Role == ui.RoleButton && (node.Label == tr("详情") || node.Label == tr("放大面板")) {
+			t.Fatalf("unsupported card-only component has an active open-detail button: %s", node.Label)
+		}
+	}
+	stageClick(t, tt, "detail")
+	requireText(t, tt, tr("无详情视图"))
 
 	// 4. Menu bar manager top bar: regular JS menubar script (fx) shows "详情".
 	a.selectBarComponent("fx")

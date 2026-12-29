@@ -117,7 +117,7 @@ func (a *app) menuBarSwitch(on *bool, sc store.Script, key string, onChange func
 func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 	_, _, isDataOnly := a.scriptDataCap(sc)
 	a.dataDetailMenuItem(sc, close)
-	paperMenuRow("pencil-line", nil, tr("在组件管理中编辑"), false, false).OnClick(func() {
+	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		close()
 		a.router.Push("/edit/" + sc.ID)
 		a.bump()
@@ -255,7 +255,7 @@ func (a *app) afterComponentDeleted(sc store.Script) {
 	case strings.HasPrefix(path, "/edit/"+sc.ID):
 		a.router.Replace("/edit")
 	case strings.HasPrefix(path, "/bar/"+sc.ID):
-		a.router.Replace("/bar")
+		a.router.Replace(componentMatrixURL)
 	case strings.HasPrefix(path, "/full/"+sc.ID):
 		a.router.Replace("/")
 	}

@@ -280,7 +280,7 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 					}
 					if !compact {
 						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
-							Tooltip(tr("打开菜单管理")).Label(tr("打开菜单管理"))
+							Tooltip(tr("配置面板")).Label(tr("配置面板"))
 						if isMac() {
 							openBtn = macBevel(openBtn.Style(
 								s.Height(26), s.Padding(0, 10), s.Radius(0), s.Gap(5),
@@ -297,11 +297,11 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 						}
 						openBtn.Children(func() {
 							ui.Icon(lucideExternalLink()).Style(s.FontSize(13), s.TextColor(p.text))
-							ui.Text(tr("菜单管理")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
+							ui.Text(tr("配置面板")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
 						}).OnClick(func() {
 							a.homePreviewID = ""
 							a.bump()
-							a.router.Push("/bar/" + sc.ID)
+							a.router.Push(componentEditorURL(sc.ID, "panel"))
 						})
 					}
 					toolbarIconBtn("modal-bar-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {

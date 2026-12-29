@@ -54,9 +54,9 @@ func TestMobileUnrelatedBarRefreshIsolated(t *testing.T) {
 		t.Fatal("initial preview failed")
 	}
 	settle(tt)
-	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 440)
+	tt.Scroll(ui.Point{X: 18, Y: 320}, 0, 75)
 	settle(tt)
-	ss := a.scrollState("bar:compact:" + sc.ID)
+	ss := a.scrollState("stage:" + sc.ID + ":false")
 	if ss.Y() <= 0 {
 		t.Fatal("preview did not scroll")
 	}
@@ -176,7 +176,7 @@ func TestMobileUnrelatedBarRefreshIsolated(t *testing.T) {
 	t.Logf("ACTION open_detail_to_confirm_ms=%.3f", float64(time.Since(start).Microseconds())/1000)
 	a.router.Back()
 	settle(tt)
-	if a.router.Path() != "/bar/"+sc.ID {
+	if a.router.Path() != "/edit/"+sc.ID {
 		t.Fatalf("back path=%s", a.router.Path())
 	}
 	requireText(t, tt, "Review count 1")
@@ -250,9 +250,9 @@ func TestMobileBarRefreshFeedbackAndInputFocus(t *testing.T) {
 
 	// Find selected component's real inspector text input; test a partially
 	// edited value and actual MyGo focus identity through both refresh paths.
-	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 1200)
+	click(t, tt, "组件参数")
 	settle(tt)
-	if err := tt.Focus("initial-note"); err != nil {
+	if err := tt.Focus(parameterControlLabel("Note")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -262,6 +262,9 @@ func TestMobileBarRefreshFeedbackAndInputFocus(t *testing.T) {
 	focusID := tt.Access().Focus
 	if focusID == 0 {
 		t.Fatal("text input did not retain focus")
+	}
+	if got := a.store.Settings().Components[sc.ID].Params["note"]; got != "abc" {
+		t.Fatalf("partial input not immediately saved: %q", got)
 	}
 	a.bumpBarFor(other.ID)
 	settle(tt)
@@ -274,7 +277,7 @@ func TestMobileBarRefreshFeedbackAndInputFocus(t *testing.T) {
 		t.Fatal("manual unrelated update lost input focus")
 	}
 	// Global app updates (such as legacy script status) still occur. They
-	// must not discard the active component's inspector draft or focus.
+	// must not discard the active component's field value or focus.
 	a.bump()
 	settle(tt)
 	if tt.Access().Focus != focusID {
@@ -282,11 +285,8 @@ func TestMobileBarRefreshFeedbackAndInputFocus(t *testing.T) {
 	}
 	tt.Type("def")
 	tt.Frame()
-	if got := a.barInputDrafts[sc.ID]["note"]; got != "abcdef" {
-		t.Fatalf("draft text=%q, want abcdef", got)
-	}
-	click(t, tt, "应用")
-	if got := a.set.ParamsFor(sc.ID)["note"]; got != "abcdef" {
+	absent(t, tt, "应用")
+	if got := a.store.Settings().Components[sc.ID].Params["note"]; got != "abcdef" {
 		t.Fatalf("saved text=%q, want abcdef", got)
 	}
 	if !inst.WaitIdle(3 * time.Second) {
@@ -332,8 +332,8 @@ func TestMobileLegacyMenuWorkspaceHidesTrayToggle(t *testing.T) {
 	a.router.Push("/bar/fx")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	if tt.HasExactText("菜单栏") {
-		t.Fatal("mobile legacy workspace exposes desktop-only tray switch")
+	if field, ok := tt.AccessNamed("显示位置：菜单栏"); !ok || !field.Disabled {
+		t.Fatal("the editor must explain the unavailable system tray and disable its switch on mobile")
 	}
 	requireText(t, tt, "实时汇率")
 	refreshID := func() uint64 {
@@ -373,10 +373,10 @@ func TestMobileMenuSearchKeepsFocusAcrossRefreshAndTyping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.router.Push("/bar/" + other.ID)
+	a.router.Push(componentMatrixURL)
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	if err := tt.Focus("搜索"); err != nil {
+	if err := tt.Focus("搜索组件…"); err != nil {
 		t.Fatal(err)
 	}
 	focus := tt.Access().Focus
@@ -402,7 +402,7 @@ func TestMobileMenuSearchKeepsFocusAcrossRefreshAndTyping(t *testing.T) {
 	tt.Type("ther")
 	tt.Frame()
 	settle(tt)
-	if a.barSearch != "Other" {
-		t.Fatalf("search text=%q", a.barSearch)
+	if a.editorSearch != "Other" {
+		t.Fatalf("search text=%q", a.editorSearch)
 	}
 }

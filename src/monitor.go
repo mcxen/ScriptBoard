@@ -328,7 +328,7 @@ func (a *app) monitorDevices() {
 					id := monitor.WidgetID(peer.ID, state.ID)
 					if script, exists := a.store.Script(id); exists && script.Home {
 						btn(tr("打开详情")).OnClick(func() { a.router.Push("/full/" + id) })
-						btn(tr("菜单管理")).OnClick(func() { a.router.Push("/bar/" + id) })
+						btn(tr("组件设置")).OnClick(func() { a.router.Push(componentEditorURL(id, "")) })
 					} else {
 						btn(tr("添加到总览")).Disabled(disabled).OnClick(func() {
 							if _, err := monitor.Pin(a.store, peer.ID, state, false); err != nil {

@@ -16,6 +16,8 @@ func TestKubaiVisualPicker(t *testing.T) {
 	tester := ui.NewTester(host.view, 1280, 920)
 	host.router.Push("/edit/weight")
 	settle(tester)
+	click(t, tester, "源码")
+	click(t, tester, "可视化")
 	click(t, tester, "更换图标")
 	click(t, tester, "线性")
 	savePNG(t, tester, "kubai-picker")

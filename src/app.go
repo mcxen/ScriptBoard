@@ -279,7 +279,6 @@ type app struct {
 	barPreviewTheme       int
 	barSearch             string
 	barSelectedID         string
-	barRouteID            string
 	barCatOpen            map[string]*bool
 	barRailWidth          float32
 	barStagePercent       float32
@@ -295,6 +294,8 @@ type app struct {
 	deleteOpen            bool
 	barInputDrafts        map[string]map[string]string
 	inputDrafts           map[string]*inputDraft
+	pendingParams         sync.Map            // component ID -> transient provider update, never persisted
+	scheduleParamIdle     func(func()) func() // deterministic provider-coalescing clock in tests
 	barFieldFocus         map[string]*barui.FieldFocus
 	barChartStates        map[string]*barui.ChartState
 	barGalleryStates      map[string]*barui.GalleryState
@@ -967,8 +968,11 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 	delete(a.forced, sc.ID)
 	saved := st.res
 	page := a.pageIndexOf(sc.ID)
+	// Read the inputs on the same UI turn as the run key; a background run
+	// must never store a newer edit's result under an earlier snapshot key.
+	params := a.varsOf(sc, meta)
 	run := func() {
-		res, err := a.executePage(sc, vals, force, page)
+		res, err := a.executePageWithParams(sc, vals, force, page, params)
 		if err == nil {
 			a.saveResult(sc, key, meta, res)
 		}
@@ -1042,13 +1046,16 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 // invalidate drops every run of key, and of the dimensions under it, so that
 // they start again on the next frame.
 func (a *app) invalidate(key string) {
+	a.dropComponentRuns(key)
+	a.bump()
+}
+func (a *app) dropComponentRuns(key string) {
 	for k, st := range a.runs {
 		if k == key || strings.HasPrefix(k, key+"|") {
 			a.keepShown(k, st)
 			delete(a.runs, k)
 		}
 	}
-	a.bump()
 }
 
 // keepShown remembers the result a run shows, before the run is dropped to run
@@ -1148,6 +1155,9 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 }
 
 func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, page int) (engine.Result, error) {
+	return a.executePageWithParams(sc, vals, force, page, nil)
+}
+func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, force bool, page int, vars map[string]string) (engine.Result, error) {
 	if sc.IsTable() {
 		return a.tableResult(sc), nil
 	}
@@ -1180,7 +1190,9 @@ func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, 
 	}
 	// The variables the user chose fill the sources: each combination is its
 	// own URL, so its own cache and history.
-	vars := a.varsOf(sc, s.Meta)
+	if vars == nil {
+		vars = a.varsOf(sc, s.Meta)
+	}
 	expandedHeaders := make(map[string]map[string]string, len(s.Meta.SourceHeaders))
 	for name, hdrs := range s.Meta.SourceHeaders {
 		m := make(map[string]string, len(hdrs))

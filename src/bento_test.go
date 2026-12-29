@@ -253,7 +253,7 @@ func TestIPDashboardEnglishZeroLeakedChinese(t *testing.T) {
 func TestVisualEditorBentoTemplate(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 1240, 1080)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	click(t, tt, "+ 脚本")
 	requireText(t, tt, "Bento 看板")
 	click(t, tt, "Bento 看板")
