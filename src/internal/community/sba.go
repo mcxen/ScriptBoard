@@ -24,8 +24,16 @@ type Revision struct {
 	Tag      string `json:"tag,omitempty"`
 	Revision string `json:"revision,omitempty"`
 }
+
+// SBAPresentation is an author's static catalog statement for an opaque
+// native adapter, not an additional view definition or a scheduler setting.
+type SBAPresentation struct {
+	Windows      []string `json:"windows"`
+	DetailLayout string   `json:"detailLayout,omitempty"`
+}
 type SBAManifest struct {
 	Widget
+	Presentation  *SBAPresentation           `json:"presentation,omitempty"`
 	Format        string                     `json:"format"`
 	FormatVersion int                        `json:"formatVersion"`
 	Entry         string                     `json:"entry"`
@@ -42,17 +50,18 @@ type SBAContent struct {
 	ProviderSource string         `json:"providerSource"`
 }
 type SBAListing struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Version     string    `json:"version"`
-	Summary     string    `json:"summary,omitempty"`
-	Icon        string    `json:"icon,omitempty"`
-	ViewPolicy  string    `json:"viewPolicy"`
-	Storage     string    `json:"storage,omitempty"`
-	Windows     []string  `json:"windows,omitempty"`
-	Preview     string    `json:"preview,omitempty"`
-	PreviewDark string    `json:"previewDark,omitempty"`
-	Revision    *Revision `json:"source,omitempty"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Version      string    `json:"version"`
+	Summary      string    `json:"summary,omitempty"`
+	Icon         string    `json:"icon,omitempty"`
+	DetailLayout string    `json:"detailLayout,omitempty"`
+	ViewPolicy   string    `json:"viewPolicy"`
+	Storage      string    `json:"storage,omitempty"`
+	Windows      []string  `json:"windows,omitempty"`
+	Preview      string    `json:"preview,omitempty"`
+	PreviewDark  string    `json:"previewDark,omitempty"`
+	Revision     *Revision `json:"source,omitempty"`
 }
 
 func (c SBAContent) Listing() SBAListing {
@@ -61,7 +70,17 @@ func (c SBAContent) Listing() SBAListing {
 	if c.Definition.Provider.Adapter == "model-js" {
 		policy = "explicit"
 	}
-	return SBAListing{ID: m.ID, Name: m.Name, Version: m.Version, Summary: m.Description, Icon: m.Icon, ViewPolicy: policy, Storage: c.Definition.Storage, Windows: c.Definition.WindowNames(), Preview: m.Preview, PreviewDark: m.PreviewDark, Revision: m.Source}
+	windows := c.Definition.WindowNames()
+	layout := ""
+	if policy == "native" && m.Presentation != nil {
+		for _, n := range sba.WindowOrder {
+			if slices.Contains(m.Presentation.Windows, n) {
+				windows = append(windows, n)
+			}
+		}
+		layout = m.Presentation.DetailLayout
+	}
+	return SBAListing{DetailLayout: layout, ID: m.ID, Name: m.Name, Version: m.Version, Summary: m.Description, Icon: m.Icon, ViewPolicy: policy, Storage: c.Definition.Storage, Windows: windows, Preview: m.Preview, PreviewDark: m.PreviewDark, Revision: m.Source}
 }
 
 func validSBAFile(s string) bool {
@@ -90,6 +109,21 @@ func (c SBAContent) validateMetadata() error {
 	}
 	if err := c.Definition.Validate(); err != nil {
 		return err
+	}
+	if n := m.Presentation; n != nil {
+		if c.Definition.Provider.Adapter == "model-js" {
+			return errors.New("model-js derives catalog windows from its IR")
+		}
+		seen := map[string]bool{}
+		for _, w := range n.Windows {
+			if seen[w] || !slices.Contains(sba.WindowOrder, w) {
+				return fmt.Errorf("invalid declared presentation window %q", w)
+			}
+			seen[w] = true
+		}
+		if n.DetailLayout != "" && (!seen["detail"] || !slices.Contains([]string{"centered", "split", "full"}, n.DetailLayout)) {
+			return errors.New("declared detail layout requires a supported detail window")
+		}
 	}
 	p := c.Definition.Provider
 	// kind/file are legacy aliases on the envelope, not alternative providers.

@@ -591,6 +591,11 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			if old, err := bar.Parse(existing.Source); existing.Name == "" || err == nil && existing.Name == old.Title {
 				existing.Name = sp.Title
 			}
+			if archiveRef != "" && existing.ID != sp.ID && existing.Name == sp.Title {
+				if original, ok := a.store.Script(sp.ID); ok && original.Origin == store.OriginBuiltin {
+					existing.Name = sp.Title + " (SBA)"
+				}
+			}
 			modeChanged := existing.SBASQLite != sqlite
 			existing.SBASQLite = sqlite
 			existing.Source = src
@@ -2278,7 +2283,7 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 	if detail.SBA != nil {
 		d := detail.SBA
 		fmt.Fprintf(&b, "| SBA | v%d · %s |\n", d.Manifest.FormatVersion, escapeMDCell(d.Definition.Provider.Adapter))
-		if w := d.Definition.WindowNames(); len(w) > 0 {
+		if w := d.Listing().Windows; len(w) > 0 {
 			fmt.Fprintf(&b, "| %s | %s |\n", tr("展示窗口"), escapeMDCell(strings.Join(w, ", ")))
 		}
 		if s := d.Manifest.Source; s != nil {

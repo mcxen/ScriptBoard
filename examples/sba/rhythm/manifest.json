@@ -1,0 +1,35 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "id": "sb-rhythm",
+  "name": "节律",
+  "version": "1.1.3",
+  "kind": "bar",
+  "file": "widget.bar",
+  "description": "ScriptBoard 内置喝水与站立节律组件原版；菜单栏快速记录，Split 详情统计。SBA SQLite 持久化示例。",
+  "author": "ScriptBoard",
+  "category": "life",
+  "icon": "droplet",
+  "hostApi": {
+    "min": 1
+  },
+  "entry": "component.ir.json",
+  "extensions": {
+    "scriptboard.example": {
+      "source": "src/internal/bar/template_rhythm.go#BuiltinRhythmBar",
+      "version": "1.1.3",
+      "previewData": "synthetic",
+      "originalSourceRevision": "5d0f1ab380a43420ed23810d6b143ad7ba7f4ead"
+    }
+  },
+  "preview": "preview.png",
+  "preview_dark": "preview-dark.png",
+  "presentation": {
+    "windows": [
+      "menuBar",
+      "panel",
+      "detail"
+    ],
+    "detailLayout": "split"
+  }
+}

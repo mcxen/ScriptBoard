@@ -517,6 +517,9 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 				sc.Name = sp.Title
 			}
 		} else {
+			if sc.SBAPackage != "" && existing.Origin == store.OriginBuiltin {
+				sc.Name = sp.Title + " (SBA)"
+			}
 			for suffix := a.now().UnixNano(); ; suffix++ {
 				sc.ID = fmt.Sprintf("%s-%d", sp.ID, suffix)
 				if _, taken := a.store.Script(sc.ID); !taken {
