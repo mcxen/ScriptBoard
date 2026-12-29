@@ -74,11 +74,14 @@ type commState struct {
 	category     string
 
 	// Local cache + autonomously rendered previews keyed by "id@sha12".
-	cacheDirReady bool
-	cacheDirPath  string
-	previews      map[string]*commPreviewEntry
-	previewOrder  []string
-	previewBytes  int64
+	cacheDirReady   bool
+	cacheDirPath    string
+	previews        map[string]*commPreviewEntry
+	previewLoading  map[string]*commPreviewEntry
+	previewQueue    commPreviewQueue
+	previewExecutor commPreviewExecutor
+	previewOrder    []string
+	previewBytes    int64
 
 	// Dedicated detail page (/community/{id}).
 	shareOpen         bool
@@ -1208,7 +1211,6 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 	if w.Kind == "bar" {
 		kindTag = ".bar"
 	}
-	prev := a.ensureCommunityPreview(w)
 
 	card().Key("comm-card-"+w.ID).Style(style.Width(width), style.Padding(14), style.Gap(10)).Children(func() {
 		// Clickable preview stage + header + description navigates straight to /community/{id}.
@@ -1238,30 +1240,29 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 				} else {
 					stageAttrs = append(stageAttrs, style.BorderColor(p.hairline))
 				}
-				ui.Box().Style(stageAttrs...).Children(func() {
-					var imgSrc ui.ImageSource
-					if prev != nil {
-						if p.dark && prev.dark != nil {
-							imgSrc = prev.dark
-						} else if prev.light != nil {
-							imgSrc = prev.light
-						}
-					}
-					if imgSrc != nil {
-						src := imgSrc
-						ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
-					} else {
-						ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
-							ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
-							lbl := tr("本地渲染预览中…")
-							if !available {
-								lbl = tr("说明文档")
-							} else if prev != nil && !prev.loading {
-								lbl = tr("点击进入详情实时预览")
+				stage := ui.Box().Style(stageAttrs...)
+				near := stage.InView(ui.InViewOptions{Margin: style.Edges{Top: 96, Bottom: 96}})
+				stage.Children(func() {
+					ui.Show(near.Get, func() {
+						a.communityPreviewView(w, p.dark, func(prev *commPreviewEntry) {
+							imgSrc := prev.image(p.dark)
+							if imgSrc != nil {
+								src := imgSrc
+								ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
+							} else {
+								ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+									ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
+									lbl := tr("本地渲染预览中…")
+									if !available {
+										lbl = tr("说明文档")
+									} else if prev != nil && !prev.loading {
+										lbl = tr("点击进入详情实时预览")
+									}
+									ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
+								})
 							}
-							ui.Text(lbl).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 						})
-					}
+					})
 				})
 
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
@@ -1857,7 +1858,6 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 	p := pal()
 	m := detail.Manifest
-	e := a.ensureCommunityPreview(m)
 
 	wantDark := p.dark
 	if a.comm.detailImgTheme == 1 {
@@ -1866,44 +1866,35 @@ func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 		wantDark = true
 	}
 
-	var imgSrc ui.ImageSource
-	if e != nil {
-		if wantDark && e.dark != nil {
-			imgSrc = e.dark
-		} else if e.light != nil {
-			imgSrc = e.light
-		}
-	}
-
 	stageBG := style.Hex("#EAEFF6")
 	if wantDark {
 		stageBG = style.Hex("#0B0E14")
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		if imgSrc != nil {
-			src := imgSrc
-			ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(300))
-		} else {
-			ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
-				ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(24), style.TextColor(p.muted))
-				lbl := tr("正在本机生成高清预览图…")
-				if e != nil && e.err != "" {
-					lbl = e.err
-				}
-				ui.Text(lbl).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
-			})
-		}
+		a.communityPreviewView(m, wantDark, func(e *commPreviewEntry) {
+			imgSrc := e.image(wantDark)
+			if imgSrc != nil {
+				src := imgSrc
+				ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(300))
+			} else {
+				ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+					ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(24), style.TextColor(p.muted))
+					lbl := tr("正在本机生成高清预览图…")
+					if e != nil && e.err != "" {
+						lbl = e.err
+					}
+					ui.Text(lbl).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				})
+			}
+		})
 	})
 
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.Text(tr("由本机缓存或市场预渲染提供（离线也可查看）")).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1))
 		btn(tr("重新自主渲染")).OnClick(func() {
 			digest := commSourceDigest(m)
-			if a.comm.previews != nil {
-				delete(a.comm.previews, m.ID+"@"+digest)
-			}
+			a.forgetCommPreview(m.ID + "@" + digest)
 			a.clearCommCachePreviewImages(m.ID, digest)
-			a.ensureCommunityPreview(m)
 			a.bump()
 		})
 	})

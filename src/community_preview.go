@@ -33,11 +33,11 @@ import (
 const (
 	commCacheMaxBytes           = 32 << 20 // 32 MiB max disk budget for community-cache/
 	commCacheMaxAge             = 30 * 24 * time.Hour
-	commPreviewCacheLimit       = 18          // max decoded community card previews in RAM LRU (desktop)
-	commPreviewCacheLimitMobile = 10          // lower RAM budget on mobile devices
-	commPreviewMaxBytes         = 5 << 20     // 5 MiB max decoded card preview pixel RAM (desktop)
-	commPreviewMaxBytesMobile   = 2560 << 10  // 2.5 MiB max decoded card preview pixel RAM (mobile)
-	commPreviewMaxSideDesktop   = 280         // crisp ~2x for 148px tall card slot while halving RGBA RAM
+	commPreviewCacheLimit       = 18         // max decoded community card previews in RAM LRU (desktop)
+	commPreviewCacheLimitMobile = 10         // lower RAM budget on mobile devices
+	commPreviewMaxBytes         = 5 << 20    // 5 MiB max decoded card preview pixel RAM (desktop)
+	commPreviewMaxBytesMobile   = 2560 << 10 // 2.5 MiB max decoded card preview pixel RAM (mobile)
+	commPreviewMaxSideDesktop   = 280        // crisp ~2x for 148px tall card slot while halving RGBA RAM
 	commPreviewMaxSideMobile    = 220
 )
 
@@ -74,14 +74,17 @@ func estimateCommImageBytes(src ui.ImageSource) int64 {
 }
 
 type commPreviewEntry struct {
-	loading      bool
-	err          string
-	light        ui.ImageSource
-	dark         ui.ImageSource
-	bytes        int64
-	fromCache    bool
-	loadingLight bool
-	loadingDark  bool
+	loading               bool
+	err                   string
+	light                 ui.ImageSource
+	dark                  ui.ImageSource
+	bytes                 int64
+	fromCache             bool
+	triedLight, triedDark bool
+	changed               *ui.Signal[uint64]
+	cancel                context.CancelFunc
+	viewers               int
+	running               bool
 }
 
 type mockRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -243,6 +246,10 @@ func (a *app) communityCacheSize() int64 {
 }
 
 func (a *app) releaseCommunityPreviews() {
+	for key, e := range a.comm.previewLoading {
+		a.cancelCommPreview(key, e)
+	}
+	a.comm.previewQueue.dropCanceled()
 	if len(a.comm.previews) > 0 {
 		clear(a.comm.previews)
 	}
@@ -377,19 +384,19 @@ func (a *app) commPreviewPNGPath(id, digest string, dark bool) string {
 	return a.commPreviewPath(id, digest, dark, ".png")
 }
 
-func (a *app) readCommCachePreviewPNGs(id, digest string) (light, dark []byte, ok bool) {
-	readMode := func(darkMode bool) []byte {
-		for _, ext := range []string{".jpg", ".webp", ".png"} {
-			if p := a.commPreviewPath(id, digest, darkMode, ext); p != "" {
-				if b, err := os.ReadFile(p); err == nil && len(b) >= 32 {
-					return b
-				}
+func (a *app) readCommPreviewMode(id, digest string, darkMode bool) []byte {
+	for _, ext := range []string{".jpg", ".webp", ".png"} {
+		if p := a.commPreviewPath(id, digest, darkMode, ext); p != "" {
+			if b, err := os.ReadFile(p); err == nil && len(b) >= 32 {
+				return b
 			}
 		}
-		return nil
 	}
-	lb := readMode(false)
-	db := readMode(true)
+	return nil
+}
+func (a *app) readCommCachePreviewPNGs(id, digest string) (light, dark []byte, ok bool) {
+	lb := a.readCommPreviewMode(id, digest, false)
+	db := a.readCommPreviewMode(id, digest, true)
 	if len(lb) < 32 || len(db) < 32 {
 		return nil, nil, false
 	}
@@ -1026,268 +1033,341 @@ func decodeThemePreview(lb, db []byte, wantDark, both bool) (lightImg, darkImg u
 	return lightImg, darkImg
 }
 
-// ensureCommunityPreview resolves Light & Dark preview images from:
-// 1. Local disk cache (<dataDir>/community-cache/),
-// 2. Built-in offline snapshot,
-// 3. Author-uploaded PreviewURL / PreviewDarkURL (compressed & cached),
-// 4. Local sandbox rendering (using mock.json when present, or pure-offline widgets).
+// Each mounted stage observes only its own entry. A thumbnail becoming ready
+// must never invalidate the catalog (and start thumbnail work on unrelated cards).
+func (a *app) communityPreviewView(w community.Widget, dark bool, draw func(*commPreviewEntry)) {
+	e := a.ensureCommunityPreviewTheme(w, dark)
+	if e == nil {
+		draw(nil)
+		return
+	}
+	e.viewers++
+	ui.OnCleanup(func() {
+		e.viewers--
+		// A rapid scroll may unmount waiting work before a worker reaches it.
+		// Let the bounded number already decoding finish and warm the LRU.
+		if e.viewers == 0 && !e.running && e.cancel != nil {
+			a.cancelCommPreview(w.ID+"@"+commSourceDigest(w), e)
+			a.comm.previewQueue.dropCanceled()
+		}
+	})
+	ui.DynamicOn(e.changed.Get, func(_ uint64) {
+		// A theme switch during the first decode must also resolve the requested
+		// variant. Never re-request just because a visible bitmap left the LRU.
+		if e.fromCache && !e.loading && !e.attempted(dark) {
+			a.fetchCommPreview(w, dark, true, e)
+		}
+		draw(e)
+	})
+}
+
+func (e *commPreviewEntry) attempted(dark bool) bool {
+	if dark {
+		return e.triedDark
+	}
+	return e.triedLight
+}
+
+func (e *commPreviewEntry) image(dark bool) ui.ImageSource {
+	if e == nil {
+		return nil
+	}
+	if dark && e.dark != nil {
+		return e.dark
+	}
+	if e.light != nil {
+		return e.light
+	}
+	return e.dark
+}
+
+// An executor returns its result on the owning UI thread. Native windows use
+// background work and postQuiet; headless callers may supply a deterministic dispatcher.
+type commPreviewExecutor func(work func() commPreviewResult, apply func(commPreviewResult))
+
+type commPreviewResult struct {
+	light, dark ui.ImageSource
+	err         string
+}
+
+const commPreviewWorkers = 4
+
+// The queue is owned by the UI thread. Waiting for an available worker costs
+// a small cancellable job, not one goroutine per card or per layout pass.
+type commPreviewJob struct {
+	ctx   context.Context
+	start func(done func())
+}
+type commPreviewQueue struct {
+	active int
+	jobs   []commPreviewJob
+}
+
+func (q *commPreviewQueue) dropCanceled() {
+	live := q.jobs[:0]
+	for _, j := range q.jobs {
+		if j.ctx.Err() == nil {
+			live = append(live, j)
+		}
+	}
+	clear(q.jobs[len(live):])
+	q.jobs = live
+}
+func (q *commPreviewQueue) add(ctx context.Context, start func(func())) {
+	q.jobs = append(q.jobs, commPreviewJob{ctx, start})
+	q.pump()
+}
+func (q *commPreviewQueue) pump() {
+	for q.active < commPreviewWorkers && len(q.jobs) > 0 {
+		j := q.jobs[0]
+		q.jobs[0] = commPreviewJob{}
+		q.jobs = q.jobs[1:]
+		if j.ctx.Err() != nil {
+			continue
+		}
+		q.active++
+		j.start(func() { q.active--; q.pump() })
+	}
+}
+
+func (a *app) cancelCommPreview(key string, e *commPreviewEntry) {
+	if e == nil || e.cancel == nil {
+		return
+	}
+	e.cancel()
+	e.cancel = nil
+	e.loading = false
+	if a.comm.previewLoading[key] == e {
+		delete(a.comm.previewLoading, key)
+	}
+}
+func (a *app) forgetCommPreview(key string) {
+	a.cancelCommPreview(key, a.comm.previewLoading[key])
+	a.comm.previewQueue.dropCanceled()
+	if e := a.comm.previews[key]; e != nil {
+		a.comm.previewBytes -= e.bytes
+		e.bytes = 0
+		delete(a.comm.previews, key)
+	}
+	for i, k := range a.comm.previewOrder {
+		if k == key {
+			a.comm.previewOrder = append(a.comm.previewOrder[:i], a.comm.previewOrder[i+1:]...)
+			break
+		}
+	}
+}
+
+// Pending entries are distinct from the ready bitmap LRU. A resize/remount
+// reattaches to the same decode even if other images have evicted their pixels.
 func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
+	return a.ensureCommunityPreviewTheme(w, pal().dark)
+}
+func (a *app) ensureCommunityPreviewTheme(w community.Widget, dark bool) *commPreviewEntry {
 	if w.ID == "" {
 		return nil
 	}
-	if a.comm.previews == nil {
-		a.comm.previews = map[string]*commPreviewEntry{}
+	key := w.ID + "@" + commSourceDigest(w)
+	if e := a.comm.previewLoading[key]; e != nil {
+		return e
 	}
-	wantDark := pal().dark
-	digest := commSourceDigest(w)
-	key := w.ID + "@" + digest
-	if e, ok := a.comm.previews[key]; ok {
+	if e := a.comm.previews[key]; e != nil {
 		a.touchCommPreviewKey(key)
-		// If the user switched Light <-> Dark after a single-theme decode, lazily decode the missing variant.
-		if !e.loading && e.fromCache {
-			needDark := wantDark && e.dark == nil && !e.loadingDark
-			needLight := !wantDark && e.light == nil && !e.loadingLight
-			if needDark || needLight {
-				if a.win == nil {
-					lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest)
-					if !ok {
-						lb, db, ok = a.hydrateWidgetFromSnapshot(w.ID, digest)
-					}
-					if ok {
-						if needDark {
-							e.dark = decodePNGImage(db)
-						} else {
-							e.light = decodePNGImage(lb)
-						}
-						a.updateCommPreviewBytes(key, e)
-					}
-					return e
-				}
-				if needDark {
-					e.loadingDark = true
-				}
-				if needLight {
-					e.loadingLight = true
-				}
-				go func(id, dig, cacheKey string, dark bool) {
-					a.acquireCommDecodeSlot()
-					defer a.releaseCommDecodeSlot()
-					lb, db, ok := a.readCommCachePreviewPNGs(id, dig)
-					if !ok {
-						lb, db, ok = a.hydrateWidgetFromSnapshot(id, dig)
-					}
-					var decoded ui.ImageSource
-					if ok {
-						if dark {
-							decoded = decodePNGImage(db)
-						} else {
-							decoded = decodePNGImage(lb)
-						}
-					}
-					a.post(func() {
-						if dark {
-							e.loadingDark = false
-							if decoded != nil {
-								e.dark = decoded
-							}
-						} else {
-							e.loadingLight = false
-							if decoded != nil {
-								e.light = decoded
-							}
-						}
-						a.updateCommPreviewBytes(cacheKey, e)
-					})
-				}(w.ID, digest, key, wantDark)
-			}
+		if e.fromCache && !e.attempted(dark) {
+			a.fetchCommPreview(w, dark, true, e)
 		}
 		return e
 	}
-
-	e := &commPreviewEntry{loading: true}
-	a.comm.previews[key] = e
-	a.touchCommPreviewKey(key)
-
-	// Headless tests (a.win == nil) resolve disk/snapshot synchronously for deterministic verification.
-	if a.win == nil {
-		if lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest); ok {
-			e.light, e.dark = decodeThemePreview(lb, db, wantDark, false)
-			if e.light != nil || e.dark != nil {
-				e.loading = false
-				e.fromCache = true
-				a.updateCommPreviewBytes(key, e)
-				return e
-			}
-		}
-		if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok {
-			e.light, e.dark = decodeThemePreview(lb, db, wantDark, false)
-			if e.light != nil || e.dark != nil {
-				e.loading = false
-				e.fromCache = true
-				a.updateCommPreviewBytes(key, e)
-				return e
-			}
-		}
-	}
-
-	cl := a.communityClient()
-	offlineBlocked := a.communityOfflineBlocked()
-
-	runRemote := func() {
-		if offlineBlocked {
-			a.post(func() {
-				e.loading = false
-			})
-			return
-		}
-		fetchRemotePreviews := func() (rawL, rawD []byte, ok bool) {
-			if w.PreviewURL == "" {
-				return nil, nil, false
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			lBytes, errL := cl.FetchBytes(ctx, w.PreviewURL)
-			if errL != nil || len(lBytes) < 32 {
-				return nil, nil, false
-			}
-			var dBytes []byte
-			if w.PreviewDarkURL != "" {
-				if d2, errD := cl.FetchBytes(ctx, w.PreviewDarkURL); errD == nil && len(d2) >= 32 {
-					dBytes = d2
-				}
-			}
-			if len(dBytes) == 0 {
-				dBytes = lBytes
-			}
-			if detectPreviewImageExt(lBytes) != ".jpg" || len(lBytes) > 128*1024 {
-				if compL, cErr := compressPreviewBytes(lBytes, 480, 84); cErr == nil && len(compL) > 0 && len(compL) < len(lBytes) {
-					lBytes = compL
-				}
-			}
-			if detectPreviewImageExt(dBytes) != ".jpg" || len(dBytes) > 128*1024 {
-				if compD, cErr := compressPreviewBytes(dBytes, 480, 84); cErr == nil && len(compD) > 0 && len(compD) < len(dBytes) {
-					dBytes = compD
-				}
-			}
-			return lBytes, dBytes, true
-		}
-
-		// Priority 1: Use pre-rendered screenshots from the market first so widgets
-		// needing network/shell (like AgyResets) never overwrite real screenshots with offline errors.
-		if lb, db, ok := fetchRemotePreviews(); ok {
-			a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
-			lightImg, darkImg := decodeThemePreview(lb, db, wantDark, false)
-			a.post(func() {
-				e.loading = false
-				e.fromCache = true
-				e.light = lightImg
-				e.dark = darkImg
-				a.updateCommPreviewBytes(key, e)
-			})
-			return
-		}
-
-		var detail community.WidgetDetail
-		cached, ok := a.readCommCacheDetail(w.ID, digest)
-		if ok {
-			detail = cached
-		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			fetched, err := cl.Get(ctx, w.ID)
-			if err != nil {
-				a.post(func() {
-					e.loading = false
-					e.err = err.Error()
-				})
-				return
-			}
-			detail = fetched
-			a.writeCommCacheDetail(detail, digest)
-		}
-
-		// If widget requires network/shell/files and has no mock data or uploaded preview,
-		// do not cache a "Fetch failed" screen as its thumbnail.
-		resolved, resolveErr := communitySourceSpec(detail)
-		if resolveErr != nil || !resolved.SupportsOS(caps.OS()) || len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
-			a.post(func() {
-				e.loading = false
-			})
-			return
-		}
-
-		lb, db, err := a.renderSandboxWidgetWithMock(w.Kind, w.Name, detail.Source, detail.Mock, false)
-		if err != nil {
-			a.post(func() {
-				e.loading = false
-				e.err = err.Error()
-			})
-			return
-		}
-		a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
-		lightImg, darkImg := decodeThemePreview(lb, db, wantDark, false)
-		a.post(func() {
-			e.loading = false
-			e.fromCache = true
-			e.light = lightImg
-			e.dark = darkImg
-			a.updateCommPreviewBytes(key, e)
-		})
-	}
-
-	if a.win == nil {
-		if offlineBlocked {
-			e.loading = false
-			return e
-		}
-		runRemote()
-		return e
-	}
-
-	// GUI path: read & decode cached/snapshot thumbnails asynchronously so scrolling never stalls the UI thread.
-	go func() {
-		a.acquireCommDecodeSlot()
-		lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest)
-		if !ok {
-			lb, db, ok = a.hydrateWidgetFromSnapshot(w.ID, digest)
-		}
-		if ok {
-			lightImg, darkImg := decodeThemePreview(lb, db, wantDark, false)
-			a.releaseCommDecodeSlot()
-			if lightImg != nil || darkImg != nil {
-				a.post(func() {
-					e.loading = false
-					e.fromCache = true
-					if lightImg != nil {
-						e.light = lightImg
-					}
-					if darkImg != nil {
-						e.dark = darkImg
-					}
-					a.updateCommPreviewBytes(key, e)
-				})
-				return
-			}
-		} else {
-			a.releaseCommDecodeSlot()
-		}
-
-		a.acquireCommRenderSlot()
-		defer a.releaseCommRenderSlot()
-		runRemote()
-	}()
+	e := &commPreviewEntry{changed: ui.NewSignal(uint64(0))}
+	a.fetchCommPreview(w, dark, false, e)
 	return e
 }
 
-var (
-	commWorkerSlots = make(chan struct{}, 2)
-	commDecodeSlots = make(chan struct{}, 4)
-)
+func (a *app) fetchCommPreview(w community.Widget, dark, variant bool, e *commPreviewEntry) {
+	digest := commSourceDigest(w)
+	key := w.ID + "@" + digest
+	if a.comm.previewLoading == nil {
+		a.comm.previewLoading = make(map[string]*commPreviewEntry)
+	}
+	if a.comm.previewLoading[key] != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.loading = true
+	e.cancel = cancel
+	a.comm.previewLoading[key] = e
+	cl, offline := a.communityClient(), a.communityOfflineBlocked()
+	_ = a.commCacheDir() // initialize the cache path before dispatch
+	work := func() commPreviewResult { return a.loadCommPreview(ctx, cl, offline, w, digest, dark, variant) }
+	commit := func(r commPreviewResult) {
+		// A route exit, explicitly regenerated image, or canceled waiter may
+		// leave a completion on the main queue. Never revive the old bitmap.
+		if ctx.Err() != nil || a.comm.previewLoading[key] != e {
+			return
+		}
+		delete(a.comm.previewLoading, key)
+		cancel()
+		e.cancel = nil
+		e.loading = false
+		if dark {
+			e.triedDark = true
+		} else {
+			e.triedLight = true
+		}
+		if r.light != nil {
+			e.light = r.light
+			e.triedLight = true
+		}
+		if r.dark != nil {
+			e.dark = r.dark
+			e.triedDark = true
+		}
+		e.fromCache = e.light != nil || e.dark != nil
+		e.err = r.err
+		if a.comm.previews == nil {
+			a.comm.previews = make(map[string]*commPreviewEntry)
+		}
+		// A variant may have finished after its older ready bitmap was evicted.
+		if a.comm.previews[key] != e {
+			e.bytes = 0
+		}
+		a.comm.previews[key] = e
+		a.touchCommPreviewKey(key)
+		a.updateCommPreviewBytes(key, e)
+		e.changed.Set(e.changed.Peek() + 1)
+	}
+	execute := a.comm.previewExecutor
+	if execute == nil {
+		if a.win == nil {
+			commit(work())
+			return
+		}
+		execute = func(work func() commPreviewResult, apply func(commPreviewResult)) {
+			go func() { r := work(); a.postQuiet(func() { apply(r) }) }()
+		}
+	}
+	a.comm.previewQueue.add(ctx, func(done func()) {
+		e.running = true
+		execute(work, func(r commPreviewResult) { e.running = false; commit(r); done() })
+	})
+}
 
-func (a *app) acquireCommRenderSlot() { commWorkerSlots <- struct{}{} }
-func (a *app) releaseCommRenderSlot() { <-commWorkerSlots }
-func (a *app) acquireCommDecodeSlot() { commDecodeSlots <- struct{}{} }
-func (a *app) releaseCommDecodeSlot() { <-commDecodeSlots }
+func (a *app) loadCommPreview(ctx context.Context, cl *community.Client, offline bool, w community.Widget, digest string, wantDark, variant bool) commPreviewResult {
+	if ctx.Err() != nil {
+		return commPreviewResult{}
+	}
+	// Read only the requested cached file in the common case.
+	if raw := a.readCommPreviewMode(w.ID, digest, wantDark); len(raw) > 0 && ctx.Err() == nil {
+		if src := decodePNGImage(raw); src != nil {
+			if wantDark {
+				return commPreviewResult{dark: src}
+			}
+			return commPreviewResult{light: src}
+		}
+	}
+	if ctx.Err() != nil {
+		return commPreviewResult{}
+	}
+	if !variant {
+		if raw := a.readCommPreviewMode(w.ID, digest, !wantDark); len(raw) > 0 && ctx.Err() == nil {
+			if src := decodePNGImage(raw); src != nil {
+				if wantDark {
+					return commPreviewResult{light: src}
+				}
+				return commPreviewResult{dark: src}
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return commPreviewResult{}
+	}
+	if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok && ctx.Err() == nil {
+		light, dark := decodeThemePreview(lb, db, wantDark, false)
+		if light != nil || dark != nil {
+			return commPreviewResult{light: light, dark: dark}
+		}
+	}
+	if variant || offline || ctx.Err() != nil {
+		return commPreviewResult{}
+	}
+	// At most two expensive render/fetch fallbacks in the four-worker pool.
+	select {
+	case commWorkerSlots <- struct{}{}:
+		defer func() { <-commWorkerSlots }()
+	case <-ctx.Done():
+		return commPreviewResult{}
+	}
+	fetchRemotePreviews := func() (rawL, rawD []byte, ok bool) {
+		if w.PreviewURL == "" {
+			return nil, nil, false
+		}
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		lBytes, errL := cl.FetchBytes(ctx, w.PreviewURL)
+		if errL != nil || len(lBytes) < 32 {
+			return nil, nil, false
+		}
+		var dBytes []byte
+		if w.PreviewDarkURL != "" {
+			if d2, errD := cl.FetchBytes(ctx, w.PreviewDarkURL); errD == nil && len(d2) >= 32 {
+				dBytes = d2
+			}
+		}
+		if len(dBytes) == 0 {
+			dBytes = lBytes
+		}
+		if detectPreviewImageExt(lBytes) != ".jpg" || len(lBytes) > 128*1024 {
+			if compL, cErr := compressPreviewBytes(lBytes, 480, 84); cErr == nil && len(compL) > 0 && len(compL) < len(lBytes) {
+				lBytes = compL
+			}
+		}
+		if detectPreviewImageExt(dBytes) != ".jpg" || len(dBytes) > 128*1024 {
+			if compD, cErr := compressPreviewBytes(dBytes, 480, 84); cErr == nil && len(compD) > 0 && len(compD) < len(dBytes) {
+				dBytes = compD
+			}
+		}
+		return lBytes, dBytes, true
+	}
+
+	cacheResult := func(lb, db []byte) commPreviewResult {
+		if ctx.Err() != nil {
+			return commPreviewResult{}
+		}
+		a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
+		light, dark := decodeThemePreview(lb, db, wantDark, false)
+		return commPreviewResult{light: light, dark: dark}
+	}
+	if lb, db, ok := fetchRemotePreviews(); ok {
+		return cacheResult(lb, db)
+	}
+	if ctx.Err() != nil {
+		return commPreviewResult{}
+	}
+	detail, ok := a.readCommCacheDetail(w.ID, digest)
+	if !ok {
+		fetchCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		var err error
+		detail, err = cl.Get(fetchCtx, w.ID)
+		if err != nil {
+			return commPreviewResult{err: err.Error()}
+		}
+		if ctx.Err() != nil {
+			return commPreviewResult{}
+		}
+		a.writeCommCacheDetail(detail, digest)
+	}
+	resolved, err := communitySourceSpec(detail)
+	if ctx.Err() != nil || err != nil || !resolved.SupportsOS(caps.OS()) || len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
+		return commPreviewResult{}
+	}
+	lb, db, err := a.renderSandboxWidgetWithMock(w.Kind, w.Name, detail.Source, detail.Mock, false)
+	if err != nil {
+		return commPreviewResult{err: err.Error()}
+	}
+	return cacheResult(lb, db)
+}
+
+var commWorkerSlots = make(chan struct{}, 2)
 
 // closeCommunitySandbox shuts down any live sandboxed .bar instance on detail exit.
 func (a *app) closeCommunitySandbox() {
