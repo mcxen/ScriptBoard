@@ -438,6 +438,7 @@ func (a *app) updateAllCommunityWidgets() {
 	run := func() {
 		sem := make(chan struct{}, 2)
 		var wg sync.WaitGroup
+		var applyMu sync.Mutex
 		for _, w := range targets {
 			w := w
 			wg.Add(1)
@@ -456,7 +457,7 @@ func (a *app) updateAllCommunityWidgets() {
 					defer cancel()
 					detail, fetchErr = cl.GetForInstall(ctx, w.ID)
 				}
-				a.post(func() {
+				apply := func() {
 					a.setCommWidgetBusy(w.ID, false)
 					a.comm.batchDone++
 					if fetchErr != nil {
@@ -480,7 +481,14 @@ func (a *app) updateAllCommunityWidgets() {
 						a.comm.detail = &d
 					}
 					a.setCommItemFeedback(w.ID, "ok", tr("已更新"))
-				})
+				}
+				if a.win == nil {
+					applyMu.Lock()
+					a.post(apply)
+					applyMu.Unlock()
+				} else {
+					a.post(apply)
+				}
 			}()
 		}
 		wg.Wait()

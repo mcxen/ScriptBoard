@@ -20,8 +20,11 @@ import (
 // English tests switch it themselves.
 func TestMain(m *testing.M) {
 	os.Setenv("SCRIPTBOARD_LANG", "zh")
-	// The pixel font of the Mac OS 9 skin, as the app registers it.
+	// The pixel font of the Mac OS 9 skin, as the app registers it on demand;
+	// tests load it up front so headless CI runners without system CJK fonts
+	// still render Chinese text.
 	_ = registerSkinFonts()
+	_ = ensurePlatinumFont()
 	os.Exit(m.Run())
 }
 
