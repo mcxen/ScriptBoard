@@ -186,6 +186,7 @@ type app struct {
 	cols             int
 	unit             float32
 	homeIDs          []string
+	homeLayout       homeLayoutCache
 	cardRenderedH    map[string]float32
 	viewEdit         homeViewEditor
 	viewTabMenus     map[string]*bool

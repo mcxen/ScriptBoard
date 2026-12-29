@@ -748,23 +748,28 @@ func (a *app) barPreviewStageWithMeta(p palette, sc store.Script, sp bar.Spec, s
 			trayTemplate = snap.Tray.IconTemplate
 		}
 		previewWidth := float32(300)
+		if compact && a.width > 0 {
+			previewWidth = min(previewWidth, max(float32(180), a.width-80))
+		}
 		mirror := isBuiltinMirror(sc)
 		if mirror && !compact {
 			previewWidth += float32(a.mirrorViewport().width-372) * 0.5
 		}
 		ui.Column().Style(s.Width(previewWidth), s.MaxWidth(s.Fill), s.Gap(10)).Children(func() {
-			renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, trayTip, snap.Error != "", 0, barui.RenderOptions{
-				ImageClient:   a.client,
-				ImageCacheDir: a.barImageCacheDir(),
-				Offline:       a.set.Offline,
-			})
+			if !isMobile() {
+				renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, trayTip, snap.Error != "", 0, barui.RenderOptions{
+					ImageClient:   a.client,
+					ImageCacheDir: a.barImageCacheDir(),
+					Offline:       a.set.Offline,
+				})
+			}
 			if mirror {
 				height := 376 + float32(a.mirrorViewport().height-488)*0.5
 				ui.Themed(brandDefault.theme(th.Dark)).Style(s.Height(height), s.Radius(14), s.Background(th.Surface)).Children(func() {
 					mirrorPanel(nil, nil, nil)
 				})
 			} else {
-				a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc)).Style(panelMotion)
+				a.barRenderPanel(snap, th, previewWidth, sp.Material, "barui:"+sc.ID+":stage", a.barStageInst(sc)).Style(panelMotion)
 			}
 		})
 	})

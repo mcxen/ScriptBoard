@@ -169,7 +169,7 @@ func (a *app) view() {
 	}
 	// Closing the window only minimizes it, and Windows and Linux have no menu
 	// with a Quit: Ctrl+Q quits there, as Cmd-Q does on a Mac.
-	if ownControls {
+	if hasWindowControls() {
 		root.OverlayShortcut(ui.Ctrl, ui.KeyQ, func() {
 			quitApp()
 		})

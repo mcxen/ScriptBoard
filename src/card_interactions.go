@@ -272,7 +272,7 @@ func (a *app) renderCardActions(p palette, sc store.Script, actions []engine.Car
 func handleCardPagerDrag(el ui.Element, turn func(int)) func() bool {
 	var startX, startY float32
 	var dragging, swiped bool
-	el.OnPointer(func(ev ui.PointerEvent) {
+	el.DragAxis(s.Horizontal).OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			startX, startY = ev.X, ev.Y

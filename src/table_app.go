@@ -455,15 +455,11 @@ func (a *app) saveFile() {
 	text := a.csvOf()
 	name := strings.ReplaceAll(a.draft.Name, "/", "-") + ".csv"
 	a.background(func() (string, error) {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+		// A byte-order mark makes Excel read the Chinese text as UTF-8.
+		return saveDialogBytes(mygo.SaveDialogOptions{
 			Title: tr("导出 CSV"), DefaultPath: name,
 			Filters: []mygo.FileFilter{{Name: "CSV", Extensions: []string{"csv"}}},
-		})
-		if err != nil || path == "" {
-			return "", err
-		}
-		// A byte-order mark makes Excel read the Chinese text as UTF-8.
-		return path, os.WriteFile(path, []byte("\xef\xbb\xbf"+text), 0o644)
+		}, []byte("\xef\xbb\xbf"+text))
 	}, func(path string, err error) {
 		switch {
 		case err != nil:

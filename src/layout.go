@@ -310,15 +310,61 @@ func (a *app) homeGrid(c *ui.Context) {
 	})
 }
 
+type homeCardGeom struct {
+	sc   store.Script
+	box  store.CardBox
+	span int
+	w    float32
+}
+
+type homeLayoutCache struct {
+	valid      bool
+	rev        uint64
+	width      float32
+	height     float32
+	compact    bool
+	editing    bool
+	scale      float32
+	gap        float32
+	activeView string
+	cardSize   int
+	contentW   string
+	storeCount int
+	rows       [][]placed
+	ids        []string
+	byID       map[string]homeCardGeom
+}
+
 func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
 	if c != nil {
 		if sz := c.Size().Get(); sz.Width > 0 {
 			a.width, a.height = sz.Width, sz.Height
 		}
 	}
+	gap := a.gridGap()
+	scScale := a.scale()
+	rev := uint64(0)
+	if a.rev != nil {
+		rev = a.rev.Peek()
+	}
+	storeCount := len(a.store.Scripts())
+	if a.rz == nil && a.homeLayout.valid &&
+		a.homeLayout.rev == rev &&
+		a.homeLayout.width == a.width &&
+		a.homeLayout.height == a.height &&
+		a.homeLayout.compact == a.compact &&
+		a.homeLayout.editing == a.editing &&
+		a.homeLayout.scale == scScale &&
+		a.homeLayout.gap == gap &&
+		a.homeLayout.activeView == a.set.ActiveHomeView &&
+		a.homeLayout.cardSize == a.cardSize &&
+		a.homeLayout.contentW == a.set.ContentWidth &&
+		a.homeLayout.storeCount == storeCount {
+		return a.homeLayout.rows, a.homeLayout.ids
+	}
+
 	scripts := a.activeHomeScripts()
 	cols := colsFor(a.contentW(), a.compact)
-	gap := a.gridGap()
 	rawUnit := (a.contentW() - gap*float32(cols-1)) / float32(cols)
 	unit := float32(math.Floor(float64(rawUnit)*100)) / 100
 	a.cols = cols
@@ -330,19 +376,38 @@ func (a *app) homeLayoutItems(c *ui.Context) ([][]placed, []string) {
 		items = append(items, placed{sc: sc, box: a.boxOf(sc.ID)})
 	}
 	a.homeIDs = ids
-	return packRows(items, cols), ids
+	rows := packRows(items, cols)
+	byID := make(map[string]homeCardGeom, len(scripts))
+	for _, row := range rows {
+		for _, it := range row {
+			w := unit*float32(it.span) + gap*float32(it.span-1)
+			byID[it.sc.ID] = homeCardGeom{sc: it.sc, box: it.box, span: it.span, w: w}
+		}
+	}
+	a.homeLayout = homeLayoutCache{
+		valid:      a.rz == nil,
+		rev:        rev,
+		width:      a.width,
+		height:     a.height,
+		compact:    a.compact,
+		editing:    a.editing,
+		scale:      scScale,
+		gap:        gap,
+		activeView: a.set.ActiveHomeView,
+		cardSize:   a.cardSize,
+		contentW:   a.set.ContentWidth,
+		storeCount: storeCount,
+		rows:       rows,
+		ids:        ids,
+		byID:       byID,
+	}
+	return rows, ids
 }
 
 func (a *app) homeCardGeometry(c *ui.Context, id string) (store.Script, store.CardBox, int, float32, bool) {
-	rows, _ := a.homeLayoutItems(c)
-	gap := a.gridGap()
-	for _, row := range rows {
-		for _, it := range row {
-			if it.sc.ID == id {
-				w := a.unit*float32(it.span) + gap*float32(it.span-1)
-				return it.sc, it.box, it.span, w, true
-			}
-		}
+	_, _ = a.homeLayoutItems(c)
+	if g, ok := a.homeLayout.byID[id]; ok {
+		return g.sc, g.box, g.span, g.w, true
 	}
 	return store.Script{}, store.CardBox{}, 0, 0, false
 }

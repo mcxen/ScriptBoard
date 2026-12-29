@@ -254,8 +254,8 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 
 	switch tab.key {
 	case "appearance":
-		group(singleTitle("外观"), compact,
-			row{stack: true, title: tr("风格"), note: tr("切换后所有页面立即换成所选的风格。"), control: func() {
+		appearRows := []row{
+			{stack: true, title: tr("风格"), note: tr("切换后所有页面立即换成所选的风格。"), control: func() {
 				choose(&a.skinIdx, func() {
 					a.set.Skin = skinNames[a.skinIdx]
 					setSkin(a.set.Skin)
@@ -263,7 +263,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.syncAppearance()
 				}, tr("默认"), "Mac OS 9")
 			}},
-			row{stack: true, title: tr("明暗"), note: tr("跟随系统，或固定为浅色或深色。"), control: func() {
+			{stack: true, title: tr("明暗"), note: tr("跟随系统，或固定为浅色或深色。"), control: func() {
 				choose(&a.themeIdx, func() {
 					a.set.ThemeMode = themeModes[a.themeIdx]
 					setThemeMode(a.set.ThemeMode)
@@ -271,7 +271,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.syncAppearance()
 				}, tr("跟随系统"), tr("浅色"), tr("深色"))
 			}},
-			row{stack: true, title: tr("语言"), control: func() {
+			{stack: true, title: tr("语言"), control: func() {
 				pick := choose
 				if compact {
 					pick = dropdown
@@ -280,14 +280,16 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.applyLangChoice([]string{"", langZH, langEN, langJA, langRU}[a.langIdx])
 				}, tr("自动"), "中文", "English", "日本語", "Русский")
 			}},
-			row{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {
+			{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {
 				idx := widthIndex(a.set.ContentWidth)
 				choose(&idx, func() {
 					a.set.ContentWidth = widthModes[idx]
 					a.persistSettings()
 				}, tr("自动"), tr("舒适"), tr("宽"), tr("铺满"))
 			}},
-			row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows 默认开启，macOS / Linux 也可启用）"), control: func() {
+		}
+		if !isMobile() {
+			appearRows = append(appearRows, row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows 默认开启，macOS / Linux 也可启用）"), control: func() {
 				on := a.floatingBarEnabled()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					if on && a.set.FloatingBarHasXY {
@@ -299,8 +301,9 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 						a.setFloatingBarEnabled(on)
 					})
 				})
-			}},
-		)
+			}})
+		}
+		group(singleTitle("外观"), compact, appearRows...)
 
 	case "data":
 		cb := a.cacheStats()
@@ -444,11 +447,13 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 		if a.pluginNote != "" {
 			aboutRows = append(aboutRows, row{title: tr("有插件没能加载"), note: a.pluginNote})
 		}
-		aboutRows = append(aboutRows, row{title: tr("退出"), note: tr("关闭窗口只是最小化，应用继续在后台运行；从这里、菜单栏的「退出」或快捷键才会真的退出。"), control: func() {
-			btn(tr("退出应用")).OnClick(func() {
-				quitApp()
-			})
-		}})
+		if !isMobile() {
+			aboutRows = append(aboutRows, row{title: tr("退出"), note: tr("关闭窗口只是最小化，应用继续在后台运行；从这里、菜单栏的「退出」或快捷键才会真的退出。"), control: func() {
+				btn(tr("退出应用")).OnClick(func() {
+					quitApp()
+				})
+			}})
+		}
 		group(singleTitle("关于"), compact, aboutRows...)
 		a.updateGroup(compact)
 	}

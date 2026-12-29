@@ -2130,7 +2130,7 @@ func renderVideoControls(p *ui.VideoPlayer, src string, opts RenderOptions) {
 				mygostyle.Cursor(mygostyle.CursorPointer),
 			)
 			barSize := bar.Size()
-			bar.OnPointer(func(ev ui.PointerEvent) {
+			bar.DragAxis(mygostyle.Horizontal).OnPointer(func(ev ui.PointerEvent) {
 				if ev.Kind == ui.PointerPress && dur > 0 {
 					w := barSize.Peek().Width
 					if w > 0 {

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"scriptboard/src/internal/caps"
 )
 
 // A Protocol is a way of reading a response: it names its scheme, checks a
@@ -264,6 +266,9 @@ func execArgs(addr string) ([]string, error) {
 }
 
 func (execProtocol) Validate(r Request) error {
+	if caps.Platform() == caps.Mobile {
+		return errors.New("exec 数据源仅支持桌面端")
+	}
 	args, err := execArgs(r.URL)
 	if err != nil {
 		return err
@@ -275,6 +280,9 @@ func (execProtocol) Validate(r Request) error {
 }
 
 func (execProtocol) Fetch(ctx context.Context, r Request) ([]byte, error) {
+	if caps.Platform() == caps.Mobile {
+		return nil, permanent(errors.New("exec 数据源仅支持桌面端"))
+	}
 	args, err := execArgs(r.URL)
 	if err != nil || len(args) == 0 {
 		return nil, permanent(errors.New("exec 地址应写成 exec:程序 参数…"))

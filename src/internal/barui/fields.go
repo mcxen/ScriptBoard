@@ -90,7 +90,7 @@ func renderField(node *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				}
 				dragging := false
 				initial := number.Peek()
-				field.OnPointer(func(event ui.PointerEvent) {
+				field.DragAxis(s.Horizontal).OnPointer(func(event ui.PointerEvent) {
 					switch event.Kind {
 					case ui.PointerPress:
 						dragging, initial = true, number.Peek()

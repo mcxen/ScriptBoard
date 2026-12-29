@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -15,6 +17,35 @@ import (
 // isMobile reports whether the app is running on a phone or tablet (iOS or Android).
 // Keep isAndroid() solely for Android-specific APK self-updates.
 func isMobile() bool { return caps.Platform() == caps.Mobile }
+
+// saveCopyFn allows tests to stub mygo.Dialog.SaveCopy without a mobile runtime.
+var saveCopyFn = mygo.Dialog.SaveCopy
+
+// saveDialogBytes writes data to a user-selected file on desktop, or writes to
+// a temporary file and exports it via mygo.Dialog.SaveCopy (Android SAF / iOS Files) on mobile.
+func saveDialogBytes(opts mygo.SaveDialogOptions, data []byte) (string, error) {
+	if isMobile() {
+		name := filepath.Base(strings.TrimSpace(opts.DefaultPath))
+		if name == "" || name == "." || name == string(filepath.Separator) {
+			name = "export"
+		}
+		tmpDir, err := os.MkdirTemp("", "sb-export-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmpDir)
+		tmpPath := filepath.Join(tmpDir, name)
+		if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
+			return "", err
+		}
+		return saveCopyFn(tmpPath, name)
+	}
+	path, err := mygo.Dialog.Save(opts)
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, os.WriteFile(path, data, 0o644)
+}
 
 func (a *app) setPaused(paused bool) {
 	a.paused.Store(paused)
@@ -160,6 +191,7 @@ func isValidRestorableRoute(path string) bool {
 		strings.HasPrefix(path, "/full/"),
 		path == "/feeds",
 		path == "/commands",
+		path == "/credentials",
 		path == "/community",
 		strings.HasPrefix(path, "/community/"),
 		path == "/settings":

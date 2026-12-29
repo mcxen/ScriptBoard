@@ -31,7 +31,11 @@ func (a *app) ensureRev() *ui.Signal[uint64] {
 // bump notifies reactive views that app state changed. Call from event
 // handlers, c.Post / win.Update callbacks, and tests—never from a view body.
 func (a *app) bump() {
-	if a == nil || a.rev == nil {
+	if a == nil {
+		return
+	}
+	a.homeLayout.valid = false
+	if a.rev == nil {
 		return
 	}
 	a.rev.Set(a.rev.Peek() + 1)

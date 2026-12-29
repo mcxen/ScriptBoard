@@ -23,12 +23,16 @@ func applyCommunityLimits(script *store.Script, resolved spec.Resolved) {
 func communityIndexSpec(widget community.Widget) spec.Resolved {
 	meta := engine.Meta{Platforms: widget.Platforms, Menubar: true, MenuOnly: widget.MenuOnly}
 	for _, permission := range widget.Permissions {
-		switch permission {
-		case caps.CameraPreview:
+		switch strings.ToLower(strings.TrimSpace(permission)) {
+		case caps.CameraPreview, "camera":
 			meta.MenuOnly = true
-			meta.Needs = append(meta.Needs, permission)
-		case caps.Files, caps.Exec, caps.Notifications:
-			meta.Needs = append(meta.Needs, permission)
+			meta.Needs = append(meta.Needs, caps.CameraPreview)
+		case caps.Exec, "shell":
+			meta.Needs = append(meta.Needs, caps.Exec)
+		case caps.Files:
+			meta.Needs = append(meta.Needs, caps.Files)
+		case caps.Notifications:
+			meta.Needs = append(meta.Needs, caps.Notifications)
 		}
 	}
 	return spec.Resolve(meta)

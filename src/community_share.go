@@ -155,6 +155,20 @@ func (a *app) saveWidgetPoster(id string) {
 	title := tr("保存海报")
 	client := a.communityClient()
 	a.background(func() (string, error) {
+		if isMobile() {
+			data, err := client.FetchBytes(context.Background(), widgetPosterURL(id))
+			if err != nil {
+				return "", err
+			}
+			if _, err := png.DecodeConfig(bytes.NewReader(data)); err != nil {
+				return "", err
+			}
+			saved, err := saveDialogBytes(mygo.SaveDialogOptions{Title: title, DefaultPath: id + ".png"}, data)
+			if err != nil || saved == "" {
+				return "", err
+			}
+			return filepath.Base(saved), nil
+		}
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: title, DefaultPath: id + ".png"})
 		if err != nil || path == "" {
 			return "", err

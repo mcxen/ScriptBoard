@@ -337,15 +337,11 @@ func (a *app) exportComponent(sc store.Script) {
 		return
 	}
 	a.background(func() (string, error) {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+		return saveDialogBytes(mygo.SaveDialogOptions{
 			Title:       tr("导出组件源码"),
 			DefaultPath: filepath.Join(os.Getenv("HOME"), name),
 			Filters:     []mygo.FileFilter{{Name: filterName, Extensions: []string{ext}}},
-		})
-		if err != nil || path == "" {
-			return "", err
-		}
-		return path, os.WriteFile(path, []byte(text), 0o644)
+		}, []byte(text))
 	}, func(path string, err error) {
 		switch {
 		case err != nil:

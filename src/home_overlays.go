@@ -329,13 +329,15 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 						_, th, snap, _ := a.barSnapshotForTheme(sc, a.barPreviewTheme)
 						a.barRenderPanel(snap, th, panelW, sp.Material, "barui:"+sc.ID+":modal", a.barInsts[sc.ID])
 					})
-					ui.Row().Style(s.Width(s.Fill), s.MaxWidth(420), s.Align(s.Center), s.Gap(10), s.Padding(10, 14), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
-						ui.Text(tr("菜单栏显示")).Style(s.FontSize(fsSmall), s.TextColor(p.text), s.Grow(1))
-						enabled := a.componentInMenuBar(sc)
-						sw(&enabled, func() {
-							a.setComponentInMenuBar(sc, enabled)
+					if !isMobile() {
+						ui.Row().Style(s.Width(s.Fill), s.MaxWidth(420), s.Align(s.Center), s.Gap(10), s.Padding(10, 14), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
+							ui.Text(tr("菜单栏显示")).Style(s.FontSize(fsSmall), s.TextColor(p.text), s.Grow(1))
+							enabled := a.componentInMenuBar(sc)
+							sw(&enabled, func() {
+								a.setComponentInMenuBar(sc, enabled)
+							})
 						})
-					})
+					}
 				})
 			})
 		})
@@ -370,15 +372,17 @@ func (a *app) homeImportModal(compact bool) {
 			})
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(p.hairline))
 
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20), s.Gap(10)).Children(func() {
-				hint(tr("粘贴脚本 JSON、ES 模块源码，或 .bar XML 组件定义："))
-				textArea(&a.homeImportText, "<bar ...>...</bar> / export function meta() ...", 9).
-					Capitalize(ui.CapitalizeNone).Autocorrect(false).
-					Key("home-import-text").
-					Style(s.Font("monospace"), s.FontSize(fsSmall))
-				if a.homeImportErr != "" {
-					ui.Text(a.homeImportErr).Style(s.FontSize(fsSmall), s.TextColor(p.up))
-				}
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20), s.Gap(10)).Children(func() {
+					hint(tr("粘贴脚本 JSON、ES 模块源码，或 .bar XML 组件定义："))
+					textArea(&a.homeImportText, "<bar ...>...</bar> / export function meta() ...", 9).
+						Capitalize(ui.CapitalizeNone).Autocorrect(false).
+						Key("home-import-text").
+						Style(s.Font("monospace"), s.FontSize(fsSmall))
+					if a.homeImportErr != "" {
+						ui.Text(a.homeImportErr).Style(s.FontSize(fsSmall), s.TextColor(p.up))
+					}
+				})
 			})
 
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(p.hairline))

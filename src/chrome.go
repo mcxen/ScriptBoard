@@ -25,11 +25,17 @@ const (
 )
 
 // ownControls is true where the page draws the window's buttons itself.
-var ownControls = runtime.GOOS != "darwin"
+var ownControls = runtime.GOOS != "darwin" && runtime.GOOS != "android" && runtime.GOOS != "ios"
+
+func hasWindowControls() bool { return ownControls && !isMobile() }
+func hasTrafficInset() bool   { return !ownControls && !isMobile() }
 
 // framedOptions adapts the main window's options to the platform: the title
 // bar is hidden, and on macOS the traffic lights sit in the title row.
 func framedOptions(o mygo.WindowOptions) mygo.WindowOptions {
+	if isMobile() {
+		return o
+	}
 	if ownControls {
 		o.TitleBarStyle = mygo.TitleBarHidden
 		o.HideWindowButtons = true
@@ -50,12 +56,12 @@ func titleBarIn(a *app, w *mygo.Window, body func()) {
 	bar := ui.Row().Style(s.Height(titleRow), s.Align(s.Center)).DragWindow()
 	bar = skinTitleBar(bar)
 	bar.Children(func() {
-		if !ownControls {
+		if hasTrafficInset() {
 			ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 		}
 		body()
 		ui.Spacer()
-		if ownControls {
+		if hasWindowControls() {
 			a.windowButtons(w)
 		}
 	})
@@ -78,14 +84,14 @@ func desktopTopBar(a *app, p palette, path string) {
 					s.Shadow(s.BoxShadow{X: 0, Y: 1, Inset: true, Color: macWhite}),
 				)
 			}
-			if !ownControls {
+			if hasTrafficInset() {
 				sideAttrs = append(sideAttrs, s.Padding(0, 10, 0, 0))
 			} else {
 				sideAttrs = append(sideAttrs, s.Padding(0, 10, 0, 14))
 			}
 			sideBarTop := ui.Row().Style(sideAttrs...).DragWindow()
 			sideBarTop.Children(func() {
-				if !ownControls {
+				if hasTrafficInset() {
 					ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 				}
 				if isMac() {
@@ -111,7 +117,7 @@ func desktopTopBar(a *app, p palette, path string) {
 			}
 			mainTop.Children(func() {
 				a.topBarMainContent(p, path)
-				if ownControls {
+				if hasWindowControls() {
 					a.windowButtons(a.win)
 				}
 			})
@@ -124,7 +130,7 @@ func desktopTopBar(a *app, p palette, path string) {
 		s.Background(p.canvas), s.BorderColor(p.hairline),
 		s.Align(s.Center), s.Gap(10), s.BorderWidth(0, 0, 1, 0),
 	}
-	if !ownControls {
+	if hasTrafficInset() {
 		barAttrs = append(barAttrs, s.Padding(0, 14, 0, 0))
 	} else {
 		barAttrs = append(barAttrs, s.Padding(0, 14, 0, 10))
@@ -134,7 +140,7 @@ func desktopTopBar(a *app, p palette, path string) {
 		bar = macChromeFill(bar)
 	}
 	bar.Children(func() {
-		if !ownControls {
+		if hasTrafficInset() {
 			ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 		}
 		sidebarToggle("panel-left", tr("展开侧栏")).OnClick(func() {
@@ -142,7 +148,7 @@ func desktopTopBar(a *app, p palette, path string) {
 		})
 		ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline), s.NoShrink(true))
 		a.topBarMainContent(p, path)
-		if ownControls {
+		if hasWindowControls() {
 			a.windowButtons(a.win)
 		}
 	})

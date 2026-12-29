@@ -445,7 +445,7 @@ func matrixContribView(spec *engine.ContribSpec, sel *int, full bool) ui.Element
 			el.Repaint()
 		})
 		if full && sel != nil {
-			el.OnPointer(func(e ui.PointerEvent) {
+			el.DragAxis(style.Horizontal).OnPointer(func(e ui.PointerEvent) {
 				if e.Kind != ui.PointerPress || e.Button != 0 {
 					return
 				}

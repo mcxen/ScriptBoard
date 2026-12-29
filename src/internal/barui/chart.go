@@ -1086,7 +1086,7 @@ func renderChart(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				return false
 			})
 
-			plotBox.OnPointer(func(e ui.PointerEvent) {
+			plotBox.DragAxis(mygostyle.Horizontal).OnPointer(func(e ui.PointerEvent) {
 				boxW := plotSize.Peek().Width
 				if boxW <= 1 {
 					return

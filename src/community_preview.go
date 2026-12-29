@@ -31,17 +31,27 @@ import (
 )
 
 const (
-	commCacheMaxBytes     = 32 << 20 // 32 MiB max disk budget for community-cache/
-	commCacheMaxAge       = 30 * 24 * time.Hour
-	commPreviewCacheLimit = 40 // max decoded community card previews in RAM LRU
+	commCacheMaxBytes           = 32 << 20 // 32 MiB max disk budget for community-cache/
+	commCacheMaxAge             = 30 * 24 * time.Hour
+	commPreviewCacheLimit       = 40 // max decoded community card previews in RAM LRU (desktop)
+	commPreviewCacheLimitMobile = 16 // lower RAM budget on mobile devices
 )
 
+func commPreviewLimit() int {
+	if isMobile() {
+		return commPreviewCacheLimitMobile
+	}
+	return commPreviewCacheLimit
+}
+
 type commPreviewEntry struct {
-	loading   bool
-	err       string
-	light     ui.ImageSource
-	dark      ui.ImageSource
-	fromCache bool
+	loading      bool
+	err          string
+	light        ui.ImageSource
+	dark         ui.ImageSource
+	fromCache    bool
+	loadingLight bool
+	loadingDark  bool
 }
 
 type mockRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -904,6 +914,7 @@ func (a *app) renderJSSandboxImages(name, src string, mockJSON []byte, live bool
 }
 
 func (a *app) touchCommPreviewKey(key string) {
+	limit := commPreviewLimit()
 	for i, k := range a.comm.previewOrder {
 		if k == key {
 			copy(a.comm.previewOrder[i:], a.comm.previewOrder[i+1:])
@@ -912,12 +923,34 @@ func (a *app) touchCommPreviewKey(key string) {
 		}
 	}
 	a.comm.previewOrder = append(a.comm.previewOrder, key)
-	for len(a.comm.previewOrder) > commPreviewCacheLimit {
+	for len(a.comm.previewOrder) > limit {
 		ev := a.comm.previewOrder[0]
 		copy(a.comm.previewOrder, a.comm.previewOrder[1:])
 		a.comm.previewOrder = a.comm.previewOrder[:len(a.comm.previewOrder)-1]
 		delete(a.comm.previews, ev)
 	}
+}
+
+func decodeThemePreview(lb, db []byte, wantDark, both bool) (lightImg, darkImg ui.ImageSource) {
+	if both {
+		return decodePNGImage(lb), decodePNGImage(db)
+	}
+	if wantDark {
+		if len(db) > 0 {
+			darkImg = decodePNGImage(db)
+		}
+		if darkImg == nil && len(lb) > 0 {
+			lightImg = decodePNGImage(lb)
+		}
+		return lightImg, darkImg
+	}
+	if len(lb) > 0 {
+		lightImg = decodePNGImage(lb)
+	}
+	if lightImg == nil && len(db) > 0 {
+		darkImg = decodePNGImage(db)
+	}
+	return lightImg, darkImg
 }
 
 // ensureCommunityPreview resolves Light & Dark preview images from:
@@ -932,10 +965,53 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 	if a.comm.previews == nil {
 		a.comm.previews = map[string]*commPreviewEntry{}
 	}
+	wantDark := pal().dark
 	digest := commSourceDigest(w)
 	key := w.ID + "@" + digest
 	if e, ok := a.comm.previews[key]; ok {
 		a.touchCommPreviewKey(key)
+		// If the user switched Light <-> Dark after a single-theme decode, lazily decode the missing variant off the UI thread.
+		if !e.loading && e.fromCache && a.win != nil {
+			needDark := wantDark && e.dark == nil && !e.loadingDark
+			needLight := !wantDark && e.light == nil && !e.loadingLight
+			if needDark || needLight {
+				if needDark {
+					e.loadingDark = true
+				}
+				if needLight {
+					e.loadingLight = true
+				}
+				go func(id, dig string, dark bool) {
+					a.acquireCommDecodeSlot()
+					defer a.releaseCommDecodeSlot()
+					lb, db, ok := a.readCommCachePreviewPNGs(id, dig)
+					if !ok {
+						lb, db, ok = a.hydrateWidgetFromSnapshot(id, dig)
+					}
+					var decoded ui.ImageSource
+					if ok {
+						if dark {
+							decoded = decodePNGImage(db)
+						} else {
+							decoded = decodePNGImage(lb)
+						}
+					}
+					a.post(func() {
+						if dark {
+							e.loadingDark = false
+							if decoded != nil {
+								e.dark = decoded
+							}
+						} else {
+							e.loadingLight = false
+							if decoded != nil {
+								e.light = decoded
+							}
+						}
+					})
+				}(w.ID, digest, wantDark)
+			}
+		}
 		return e
 	}
 
@@ -943,35 +1019,37 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 	a.comm.previews[key] = e
 	a.touchCommPreviewKey(key)
 
-	// Fast path: already cached on disk.
-	if lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest); ok {
-		e.light = decodePNGImage(lb)
-		e.dark = decodePNGImage(db)
-		if e.light != nil || e.dark != nil {
-			e.loading = false
-			e.fromCache = true
-			return e
+	// Headless tests (a.win == nil) resolve disk/snapshot synchronously for deterministic verification.
+	if a.win == nil {
+		if lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest); ok {
+			e.light, e.dark = decodeThemePreview(lb, db, wantDark, true)
+			if e.light != nil || e.dark != nil {
+				e.loading = false
+				e.fromCache = true
+				return e
+			}
 		}
-	}
-
-	// Second fast path: embedded offline market snapshot.
-	if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok {
-		e.light = decodePNGImage(lb)
-		e.dark = decodePNGImage(db)
-		if e.light != nil || e.dark != nil {
-			e.loading = false
-			e.fromCache = true
-			return e
+		if lb, db, ok := a.hydrateWidgetFromSnapshot(w.ID, digest); ok {
+			e.light, e.dark = decodeThemePreview(lb, db, wantDark, true)
+			if e.light != nil || e.dark != nil {
+				e.loading = false
+				e.fromCache = true
+				return e
+			}
 		}
-	}
-
-	if a.communityOfflineBlocked() {
-		e.loading = false
-		return e
 	}
 
 	cl := a.communityClient()
-	run := func() {
+	offlineBlocked := a.communityOfflineBlocked()
+	decodeBoth := a.win == nil || !isMobile()
+
+	runRemote := func() {
+		if offlineBlocked {
+			a.post(func() {
+				e.loading = false
+			})
+			return
+		}
 		fetchRemotePreviews := func() (rawL, rawD []byte, ok bool) {
 			if w.PreviewURL == "" {
 				return nil, nil, false
@@ -1008,10 +1086,12 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 		// needing network/shell (like AgyResets) never overwrite real screenshots with offline errors.
 		if lb, db, ok := fetchRemotePreviews(); ok {
 			a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
+			lightImg, darkImg := decodeThemePreview(lb, db, wantDark, decodeBoth)
 			a.post(func() {
 				e.loading = false
-				e.light = decodePNGImage(lb)
-				e.dark = decodePNGImage(db)
+				e.fromCache = true
+				e.light = lightImg
+				e.dark = darkImg
 			})
 			return
 		}
@@ -1054,29 +1134,67 @@ func (a *app) ensureCommunityPreview(w community.Widget) *commPreviewEntry {
 			return
 		}
 		a.writeCommCachePreviewPNGs(w.ID, digest, lb, db)
+		lightImg, darkImg := decodeThemePreview(lb, db, wantDark, decodeBoth)
 		a.post(func() {
 			e.loading = false
-			e.light = decodePNGImage(lb)
-			e.dark = decodePNGImage(db)
+			e.fromCache = true
+			e.light = lightImg
+			e.dark = darkImg
 		})
 	}
 
 	if a.win == nil {
-		run()
+		if offlineBlocked {
+			e.loading = false
+			return e
+		}
+		runRemote()
 		return e
 	}
+
+	// GUI path: read & decode cached/snapshot thumbnails asynchronously so scrolling never stalls the UI thread.
 	go func() {
+		a.acquireCommDecodeSlot()
+		lb, db, ok := a.readCommCachePreviewPNGs(w.ID, digest)
+		if !ok {
+			lb, db, ok = a.hydrateWidgetFromSnapshot(w.ID, digest)
+		}
+		if ok {
+			lightImg, darkImg := decodeThemePreview(lb, db, wantDark, false)
+			a.releaseCommDecodeSlot()
+			if lightImg != nil || darkImg != nil {
+				a.post(func() {
+					e.loading = false
+					e.fromCache = true
+					if lightImg != nil {
+						e.light = lightImg
+					}
+					if darkImg != nil {
+						e.dark = darkImg
+					}
+				})
+				return
+			}
+		} else {
+			a.releaseCommDecodeSlot()
+		}
+
 		a.acquireCommRenderSlot()
 		defer a.releaseCommRenderSlot()
-		run()
+		runRemote()
 	}()
 	return e
 }
 
-var commWorkerSlots = make(chan struct{}, 2)
+var (
+	commWorkerSlots = make(chan struct{}, 2)
+	commDecodeSlots = make(chan struct{}, 4)
+)
 
 func (a *app) acquireCommRenderSlot() { commWorkerSlots <- struct{}{} }
 func (a *app) releaseCommRenderSlot() { <-commWorkerSlots }
+func (a *app) acquireCommDecodeSlot() { commDecodeSlots <- struct{}{} }
+func (a *app) releaseCommDecodeSlot() { <-commDecodeSlots }
 
 // closeCommunitySandbox shuts down any live sandboxed .bar instance on detail exit.
 func (a *app) closeCommunitySandbox() {
