@@ -546,7 +546,8 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
-	a.set = a.store.Settings()
+	// Import only changes component records. Keep current, possibly unsaved app preferences.
+	a.set.Components = a.store.Settings().Components
 	delete(a.barCachedSnaps, sc.ID)
 	if inst := a.barInsts[sc.ID]; inst != nil && !inst.Spec().MatchesSource(sc.Source) {
 		a.retireBar(sc.ID)

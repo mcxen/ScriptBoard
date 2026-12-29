@@ -692,10 +692,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 		}
 		ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		if w, ok := a.findCommunityWidget(id); ok {
-			tag := ".js"
-			if w.Kind == "bar" {
-				tag = ".bar"
-			}
+			tag := communityKindLabel(w)
 			chip(tag, p.accent, p.accentSoft)
 		}
 		ui.Spacer()

@@ -28,26 +28,28 @@ const StaticAssetsURL = "https://b.xpai.uk/ScriptBoard-Market"
 
 // Widget is one widget entry in the market index.
 type Widget struct {
-	ID             string   `json:"id"`
-	Kind           string   `json:"kind"` // "js" or "bar"
-	Name           string   `json:"name"`
-	Version        string   `json:"version"`
-	Author         string   `json:"author"`
-	Category       string   `json:"category"`
-	Platforms      []string `json:"platforms,omitempty"`
-	MenuOnly       bool     `json:"menuOnly,omitempty"`
-	Icon           string   `json:"icon"`
-	Description    string   `json:"description"`
-	Permissions    []string `json:"permissions,omitempty"`
-	File           string   `json:"file,omitempty"`
-	SHA256         string   `json:"sha256,omitempty"`
-	Preview        string   `json:"preview,omitempty"`
-	PreviewDark    string   `json:"preview_dark,omitempty"`
-	PreviewURL     string   `json:"preview_url,omitempty"`
-	PreviewDarkURL string   `json:"preview_dark_url,omitempty"`
-	CreatedAt      int64    `json:"created_at"`
-	UpdatedAt      int64    `json:"updated_at"`
-	GitHubURL      string   `json:"github_url,omitempty"`
+	// Derived for an opened SBA, never copied back into a publication manifest.
+	SBAListing     *SBAListing `json:"-"`
+	ID             string      `json:"id"`
+	Kind           string      `json:"kind"` // "js" or "bar"
+	Name           string      `json:"name"`
+	Version        string      `json:"version"`
+	Author         string      `json:"author"`
+	Category       string      `json:"category"`
+	Platforms      []string    `json:"platforms,omitempty"`
+	MenuOnly       bool        `json:"menuOnly,omitempty"`
+	Icon           string      `json:"icon"`
+	Description    string      `json:"description"`
+	Permissions    []string    `json:"permissions,omitempty"`
+	File           string      `json:"file,omitempty"`
+	SHA256         string      `json:"sha256,omitempty"`
+	Preview        string      `json:"preview,omitempty"`
+	PreviewDark    string      `json:"preview_dark,omitempty"`
+	PreviewURL     string      `json:"preview_url,omitempty"`
+	PreviewDarkURL string      `json:"preview_dark_url,omitempty"`
+	CreatedAt      int64       `json:"created_at"`
+	UpdatedAt      int64       `json:"updated_at"`
+	GitHubURL      string      `json:"github_url,omitempty"`
 }
 
 // IndexResponse is returned by GET /api/market/index (or raw index.json).

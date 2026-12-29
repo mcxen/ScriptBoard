@@ -50,6 +50,7 @@ func Pin(storage *store.Store, device string, state State, menu bool) (store.Scr
 	placement.Enabled = true
 	placement.MenuBar = placement.MenuBar || menu
 	settings.SetPlacement(id, true, placement)
+	settings.UpdateComponent(script, func(c *store.ComponentConfig) { c.Home.Visible = true })
 	return script, storage.SaveComponent(script, &settings)
 }
 

@@ -10,6 +10,7 @@
     "min": 1
   },
   "entry": "component.ir.json",
+  "presentation": {"primaryWindow": "home"},
   "preview": "preview.png",
   "preview_dark": "preview-dark.png"
 }

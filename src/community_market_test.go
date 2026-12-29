@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -145,6 +147,9 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 
 	a := newTestApp(t)
 	a.set.CommunityURL = srv.URL
+	if err := a.store.SetSettings(a.set); err != nil {
+		t.Fatal(err)
+	}
 	tt := ui.NewTester(a.view, 1180, 780)
 	click(t, tt, "社区")
 	settle(tt)
@@ -257,6 +262,14 @@ export function render(){ return { title: "自定义测试组件", big: "OK", su
 	}
 	savePNG(t, tt, "26-community-publish")
 
+	for _, raw := range [][]byte{a.comm.pubPreviewLightPNG, a.comm.pubPreviewDarkPNG} {
+		if _, err := png.Decode(bytes.NewReader(raw)); err != nil || len(raw) > 512*1024 {
+			t.Fatalf("invalid publish preview: %d bytes, %v", len(raw), err)
+		}
+	}
+	if a.effectiveCommunityURL() != srv.URL {
+		t.Fatal("lost mock server during installation")
+	}
 	click(t, tt, "直接发布")
 	settle(tt)
 	settle(tt)

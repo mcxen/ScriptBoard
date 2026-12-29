@@ -91,8 +91,11 @@ func (d DesktopSurface) Widget() DesktopWidget {
 func defaultConfig(sc Script) ComponentConfig {
 	c := ComponentConfig{Enabled: true, Home: HomeSurface{Visible: sc.Home}, Dock: DockSurface{ShortcutKey: "Alt+W"}}
 	if sc.IsBar() {
-		c.MenuBar.Visible = true
+		c.MenuBar.Visible = sc.SBAWindows.Allows("menuBar")
 		c.MenuBar.Mode = "panel"
+		if !sc.SBAWindows.Allows("panel") {
+			c.MenuBar.Mode = "menu"
+		}
 	}
 	return c
 }

@@ -46,7 +46,7 @@ func TestSBAOfflinePackageRoundTrip(t *testing.T) {
 		t.Fatal("lost optional resources")
 	}
 	paths := c.Listing().Windows
-	if !slices.Equal(paths, sba.WindowOrder) {
+	if c.Listing().PrimaryWindow != "home" || !slices.Equal(paths, sba.WindowOrder) {
 		t.Fatal(paths)
 	}
 	again, e := PackSBA(rest)
@@ -95,6 +95,15 @@ func TestSBARejectsUnusableDefinitionsAndResources(t *testing.T) {
 		{"unknown_required_feature", func(b *WidgetBundle) { b.Detail.SBA.Definition.Requires = []string{"other.plugin/12"} }},
 		{"conflicting_source_alias", func(b *WidgetBundle) { b.Detail.SBA.Manifest.File = "different.js" }},
 		{"missing_preview", func(b *WidgetBundle) { b.PreviewLight = nil }},
+		{"unknown_primary", func(b *WidgetBundle) { b.Detail.SBA.Manifest.Presentation.PrimaryWindow = "invalid" }},
+		{"duplicate_binding_source", func(b *WidgetBundle) { b.Detail.SBA.Manifest.Presentation.Windows = []string{"panel"} }},
+		{"id_with_slash", func(b *WidgetBundle) { b.Detail.SBA.Manifest.ID = "example/demo" }},
+		{"duplicate_feature", func(b *WidgetBundle) { b.Detail.SBA.Definition.Requires = []string{"windows.v1", "windows.v1"} }},
+		{"invalid_number", func(b *WidgetBundle) { b.Detail.SBA.Definition.Params[0].Default = "NaN" }},
+		{"reserved_key", func(b *WidgetBundle) { b.Detail.SBA.Definition.Params[0].ID = "__proto__" }},
+		{"blank_key", func(b *WidgetBundle) { b.Detail.SBA.Definition.Views["compact"].Fields[0].Key = " " }},
+		{"invalid_preview", func(b *WidgetBundle) { b.PreviewLight = []byte("not an image") }},
+		{"conflicting_image_path", func(b *WidgetBundle) { b.Detail.SBA.Manifest.PreviewDark = b.Detail.SBA.Manifest.Preview }},
 		{"duplicate_params", func(b *WidgetBundle) {
 			p := b.Detail.SBA.Definition.Params[0]
 			b.Detail.SBA.Definition.Params = append(b.Detail.SBA.Definition.Params, p)

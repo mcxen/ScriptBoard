@@ -73,9 +73,15 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 			}
 		case "menubar":
 			if !isBuiltinMirror(sc) {
-				modes := []string{"panel", "menu", "open"}
-				choice("click", tr("点击菜单栏图标"), []string{tr("浮动面板"), tr("下拉菜单"), tr("打开详情")}, func() int {
-					mode := read().MenuBarMode
+				var modes, labels []string
+				for _, m := range []struct{ mode, window, label string }{{"panel", "panel", "浮动面板"}, {"menu", "menuBar", "下拉菜单"}, {"open", "detail", "打开详情"}} {
+					if sc.SBAWindows.Allows(m.window) {
+						modes = append(modes, m.mode)
+						labels = append(labels, tr(m.label))
+					}
+				}
+				choice("click", tr("点击菜单栏图标"), labels, func() int {
+					mode := a.placementFor(sc).MenuBarMode
 					if mode == "" && !sc.IsBar() {
 						_, st := a.stageScriptResult(sc, false)
 						mode, _ = a.scriptMenuBarKind(sc, st.res)
@@ -141,8 +147,10 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 					}
 				})
 			})
-			check("shortcut", tr("快捷键"), func() bool { return read().Shortcut }, func(on bool) { change(func(pl *store.BarPlacement) { pl.Shortcut = on }) })
-			hint(firstNonEmpty(read().ShortcutKey, "Alt+W"))
+			if sc.SBAWindows.Allows("panel") {
+				check("shortcut", tr("快捷键"), func() bool { return read().Shortcut }, func(on bool) { change(func(pl *store.BarPlacement) { pl.Shortcut = on }) })
+				hint(firstNonEmpty(read().ShortcutKey, "Alt+W"))
+			}
 		case "detail":
 			_, mode, layout := a.barDetailInfo(sc)
 			if mode == "panel-fallback" {
@@ -276,7 +284,7 @@ func (a *app) stageAccess(sc store.Script) {
 	if len(sources)+len(providers)+len(domains) == 0 && len(a.specOf(sc).Needs) == 0 {
 		hint(tr("没有声明额外的数据源或权限。"))
 	}
-	ui.Dynamic(func() { a.trackUI(); a.specInfoAlerts(sc) })
+	ui.Dynamic(func() { a.trackUI(); a.componentWarnings(sc) })
 	a.componentStorageAndCommunityRow(sc)
 	if sc.IsBar() {
 		ui.Dynamic(func() { a.trackBarComponentUI(sc.ID); _ = a.ensureRev().Get(); a.barDebugSection(pal(), sc.ID) })

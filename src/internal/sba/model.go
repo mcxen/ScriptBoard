@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +56,29 @@ type Definition struct {
 
 var WindowOrder = []string{"home", "menuBar", "panel", "desktop", "dock", "detail"}
 
+// WindowSet is the installed projection of an explicit IR. An empty set
+// leaves native adapters in control of their dynamic views and fallbacks.
+type WindowSet string
+
+func (w WindowSet) Allows(key string) bool {
+	if w == "" {
+		return true
+	}
+	if key == "menubar" {
+		key = "menuBar"
+	}
+	for name := range strings.FieldsSeq(string(w)) {
+		if name == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (d Definition) WindowSet() WindowSet {
+	return WindowSet(strings.Join(d.WindowNames(), " "))
+}
+
 func Native(adapter, entry string) Definition {
 	return Definition{IRVersion: Version, Provider: Provider{Adapter: adapter, Entry: entry}}
 }
@@ -79,7 +104,12 @@ func (d Definition) Validate() error {
 	if d.Storage != "" && (d.Storage != SQLiteKV || d.Provider.Adapter != "bar" && d.Provider.Adapter != "model-js") {
 		return fmt.Errorf("unsupported storage %q for provider %q", d.Storage, d.Provider.Adapter)
 	}
+	seen := make(map[string]bool)
 	for _, r := range d.Requires {
+		if seen[r] {
+			return fmt.Errorf("duplicate required feature %q", r)
+		}
+		seen[r] = true
 		if r != "windows.v1" && !(r == SQLiteKV && d.Storage == SQLiteKV) {
 			return fmt.Errorf("unsupported required SBA feature %q", r)
 		}
@@ -95,8 +125,14 @@ func (d Definition) Validate() error {
 		}
 		params := map[string]bool{}
 		for _, p := range d.Params {
-			if p.ID == "" || params[p.ID] || !slices.Contains([]string{"text", "number"}, p.Type) {
+			if !validKey(p.ID) || params[p.ID] || !slices.Contains([]string{"text", "number"}, p.Type) {
 				return fmt.Errorf("invalid or duplicate parameter %q", p.ID)
+			}
+			if p.Type == "number" && p.Default != "" {
+				value, err := strconv.ParseFloat(p.Default, 64)
+				if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || !json.Valid([]byte(p.Default)) {
+					return fmt.Errorf("parameter %q needs a finite numeric default", p.ID)
+				}
 			}
 			params[p.ID] = true
 		}
@@ -109,15 +145,15 @@ func (d Definition) Validate() error {
 			}
 		}
 		for id, v := range d.Views {
-			if id == "" || !slices.Contains([]string{"text", "metric", "stack"}, v.Type) || len(v.Fields) == 0 {
+			if !validKey(id) || !slices.Contains([]string{"text", "metric", "stack"}, v.Type) || len(v.Fields) == 0 {
 				return fmt.Errorf("invalid view %q", id)
 			}
 			if v.Type == "text" && len(v.Fields) != 1 {
 				return fmt.Errorf("text view %q requires exactly one field", id)
 			}
 			for _, f := range v.Fields {
-				if f.Key == "" {
-					return fmt.Errorf("empty model field in view %q", id)
+				if !validKey(f.Key) {
+					return fmt.Errorf("invalid model field in view %q", id)
 				}
 			}
 		}
@@ -125,4 +161,9 @@ func (d Definition) Validate() error {
 		return fmt.Errorf("unknown SBA provider adapter %q", d.Provider.Adapter)
 	}
 	return nil
+}
+
+// These keys pass through JSON, XML attributes and JS object lookups.
+func validKey(k string) bool {
+	return k != "" && k == strings.TrimSpace(k) && !strings.ContainsAny(k, "\x00\r\n\t") && k != "__proto__"
 }

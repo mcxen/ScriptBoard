@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -246,6 +247,7 @@ func (a *app) communityCacheSize() int64 {
 }
 
 func (a *app) releaseCommunityPreviews() {
+	a.comm.detailScreenshot = nil
 	for key, e := range a.comm.previewLoading {
 		a.cancelCommPreview(key, e)
 	}
@@ -467,16 +469,7 @@ func compressPreviewBytes(raw []byte, maxWidth int, quality int) ([]byte, error)
 	return encodeCompressedJPEG(img, maxWidth, quality)
 }
 
-func encodeCompressedJPEG(img image.Image, maxWidth int, quality int) ([]byte, error) {
-	if img == nil {
-		return nil, fmt.Errorf("nil image")
-	}
-	if maxWidth <= 0 {
-		maxWidth = 480
-	}
-	if quality <= 0 || quality > 95 {
-		quality = 84
-	}
+func resizePreview(img image.Image, maxWidth int) image.Image {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	target := img
@@ -487,6 +480,60 @@ func encodeCompressedJPEG(img image.Image, maxWidth int, quality int) ([]byte, e
 		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Over, nil)
 		target = dst
 	}
+	return target
+}
+
+// The publish gateway requires PNG. The catalog's JPEGs are only thumbnails.
+func (a *app) publishScreenshots(kind, name, src string, mock []byte, live bool) ([]byte, []byte, error) {
+	var l, d image.Image
+	var err error
+	if kind == "bar" {
+		lb, db, e := a.renderBarSandboxPNGs(src, mock, live)
+		if e != nil {
+			return nil, nil, e
+		}
+		l, err = png.Decode(bytes.NewReader(lb))
+		if err == nil {
+			d, err = png.Decode(bytes.NewReader(db))
+		}
+	} else {
+		l, d, err = a.renderJSSandboxImages(name, src, mock, live)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	encode := func(img image.Image) ([]byte, error) {
+		var buf bytes.Buffer
+		for _, w := range []int{640, 480, 320, 240} {
+			buf.Reset()
+			if err := png.Encode(&buf, resizePreview(img, w)); err != nil {
+				return nil, err
+			}
+			if buf.Len() <= 512*1024 {
+				return buf.Bytes(), nil
+			}
+		}
+		return nil, fmt.Errorf("%s", tr("图片不能超过 512 KB"))
+	}
+	lb, err := encode(l)
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := encode(d)
+	return lb, db, err
+}
+
+func encodeCompressedJPEG(img image.Image, maxWidth int, quality int) ([]byte, error) {
+	if img == nil {
+		return nil, fmt.Errorf("nil image")
+	}
+	if maxWidth <= 0 {
+		maxWidth = 480
+	}
+	if quality <= 0 || quality > 95 {
+		quality = 84
+	}
+	target := resizePreview(img, maxWidth)
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, target, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, err
@@ -1286,7 +1333,7 @@ func (a *app) loadCommPreview(ctx context.Context, cl *community.Client, offline
 			return commPreviewResult{light: light, dark: dark}
 		}
 	}
-	if variant || offline || ctx.Err() != nil {
+	if variant || offline || ctx.Err() != nil || w.SBAListing != nil && w.PreviewURL == "" {
 		return commPreviewResult{}
 	}
 	// At most two expensive render/fetch fallbacks in the four-worker pool.
@@ -1356,6 +1403,9 @@ func (a *app) loadCommPreview(ctx context.Context, cl *community.Client, offline
 		}
 		a.writeCommCacheDetail(detail, digest)
 	}
+	if detail.SBA != nil {
+		return commPreviewResult{}
+	}
 	resolved, err := communitySourceSpec(detail)
 	if ctx.Err() != nil || err != nil || !resolved.SupportsOS(caps.OS()) || len(detail.Mock) == 0 && widgetNeedsExternalAccess(w, detail.Source) {
 		return commPreviewResult{}
@@ -1380,6 +1430,8 @@ func (a *app) closeCommunitySandbox() {
 		a.comm.sandboxTmpDir = ""
 	}
 	a.comm.sandboxKey = ""
+	a.comm.sandboxUI = nil
+	a.comm.sandboxDataOnly = false
 	a.comm.sandboxJSScript = nil
 	a.comm.sandboxJSRes = engine.Result{}
 	a.comm.sandboxJSErr = ""
@@ -1398,11 +1450,15 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 	}
 	digest := commSourceDigest(detail.Manifest)
 	key := fmt.Sprintf("%s|%s|%s|%d|%d|%s", caps.OS(), detail.Manifest.ID, digest, len(detail.Source), len(detail.Mock), liveStr)
-	if a.comm.sandboxKey == key && (a.comm.sandboxBarInst != nil || a.comm.sandboxJSScript != nil || a.comm.sandboxJSLoading || a.comm.sandboxJSErr != "") {
+	if a.comm.sandboxKey == key && (a.comm.sandboxDataOnly || a.comm.sandboxBarInst != nil || a.comm.sandboxJSScript != nil || a.comm.sandboxJSLoading || a.comm.sandboxJSErr != "") {
 		return
 	}
 	a.closeCommunitySandbox()
 	a.comm.sandboxKey = key
+	if _, pure := sbaDataOnlyMeta(detail); pure {
+		a.comm.sandboxDataOnly = true
+		return
+	}
 	resolved, err := communitySourceSpec(detail)
 	if err != nil {
 		a.comm.sandboxJSErr = err.Error()
@@ -1445,6 +1501,15 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 			OnUpdate: func(bar.Snapshot) {
 				a.post(func() {})
 			},
+			OnDetailParams: func(any) bool {
+				// Stay inside the preview, including when this package is installed.
+				a.post(func() {
+					if a.comm.sandboxTmpDir == tmpDir && a.comm.sandboxKey == key {
+						a.comm.detailSurface = "detail"
+					}
+				})
+				return true
+			},
 			OnCopyText: func(text string) {
 				copyText(text)
 				a.post(func() {
@@ -1459,6 +1524,9 @@ func (a *app) ensureDetailSandbox(detail community.WidgetDetail) {
 		}
 		a.comm.sandboxTmpDir = tmpDir
 		a.comm.sandboxBarInst = inst
+		a.comm.sandboxUI = newSandboxApp(a.now, !live)
+		a.comm.sandboxUI.client = client
+		a.comm.sandboxUI.set.Lang = a.set.Lang
 		a.comm.sandboxBarSpec = sp
 		if a.win == nil {
 			inst.WaitIdle(1500 * time.Millisecond)
@@ -1557,7 +1625,7 @@ func (a *app) capturePublishPreviews() {
 	}
 	a.comm.pubCapBusy = true
 	run := func() {
-		lb, db, err := a.renderSandboxWidgetWithMock(kind, name, src, mockBytes, !a.set.Offline && len(mockBytes) == 0)
+		lb, db, err := a.publishScreenshots(kind, name, src, mockBytes, !a.set.Offline && len(mockBytes) == 0)
 		a.post(func() {
 			a.comm.pubCapBusy = false
 			if err != nil {
@@ -1577,4 +1645,39 @@ func (a *app) capturePublishPreviews() {
 		return
 	}
 	go run()
+}
+
+// Detail uses one larger bitmap outside the thumbnail LRU. Resizing the
+// window reuses it. Late completions cannot replace a newer theme or route.
+type communityScreenshot struct {
+	key   string
+	image *ui.Signal[ui.ImageSource]
+}
+
+func (a *app) detailScreenshot(m community.Widget, dark bool, thumb ui.ImageSource) ui.ImageSource {
+	digest := commSourceDigest(m)
+	key := fmt.Sprintf("%s@%s:%t", m.ID, digest, dark)
+	if shot := a.comm.detailScreenshot; shot != nil && shot.key == key {
+		return shot.image.Get()
+	}
+	shot := &communityScreenshot{key, ui.NewSignal[ui.ImageSource](thumb)}
+	a.comm.detailScreenshot = shot
+	work := func() ui.ImageSource {
+		raw := a.readCommPreviewMode(m.ID, digest, dark)
+		if len(raw) == 0 {
+			raw = a.readCommPreviewMode(m.ID, digest, !dark)
+		}
+		return decodePreviewScaled(raw, 1280)
+	}
+	apply := func(src ui.ImageSource) {
+		if src != nil && a.comm.detailScreenshot == shot {
+			shot.image.Set(src)
+		}
+	}
+	if a.win == nil {
+		apply(work())
+	} else {
+		go func() { src := work(); a.postQuiet(func() { apply(src) }) }()
+	}
+	return shot.image.Get()
 }

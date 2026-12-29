@@ -49,3 +49,38 @@ func TestSBAPresentationWithoutReadingRuntime(t *testing.T) {
 		t.Fatal("incomplete component would install")
 	}
 }
+
+func TestSBACatalogAndInstallAgreeOnArchivePaths(t *testing.T) {
+	raw, err := PackSBA(sampleBundle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{"", "model.js", "dir/../model.js", "a\\b", "manifest.json"} {
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		for _, f := range z.File {
+			entry := *f
+			entry.Name = "release/" + f.Name
+			if err := w.Copy(&entry); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if extra != "" {
+			if _, err := w.Create("release/" + extra); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, catalogErr := ReadPackagePresentation(buf.Bytes(), true)
+		_, installErr := OpenComponentPackage(buf.Bytes())
+		if (catalogErr != nil) != (extra != "") || (installErr != nil) != (extra != "") {
+			t.Errorf("extra %q: catalog=%v, install=%v", extra, catalogErr, installErr)
+		}
+	}
+}

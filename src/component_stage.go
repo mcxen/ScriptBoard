@@ -23,9 +23,9 @@ type stageOutlet struct{ key, label, icon string }
 var stageOutlets = []stageOutlet{
 	{"home", "首页卡片", "layout-grid"},
 	{"menubar", "菜单栏", "panel-top"},
+	{"panel", "应用内面板", "panels-top-left"},
 	{"desktop", "桌面悬浮窗", "monitor"},
 	{"dock", "停靠栏", "panel-left"},
-	{"panel", "应用内面板", "panels-top-left"},
 	{"detail", "详情", "maximize-2"},
 	{"data", "数据工厂", "database"},
 }
@@ -48,7 +48,7 @@ func stageCanShow(key string) bool {
 // history: Back returns to the component list.
 func (a *app) stageLocation(sc store.Script) (surface string, source bool) {
 	query := a.router.Query("surface")
-	if outlet, ok := stageOutletFor(query); ok {
+	if outlet, ok := stageOutletFor(strings.ToLower(query)); ok {
 		return outlet.key, false
 	}
 	if query == "source" && sc.ID == a.stage.id {
@@ -58,8 +58,18 @@ func (a *app) stageLocation(sc store.Script) (surface string, source bool) {
 		switch {
 		case a.effectiveBarStageMode(sc) == 1:
 			surface = "data"
-		case strings.HasPrefix(a.router.Path(), "/bar/") || (!a.supportsCard(sc) && a.componentSurfaceReason(sc, "panel") == ""):
+		case strings.HasPrefix(a.router.Path(), "/bar/") && a.componentSurfaceReason(sc, "panel") == "":
 			surface = "panel"
+		case sc.SBAPackage != "" || sc.IsBar():
+			for _, key := range []string{strings.ToLower(sc.SBAPrimary), "home", "panel", "detail", "menubar", "desktop", "dock"} {
+				if key != "" && a.componentSurfaceReason(sc, key) == "" {
+					surface = key
+					break
+				}
+			}
+			if surface == "" {
+				surface = "home"
+			}
 		default:
 			surface = "home"
 		}
@@ -110,8 +120,8 @@ func (a *app) stageComponent() (store.Script, bool) {
 
 func (a *app) componentDetailPage(compact bool) {
 	type shell struct {
-		id, surface, skin, mode, lang, schema string
-		compact, source, saved                bool
+		id, surface, skin, mode, lang, schema, archive string
+		compact, source, saved                         bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() shell {
@@ -127,7 +137,7 @@ func (a *app) componentDetailPage(compact bool) {
 		key := shell{id: sc.ID, surface: surface, source: source, saved: saved, compact: compact,
 			skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get()}
 		if !source {
-			key.schema = sc.Source
+			key.schema, key.archive = sc.Source, sc.SBAPackage
 		} // saved definition replaces only this component; not on source keystrokes
 		return key
 	}, func(k shell) {
@@ -144,7 +154,7 @@ func (a *app) componentDetailPage(compact bool) {
 			a.stage = componentEditorStage{id: k.id, visual: !k.saved && !sc.IsTable() && !sc.IsBar() && a.visual.tplOpen}
 		}
 		a.stage.lastSurface = k.surface
-		if k.source && !k.saved {
+		if k.source {
 			a.editMode = 1
 		} // saving the first draft must not move the user out of its editor
 		if compact {
@@ -176,12 +186,19 @@ func (a *app) componentDetailPage(compact bool) {
 		}
 		a.pageFullTracked(fmt.Sprintf("stage:%s:%t", k.id, k.source), compact, func() {
 			var params, access ui.Element
-			heading := func() { sectionTitle(tr("组件工作台")) }
+			shortcuts := func() {
+				paperToolbarIconBtn("stage-node:parameters", "settings", tr("组件参数"), tr("组件参数")).OnClick(func() { params.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start}) })
+				paperToolbarIconBtn("stage-node:sources", "database", tr("数据源与权限"), tr("数据源与权限")).OnClick(func() { access.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start}) })
+			}
+			heading := func() {
+				sectionTitle(tr("组件工作台"))
+				if sc.SBAPackage != "" {
+					chip("SBA · v"+sc.CommunityVersion, p.accent, p.accentSoft)
+				}
+			}
 			helper := func() {
 				if k.source {
 					hint(tr("更改保留在草稿中，保存后才会应用。"))
-				} else {
-					hint(tr("切换只改变预览，显示开关立即生效。"))
 				}
 			}
 			mode := func() {
@@ -193,7 +210,15 @@ func (a *app) componentDetailPage(compact bool) {
 				segmented(&idx, func() { a.selectStageMode(idx == 1) }, tr("配置"), author).Key("stage-mode:" + sc.ID)
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() { heading(); ui.Spacer(); mode() })
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					heading()
+					ui.Spacer()
+					if !k.source && !compact {
+						shortcuts()
+
+					}
+					mode()
+				})
 				helper()
 			})
 			ui.Dynamic(func() { a.trackUI(); a.transferPanel() })
@@ -202,49 +227,65 @@ func (a *app) componentDetailPage(compact bool) {
 				return
 			}
 
-			// A compact, functional data-flow diagram. Each upstream node targets
-			// the real inputs below; each downstream node selects its live viewport.
-			card().Style(s.Padding(12), s.Gap(10)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
-					a.stageNode("sources", "database", tr("数据源与权限"), false, "").OnClick(func() {
-						access.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
-					})
-					ui.Icon(icon("chevron-right")).Style(s.FontSize(13), s.TextColor(p.muted))
-					a.stageNode("parameters", "sliders-horizontal", tr("组件参数"), false, "").OnClick(func() {
-						params.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
-					})
-					ui.Icon(icon("chevron-right")).Style(s.FontSize(13), s.TextColor(p.muted))
-					ui.Text(tr("显示位置")).Style(s.FontSize(fsSmall), s.FontWeight(550), s.TextColor(p.muted))
-					ui.Spacer()
-					ui.Text(tr("启用组件")).Style(s.FontSize(fsSmall), s.TextColor(p.text))
-					a.stageVisibility(sc, "master", tr("切换组件启用状态"), k.saved)
-				})
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			if compact {
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(shortcuts)
+			}
+			if !a.trusted(sc) {
+				ui.Dynamic(func() { a.trackUI(); a.grantRows(sc) })
+			}
+			menuOnly := a.specOf(sc).MenuOnly
+			_, _, pure := a.scriptDataCap(sc)
+			hidden := func(key string) bool {
+				return !sc.SBAWindows.Allows(key) || pure || (menuOnly && (key == "home" || key == "desktop" || key == "dock"))
+			}
+			// Preview tabs never write placement. Group the actual switches
+			// together, below the live viewport and above its inspector.
+			ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(5)).Children(func() {
 					for _, out := range stageOutlets {
 						if out.key == "data" {
-							if d, _, _ := a.scriptDataCap(sc); d == nil {
+							if d, _, _ := a.scriptDataCap(sc); d == nil && k.surface != out.key {
 								continue
 							}
+						} else if hidden(out.key) && k.surface != out.key {
+							continue
 						}
 						reason := a.stageSurfaceReason(sc, out.key)
-						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-							b := a.stageNode(out.key, out.icon, tr(out.label), k.surface == out.key, reason)
-							if a.stage.pendingFocus == out.key && k.surface == out.key {
-								b.AutoFocus(ui.FocusOptions{PreventScroll: true})
-								a.stage.pendingFocus = ""
-							}
-							b.OnClick(func() { a.showStageSurface(out.key) })
-							if stageCanShow(out.key) {
-								a.stageVisibility(sc, out.key, fmt.Sprintf(tr("显示位置：%s"), tr(out.label)), k.saved && reason == "")
-							}
+						b := previewButton("stage-node:", out, k.surface == out.key, reason)
+						if a.stage.pendingFocus == out.key && k.surface == out.key {
+							b.AutoFocus(ui.FocusOptions{PreventScroll: true})
+							a.stage.pendingFocus = ""
+						}
+						b.OnClick(func() { a.showStageSurface(out.key) })
+					}
+				})
+				a.stagePreview(sc, k.surface, compact)
+			})
+			card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					sectionTitle(tr("显示位置"))
+					ui.Spacer()
+					label(tr("启用组件"))
+					a.stageVisibility(sc, "master", tr("切换组件启用状态"), k.saved)
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(14), s.Wrap(true)).Children(func() {
+					for _, out := range stageOutlets {
+						if !stageCanShow(out.key) || hidden(out.key) {
+							continue
+						}
+						reason := a.stageSurfaceReason(sc, out.key)
+						ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+							label(tr(out.label)).Tooltip(reason)
+							a.stageVisibility(sc, out.key, fmt.Sprintf(tr("显示位置：%s"), tr(out.label)), k.saved && reason == "")
 						})
 					}
 				})
+				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+				a.stageInspector(sc, k.surface, k.saved)
 			})
-			// The preview owns the center of the page, at every width. Its
-			// inspector follows, never taking width away from a Split/Full view.
-			ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9)).Children(func() { a.stagePreview(sc, k.surface, compact) })
-			card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() { a.stageInspector(sc, k.surface, k.saved) })
+			if !isMobile() && sc.SBAPackage != "" {
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
+			}
 			params = card().Key("stage-parameters:"+k.id).Style(s.Padding(14), s.Gap(9))
 			params.Children(func() { a.stageParameters(sc, k.saved) })
 			access = card().Key("stage-access:"+k.id).Style(s.Padding(14), s.Gap(9))
@@ -253,24 +294,22 @@ func (a *app) componentDetailPage(compact bool) {
 	})
 }
 
-func (a *app) stageNode(key, ico, title string, selected bool, reason string) ui.Element {
+func previewButton(prefix string, out stageOutlet, selected bool, reason string) ui.Element {
 	p := pal()
-	b := paperToolbarIconBtn("stage-node:"+key, ico, title, firstNonEmpty(reason, title))
-	if _, ok := stageOutletFor(key); ok {
-		b.Label(fmt.Sprintf(tr("预览：%s"), title))
-	}
+	title := tr(out.label)
+	b := paperToolbarIconBtn(prefix+out.key, out.icon, title, reason).Label(fmt.Sprintf(tr("预览：%s"), title))
 	if selected {
 		if isMac() {
 			b.Style(s.BorderColor(macBlack), s.BorderWidth(2))
 		} else {
 			b.Style(s.Background(p.accentSoft), s.BorderColor(p.accent), s.BorderWidth(1))
 		}
-	}
-	if reason != "" && !selected {
-		b.Style(s.Opacity(.64))
+	} else if reason != "" {
+		b.Style(s.Opacity(.57))
 	}
 	return b
 }
+
 func (a *app) stageSurfaceReason(sc store.Script, key string) string {
 	if key == "data" {
 		if d, _, _ := a.scriptDataCap(sc); d == nil {

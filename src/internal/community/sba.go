@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"scriptboard/src/internal/sba"
 )
@@ -28,8 +29,9 @@ type Revision struct {
 // SBAPresentation is an author's static catalog statement for an opaque
 // native adapter, not an additional view definition or a scheduler setting.
 type SBAPresentation struct {
-	Windows      []string `json:"windows"`
-	DetailLayout string   `json:"detailLayout,omitempty"`
+	Windows       []string `json:"windows,omitempty"`
+	PrimaryWindow string   `json:"primaryWindow,omitempty"`
+	DetailLayout  string   `json:"detailLayout,omitempty"`
 }
 type SBAManifest struct {
 	Widget
@@ -50,18 +52,19 @@ type SBAContent struct {
 	ProviderSource string         `json:"providerSource"`
 }
 type SBAListing struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Version      string    `json:"version"`
-	Summary      string    `json:"summary,omitempty"`
-	Icon         string    `json:"icon,omitempty"`
-	DetailLayout string    `json:"detailLayout,omitempty"`
-	ViewPolicy   string    `json:"viewPolicy"`
-	Storage      string    `json:"storage,omitempty"`
-	Windows      []string  `json:"windows,omitempty"`
-	Preview      string    `json:"preview,omitempty"`
-	PreviewDark  string    `json:"previewDark,omitempty"`
-	Revision     *Revision `json:"source,omitempty"`
+	PrimaryWindow string    `json:"primaryWindow,omitempty"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Version       string    `json:"version"`
+	Summary       string    `json:"summary,omitempty"`
+	Icon          string    `json:"icon,omitempty"`
+	DetailLayout  string    `json:"detailLayout,omitempty"`
+	ViewPolicy    string    `json:"viewPolicy"`
+	Storage       string    `json:"storage,omitempty"`
+	Windows       []string  `json:"windows,omitempty"`
+	Preview       string    `json:"preview,omitempty"`
+	PreviewDark   string    `json:"previewDark,omitempty"`
+	Revision      *Revision `json:"source,omitempty"`
 }
 
 func (c SBAContent) Listing() SBAListing {
@@ -80,18 +83,22 @@ func (c SBAContent) Listing() SBAListing {
 		}
 		layout = m.Presentation.DetailLayout
 	}
-	return SBAListing{DetailLayout: layout, ID: m.ID, Name: m.Name, Version: m.Version, Summary: m.Description, Icon: m.Icon, ViewPolicy: policy, Storage: c.Definition.Storage, Windows: windows, Preview: m.Preview, PreviewDark: m.PreviewDark, Revision: m.Source}
+	primary := ""
+	if m.Presentation != nil {
+		primary = m.Presentation.PrimaryWindow
+	}
+	return SBAListing{PrimaryWindow: primary, DetailLayout: layout, ID: m.ID, Name: m.Name, Version: m.Version, Summary: m.Description, Icon: m.Icon, ViewPolicy: policy, Storage: c.Definition.Storage, Windows: windows, Preview: m.Preview, PreviewDark: m.PreviewDark, Revision: m.Source}
 }
 
 func validSBAFile(s string) bool {
-	return s != "." && fs.ValidPath(s) && !strings.ContainsAny(s, ":\\")
+	return s != "." && fs.ValidPath(s) && strings.IndexFunc(s, unicode.IsControl) < 0 && !strings.ContainsAny(s, ":\\")
 }
 
 func (c SBAContent) validate() error {
 	if err := c.validateMetadata(); err != nil {
 		return err
 	}
-	if strings.TrimSpace(c.ProviderSource) == "" {
+	if !utf8.ValidString(c.ProviderSource) || strings.TrimSpace(c.ProviderSource) == "" {
 		return errors.New("SBA package is missing the provider source")
 	}
 	return nil
@@ -104,15 +111,20 @@ func (c SBAContent) validateMetadata() error {
 	if m.HostAPI.Min != 1 {
 		return fmt.Errorf("unsupported SBA host API minimum %d", m.HostAPI.Min)
 	}
-	if strings.TrimSpace(m.ID) == "" || strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Version) == "" {
+	if !validSBAFile(m.ID) || strings.ContainsAny(m.ID, "/?#") || strings.IndexFunc(m.ID, unicode.IsSpace) >= 0 ||
+		strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Version) == "" || m.Version != strings.TrimSpace(m.Version) ||
+		strings.IndexFunc(m.Version, unicode.IsControl) >= 0 {
 		return errors.New("SBA manifest needs a stable id, name and version")
 	}
 	if err := c.Definition.Validate(); err != nil {
 		return err
 	}
 	if n := m.Presentation; n != nil {
-		if c.Definition.Provider.Adapter == "model-js" {
+		if c.Definition.Provider.Adapter == "model-js" && (len(n.Windows) != 0 || n.DetailLayout != "") {
 			return errors.New("model-js derives catalog windows from its IR")
+		}
+		if n.PrimaryWindow != "" && !slices.Contains(c.Listing().Windows, n.PrimaryWindow) {
+			return fmt.Errorf("primaryWindow %q must name a declared window", n.PrimaryWindow)
 		}
 		seen := map[string]bool{}
 		for _, w := range n.Windows {
@@ -130,15 +142,16 @@ func (c SBAContent) validateMetadata() error {
 	if (m.File != "" && m.File != p.Entry) || (m.Kind != "" && m.Kind != p.Adapter) {
 		return errors.New("manifest kind/file contradicts the single IR provider")
 	}
-	used := map[string]bool{"manifest.json": true, sba.ModelFile: true, "README.md": true, "CHANGELOG.md": true, "mock.json": true}
+	used := map[string]bool{"manifest.json": true, sba.ModelFile: true, "readme.md": true, "changelog.md": true, "mock.json": true}
 	for _, n := range []string{p.Entry, m.Preview, m.PreviewDark} {
 		if n == "" {
 			continue
 		}
-		if !validSBAFile(n) || used[n] {
+		key := strings.ToLower(n)
+		if !validSBAFile(n) || used[key] {
 			return fmt.Errorf("invalid or duplicate package resource %q", n)
 		}
-		used[n] = true
+		used[key] = true
 	}
 	return nil
 }
@@ -245,6 +258,9 @@ func PackSBA(b WidgetBundle) ([]byte, error) {
 	if c.Manifest.Preview != "" && len(b.PreviewLight) == 0 || c.Manifest.PreviewDark != "" && len(b.PreviewDark) == 0 {
 		return nil, errors.New("SBA declared preview is missing")
 	}
+	if err := validatePreviews(c.Manifest, b); err != nil {
+		return nil, err
+	}
 	if _, _, err := c.runtimeSource(); err != nil {
 		return nil, err
 	}
@@ -323,28 +339,11 @@ func ReadSBADir(src fs.FS) (WidgetBundle, error) {
 
 func parseSBA(read func(string) ([]byte, error)) (WidgetBundle, error) {
 	var b WidgetBundle
-	var c SBAContent
-	raw, e := read("manifest.json")
+	c, e := readSBAMetadata(read)
 	if e != nil {
 		return b, e
 	}
-	if e = json.Unmarshal(raw, &c.Manifest); e != nil {
-		return b, e
-	}
-	if c.Manifest.Format != sba.Format || c.Manifest.FormatVersion != sba.Version || c.Manifest.Entry != sba.ModelFile {
-		return b, errors.New("not a supported SBA v1 manifest")
-	}
-	raw, e = read(sba.ModelFile)
-	if e != nil {
-		return b, e
-	}
-	if e = strictJSON(raw, &c.Definition); e != nil {
-		return b, e
-	}
-	if e = c.Definition.Validate(); e != nil {
-		return b, e
-	}
-	raw, e = read(c.Definition.Provider.Entry)
+	raw, e := read(c.Definition.Provider.Entry)
 	if e != nil {
 		return b, e
 	}
@@ -354,6 +353,8 @@ func parseSBA(read func(string) ([]byte, error)) (WidgetBundle, error) {
 		return b, e
 	}
 	m := c.Manifest.Widget
+	listing := c.Listing()
+	m.SBAListing = &listing
 	m.Kind = k
 	m.File = c.Definition.Provider.Entry
 	if k != c.Definition.Provider.Adapter {
@@ -361,17 +362,8 @@ func parseSBA(read func(string) ([]byte, error)) (WidgetBundle, error) {
 		m.SHA256 = ""
 	}
 	b.Detail = WidgetDetail{Manifest: m, Source: source, SBA: &c}
-	if m.Preview != "" {
-		b.PreviewLight, e = read(m.Preview)
-		if e != nil {
-			return b, e
-		}
-	}
-	if m.PreviewDark != "" {
-		b.PreviewDark, e = read(m.PreviewDark)
-		if e != nil {
-			return b, e
-		}
+	if e = readSBAPreviews(read, c.Manifest, &b); e != nil {
+		return WidgetBundle{}, e
 	}
 	optional := func(name string) ([]byte, error) {
 		v, e := read(name)
@@ -401,42 +393,7 @@ func parseSBA(read func(string) ([]byte, error)) (WidgetBundle, error) {
 // OpenComponentPackage recognizes SBA by manifest, not by filename. Existing
 // flat and one-folder-deep community ZIPs keep their original import semantics.
 func OpenComponentPackage(raw []byte) (WidgetBundle, error) {
-	files, err := readSafeZip(raw)
-	if err != nil {
-		return WidgetBundle{}, err
-	}
-	prefix := ""
-	if _, ok := files["manifest.json"]; !ok {
-		var opts []string
-		for k := range files {
-			if path.Base(k) == "manifest.json" && strings.Count(k, "/") == 1 {
-				opts = append(opts, k)
-			}
-		}
-		if len(opts) != 1 {
-			return WidgetBundle{}, errors.New("expected one component manifest")
-		}
-		prefix = strings.TrimSuffix(opts[0], "manifest.json")
-	}
-	var format struct {
-		Format string `json:"format"`
-	}
-	if err = json.Unmarshal(files[prefix+"manifest.json"], &format); err != nil {
-		return WidgetBundle{}, err
-	}
-	if format.Format == "" {
-		return parseBundleFromFiles(prefix, files)
-	}
-	if format.Format != sba.Format {
-		return WidgetBundle{}, fmt.Errorf("unsupported component package format %q", format.Format)
-	}
-	return parseSBA(func(n string) ([]byte, error) {
-		b, ok := files[prefix+n]
-		if !ok {
-			return nil, &fs.PathError{Op: "open", Path: n, Err: fs.ErrNotExist}
-		}
-		return b, nil
-	})
+	return readComponentArchive(raw, false, true)
 }
 
 // SameColumns preserves existing table rows on compatible template upgrades.

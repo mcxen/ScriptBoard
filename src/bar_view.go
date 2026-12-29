@@ -147,6 +147,10 @@ func barInputsSchemaKey(inputs []bar.InputSpec) string {
 }
 
 func (a *app) barThemeSwitcher(p palette) {
+	a.previewThemeSwitcher(p, &a.barPreviewTheme, "bar-theme-")
+}
+
+func (a *app) previewThemeSwitcher(p palette, choice *int, prefix string) {
 	items := []struct {
 		mode int
 		svg  *ui.SVG
@@ -161,7 +165,7 @@ func (a *app) barThemeSwitcher(p palette) {
 		Children(func() {
 			for _, it := range items {
 				it := it
-				sel := a.barPreviewTheme == it.mode
+				sel := *choice == it.mode
 				bAttrs := []s.Attr{
 					s.Width(24), s.Height(22), s.Radius(11),
 					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
@@ -173,13 +177,13 @@ func (a *app) barThemeSwitcher(p palette) {
 				} else {
 					bAttrs = append(bAttrs, s.Hover(s.Background(p.hover)))
 				}
-				ui.Row().Key("bar-theme-" + it.tip).
+				ui.ButtonBase().Key(prefix + it.tip).Label(it.tip).
 					Style(bAttrs...).
 					Tooltip(it.tip).
 					Children(func() {
 						ui.Icon(it.svg).Style(s.FontSize(13), s.TextColor(fg))
 					}).OnClick(func() {
-					a.barPreviewTheme = it.mode
+					*choice = it.mode
 					a.bump()
 				})
 			}

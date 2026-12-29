@@ -34,7 +34,7 @@ const legacyBar = `<bar id="waterlog-example" title="饮水记录" version="1.1.
 <inputs><input name="cupMl" type="number" label="Cup size (mL)" default="250"/></inputs>
 <script><![CDATA[
 const text=(value,size)=>({type:"Text",props:{fontSize:size},children:[value]});
-const stack=(title,values,metric=false)=>({type:"Column",props:{gap:6},children:[text(title,14),...values.map((s,i)=>text(s,metric&&i===0?24:14))]});
+const stack=(title,values,metric=false)=>({type:"Column",props:{padding:16,gap:8},children:[text(title,14),...values.map((s,i)=>text(s,metric&&i===0?24:14))]});
 export default {render(env){
 	const cupMl=Number((env.inputs||{}).cupMl||250),cups=3,amount=cupMl*cups,goal=1000;
 	const value=amount+" mL";
@@ -42,7 +42,7 @@ export default {render(env){
 		card:stack("Waterlog · Home",[value,"Goal: "+goal+" mL"],true),
 		panel:stack("Panel",["Total: "+value,"Cups: "+cups]),
 		desktop:stack("Desktop",[value],true),
-		dock:text("Dock: "+value,14),
+		dock:{type:"Column",props:{padding:12},children:[text("Dock: "+value,14)]},
 		detail:stack("Detail",["Cups: "+cups,"Per cup: "+cupMl+" mL","Total: "+value])};
 }};
 ]]></script></bar>`

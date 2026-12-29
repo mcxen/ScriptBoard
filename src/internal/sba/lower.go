@@ -66,21 +66,21 @@ const viewRuntime = `
 export default {
  render(env) {
    const data = model(env);
-   if (!data || typeof data !== "object" || typeof data.then === "function") throw Error("SBA model(env) must return a record synchronously");
+   if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.then === "function") throw Error("SBA model(env) must return a record synchronously");
    const text = (value, size) => ({type:"Text", props:{fontSize:size}, children:[value]});
    const projection = id => {
      const v = __sbaViews[__sbaWindows[id].view];
      const values = v.fields.map(f => {
-       const n = data[f.key];
+       const n = Object.prototype.hasOwnProperty.call(data, f.key) ? data[f.key] : null;
        return (f.label ? f.label + ": " : "") + (n === undefined || n === null ? "" : String(n)) + (f.suffix || "");
      });
      const label = values.join(" · ");
      if (id === "menuBar") return {title:label, tooltip:v.title || label};
-     if (v.type === "text") return text(label,14);
+     if (v.type === "text") return {type:"Column",props:{padding:12},children:[text(label,14)]};
      const children = [];
      if(v.title) children.push(text(v.title,14));
      values.forEach((s,i)=>children.push(text(s,v.type==="metric" && i===0 ? 24 : 14)));
-     return {type:"Column",props:{gap:6},children:children};
+     return {type:"Column",props:{padding:16,gap:8},children:children};
    };
    const out = {};
    const role = {home:"card",menuBar:"tray",panel:"panel",desktop:"desktop",dock:"dock",detail:"detail"};

@@ -68,6 +68,14 @@ func (a *app) stageSBA(raw []byte) (string, error) {
 	}
 	return ref, nil
 }
+func applySBAViews(sc *store.Script, d community.WidgetDetail) {
+	sc.SBAWindows, sc.SBAPrimary = "", ""
+	if d.SBA != nil {
+		sc.SBAWindows = d.SBA.Definition.WindowSet()
+		sc.SBAPrimary = d.SBA.Listing().PrimaryWindow
+	}
+}
+
 func advanceSBAArchive(sc *store.Script, ref string) {
 	if sc.SBAPackage == ref {
 		return
@@ -110,6 +118,11 @@ func (a *app) checkInstalledSBASource(sc store.Script) error {
 	old, err := community.OpenComponentPackage(b)
 	if err != nil {
 		return err
+	}
+	// The generator may change between host releases. Compare a lowered
+	// model against the installed runtime digest before regenerating it.
+	if old.Detail.SBA != nil && old.Detail.SBA.Definition.Provider.Adapter == "model-js" && sc.CommunitySHA256 == sourceSHA256(sc.Source) {
+		return nil
 	}
 	if strings.TrimSpace(old.Detail.Source) != strings.TrimSpace(sc.Source) {
 		return errors.New(tr("已安装组件的源码有本地改动；请先备份，未覆盖"))

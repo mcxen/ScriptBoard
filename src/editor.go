@@ -562,6 +562,9 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 				decl, hasUI, isDataOnly := a.scriptDataCap(sc)
+				if sc.SBAPackage != "" {
+					chip("SBA · v"+sc.CommunityVersion, p.accent, p.accentSoft)
+				}
 				if !a.componentSurfaceOn(sc, "master") {
 					chip(tr("已停用"), p.muted, p.chip)
 				}
@@ -574,7 +577,9 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 						}
 					}
 					if sc.IsBar() {
-						chip(".bar", p.accent, p.accentSoft)
+						if sc.SBAPackage == "" {
+							chip(".bar", p.accent, p.accentSoft)
+						}
 						if hasDetail, _, _ := a.barDetailInfo(sc); hasDetail {
 							chip(tr("详情页"), p.down, p.down.Alpha(0.11))
 						}

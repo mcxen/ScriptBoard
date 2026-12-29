@@ -955,7 +955,11 @@ func validatePlacement(resolved spec.Resolved, args map[string]any) error {
 		return fmt.Errorf("此设备不支持该组件的首页卡片")
 	}
 	for _, key := range []string{"leftSidebar", "rightSidebar", "bottomBar", "shortcut"} {
-		if args[key] == true && !resolved.SupportsDesktopWidget(caps.OS()) {
+		available := resolved.SupportsDock(caps.OS())
+		if key == "shortcut" {
+			available = resolved.SupportsShortcut(caps.OS())
+		}
+		if args[key] == true && !available {
 			return fmt.Errorf("此设备不支持该组件的位置 %s", key)
 		}
 	}

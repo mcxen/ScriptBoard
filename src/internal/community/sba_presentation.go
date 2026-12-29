@@ -6,95 +6,168 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"io/fs"
 	"path"
 	"strings"
 
+	_ "golang.org/x/image/webp"
 	"scriptboard/src/internal/sba"
 )
 
-// ReadPackagePresentation is the catalog fast path, not the installer. For an
-// SBA, only the manifest and IR are inflated (and the images if requested).
-// Provider code, documentation, mocks, and user state are never loaded or run.
-// The original legacy ZIP parser remains the fallback. Installation must use
-// OpenComponentPackage, which validates the actual payload.
+// ReadPackagePresentation only inflates the SBA manifest and IR, plus optional
+// screenshots when requested. Installation always reads the actual provider.
 func ReadPackagePresentation(raw []byte, withPreviews bool) (WidgetBundle, error) {
+	return readComponentArchive(raw, true, withPreviews)
+}
+
+// Index once. Both paths must agree which files the author published, including
+// for a single enclosing directory. Do not inflate unrelated ZIP entries.
+func readComponentArchive(raw []byte, catalog, withPreviews bool) (WidgetBundle, error) {
 	var b WidgetBundle
-	z, e := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if e != nil {
-		return b, e
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return b, err
 	}
-	prefix := ""
-	seenRoot := false
-	var subs []string
+	files := make(map[string]*zip.File, len(z.File))
+	manifest := ""
+	var total uint64
 	for _, f := range z.File {
-		if f.Name == "manifest.json" {
-			seenRoot = true
-			break
+		if f.FileInfo().IsDir() {
+			continue
 		}
-		if path.Base(f.Name) == "manifest.json" && strings.Count(f.Name, "/") == 1 {
-			subs = append(subs, strings.TrimSuffix(f.Name, "manifest.json"))
+		if !validSBAFile(f.Name) || files[f.Name] != nil || !f.Mode().IsRegular() {
+			return b, fmt.Errorf("invalid or duplicate component resource %q", f.Name)
+		}
+		if f.UncompressedSize64 > maxZipFileBytes || total+f.UncompressedSize64 > maxZipTotalBytes {
+			return b, fmt.Errorf("package size limit exceeded at %s", f.Name)
+		}
+		total += f.UncompressedSize64
+		files[f.Name] = f
+		if path.Base(f.Name) == "manifest.json" && strings.Count(f.Name, "/") <= 1 {
+			if manifest != "" {
+				return b, errors.New("expected one component manifest")
+			}
+			manifest = f.Name
 		}
 	}
-	if !seenRoot {
-		if len(subs) != 1 {
-			return OpenComponentPackage(raw)
-		}
-		prefix = subs[0]
+	if manifest == "" {
+		return b, errors.New("expected one component manifest")
 	}
+	prefix := strings.TrimSuffix(manifest, "manifest.json")
+	var header []byte
 	read := func(name string) ([]byte, error) {
-		if !validSBAFile(name) {
-			return nil, fmt.Errorf("invalid package resource %q", name)
+		if name == "manifest.json" && header != nil {
+			return header, nil
 		}
-		f, e := z.Open(prefix + name)
-		if e != nil {
-			return nil, e
+		f := files[prefix+name]
+		if f == nil {
+			return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 		}
-		defer f.Close()
-		p, e := io.ReadAll(io.LimitReader(f, maxZipFileBytes+1))
-		if e == nil && len(p) > maxZipFileBytes {
-			e = fmt.Errorf("package resource exceeds limit: %s", name)
+		r, err := f.Open()
+		if err != nil {
+			return nil, err
 		}
-		return p, e
-	}
-	v, e := read("manifest.json")
-	if e != nil {
-		if errors.Is(e, fs.ErrNotExist) {
-			return OpenComponentPackage(raw)
+		defer r.Close()
+		data, err := io.ReadAll(io.LimitReader(r, maxZipFileBytes+1))
+		if err != nil {
+			return nil, err
 		}
-		return b, e
+		if len(data) > maxZipFileBytes {
+			return nil, fmt.Errorf("package resource exceeds limit: %s", name)
+		}
+		return data, nil
 	}
-	var c SBAContent
-	if e = json.Unmarshal(v, &c.Manifest); e != nil {
-		return b, e
+	header, err = read("manifest.json")
+	if err != nil {
+		return b, err
 	}
-	if c.Manifest.Format == "" {
-		return OpenComponentPackage(raw)
+	var probe struct {
+		Format        *string
+		FormatVersion *int
+		Entry         string
 	}
-	if c.Manifest.Format != sba.Format || c.Manifest.FormatVersion != 1 || c.Manifest.Entry != sba.ModelFile {
-		return b, errors.New("unsupported SBA package")
+	if err = json.Unmarshal(header, &probe); err != nil {
+		return b, err
 	}
-	v, e = read(sba.ModelFile)
-	if e != nil {
-		return b, e
+	if probe.Format == nil && probe.FormatVersion == nil && probe.Entry != sba.ModelFile {
+		return UnpackWidgetZip(raw)
 	}
-	if e = strictJSON(v, &c.Definition); e != nil {
-		return b, e
+	if !catalog {
+		return parseSBA(read)
 	}
-	if e = c.validateMetadata(); e != nil {
-		return b, e
+	c, err := readSBAMetadata(read)
+	if err != nil {
+		return b, err
 	}
 	b.Detail = WidgetDetail{Manifest: c.Manifest.Widget, SBA: &c}
-	if withPreviews && c.Manifest.Preview != "" {
-		if b.PreviewLight, e = read(c.Manifest.Preview); e != nil {
-			return WidgetBundle{}, e
-		}
-	}
-	if withPreviews && c.Manifest.PreviewDark != "" {
-		if b.PreviewDark, e = read(c.Manifest.PreviewDark); e != nil {
-			return WidgetBundle{}, e
+	if withPreviews {
+		if err = readSBAPreviews(read, c.Manifest, &b); err != nil {
+			return WidgetBundle{}, err
 		}
 	}
 	return b, nil
+}
+
+func readSBAMetadata(read func(string) ([]byte, error)) (SBAContent, error) {
+	var c SBAContent
+	decode := func(name string, dst any) error {
+		data, err := read(name)
+		if err != nil {
+			return err
+		}
+		if err = strictJSON(data, dst); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		return nil
+	}
+	if err := decode("manifest.json", &c.Manifest); err != nil {
+		return c, err
+	}
+	if c.Manifest.Format != sba.Format || c.Manifest.FormatVersion != sba.Version || c.Manifest.Entry != sba.ModelFile {
+		return c, errors.New("unsupported SBA format, version or entry")
+	}
+	if err := decode(sba.ModelFile, &c.Definition); err != nil {
+		return c, err
+	}
+	return c, c.validateMetadata()
+}
+
+func readSBAPreviews(read func(string) ([]byte, error), m SBAManifest, b *WidgetBundle) error {
+	var err error
+	if m.Preview != "" {
+		if b.PreviewLight, err = read(m.Preview); err != nil {
+			return err
+		}
+	}
+	if m.PreviewDark != "" {
+		if b.PreviewDark, err = read(m.PreviewDark); err != nil {
+			return err
+		}
+	}
+	return validatePreviews(m, *b)
+}
+
+// Check actual headers, independent of the author's file extensions. Catalog
+// extraction and install do not need to allocate full-resolution bitmaps.
+func validatePreviews(m SBAManifest, b WidgetBundle) error {
+	for _, p := range []struct {
+		name string
+		data []byte
+	}{{m.Preview, b.PreviewLight}, {m.PreviewDark, b.PreviewDark}} {
+		if p.name == "" {
+			continue
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(p.data))
+		if err != nil || (format != "png" && format != "jpeg" && format != "webp") {
+			return fmt.Errorf("%s: expected a PNG, JPEG or WebP preview", p.name)
+		}
+		if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 8<<20 {
+			return fmt.Errorf("%s: preview dimensions exceed 8192 per side or 8 Mi pixels", p.name)
+		}
+	}
+	return nil
 }

@@ -89,6 +89,9 @@ func (a *app) barDetailInfo(sc store.Script) (hasDetail bool, mode, layout strin
 	if !sc.IsBar() {
 		return true, "custom", "full"
 	}
+	if !sc.SBAWindows.Allows("detail") {
+		return false, "card-only", ""
+	}
 	sp, err := a.barSpecOf(sc)
 	if err == nil {
 		layout = sp.DetailLayout
@@ -209,7 +212,7 @@ func (a *app) capabilitiesOf(sc store.Script, meta engine.Meta) componentSurface
 		sp, err := a.barSpecOf(sc)
 		return componentSurfaceCaps{
 			HasCard:        a.supportsCard(sc),
-			HasMenuBar:     !isMobile() && a.supported(sc),
+			HasMenuBar:     sc.SBAWindows.Allows("menuBar") && !isMobile() && a.supported(sc),
 			HasDetail:      hasDetail,
 			DetailMode:     detailMode,
 			DetailLayout:   detailLayout,

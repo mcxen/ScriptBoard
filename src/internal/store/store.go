@@ -16,6 +16,7 @@ import (
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/feed"
+	"scriptboard/src/internal/sba"
 )
 
 // Where a script came from.
@@ -59,9 +60,11 @@ type Script struct {
 	// Table is the data of a data table, which has no source.
 	Table *Table `json:"table,omitempty"`
 	// Optional references to authored SBA releases, not editable source or placement state.
-	SBAPackage  string `json:"sbaPackage,omitempty"`
-	SBAPrevious string `json:"sbaPrevious,omitempty"`
-	SBASQLite   bool   `json:"sbaSQLite,omitempty"` // Derived from the installed definition, never a user setting.
+	SBAWindows  sba.WindowSet `json:"sbaWindows,omitempty"`
+	SBAPrimary  string        `json:"sbaPrimary,omitempty"`
+	SBAPackage  string        `json:"sbaPackage,omitempty"`
+	SBAPrevious string        `json:"sbaPrevious,omitempty"`
+	SBASQLite   bool          `json:"sbaSQLite,omitempty"` // Derived from the installed definition, never a user setting.
 }
 
 // KindTable is the Kind of a data-table plugin: rows the user types in or

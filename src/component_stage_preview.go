@@ -72,18 +72,20 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 			})
 		})
 		if sc.IsBar() && outlet != "data" {
-			a.barThemeSwitcher(p)
+			ui.Dynamic(func() { a.trackUI(); a.barThemeSwitcher(p) })
 		}
 	})
 	if reason := a.stageSurfaceReason(sc, outlet); reason != "" {
 		card().Style(s.Padding(20)).Children(func() { empty("layout-grid", tr("此位置不可用"), reason) })
 		return
 	}
-	h := float32(290)
+	h := float32(332)
 	if outlet == "detail" {
-		h = 394
+		h = 440
+	} else if sc.IsBar() && (outlet == "panel" || outlet == "menubar") {
+		h = max(300, min(504, a.height-390))
 	} else if compact {
-		h = 250
+		h = 276
 	}
 	if outlet == "data" {
 		if d, _, _ := a.scriptDataCap(sc); d != nil {
@@ -117,7 +119,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 		ui.DynamicOn(func() paintKey {
 			a.trackUI()
 			script, dirty := previewScript()
-			k := paintKey{width: size.Get().Width, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.set.Placement(sc.ID, sc.IsBar()), desktop: a.desktopWidgetOf(sc.ID)}
+			k := paintKey{width: size.Get().Width, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.placementFor(sc), desktop: a.desktopWidgetOf(sc.ID)}
 			if !k.enabled || k.width <= 0 {
 				return k
 			}
@@ -155,6 +157,10 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 			// Match each native host's card/panel/detail selection. The test
 			// renderer sizes this very box, not the application's outer window.
 			w := max(float32(96), k.width-20)
+			if sc.IsBar() && m.BarSnapshot.Error != "" {
+				ui.Column().Style(s.Padding(12), s.Width(s.Fill)).Children(func() { notice(m.BarSnapshot.Error, alertWarning) })
+				return
+			}
 			renderContent := func(target string, width, height float32) {
 				if sc.IsBar() {
 					a.stageBarContent(script, m, target, width, height, dirty)
@@ -235,7 +241,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 					if !bottom {
 						pw = min(w, 300)
 					}
-					ui.Column().Style(s.Width(pw), s.MaxWidth(s.Fill), s.Height(h-24), s.Gap(5), s.Padding(6), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+					ui.Column().Style(s.Width(pw), s.MaxWidth(s.Fill), s.Height(h-24), s.Gap(5), s.Padding(6), s.Background(previewPaper(p, sc, m)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 						where := tr("左侧栏")
 						if right {
 							where = tr("右侧栏")
@@ -262,6 +268,9 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 				pw := min(w, float32(dw))
 				ph := min(h-18, float32(dh))
 				bg, bd := a.desktopWidgetSurfaceColors(p, cfg.Material)
+				if sc.IsBar() && p.dark != m.BarTheme.Dark {
+					bg, bd = m.BarTheme.SurfaceCard, m.BarTheme.Border
+				}
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.Opacity(float32(cfg.Opacity)), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
 						scroll(outlet, func() { renderContent("desktop", pw, ph) })
@@ -298,13 +307,26 @@ func stageHomeCardWidth(width float32, span int, compact bool, gap float32) floa
 }
 
 func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet string, w, h float32, draft bool) {
-	sp, th, snap := m.BarSpec, m.BarTheme, m.BarSnapshot
 	prefix := "barui:" + sc.ID + ":editor:" + outlet
-	inst := m.BarInstance
-	action := inst.ActionsFor(snap)
+	snap := m.BarSnapshot
+	action := m.BarInstance.ActionsFor(snap)
 	if action == nil && !draft {
 		action = a.barActionHandler(sc.ID, snap)
 	}
+	a.renderBarProjection(m, outlet, prefix, w, h, a.boxOf(sc.ID).Height*a.scale(), action)
+}
+
+func previewPaper(p palette, sc store.Script, m componentWindowModel) s.Color {
+	if sc.IsBar() && p.dark != m.BarTheme.Dark {
+		return m.BarTheme.SurfaceCard
+	}
+	return p.card
+}
+
+// Both stages project a single captured snapshot. The caller owns the
+// instance, action routing and state namespace, including in the sandbox.
+func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string, w, h, cardHeight float32, action func(string, any)) {
+	sp, th, snap, inst := m.BarSpec, m.BarTheme, m.BarSnapshot, m.BarInstance
 	panel := func(surface string) {
 		// Project the requested window without changing the action map in the
 		// captured source snapshot or starting a second instance.
@@ -312,7 +334,11 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 		projected := snap
 		projected.Panel = node
 		opts := a.barRenderOptions(prefix, node, action)
-		opts.Width = min(300, w)
+		width := barui.NodeSizing(node).Width
+		if width <= 0 {
+			width = 300
+		}
+		opts.Width = min(width, w)
 		opts.Material = sp.Material
 		applyBarSpecBackdrop(&opts, inst)
 		barui.RenderPanel(projected, th, opts)
@@ -327,7 +353,7 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 		node = barui.NodeSizing(node).Content(node)
 		attrs := []s.Attr{s.Width(w), s.MaxWidth(s.Fill), s.MinHeight(60), s.Overflow(s.Clip)}
 		if outlet == "home" {
-			attrs = append(attrs, s.Radius(radCard), s.Background(pal().card), s.BorderWidth(1), s.BorderColor(pal().hairline), s.Height(a.boxOf(sc.ID).Height*a.scale()))
+			attrs = append(attrs, s.Radius(radCard), s.Background(th.SurfaceCard), s.BorderWidth(1), s.BorderColor(th.Border), s.Height(cardHeight))
 		}
 		ui.Column().Style(attrs...).Children(func() {
 			opts := a.barRenderOptions(prefix, node, action)
@@ -345,17 +371,22 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 			}
 			return
 		}
-		ui.Column().Style(s.Position(s.Relative), s.Width(w), s.Height(h), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+		ui.Column().Style(s.Position(s.Relative), s.Width(w), s.Height(h), s.MinHeight(0), s.Background(th.Surface), s.Overflow(s.Clip)).Children(func() {
 			ds := barui.DetailSizing(snap, sp)
-			bodyW := w
-			if ds.Layout == "centered" && ds.MaxWidth > 0 {
-				bodyW = min(w, ds.MaxWidth)
-			}
-			ui.ScrollView().TrackScroll(a.scrollState(prefix+":body")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-					ui.Column().Style(s.Width(bodyW), s.MinHeight(h)).Children(func() { a.barRenderDetailNode(node, th, prefix, bodyW, action, s.Attr{}) })
+			if ds.Layout == "split" || ds.Layout == "full" {
+				// These layouts manage their own scrolling within a bounded viewport.
+				a.barRenderDetailNode(node, th, prefix, w, action, s.Attr{})
+			} else {
+				bodyW := w
+				if ds.Layout == "centered" && ds.MaxWidth > 0 {
+					bodyW = min(w, ds.MaxWidth)
+				}
+				ui.ScrollView().TrackScroll(a.scrollState(prefix+":body")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+						ui.Column().Style(s.Width(bodyW), s.MinHeight(h)).Children(func() { a.barRenderDetailNode(node, th, prefix, bodyW, action, s.Attr{}) })
+					})
 				})
-			})
+			}
 			if c := snap.DetailChrome; c != nil {
 				opts := a.barRenderOptions(prefix+":chrome", node, action)
 				barui.RenderDetailBottomDock(c, th, opts, prefix)

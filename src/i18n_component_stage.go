@@ -4,6 +4,11 @@ package main
 // translations take precedence when the same term is also used by other views.
 func init() {
 	for key, t := range map[string][3]string{
+		"暂无截图，可切换到实时预览。": {"No screenshot available. Try the live preview.", "スクリーンショットがありません。ライブプレビューに切り替えてください。", "Нет снимка. Переключитесь на предпросмотр."},
+		"效果截图":     {"Screenshots", "スクリーンショット", "Снимки"},
+		"作者提供的预览图": {"Preview supplied by the author", "作者提供のプレビュー", "Снимок от автора"},
+		"支持的视图":    {"Supported views", "対応ビュー", "Поддерживаемые представления"},
+		"仅包含列模板，安装后可填写数据。": {"Only column definitions are included. Add rows after installation.", "列の定義のみが含まれます。インストール後にデータを入力できます。", "Шаблон содержит только столбцы. Добавьте строки после установки."},
 		"首页卡片预览":   {"Home card preview", "ホームカードのプレビュー", "Предпросмотр карточки на главной"},
 		"组件预览窗口":   {"Component preview viewport", "コンポーネントのプレビュー領域", "Область предпросмотра компонента"},
 		"显示位置设置":   {"Surface settings", "表示先の設定", "Параметры области"},

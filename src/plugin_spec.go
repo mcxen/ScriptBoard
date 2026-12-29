@@ -190,13 +190,16 @@ func (a *app) specInfoChips(sc store.Script) {
 // specInfoAlerts renders only actionable permission grants, unsupported-OS
 // notices, and metadata validation warnings.
 func (a *app) specInfoAlerts(sc store.Script) {
+	a.grantRows(sc)
+	a.componentWarnings(sc)
+}
+func (a *app) componentWarnings(sc store.Script) {
 	p := pal()
 	_, err := a.metaOf(sc)
 	if err != nil {
 		return
 	}
 	r := a.specOf(sc)
-	a.grantRows(sc)
 	if !r.SupportsOS(caps.OS()) {
 		notice(errUnsupported(r).Error(), alertWarning)
 	}

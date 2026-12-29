@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -17,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"scriptboard/src/internal/bar"
-	"scriptboard/src/internal/barui"
+
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
@@ -92,8 +93,13 @@ type commState struct {
 	detail            *community.WidgetDetail
 	detailErr         string
 	detailUnavailable string
-	detailTab         int  // 0=实时效果预览, 1=本地缓存截图, 2=源码
-	detailPreviewSize int  // 0=中卡, 1=大卡, 2=菜单面板 (for .js)
+	detailTab         int // 0=实时效果预览, 1=本地缓存截图, 2=源码
+	detailTheme       int
+	detailSurface     string
+	sandboxUI         *app
+	sandboxDataOnly   bool
+	detailPreviewSize int // 0=中卡, 1=大卡, 2=菜单面板 (for .js)
+	detailScreenshot  *communityScreenshot
 	detailImgTheme    int  // 0=跟随当前明暗, 1=浅色, 2=深色
 	detailLiveNet     bool // user opt-in for live network during detail preview
 
@@ -322,10 +328,22 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 	a.comm.detailUnavailable = ""
 	a.comm.detailLiveNet = false
 	a.comm.detailTab = 0
+	a.comm.detailScreenshot = nil
+	a.comm.detailSurface = ""
+	a.comm.detailPreviewSize = 0
+	a.comm.detailImgTheme = 0
+	a.comm.detailTheme = barThemeAuto
 
 	applyDetail := func(detail community.WidgetDetail) {
 		a.comm.detailLoading = false
-		resolved, err := communitySourceSpec(detail)
+		resolved := communityIndexSpec(detail.Manifest)
+		var err error
+		if detail.SBA != nil {
+			listing := detail.SBA.Listing()
+			detail.Manifest.SBAListing = &listing
+		} else {
+			resolved, err = communitySourceSpec(detail)
+		}
 		if err != nil {
 			a.comm.detailUnavailable = err.Error()
 		} else {
@@ -341,10 +359,17 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 		}
 		if fromLink || a.comm.detailUnavailable != "" {
 			a.comm.detailTab = 3
+		} else if detail.SBA != nil && detail.Manifest.Kind != "table" {
+			// Opening an SBA listing never starts an unrequested provider.
+			a.comm.detailTab = 3
+			if detail.Manifest.Preview != "" || detail.Manifest.PreviewDark != "" {
+				a.comm.detailTab = 1
+				a.restoreSBAPreviews(detail)
+			}
 		} else if len(detail.Mock) == 0 && widgetNeedsExternalAccess(detail.Manifest, detail.Source) && detail.Manifest.PreviewURL != "" && !a.comm.detailLiveNet {
 			a.comm.detailTab = 1
 		}
-		if a.comm.detailTab == 0 {
+		if a.comm.detailTab == 0 && detail.Manifest.Kind != "table" {
 			a.ensureDetailSandbox(detail)
 		}
 	}
@@ -364,6 +389,21 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 		}
 	}
 
+	// Local packages have no remote listing after a restart. Restore the
+	// installed release on demand, never substitute it for a newer catalog item.
+	if sc, ok := a.installedCommunityScript(id); ok && sc.SBAPackage != "" {
+		w, listed := a.findCommunityWidget(id)
+		if !listed || w.SBAListing != nil && w.Version == sc.CommunityVersion {
+			raw, e := a.sbaArchive(sc.SBAPackage)
+			if e == nil {
+				if b, e := community.OpenComponentPackage(raw); e == nil && b.Detail.Manifest.ID == id {
+					a.cacheComponentBundle(b)
+					applyDetail(b.Detail)
+					return
+				}
+			}
+		}
+	}
 	if a.communityOfflineBlocked() {
 		a.comm.detailLoading = false
 		a.comm.detailErr = tr("离线模式下无法首次拉取该组件，请连接网络后重试")
@@ -521,7 +561,9 @@ func (a *app) finishCommunityInstall(w community.Widget, detail community.Widget
 	targetRoute := componentEditorURL(sc.ID, "")
 	toastDesc := ""
 	if !updated {
-		if sc.IsBar() || !sc.Home {
+		if detail.SBA != nil {
+			toastDesc = communityPlacementLabel(detail)
+		} else if sc.IsBar() || !sc.Home {
 			toastDesc = tr("已加入菜单栏，点「查看」配置面板与授权")
 		} else {
 			toastDesc = tr("已加入首页看板，点「查看」调整展示或配置")
@@ -534,7 +576,39 @@ func (a *app) finishCommunityInstall(w community.Widget, detail community.Widget
 }
 
 func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Script, updated bool, err error) {
-	return a.saveCommunityWidgetArchive(detail, "")
+	if detail.SBA == nil {
+		return a.saveCommunityWidgetArchive(detail, "")
+	}
+	m := detail.Manifest
+	old, updated := a.installedCommunityScript(m.ID)
+	b := a.communityExportBundle(detail)
+	raw, err := community.PackSBA(b)
+	if err != nil {
+		return store.Script{}, false, err
+	}
+	// Only the package parser defines the installable JS/BAR source.
+	parsed, err := community.OpenComponentPackage(raw)
+	if err != nil {
+		return store.Script{}, false, err
+	}
+	actual := parsed.Detail
+	if actual.Manifest.ID != m.ID || actual.Manifest.Version != m.Version || actual.Source != detail.Source {
+		return store.Script{}, false, fmt.Errorf("SBA release does not match the previewed component")
+	}
+	if updated && old.SBAPackage != "" {
+		if previous, e := a.sbaArchive(old.SBAPackage); e == nil {
+			if original, e := community.OpenComponentPackage(previous); e == nil {
+				if packed, e := community.PackSBA(original); e == nil && bytes.Equal(packed, raw) {
+					raw = previous
+				}
+			}
+		}
+	}
+	if err = a.installComponentBundle(parsed, raw); err != nil {
+		return store.Script{}, false, err
+	}
+	saved, _ = a.installedCommunityScript(m.ID)
+	return saved, updated, nil
 }
 
 func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveRef string) (saved store.Script, updated bool, err error) {
@@ -601,6 +675,7 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			}
 			modeChanged := existing.SBASQLite != sqlite
 			existing.SBASQLite = sqlite
+			applySBAViews(&existing, detail)
 			existing.Source = src
 			existing.CommunityVersion = ver
 			existing.CommunitySHA256 = sha
@@ -622,9 +697,10 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			CommunitySHA256:    sha,
 			CommunityUpdatedAt: nowUnix,
 		}
+		applySBAViews(&component, detail)
 		advanceSBAArchive(&component, archiveRef)
 		applyCommunityLimits(&component, resolved)
-		sc, err := a.importBarScript(component, isMobile())
+		sc, err := a.importBarScript(component, isMobile() || !component.SBAWindows.Allows("menuBar"))
 		return sc, false, err
 	}
 
@@ -758,7 +834,7 @@ func (a *app) pickPublishPreviewFile() {
 			return
 		}
 		img := decodePNGImage(raw)
-		if img == nil {
+		if img == nil || detectPreviewImageExt(raw) != ".png" {
 			a.post(func() { a.pushToast(tr("仅支持标准 PNG 图片"), "", "error", "", nil) })
 			return
 		}
@@ -799,6 +875,10 @@ func inferCategoryIndex(id, name string) int {
 
 func (a *app) submitPublish() {
 	if a.comm.pubBusy {
+		return
+	}
+	if a.communityOfflineBlocked() {
+		a.pushToast(tr("离线模式"), "", "error", "", nil)
 		return
 	}
 	cl := a.communityClient()
@@ -1248,10 +1328,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 	status, localSc, localVer := a.communityWidgetState(w, installedMap)
 	installed := status != commStatusNotInstalled
 	fb, hasFB := a.commItemFeedbackOf(w.ID)
-	kindTag := ".js"
-	if w.Kind == "bar" {
-		kindTag = ".bar"
-	}
+	kindTag := communityKindLabel(w)
 
 	card().Key("comm-card-"+w.ID).Style(style.Width(width), style.Padding(14), style.Gap(10)).Children(func() {
 		// Clickable preview stage + header + description navigates straight to /community/{id}.
@@ -1469,7 +1546,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 		detail := *a.comm.detail
 		m := detail.Manifest
-		if a.comm.detailTab == 0 && a.comm.detailUnavailable == "" {
+		if a.comm.detailTab == 0 && a.comm.detailUnavailable == "" && m.Kind != "table" {
 			a.ensureDetailSandbox(detail)
 		}
 
@@ -1477,21 +1554,25 @@ func (a *app) communityDetailPage(id string, compact bool) {
 		if compact {
 			detailCardPad = 14
 		}
+		screenshotTab := tr("本地渲染截图")
+		if detail.SBA != nil {
+			screenshotTab = tr("效果截图")
+		}
 		showcase := func() {
 			card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(12)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 					if compact {
 						ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
-							segmented(&a.comm.detailTab, a.bump, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+							segmented(&a.comm.detailTab, a.bump, tr("实时预览"), screenshotTab, tr("源码"), tr("说明文档"))
 						})
 					} else {
-						segmented(&a.comm.detailTab, a.bump, tr("实时预览"), tr("本地渲染截图"), tr("源码"), tr("说明文档"))
+						segmented(&a.comm.detailTab, a.bump, tr("实时预览"), screenshotTab, tr("源码"), tr("说明文档"))
 						ui.Spacer()
 					}
 					if a.comm.detailTab == 0 {
 						if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
-							a.barThemeSwitcher(p)
-						} else {
+							a.previewThemeSwitcher(p, &a.comm.detailTheme, "community-theme-")
+						} else if m.Kind != "table" && a.comm.sandboxJSScript != nil {
 							if a.comm.sandboxJSScript != nil && a.comm.sandboxJSScript.Meta.Menubar {
 								choose(&a.comm.detailPreviewSize, a.bump, tr("中卡"), tr("大卡"), tr("菜单面板"))
 							} else {
@@ -1511,14 +1592,19 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				case 3:
 					a.communityMarkdownDocView(detail)
 				default:
-					srcCopy := detail.Source
+					source := detail.Source
+					if detail.SBA != nil {
+						hint(detail.SBA.Definition.Provider.Entry)
+						source = detail.SBA.ProviderSource
+					}
+					srcCopy := source
 					textArea(&srcCopy, "", 16).
 						Capitalize(ui.CapitalizeNone).
 						Autocorrect(false).
 						Style(style.Font("monospace"), style.FontSize(fsTiny))
 					ui.Row().Style(style.Gap(8)).Children(func() {
 						btn(tr("复制源码")).OnClick(func() {
-							copyText(detail.Source)
+							copyText(source)
 							c.Toast(tr("已复制源码"))
 						})
 						if detail.GitHubURL != "" {
@@ -1574,10 +1660,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 					if compact {
-						kindTag := ".js"
-						if m.Kind == "bar" {
-							kindTag = ".bar"
-						}
+						kindTag := communityKindLabel(m)
 						chip(kindTag, p.accent, p.accentSoft)
 					}
 					chip(categoryLabel(m.Category), p.muted, p.chip)
@@ -1619,10 +1702,11 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					}
 				})
 
-				placementText := tr("首页卡片看板")
-				if m.Kind == "bar" || bar.IsBarSource(detail.Source) || m.MenuOnly {
-					placementText = tr("系统顶部菜单栏")
+				if windows := sbaWindowLabels(detail); windows != "" {
+					label(tr("支持的视图"))
+					hint(windows)
 				}
+				placementText := communityPlacementLabel(detail)
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 					ui.Text(tr("安装后位置")).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
 					ui.Text(placementText).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
@@ -1798,52 +1882,19 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 		return
 	}
 
-	stageBG := style.Hex("#ECEFF5")
-	if p.dark {
-		stageBG = style.Hex("#0E1117")
-	}
+	stageBG := p.sidebar
 	if m.Kind == "bar" || bar.IsBarSource(detail.Source) {
-		th := barThemeFor(a.barPreviewTheme)
-		if (a.barPreviewTheme == barThemeDark) || (a.barPreviewTheme == barThemeAuto && p.dark) {
-			stageBG = style.Hex("#0E1117")
-		} else {
-			stageBG = style.Hex("#ECEFF5")
-		}
-		inst := a.comm.sandboxBarInst
-		if inst == nil {
-			ui.Text(tr("正在启动沙箱预览…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
-			return
-		}
-		themeStr := "dark"
-		if !th.Dark {
-			themeStr = "light"
-		}
-		inst.SetAppearance(themeStr, false)
-		snap := inst.Snapshot()
-		trayTitle := a.comm.sandboxBarSpec.Title
-		if snap.Tray != nil && strings.TrimSpace(snap.Tray.Title) != "" {
-			trayTitle = snap.Tray.Title
-		}
-
-		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-			trayIcon := a.comm.sandboxBarSpec.Icon
-			trayTemplate := true
-			if snap.Tray != nil {
-				if strings.TrimSpace(snap.Tray.Icon) != "" {
-					trayIcon = snap.Tray.Icon
-				}
-				trayTemplate = snap.Tray.IconTemplate
-			}
-			renderTrayPreviewBarWithIcon(p, trayIcon, trayTemplate, trayTitle, m.Name, snap.Error != "", 0, barui.RenderOptions{
-				ImageClient:   a.client,
-				ImageCacheDir: a.barImageCacheDir(),
-				Offline:       a.set.Offline,
-			})
-			a.barRenderPanel(snap, th, 300, a.comm.sandboxBarSpec.Material, "barui:community:"+m.ID, inst)
-		})
+		a.communityBarStage(detail, compact)
 		return
 	}
-
+	if m.Kind == "table" {
+		communityTablePreview(detail)
+		return
+	}
+	if a.comm.sandboxDataOnly {
+		hint(tr("纯数据，无视图"))
+		return
+	}
 	if a.comm.sandboxJSLoading {
 		ui.Column().Style(style.Width(style.Fill), style.Height(220), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Text(tr("正在沙箱运行脚本…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
@@ -1866,7 +1917,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 		iconName := safeCommunityIcon(res.Icon, "js")
 		ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
 			renderTrayPreviewBar(p, iconName, sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
-			a.renderScriptMenuCard(sc, &runState{res: res}, meta, barThemeFor(a.barPreviewTheme), false)
+			a.renderScriptMenuCard(sc, &runState{res: res}, meta, barThemeFor(a.comm.detailTheme), false)
 		})
 		return
 	}
@@ -1876,9 +1927,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 	if a.comm.detailPreviewSize == 1 || isBento(res.Chart) || strings.EqualFold(meta.DefaultSize, "wide") || strings.EqualFold(meta.DefaultSize, "large") {
 		cardW, cardH = 480, 260
 		span = 6
-		if compact {
-			cardW = max(a.contentW()-64, 240)
-		}
+
 	}
 	sandboxApp := newSandboxApp(a.now, !a.comm.detailLiveNet)
 	metaKey := curLang() + "\x00" + sc.ID + "\x00" + sc.Source
@@ -1886,8 +1935,14 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 	runKey := sandboxApp.runKeyOf(sc.ID, sc, meta, nil)
 	sandboxApp.runs[runKey] = &runState{res: res}
 
-	ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(20), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		sandboxApp.card(sc, store.CardBox{Span: span, Height: cardH}, span, cardW)
+	stage := ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(12), style.Align(style.Center), style.Justify(style.Center))
+	size := stage.Size()
+	stage.Children(func() {
+		ui.DynamicOn(func() float32 { return size.Get().Width }, func(width float32) {
+			if width > 26 {
+				sandboxApp.card(sc, store.CardBox{Span: span, Height: cardH}, span, min(cardW, width-26))
+			}
+		})
 	})
 }
 
@@ -1902,22 +1957,29 @@ func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 		wantDark = true
 	}
 
-	stageBG := style.Hex("#EAEFF6")
+	stageBG := style.Hex("#ECEAE4")
 	if wantDark {
-		stageBG = style.Hex("#0B0E14")
+		stageBG = style.Hex("#131314")
+	}
+	shotHeight := max(float32(280), min(float32(560), a.height-332))
+	if a.width < 760 {
+		shotHeight = 280
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Background(stageBG), style.Radius(14), style.BorderWidth(1), style.BorderColor(p.hairline), style.Padding(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		a.communityPreviewView(m, wantDark, func(e *commPreviewEntry) {
 			imgSrc := e.image(wantDark)
+			if imgSrc != nil && !e.loading {
+				imgSrc = a.detailScreenshot(m, wantDark, imgSrc)
+			}
 			if imgSrc != nil {
 				src := imgSrc
-				ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(300))
+				ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(shotHeight))
 			} else {
 				ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
 					ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(24), style.TextColor(p.muted))
 					lbl := tr("正在本机生成高清预览图…")
-					if e != nil && e.err != "" {
-						lbl = e.err
+					if e != nil && !e.loading {
+						lbl = firstNonEmpty(e.err, tr("暂无截图，可切换到实时预览。"))
 					}
 					ui.Text(lbl).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
 				})
@@ -1926,8 +1988,15 @@ func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 	})
 
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+		if detail.SBA != nil {
+			if m.Preview != "" || m.PreviewDark != "" {
+				hint(tr("作者提供的预览图"))
+			}
+			return
+		}
 		ui.Text(tr("由本机缓存或市场预渲染提供（离线也可查看）")).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1))
 		btn(tr("重新自主渲染")).OnClick(func() {
+			a.comm.detailScreenshot = nil
 			digest := commSourceDigest(m)
 			a.forgetCommPreview(m.ID + "@" + digest)
 			a.clearCommCachePreviewImages(m.ID, digest)
@@ -2315,6 +2384,25 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 		m.ID = "local-pkg-" + fmt.Sprintf("%d", a.now().Unix()%100000)
 		bundle.Detail.Manifest.ID = m.ID
 	}
+	if err := a.installComponentBundle(bundle, raw); err != nil {
+		return err
+	}
+	a.syncMenuBar()
+	a.syncDesktopWidgets()
+	a.cacheComponentBundle(bundle)
+	if a.comm.detailID == m.ID {
+		a.closeCommunitySandbox()
+		a.comm.detailRequest++
+		a.comm.detailID = ""
+		a.comm.detail = nil
+		a.comm.detailLoading = false
+	}
+	return nil
+}
+
+func (a *app) installComponentBundle(bundle community.WidgetBundle, raw []byte) error {
+	m := bundle.Detail.Manifest
+	var err error
 	archiveRef := ""
 	if bundle.Detail.SBA != nil {
 		archiveRef, err = a.stageSBA(raw)
@@ -2335,17 +2423,16 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 			return err
 		}
 	}
-	a.syncMenuBar()
-	a.syncDesktopWidgets()
+	return nil
+}
+
+func (a *app) cacheComponentBundle(bundle community.WidgetBundle) {
+	m := bundle.Detail.Manifest
 	digest := commSourceDigest(m)
 	a.writeCommCacheDetail(bundle.Detail, digest)
-	if len(bundle.PreviewLight) > 0 {
-		dark := bundle.PreviewDark
-		if len(dark) == 0 {
-			dark = bundle.PreviewLight
-		}
-		a.writeCommCachePreviewPNGs(m.ID, digest, bundle.PreviewLight, dark)
-	}
+	a.forgetCommPreview(m.ID + "@" + digest)
+	a.clearCommCachePreviewImages(m.ID, digest)
+	a.writeCommCachePreviewPNGs(m.ID, digest, bundle.PreviewLight, bundle.PreviewDark)
 	found := false
 	for i := range a.comm.items {
 		if a.comm.items[i].ID == m.ID {
@@ -2357,7 +2444,6 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 	if !found {
 		a.comm.items = append([]community.Widget{m}, a.comm.items...)
 	}
-	return nil
 }
 
 func (a *app) pickImportWidgetZip() {
@@ -2386,14 +2472,65 @@ func (a *app) pickImportWidgetZip() {
 	}()
 }
 
-func (a *app) exportCommunityWidgetZip(detail community.WidgetDetail) {
+// The market cache may evict a single image independently of the manifest.
+// Restore authored bytes only for the installed release, without running it.
+func (a *app) restoreSBAPreviews(detail community.WidgetDetail) {
+	if detail.SBA == nil {
+		return
+	}
 	m := detail.Manifest
 	digest := commSourceDigest(m)
-	lb, db, _ := a.readCommCachePreviewPNGs(m.ID, digest)
-	if len(lb) == 0 {
+	missing := func(name string, dark bool) bool {
+		if name == "" {
+			return false
+		}
+		for _, ext := range []string{".jpg", ".webp", ".png"} {
+			if st, err := os.Stat(a.commPreviewPath(m.ID, digest, dark, ext)); err == nil && st.Size() >= 32 {
+				return false
+			}
+		}
+		return true
+	}
+	if !missing(m.Preview, false) && !missing(m.PreviewDark, true) {
+		return
+	}
+	sc, ok := a.installedCommunityScript(m.ID)
+	if !ok || sc.SBAPackage == "" || sc.CommunityVersion != m.Version {
+		return
+	}
+	raw, err := a.sbaArchive(sc.SBAPackage)
+	if err != nil {
+		return
+	}
+	b, err := community.ReadPackagePresentation(raw, true)
+	if err != nil || b.Detail.SBA == nil || b.Detail.Manifest.ID != m.ID || commSourceDigest(b.Detail.Manifest) != digest {
+		return
+	}
+	a.forgetCommPreview(m.ID + "@" + digest)
+	a.writeCommCachePreviewPNGs(m.ID, digest, b.PreviewLight, b.PreviewDark)
+}
+
+func (a *app) communityExportBundle(detail community.WidgetDetail) community.WidgetBundle {
+	a.restoreSBAPreviews(detail)
+	m := detail.Manifest
+	digest := commSourceDigest(m)
+	lb, db := a.readCommPreviewMode(m.ID, digest, false), a.readCommPreviewMode(m.ID, digest, true)
+	if detail.SBA != nil {
+		if detail.SBA.Manifest.Preview == "" {
+			lb = nil
+		}
+		if detail.SBA.Manifest.PreviewDark == "" {
+			db = nil
+		}
+	} else if len(lb)+len(db) == 0 {
 		lb, db, _ = a.hydrateWidgetFromSnapshot(m.ID, digest)
 	}
-	bundle := community.WidgetBundle{Detail: detail, PreviewLight: lb, PreviewDark: db}
+	return community.WidgetBundle{Detail: detail, PreviewLight: lb, PreviewDark: db}
+}
+
+func (a *app) exportCommunityWidgetZip(detail community.WidgetDetail) {
+	m := detail.Manifest
+	bundle := a.communityExportBundle(detail)
 	go func() {
 		outPath, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Title:       tr("导出组件包 (.sba / .zip)"),

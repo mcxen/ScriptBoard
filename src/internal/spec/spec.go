@@ -18,6 +18,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 	"scriptboard/src/internal/usage"
 )
@@ -25,6 +26,7 @@ import (
 // Resolved is a script's platforms and needs after the host has added what it
 // sees the script use to what the script declares.
 type Resolved struct {
+	Windows  sba.WindowSet
 	MenuOnly bool
 	Menubar  bool
 	// OSes are the systems the script can run on, in caps.Systems' order.
@@ -71,28 +73,48 @@ func BarMeta(component bar.Spec) engine.Meta {
 }
 
 func (r Resolved) SupportsCard(system string) bool {
-	return !r.MenuOnly && r.SupportsOS(system)
+	return r.Windows.Allows("home") && !r.MenuOnly && r.SupportsOS(system)
 }
 
 func (r Resolved) SupportsDesktopWidget(system string) bool {
-	return caps.GroupOf(system) == caps.Desktop && r.SupportsCard(system)
+	return r.Windows.Allows("desktop") && r.canFloat(system)
+}
+
+func (r Resolved) canFloat(system string) bool {
+	return caps.GroupOf(system) == caps.Desktop && !r.MenuOnly && r.SupportsOS(system)
+}
+
+func (r Resolved) SupportsDock(system string) bool {
+	return r.Windows.Allows("dock") && r.Menubar && r.canFloat(system)
+}
+
+func (r Resolved) SupportsShortcut(system string) bool {
+	return r.Windows.Allows("panel") && r.Menubar && r.canFloat(system)
 }
 
 func (r Resolved) SupportsTray(system string) bool {
-	return r.Menubar && caps.GroupOf(system) == caps.Desktop && r.SupportsOS(system)
+	return r.Windows.Allows("menuBar") && r.Menubar && caps.GroupOf(system) == caps.Desktop && r.SupportsOS(system)
 }
 
 func (r Resolved) Placement(system string, saved store.BarPlacement) store.BarPlacement {
 	if !r.SupportsTray(system) {
 		saved.MenuBar = false
 	}
-	if !r.Menubar || !r.SupportsDesktopWidget(system) {
-		saved.LeftSidebar, saved.RightSidebar, saved.BottomBar, saved.Shortcut = false, false, false, false
+	if !r.SupportsDock(system) {
+		saved.LeftSidebar, saved.RightSidebar, saved.BottomBar = false, false, false
+	}
+	if !r.SupportsShortcut(system) {
+		saved.Shortcut = false
+	}
+	if (saved.MenuBarMode == "open" && !r.Windows.Allows("detail")) ||
+		((saved.MenuBarMode == "" || saved.MenuBarMode == "panel") && !r.Windows.Allows("panel")) {
+		saved.MenuBarMode = "menu"
 	}
 	return saved
 }
 
 func (r Resolved) ForScript(script store.Script) Resolved {
+	r.Windows = script.SBAWindows
 	if len(script.CommunityPlatforms) == 0 && !script.CommunityMenuOnly {
 		return r
 	}

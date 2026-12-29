@@ -98,7 +98,7 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		if err != nil {
 			return tr("无法读取组件声明")
 		}
-		hasPanel = len(sp.Surfaces) == 0 || sp.DeclaresSurface("panel")
+		hasPanel = sc.SBAWindows.Allows("panel") && (len(sp.Surfaces) == 0 || sp.DeclaresSurface("panel"))
 		hasCard = hasPanel || sp.DeclaresSurface("card")
 		hasDesktop = hasCard || sp.DeclaresSurface("desktop")
 		hasDock = hasPanel || sp.DeclaresSurface("dock")
@@ -124,11 +124,11 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 			return tr("无桌面视图")
 		}
 	case "dock":
-		if !a.supportsDesktopWidget(sc) || !resolved.Menubar || !hasDock {
+		if !resolved.SupportsDock(caps.OS()) || !hasDock {
 			return tr("无停靠面板")
 		}
 	case "panel":
-		if !hasPanel {
+		if !hasPanel || !sc.SBAWindows.Allows("panel") {
 			return tr("无应用内面板")
 		}
 	case "detail":

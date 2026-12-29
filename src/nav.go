@@ -79,6 +79,9 @@ func (a *app) view() {
 		path := a.router.Path()
 		if path != "/community" && !strings.HasPrefix(path, "/community/") {
 			a.releaseCommunityPreviews()
+		}
+		if !strings.HasPrefix(path, "/community/") || path == "/community/publish" {
+			a.comm.detailScreenshot = nil
 			a.closeCommunitySandbox()
 		}
 	})
