@@ -787,11 +787,15 @@ func TestCredEditFormExtendedFieldsAndDetailChromeUI(t *testing.T) {
 	requireText(t, detWin, "Like +1")
 	requireText(t, detWin, "凭据已过期")
 
-	// /bar/{id} view mode renders barCredentialsSection (not only /edit/{id}).
-	a.router.Push("/bar/" + sc.ID)
+	// The component workbench keeps session controls in an explicit section.
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
 	settle(tt)
 	requireText(t, tt, "凭据提供器")
 	requireText(t, tt, "Chrome Auth")
+	click(t, tt, "数据源与权限")
+	settle(tt)
+	click(t, tt, "管理此组件的会话")
+	settle(tt)
 	requireText(t, tt, "Ego/CDP 同步")
 
 	// Verify English mode has zero leaked CJK on /full/{id} and /bar/{id}.

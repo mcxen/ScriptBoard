@@ -169,6 +169,8 @@ func TestEditorSplitsScriptsFromTables(t *testing.T) {
 	tt := ui.NewTester(a.view, 1500, 900)
 	a.router.Push("/edit/t1")
 	settle(tt)
+	click(t, tt, "表格")
+	settle(tt)
 	requireText(t, tt, "编辑数据表")
 	requireText(t, tt, "导入 Excel / CSV")
 	requireText(t, tt, "+ 添加一行")
@@ -179,7 +181,7 @@ func TestEditorSplitsScriptsFromTables(t *testing.T) {
 	}
 	savePNG(t, tt, "9-table-editor")
 
-	a.router.Push("/edit/weight")
+	a.router.Push(componentEditorURL("weight", "source"))
 	settle(tt)
 	requireText(t, tt, "源码")
 	for _, no := range []string{"编辑数据表", "导入 Excel / CSV", "+ 添加一行"} {
@@ -230,6 +232,8 @@ func TestTableEditorFilterSummaryAndJSON(t *testing.T) {
 	})
 	tt := ui.NewTester(a.view, 1400, 900)
 	a.router.Push("/edit/t-rich")
+	settle(tt)
+	click(t, tt, "表格")
 	settle(tt)
 	requireText(t, tt, "列汇总")
 	requireText(t, tt, "合计 400")

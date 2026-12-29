@@ -94,8 +94,8 @@ func TestDeleteBarComponentTakesItsDataAndPlacement(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("data folder still there: %v", err)
 	}
-	if path := a.router.Path(); path != "/bar" {
-		t.Fatalf("route after deleting the component = %q, want /bar", path)
+	if path := a.router.Path(); path != "/edit" {
+		t.Fatalf("route after deleting the component = %q, want /edit", path)
 	}
 }
 
@@ -150,17 +150,12 @@ func TestMenuManagerMoreMenuAsksBeforeDeleting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("importBarSource: %v", err)
 	}
-	a.router.Push("/bar/" + sc.ID)
-	a.selectBarComponent(sc.ID)
+	a.router.Push(componentEditorURL(sc.ID, "source"))
 
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
-	click(t, tt, "菜单管理")
-	settle(tt)
-	click(t, tt, "更多操作")
-	settle(tt)
-	requireText(t, tt, "删除组件")
-	click(t, tt, "删除组件")
+	requireText(t, tt, "组件工作台")
+	click(t, tt, "删除")
 	settle(tt)
 	requireText(t, tt, "确认删除")
 	savePNG(t, tt, "56-delete-confirm")
@@ -174,16 +169,14 @@ func TestMenuManagerMoreMenuAsksBeforeDeleting(t *testing.T) {
 	absent(t, tt, "确认删除")
 
 	// Confirm deletes it.
-	click(t, tt, "更多操作")
-	settle(tt)
-	click(t, tt, "删除组件")
+	click(t, tt, "删除")
 	settle(tt)
 	click(t, tt, "确认删除")
 	settle(tt)
 	if _, ok := a.store.Script(sc.ID); ok {
 		t.Fatalf("component survived the confirmation")
 	}
-	requireText(t, tt, "菜单管理")
+	requireText(t, tt, "组件")
 }
 
 // A stopped component still shows where it is set to appear, instead of hiding
@@ -201,18 +194,12 @@ func TestStoppedComponentStillShowsItsPlaces(t *testing.T) {
 	pl.MenuBar = true
 	pl.LeftSidebar = true
 	a.setBarPlacement(sc.ID, pl)
-	a.router.Push("/bar/" + sc.ID)
-	a.selectBarComponent(sc.ID)
+	a.router.Push(componentEditorURL(sc.ID, "dock"))
 
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
-	click(t, tt, "菜单管理")
-	settle(tt)
 	requireText(t, tt, "已停用")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "组件已停用，下列位置暂不生效")
-	click(t, tt, "更多位置")
-	settle(tt)
 	requireText(t, tt, "左侧栏")
 	savePNG(t, tt, "57-stopped-places")
 

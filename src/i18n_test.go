@@ -373,11 +373,11 @@ func TestRussianAndJapaneseSurfaces(t *testing.T) {
 	requireText(t, tt, "Обзор")
 	onlyRussian(t, tt, "ru:home")
 
-	click(t, tt, "Виджеты")
+	click(t, tt, "Компоненты")
 	onlyRussian(t, tt, "ru:edit")
-
-	click(t, tt, "Строка меню")
-	onlyRussian(t, tt, "ru:menubar")
+	aRU.router.Push(componentEditorURL("weight", "menubar"))
+	settle(tt)
+	onlyRussian(t, tt, "ru:menubar-workbench")
 
 	click(t, tt, "Сообщество")
 	onlyRussian(t, tt, "ru:community")
@@ -415,10 +415,11 @@ func TestRussianAndJapaneseSurfaces(t *testing.T) {
 	requireText(t, ttJA, "ScriptBoard")
 	requireText(t, ttJA, "概要")
 
-	click(t, ttJA, "ウィジェット")
-	requireText(t, ttJA, "ウィジェットを選択して詳細設定を開きます")
-
-	click(t, ttJA, "メニューバー")
+	click(t, ttJA, "コンポーネント")
+	requireText(t, ttJA, "コンポーネント")
+	aJA.router.Push(componentEditorURL("weight", "menubar"))
+	settle(ttJA)
+	requireText(t, ttJA, "メニューバー")
 	click(t, ttJA, "コミュニティ")
 
 	stJA := ui.NewTester(aJA.settingsView, 780, 640)

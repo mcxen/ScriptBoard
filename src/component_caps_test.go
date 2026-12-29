@@ -38,16 +38,19 @@ func TestCookieManagerVisibility(t *testing.T) {
 				t.Fatal(err)
 			}
 			tester := ui.NewTester(app.view, 1360, 1400)
-			for _, route := range []string{"/bar/", "/edit/"} {
-				app.router.Push(route + sc.ID)
-				settle(tester)
-				if !tester.HasText(sc.Name) && !tester.HasText("来源") && !tester.HasText("高级设置") {
-					t.Fatalf("missing component on %s: %v", route, tester.Texts())
-				}
-				wantCookies := test.visible && route == "/edit/"
-				if tester.HasText("管理 Cookie") != wantCookies || tester.HasText("Cookie 会话") != wantCookies {
-					t.Fatalf("unexpected cookie controls on %s: %v", route, tester.Texts())
-				}
+			app.router.Push(componentEditorURL(sc.ID, "home"))
+			settle(tester)
+			if !tester.HasText(sc.Name) && !tester.HasText("数据源与权限") {
+				t.Fatalf("missing component in workbench: %v", tester.Texts())
+			}
+			// Session records and cookie controls are behind an explicit action.
+			if tester.HasText("管理 Cookie") || tester.HasText("Cookie 会话") {
+				t.Fatalf("cookie controls appeared before opening session management: %v", tester.Texts())
+			}
+			click(t, tester, "管理此组件的会话")
+			settle(tester)
+			if tester.HasText("管理 Cookie") != test.visible || tester.HasText("Cookie 会话") != test.visible {
+				t.Fatalf("unexpected cookie controls after opening session management: %v", tester.Texts())
 			}
 		})
 	}
@@ -201,6 +204,10 @@ export function render(ctx) {
 	// Verify Cookie session UI shows in regular script editor too.
 	tt := ui.NewTester(a.view, 1360, 900)
 	a.router.Push("/edit/" + sc.ID)
+	settle(tt)
+	click(t, tt, "数据源与权限")
+	settle(tt)
+	click(t, tt, "管理此组件的会话")
 	settle(tt)
 	requireText(t, tt, "Cookie 会话")
 	requireText(t, tt, "已保存 2 条 Cookie")

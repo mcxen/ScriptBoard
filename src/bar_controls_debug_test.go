@@ -30,8 +30,7 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 	a.selectBarComponent("magpie-quotas")
 
 	tt := ui.NewTester(a.view, 1280, 820)
-	settle(tt)
-	click(t, tt, "菜单管理")
+	a.router.Push(componentEditorURL("magpie-quotas", "menubar"))
 	settle(tt)
 
 	// 1. Open MenuBar mode dropdown and trigger a background bumpBar() while popup is open.
@@ -48,6 +47,8 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 	}
 
 	// 2. Open bar input select dropdown ("排序方式") and trigger bumpBar() while popup is open.
+	click(t, tt, "组件参数")
+	settle(tt)
 	click(t, tt, "Magpie 默认顺序")
 	settle(tt)
 	a.bumpBar()
@@ -92,7 +93,7 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 	}
 
 	// 5. Verify secondary placement collapsible & Display dropdown remain clickable.
-	click(t, tt, "更多位置")
+	tt.Scroll(ui.Point{X: 640, Y: 420}, 0, -1400)
 	settle(tt)
 	click(t, tt, "跟随点击")
 	settle(tt)
@@ -132,8 +133,7 @@ export function render(ctx) {
 	a.selectBarComponent("js-dbg")
 
 	tt := ui.NewTester(a.view, 1280, 820)
-	settle(tt)
-	click(t, tt, "菜单管理")
+	a.router.Push(componentEditorURL("js-dbg", "menubar"))
 	settle(tt)
 
 	click(t, tt, "下拉菜单")

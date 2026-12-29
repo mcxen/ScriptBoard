@@ -85,7 +85,7 @@ func TestWideWindow(t *testing.T) {
 	requireText(t, tt, "金融行情")
 	savePNG(t, tt, "9-editor-list-wide")
 	click(t, tt, "体重记录")
-	requireText(t, tt, "编辑脚本")
+	requireText(t, tt, "组件工作台")
 	savePNG(t, tt, "9-editor-wide")
 }
 

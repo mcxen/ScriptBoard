@@ -40,7 +40,9 @@ func TestPhoneEditorIsListThenThing(t *testing.T) {
 	savePNG(t, tt, "p1-script")
 
 	click(t, tt, "配置")
-	requireText(t, tt, "体重 · kg")
+	requireText(t, tt, "65.3")
+	requireText(t, tt, "kg")
+	requireText(t, tt, "记录")
 	savePNG(t, tt, "p1b-preview")
 
 	// Back to the list.

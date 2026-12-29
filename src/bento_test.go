@@ -261,6 +261,8 @@ func TestVisualEditorBentoTemplate(t *testing.T) {
 		t.Fatalf("bento template missing type=bento:\n%s", a.draft.Source)
 	}
 	requireText(t, tt, "Bento 看板配置")
+	click(t, tt, "配置")
+	settle(tt)
 	requireText(t, tt, "203.0.113.10")
 	absent(t, tt, "syntax error", "unexpected")
 }

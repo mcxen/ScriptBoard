@@ -136,6 +136,9 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 
 	click(t, tt, "组件")
 	click(t, tt, "体重记录")
+	click(t, tt, "源码")
+	settle(tt)
+	click(t, tt, "可视化")
 	requireText(t, tt, "可视化")
 	requireText(t, tt, "源码")
 	requireText(t, tt, "卡片显示")
@@ -163,9 +166,15 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 		t.Fatalf("progressBar template should output standalone progressBar without chart:\n%s", a.draft.Source)
 	}
 	requireText(t, tt, "进度条目")
+	click(t, tt, "配置")
+	settle(tt)
 	requireText(t, tt, "季度 OKR")
 	absent(t, tt, "悬浮图表查看详情")
 	savePNG(t, tt, "23-visual-editor-neon")
+	click(t, tt, "源码")
+	settle(tt)
+	click(t, tt, "可视化")
+	settle(tt)
 
 	// Switch to 样式 tab and switch progress bar style to matrix and segmented.
 	click(t, tt, "样式")
@@ -193,7 +202,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	}
 
 	// Switch to raw source mode and back.
-	click(t, tt, "源码")
+	click(t, tt, "代码")
 	requireText(t, tt, "ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
 	click(t, tt, "可视化")
 	requireText(t, tt, "进度条目")

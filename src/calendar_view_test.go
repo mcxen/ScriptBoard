@@ -163,9 +163,9 @@ func TestCalendarEditorPreview(t *testing.T) {
 	a.now = func() time.Time { return time.Date(2024, 2, 10, 9, 0, 0, 0, time.Local) }
 	a.invalidateAll()
 	tt := ui.NewTester(a.view, 1200, 900)
-	a.router.Push("/edit/cal")
+	a.router.Push(componentEditorURL("cal", "home"))
 	settle(tt)
-	requireText(t, tt, "上月")
-	requireText(t, tt, "甲辰年正月初一")
+	requireText(t, tt, "2024年2月")
+	requireText(t, tt, "春节 · 正月初一")
 	requireText(t, tt, "春节")
 }

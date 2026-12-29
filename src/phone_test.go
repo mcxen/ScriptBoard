@@ -25,8 +25,9 @@ func TestPhoneLayout(t *testing.T) {
 	requireText(t, tt, "脚本与数据表") // the list comes first
 	savePNG(t, tt, "4-phone-editor")
 	click(t, tt, "体重记录")
-	click(t, tt, "预览")
-	requireText(t, tt, "体重 · kg")
+	requireText(t, tt, "65.3")
+	requireText(t, tt, "kg")
+	requireText(t, tt, "记录")
 
 	click(t, tt, "社区")
 	requireText(t, tt, "开放 GitHub 仓库托管，免登录浏览、安装与发布")

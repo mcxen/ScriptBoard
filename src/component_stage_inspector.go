@@ -185,7 +185,7 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 	}
 	if surface == "home" || surface == "menubar" || surface == "desktop" || surface == "dock" {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(14)).Children(render)
-	} else {
+	} else if !sc.IsTable() {
 		render()
 	}
 }
@@ -288,5 +288,11 @@ func (a *app) stageAccess(sc store.Script) {
 	a.componentStorageAndCommunityRow(sc)
 	if sc.IsBar() {
 		ui.Dynamic(func() { a.trackBarComponentUI(sc.ID); _ = a.ensureRev().Get(); a.barDebugSection(pal(), sc.ID) })
+	} else {
+		ui.Dynamic(func() {
+			a.trackUI()
+			_, st := a.stageScriptResult(sc, false)
+			a.scriptDebugSection(pal(), sc, st)
+		})
 	}
 }

@@ -484,6 +484,7 @@ func TestMobileMenuPreviewInteractionSurvivesUnrelatedBarUpdate(t *testing.T) {
 		export default {
 			render() {
 				return { panel: h("Column", null,
+					...Array.from({length: 14}, (_, i) => h("Text", null, "Filler " + i)),
 					h("Text", null, "Mobile count " + count),
 					h("Button", { onClick: () => { count++; $metrix.invalidate(); } }, "Increase count")) };
 			}
@@ -492,7 +493,7 @@ func TestMobileMenuPreviewInteractionSurvivesUnrelatedBarUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.router.Push("/bar/" + sc.ID)
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	inst := a.barInsts[sc.ID]
@@ -502,10 +503,10 @@ func TestMobileMenuPreviewInteractionSurvivesUnrelatedBarUpdate(t *testing.T) {
 	settle(tt)
 	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 440)
 	settle(tt)
-	ss := a.scrollState("bar:compact:" + sc.ID)
+	ss := a.scrollState("stage:" + sc.ID + ":false")
 	wantY := ss.Y()
 	if wantY <= 0 {
-		t.Fatal("expected mobile preview to scroll")
+		t.Fatal("expected the mobile workbench to scroll")
 	}
 	a.bumpBarFor("unrelated-component")
 	settle(tt)
