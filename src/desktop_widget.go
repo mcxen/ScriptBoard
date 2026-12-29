@@ -23,24 +23,22 @@ const (
 var desktopPinSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`))
 
 func (a *app) desktopWidgetOf(id string) store.DesktopWidget {
-	if a.set.DesktopWidgets != nil {
-		if cfg, ok := a.set.DesktopWidgets[id]; ok {
-			return store.NormalizeDesktopWidget(cfg)
-		}
+	if w, ok := a.set.DesktopFor(id); ok {
+		return store.NormalizeDesktopWidget(w)
 	}
 	return store.NormalizeDesktopWidget(store.DesktopWidget{AlwaysOnTop: true, AllWorkspaces: true})
 }
 
 func (a *app) isDesktopWidgetEnabled(id string) bool {
-	if isMobile() || a.set.DesktopWidgets == nil {
+	if isMobile() {
 		return false
 	}
-	cfg, ok := a.set.DesktopWidgets[id]
+	cfg, ok := a.set.DesktopFor(id)
 	if !ok || !cfg.Enabled {
 		return false
 	}
 	script, exists := a.store.Script(id)
-	return exists && a.supportsDesktopWidget(script)
+	return exists && a.componentConfig(script).Enabled && a.supportsDesktopWidget(script)
 }
 
 func (a *app) defaultDesktopWidgetFor(sc store.Script) store.DesktopWidget {
@@ -84,11 +82,11 @@ func (a *app) setDesktopWidget(id string, cfg store.DesktopWidget) {
 			return
 		}
 	}
-	if a.set.DesktopWidgets == nil {
-		a.set.DesktopWidgets = map[string]store.DesktopWidget{}
+	next := a.set
+	next.SetDesktop(a.configScript(id), cfg)
+	if !a.commitSurfaceSettings(next) {
+		return
 	}
-	a.set.DesktopWidgets[id] = cfg
-	a.persistSettings()
 	a.syncDesktopWidgets()
 	a.bump()
 }
@@ -105,21 +103,17 @@ func (a *app) toggleDesktopWidget(id string) {
 		return
 	}
 	var cfg store.DesktopWidget
-	if a.set.DesktopWidgets != nil {
-		if existing, exists := a.set.DesktopWidgets[id]; exists {
-			cfg = existing
-			cfg.Enabled = true
-			if cfg.Width <= 0 || cfg.Height <= 0 {
-				def := a.defaultDesktopWidgetFor(sc)
-				if cfg.Width <= 0 {
-					cfg.Width = def.Width
-				}
-				if cfg.Height <= 0 {
-					cfg.Height = def.Height
-				}
+	if existing, exists := a.set.DesktopFor(id); exists {
+		cfg = existing
+		cfg.Enabled = true
+		if cfg.Width <= 0 || cfg.Height <= 0 {
+			def := a.defaultDesktopWidgetFor(sc)
+			if cfg.Width <= 0 {
+				cfg.Width = def.Width
 			}
-		} else {
-			cfg = a.defaultDesktopWidgetFor(sc)
+			if cfg.Height <= 0 {
+				cfg.Height = def.Height
+			}
 		}
 	} else {
 		cfg = a.defaultDesktopWidgetFor(sc)
@@ -236,8 +230,11 @@ func (a *app) syncDesktopWidgets() {
 
 	desired := map[string]store.DesktopWidget{}
 	var orderedIDs []string
-	for id, raw := range a.set.DesktopWidgets {
-		cfg := store.NormalizeDesktopWidget(raw)
+	for id, c := range a.set.Components {
+		if !c.Enabled || c.Desktop == nil {
+			continue
+		}
+		cfg := store.NormalizeDesktopWidget(c.Desktop.Widget())
 		if !cfg.Enabled {
 			continue
 		}
@@ -342,7 +339,7 @@ func (a *app) syncOneDesktopWidget(id string, cfg store.DesktopWidget, displays 
 		}
 		if b.X != cur.X || b.Y != cur.Y || !cur.HasXY {
 			cur.X, cur.Y, cur.HasXY = b.X, b.Y, true
-			a.set.DesktopWidgets[id] = cur
+			a.set.SetDesktop(a.configScript(id), cur)
 			a.persistSettings()
 		}
 	})
@@ -354,7 +351,7 @@ func (a *app) syncOneDesktopWidget(id string, cfg store.DesktopWidget, displays 
 		}
 		if b.Width != cur.Width || b.Height != cur.Height {
 			cur.Width, cur.Height = b.Width, b.Height
-			a.set.DesktopWidgets[id] = cur
+			a.set.SetDesktop(a.configScript(id), cur)
 			a.persistSettings()
 			a.bump()
 		}
@@ -366,7 +363,7 @@ func (a *app) syncOneDesktopWidget(id string, cfg store.DesktopWidget, displays 
 			if !a.quitting && a.isDesktopWidgetEnabled(id) {
 				cur := a.desktopWidgetOf(id)
 				cur.Enabled = false
-				a.set.DesktopWidgets[id] = cur
+				a.set.SetDesktop(a.configScript(id), cur)
 				a.persistSettings()
 				a.bump()
 			}
@@ -578,7 +575,8 @@ func (a *app) desktopWidgetView(id string) {
 
 		root.Children(func() {
 			if sc.IsBar() {
-				_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
+				m := a.presentComponent(sc, componentWindowRequest{Surface: "desktop", Theme: barThemeAuto})
+				th, snap := m.BarTheme, m.BarSnapshot
 				a.embeddedBarContent(sc.ID, snap, th, "desktop")
 			} else {
 				// Render JS script or data table directly as the single card surface

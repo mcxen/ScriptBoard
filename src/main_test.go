@@ -133,6 +133,9 @@ func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		// Keep the working layout aware of this just-installed component before
+		// other fixture operations (e.g. SetHomeOrder) assign its placement.
+		a.prepareHomeConfig(&a.set, a.configScript(b.ID))
 		return
 	}
 	t.Fatalf("unknown optional builtin %q", id)
@@ -216,7 +219,7 @@ func TestHomePage(t *testing.T) {
 func TestEditorPage(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 960, 900)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	requireText(t, tt, "金融行情")
 	requireText(t, tt, "生活与天气")
 	requireText(t, tt, "体重记录")
@@ -230,6 +233,9 @@ func TestEditorPage(t *testing.T) {
 	requireText(t, tt, "体重 · kg") // clicking the component opens its detail settings
 	savePNG(t, tt, "2-editor")
 
+	// Placement applies immediately: Save belongs to the source draft.
+	absent(t, tt, "保存")
+	click(t, tt, "源码")
 	// A script is edited as a script: no table of values beside its source.
 	if _, ok := tt.AccessNamed("录入数据"); ok {
 		t.Error("the script editor still has the data-entry panel")

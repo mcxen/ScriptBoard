@@ -99,7 +99,7 @@ export function render(ctx) { return { title: "栏插件", big: "1", sub: "", li
 	if a.menuBarOn(id) {
 		t.Error("the plugin was put back after the user took it out")
 	}
-	if got := a.store.Settings().MenuBar; len(got) != 0 {
+	if got := testScriptPins(a); len(got) != 0 {
 		t.Errorf("kept %v", got)
 	}
 }
@@ -175,8 +175,8 @@ func TestRichTrayActionsSubmenusAndCustomIcons(t *testing.T) {
 		t.Fatal("toggle_offline did not flip offline flag")
 	}
 	clickLabel("切换北京")
-	if a.set.ScriptVars["weather"]["city"] != "beijing" {
-		t.Fatalf("set_var did not update city: %+v", a.set.ScriptVars)
+	if a.set.ParamsFor("weather")["city"] != "beijing" {
+		t.Fatalf("set_var did not update city: %+v", a.set.ParamsFor("weather"))
 	}
 
 	// Auto var submenu for cnwx ("城市") must exist with selectable city entries.

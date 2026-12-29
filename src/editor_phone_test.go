@@ -21,7 +21,7 @@ func TestPhoneEditorIsListThenThing(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	requireText(t, tt, "体重记录")
 	requireText(t, tt, "汇率")
 	requireText(t, tt, "七日天气")
@@ -34,11 +34,12 @@ func TestPhoneEditorIsListThenThing(t *testing.T) {
 		t.Fatalf("path %q", a.router.Path())
 	}
 	requireText(t, tt, "源码")
+	click(t, tt, "源码")
 	requireText(t, tt, "保存")
 	absent(t, tt, "汇率", "录入数据") // no list, no data-entry panel
 	savePNG(t, tt, "p1-script")
 
-	click(t, tt, "预览")
+	click(t, tt, "配置")
 	requireText(t, tt, "体重 · kg")
 	savePNG(t, tt, "p1b-preview")
 
@@ -55,10 +56,11 @@ func TestPhoneTableEditor(t *testing.T) {
 	saveTable(t, a, "t1", []string{"日期", "收入", "支出"}, [][]string{{"2026-11-01", "10", "2"}, {"2026-11-02", "20", "3"}})
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	a.router.Push("/edit/t1") // the row is below the fold of a long list
 	settle(tt)
 	requireText(t, tt, "表格")
+	click(t, tt, "表格")
 	requireText(t, tt, "第 1 行")
 	requireText(t, tt, "第 2 行")
 	requireText(t, tt, "+ 添加一行")
@@ -91,7 +93,7 @@ func TestPhoneNewAndDelete(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	click(t, tt, "+ 数据表")
 	requireText(t, tt, "表格")
 	requireText(t, tt, "第 1 行")

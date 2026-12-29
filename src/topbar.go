@@ -47,11 +47,6 @@ func (a *app) topBarScenes() []topBarScene {
 			build: (*app).topBarEditDetailScene,
 		},
 		{
-			name:  "bar",
-			match: func(path string) bool { return path == "/bar" || strings.HasPrefix(path, "/bar/") },
-			build: (*app).topBarBarScene,
-		},
-		{
 			name:  "community-publish",
 			match: func(path string) bool { return path == "/community/publish" },
 			build: (*app).topBarCommunityPublishScene,
@@ -412,8 +407,8 @@ func (a *app) topBarFullScene(p palette, path string) {
 				toolbarIconBtn("full-bar-ref:"+sc.ID, "refresh-cw", tr("刷新数据"), false, false).OnClick(func() {
 					a.refreshBar(sc.ID)
 				})
-				toolbarIconBtn("full-bar-studio:"+sc.ID, "settings", tr("组件管理"), false, false).OnClick(func() {
-					a.router.Push("/bar/" + sc.ID)
+				toolbarIconBtn("full-bar-studio:"+sc.ID, "settings", tr("配置面板"), false, false).OnClick(func() {
+					a.router.Push(componentEditorURL(sc.ID, "panel"))
 					a.bump()
 				})
 			})
@@ -572,61 +567,60 @@ func (a *app) topBarFullScene(p palette, path string) {
 // --- Scene 3: Component Directory ("/edit") ---
 
 func (a *app) topBarEditListScene(p palette, _ string) {
+	width := a.width
+	if c := ui.Current(); c != nil {
+		if w := c.Size().Get().Width; w > 0 {
+			width = w
+		}
+	}
 	filtered := a.filteredComponents()
+	compactActions := width-a.sidebarW() < 720
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
-		ui.Text(tr("组件管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
-		ui.Text(fmt.Sprintf(tr("%d 个组件"), len(filtered))).
-			Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
-		if a.width >= 1120 {
+		ui.Text(tr("组件")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+		ui.Text(fmt.Sprintf(tr("%d 个组件"), len(filtered))).Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
+		if width >= 1120 {
 			topBarDivider(p)
 			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
 		}
 		ui.Spacer()
 	})
+	if compactActions {
+		// Keep space for the title and native window controls. The same five
+		// commands remain available in one keyboard-accessible popup.
+		open := ui.NewSignal(false)
+		trigger := toolbarIconBtn("edit-top-create-menu", "plus", tr("新建或导入组件"), false, false)
+		trigger.OnClick(func() { open.Set(!open.Peek()) })
+		ui.PopoverBase(trigger, open, func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 220).Children(func() {
+				for _, cmd := range directoryActions {
+					paperMenuRow(cmd.icon, nil, tr(cmd.label), false, false).Key("edit-popup-" + cmd.key).OnClick(func() { open.Set(false); a.runDirectoryAction(cmd.key) })
+				}
+			})
+		})
+		return
+	}
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		paperToolbarBtn(tr("+ 脚本"), true).Key("edit-top-new-script").OnClick(func() {
-			a.newScript()
-			a.bump()
-			a.router.Push("/edit/" + a.editorID)
-		})
-		paperToolbarBtn(tr("+ 数据表"), false).Key("edit-top-new-table").OnClick(func() {
-			a.newTable()
-			a.bump()
-			a.router.Push("/edit/" + a.editorID)
-		})
-		paperToolbarBtn("+ .bar", false).Key("edit-top-new-bar").OnClick(func() {
-			if a.win != nil {
-				a.openBarFileDialog()
+		for _, cmd := range directoryActions {
+			k := "edit-top-" + cmd.key
+			var b ui.Element
+			if cmd.key == "new-data" || cmd.key == "import" {
+				b = toolbarIconBtn(k, cmd.icon, tr(cmd.label), false, cmd.key == "import" && a.panel == "import")
 			} else {
-				a.panel, a.transferText, a.transferErr = "import", "", ""
-				a.bump()
+				b = paperToolbarBtn(tr(cmd.label), cmd.key == "new-script").Key(k)
 			}
-		})
-		toolbarIconBtn("edit-top-new-data", "server", tr("新建纯数据组件"), false, false).OnClick(func() {
-			a.newDataComponent()
-			a.bump()
-			a.router.Push("/edit/" + a.editorID)
-		})
-		toolbarIconBtn("edit-top-import", "download", tr("导入脚本"), false, a.panel == "import").OnClick(func() {
-			if a.panel == "import" {
-				a.panel = ""
-			} else {
-				a.panel, a.transferText, a.transferErr = "import", "", ""
-			}
-			a.bump()
-		})
+			b.OnClick(func() { a.runDirectoryAction(cmd.key) })
+		}
 	})
 }
 
 // --- Scene 4: Component Detail Editor ("/edit/{id}") ---
 
 func (a *app) topBarEditDetailScene(p palette, path string) {
-	if a.editorLastRoute != path {
-		a.editorLastRoute = path
-		if id := strings.TrimPrefix(path, "/edit/"); id != "" && id != a.editorRouteID {
-			a.editorRouteID = id
-			a.openEditor(id)
-		}
+	id := strings.TrimPrefix(path, "/edit/")
+	if !a.prepareComponentEditor(id) {
+		ui.BackButton(a.router)
+		ui.Text(tr("找不到组件")).Style(style.TextColor(p.text))
+		return
 	}
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.BackButton(a.router)
@@ -645,148 +639,6 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 	if a.draft.ID != "" {
 		a.editorTopBarActions(p)
 	}
-}
-
-// --- Scene 5: Menu Bar Manager ("/bar", "/bar/{id}") ---
-
-func (a *app) topBarBarScene(p palette, _ string) {
-	var selected *store.Script
-	if a.barSelectedID == "" {
-		if all := a.workbenchScripts(); len(all) > 0 {
-			a.barSelectedID = all[0].ID
-		}
-	}
-	if a.barSelectedID != "" {
-		if sc, ok := a.store.Script(a.barSelectedID); ok {
-			selected = &sc
-		}
-	}
-	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
-		ui.Text(tr("菜单管理")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
-		if selected != nil {
-			sc := *selected
-			_, _, isDataOnly := a.scriptDataCap(sc)
-			ui.Text("·").Style(style.FontSize(12.5), style.TextColor(p.faint), style.NoShrink(true))
-			ui.Text(a.scriptDisplayName(sc)).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
-			if isDataOnly {
-				chip(tr("纯数据"), p.accent, p.accentSoft)
-			} else if sc.IsBar() {
-				pl := a.barPlacement(sc.ID)
-				lbl := tr("已停用")
-				if pl.Enabled {
-					lbl = tr("已启用")
-				}
-				topBarPillToggle("bar-top-en:"+sc.ID, nil, lbl, pl.Enabled, false).OnClick(func() {
-					pl.Enabled = !pl.Enabled
-					a.setBarPlacement(sc.ID, pl)
-					a.bump()
-				})
-			} else {
-				inBar := a.componentInMenuBar(sc)
-				lbl := tr("不在菜单栏")
-				if inBar {
-					lbl = tr("菜单栏")
-				}
-				topBarPillToggle("bar-top-pin:"+sc.ID, nil, lbl, inBar, false).OnClick(func() {
-					a.setComponentInMenuBar(sc, !inBar)
-				})
-			}
-		}
-		ui.Spacer()
-	})
-	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		if selected != nil {
-			sc := *selected
-			decl, hasUI, isDataOnly := a.scriptDataCap(sc)
-			stageMode := a.effectiveBarStageMode(sc)
-			inDataMode := stageMode == 1 && decl != nil
-
-			// Dual-capability components get a crisp [ 预览 | 数据 ] switcher in the top bar.
-			if hasUI && decl != nil {
-				m := stageMode
-				paperSegmented(&m, func() {
-					a.setBarStageMode(sc.ID, m)
-				}, tr("预览"), tr("数据"))
-				topBarDivider(p)
-			}
-
-			if inDataMode {
-				a.dataDetailButton(sc)
-				compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
-				opName := a.activeFabricOp(sc, decl)
-				busy := a.isFabricOpBusy(compID, opName)
-				toolbarIconBtn("bar-top-data-run:"+sc.ID, "play", tr("立即运行（绕过缓存）"), false, busy).OnClick(func() {
-					a.invokeFabricOpAsync(sc, compID, opName, true)
-				})
-				toolbarIconBtn("bar-top-data-ref:"+sc.ID, "refresh-cw", tr("读取或刷新数据"), false, false).OnClick(func() {
-					a.invokeFabricOpAsync(sc, compID, opName, false)
-				})
-			} else if !isDataOnly {
-				a.barThemeSwitcher(p)
-				topBarDivider(p)
-				if sc.IsBar() {
-					if isMac() {
-						toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
-							a.refreshBar(sc.ID)
-						})
-					} else {
-						a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-							a.refreshBar(sc.ID)
-						})
-					}
-					if a.supportsCard(sc) {
-						homeTip := tr("显示在总览")
-						if sc.Home {
-							homeTip = tr("从总览移除")
-						}
-						toolbarIconBtn("bar-top-home:"+sc.ID, "layout-grid", homeTip, false, sc.Home).OnClick(func() {
-							a.toggleScriptHome(sc)
-							a.bump()
-						})
-					}
-					a.detailEntryButton("bar-top-detail", sc)
-				} else {
-					if isMac() {
-						toolbarIconBtn("bar-top-ref:"+sc.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
-							a.refreshScript(sc)
-							a.syncMenuBar()
-						})
-					} else {
-						a.refreshIconButton("bar-top-ref:"+sc.ID, sc.ID, tr("刷新"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-							a.refreshScript(sc)
-							a.syncMenuBar()
-						})
-					}
-					a.detailEntryButton("bar-top-detail", sc)
-				}
-			}
-			toolbarIconBtn("bar-top-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {
-				a.router.Push("/edit/" + sc.ID)
-			})
-			// The same "more" menu on both kinds, so a script can be exported
-			// and deleted here too instead of only in the editor.
-			moreBtn := topBarSVGIconBtn("bar-top-more:"+sc.ID, barMoreSVG, tr("更多操作"), false, a.barMoreOpen)
-			moreBtn.OnClick(func() {
-				a.barMoreOpen = !a.barMoreOpen
-				a.bump()
-			})
-			moreOpenSig := bindOpenSig(&a.barMoreOpen, a.bump)
-			ui.PopoverBase(moreBtn, moreOpenSig, func(panel ui.Element) {
-				paperPopoverPanel(p, panel, 196).Children(func() {
-					a.componentMoreItems(p, sc, func() {
-						a.barMoreOpen = false
-						a.bump()
-					})
-				})
-			})
-			topBarDivider(p)
-		}
-		toolbarIconBtn("bar-top-import", "plus", tr("导入 .bar 组件"), false, a.barImportOpen).OnClick(func() {
-			a.barImportOpen = !a.barImportOpen
-			a.barImportErr = ""
-			a.bump()
-		})
-	})
 }
 
 // --- Scene 6: Community Market ("/community", "/community/{id}", "/community/publish") ---
@@ -858,7 +710,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 				actionIcon(lucideShare2(), tr("分享组件"), false).OnClick(func() { a.showWidgetShare(w) })
 			}
 			if !isMobile() && a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
-				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).OnClick(func() {
+				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.sba / .zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)
 				})
 			}
@@ -872,11 +724,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 				paperToolbarBtn(tr("更新中…"), false).Key("comm-top-busy:" + id)
 			case commStatusUpdateAvailable:
 				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
-					if localSc.IsBar() {
-						a.router.Push("/bar/" + localSc.ID)
-					} else {
-						a.router.Push("/edit/" + localSc.ID)
-					}
+					a.router.Push(componentEditorURL(localSc.ID, ""))
 				})
 				paperToolbarBtn(tr("更新"), true).Key("comm-top-update:" + id).OnClick(func() {
 					a.installCommunityWidget(w)
@@ -884,11 +732,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 			case commStatusUpToDate:
 				chip(tr("已最新"), p.down, p.down.Alpha(0.14))
 				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
-					if localSc.IsBar() {
-						a.router.Push("/bar/" + localSc.ID)
-					} else {
-						a.router.Push("/edit/" + localSc.ID)
-					}
+					a.router.Push(componentEditorURL(localSc.ID, ""))
 				})
 			default:
 				paperToolbarBtn(tr("安装到本地"), true).Key("comm-top-install:" + id).OnClick(func() {

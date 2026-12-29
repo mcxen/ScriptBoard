@@ -117,8 +117,7 @@ func TestRetroChartStyles(t *testing.T) {
 	a.styles["fx"] = "grid"
 	a.styles["weather"] = "grid"
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "weight" || sc.ID == "fx" || sc.ID == "weather"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "weight" || sc.ID == "fx" || sc.ID == "weather")
 	}
 	tt := ui.NewTester(a.view, 1200, 520)
 	settle(tt)

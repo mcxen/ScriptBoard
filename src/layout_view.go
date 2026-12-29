@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
 )
 
 // layoutOf is a result's layout with the defaults filled in: the legend shows,
@@ -42,15 +43,16 @@ func layoutOf(res engine.Result) engine.Layout {
 // legendShown is whether a card's legend shows: the script's layout may hide
 // it, and so may the user, from the card's menu.
 func (a *app) legendShown(id string, lay engine.Layout) bool {
-	return lay.Legend != "hide" && !a.set.LegendHidden[id]
+	return lay.Legend != "hide" && !a.set.Components[id].Home.LegendHidden
 }
 
 // toggleLegend shows or hides a card's legend, and keeps the choice.
 func (a *app) toggleLegend(id string) {
-	if a.set.LegendHidden == nil {
-		a.set.LegendHidden = map[string]bool{}
-	}
-	a.set.LegendHidden[id] = !a.set.LegendHidden[id]
+	sc := a.configScript(id)
+	a.prepareHomeConfig(&a.set, sc)
+	a.set.UpdateComponent(sc, func(c *store.ComponentConfig) {
+		c.Home.LegendHidden = !c.Home.LegendHidden
+	})
 	a.persistSettings()
 	a.bump()
 }

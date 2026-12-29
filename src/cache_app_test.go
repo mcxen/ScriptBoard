@@ -44,8 +44,7 @@ func cacheApp(t *testing.T, extraMeta string) cacheFixture {
 	a.store.SetSettings(st)
 	a.set = st
 	for _, sc := range a.store.Scripts() {
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	src := `export function meta() { return { name: "缓存", ` + extraMeta + ` sources: { api: "` + srv.URL + `/n" } }; }
 export function render(ctx) {

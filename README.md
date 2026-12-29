@@ -118,6 +118,7 @@ go tool mygo build           # Build package for current platform
 
 - [Core Capabilities and Code Map (中文)](docs/capabilities.md) — component lifecycle, data sources, MCP extensions, and regression tests
 - [Full Developer & Architecture Reference (中文)](docs/development.md) — chart schemas, plugin spec, feeds & high availability, MCP tool list, and release workflow
+- [SBA component packages, shared window model and CLI (中文)](docs/sba.md)
 - [`.bar` Menu Bar Widget Design Guide](docs/bar-design-guide.md) — declarative XML layout, `$ui.navStack`, and `$ui.worldMap`
 - [Design System](DESIGN.md) — Paper & Ink visual tokens and typography rules
 - [Community Market](https://github.com/mcxen/ScriptBoard-Market) — open widget repository

@@ -69,22 +69,22 @@ func fromCols(span, cols int) int {
 	return min(max(n, 1), gridCols)
 }
 
-// boxOf is the box of a home card: its remembered box in the active S/M/L
-// preset, else legacy CardBoxes/CardSizes on Overview, else plugin/default size.
+// boxOf prefers this view's preset. Older overview layouts can also specify
+// a medium box or a named size; these do not affect other views or presets.
 func (a *app) boxOf(id string) store.CardBox {
-	preset := sizePresetKey(a.cardSize)
 	v := a.activeHomeView()
-	if v != nil && v.SizeBoxes != nil {
-		if b, ok := v.SizeBoxes[preset][id]; ok && b.Span >= 1 && b.Height > 0 {
+	h := a.set.Components[id].Home
+	if v != nil {
+		if b := h.Views[v.ID].Boxes[sizePresetKey(a.cardSize)]; b.Span >= 1 && b.Height > 0 {
 			return b
 		}
 	}
 	if (v == nil || v.All) && a.cardSize == 1 {
-		if b, ok := a.set.CardBoxes[id]; ok && b.Span >= 1 && b.Height > 0 {
-			return b
+		if b := h.Box; b != nil && b.Span >= 1 && b.Height > 0 {
+			return *b
 		}
-		if n, ok := a.set.CardSizes[id]; ok && n >= 0 && n <= sizeMini {
-			return store.CardBox{Span: gridSpans[n], Height: cardSizes[n][1]}
+		if n := h.Size; n != nil && *n >= 0 && *n <= sizeMini {
+			return store.CardBox{Span: gridSpans[*n], Height: cardSizes[*n][1]}
 		}
 	}
 	if a.cardSize == 1 {
@@ -101,24 +101,32 @@ func (a *app) boxOf(id string) store.CardBox {
 
 func (a *app) setCardBoxForActivePreset(id string, box store.CardBox) {
 	preset := sizePresetKey(a.cardSize)
-	idx := a.activeHomeViewIndex()
-	isAll := idx < 0 || a.set.HomeViews[idx].All
-	if idx >= 0 {
-		v := &a.set.HomeViews[idx]
-		if v.SizeBoxes == nil {
-			v.SizeBoxes = map[string]map[string]store.CardBox{}
+	v := a.activeHomeView()
+	sc := a.configScript(id)
+	a.prepareHomeConfig(&a.set, sc)
+	a.set.UpdateComponent(sc, func(c *store.ComponentConfig) {
+		if (v == nil || v.All) && a.cardSize == 1 {
+			c.Home.Box = &box
+			if v != nil {
+				// A migrated medium preset may have overridden the old overview
+				// fallback. A new edit replaces it, without writing the box twice.
+				delete(c.Home.Views[v.ID].Boxes, preset)
+			}
+			return
 		}
-		if v.SizeBoxes[preset] == nil {
-			v.SizeBoxes[preset] = map[string]store.CardBox{}
+		if v == nil {
+			return
 		}
-		v.SizeBoxes[preset][id] = box
-	}
-	if isAll && a.cardSize == 1 {
-		if a.set.CardBoxes == nil {
-			a.set.CardBoxes = map[string]store.CardBox{}
+		if c.Home.Views == nil {
+			c.Home.Views = map[string]store.HomeViewPlacement{}
 		}
-		a.set.CardBoxes[id] = box
-	}
+		entry := c.Home.Views[v.ID]
+		if entry.Boxes == nil {
+			entry.Boxes = map[string]store.CardBox{}
+		}
+		entry.Boxes[preset] = box
+		c.Home.Views[v.ID] = entry
+	})
 }
 
 // sizeMini is the smallest card: only its number, no title and no curve.
@@ -161,18 +169,21 @@ func (a *app) setSize(id string, size int) {
 func (a *app) setAllSizes(size int) {
 	size = clampSizePreset(size)
 	a.cardSize = size
-	idx := a.activeHomeViewIndex()
-	isAll := idx < 0 || a.set.HomeViews[idx].All
-	if idx >= 0 {
-		v := &a.set.HomeViews[idx]
-		v.SizeMode = size
-		if v.SizeBoxes != nil {
-			delete(v.SizeBoxes, sizePresetKey(size))
-		}
+	v := a.activeHomeView()
+	if v != nil {
+		layout := a.set.ViewLayout(*v)
+		layout.SizeMode = size
+		delete(layout.SizeBoxes, sizePresetKey(size))
+		a.set.SetViewLayout(layout)
 	}
-	if isAll {
-		a.set.CardSizes = nil
-		a.set.CardBoxes = nil
+	if (v == nil || v.All) && size == 1 {
+		for id, c := range a.set.Components {
+			if c.Home.Box != nil || c.Home.Size != nil {
+				a.set.UpdateComponent(a.configScript(id), func(c *store.ComponentConfig) {
+					c.Home.Box, c.Home.Size = nil, nil
+				})
+			}
+		}
 	}
 	a.persistSettings()
 }
@@ -180,9 +191,9 @@ func (a *app) setAllSizes(size int) {
 // orderedHome is the scripts in the order the user arranged the home cards;
 // cards not arranged yet follow, in the order of the scripts.
 func (a *app) orderedHome(scripts []store.Script) []store.Script {
-	order := a.set.CardOrder
-	if v := a.activeHomeView(); v != nil && v.All && len(order) == 0 && len(v.Order) > 0 {
-		order = v.Order
+	order := a.set.HomeOrder()
+	if v := a.activeHomeView(); v != nil && v.All && len(order) == 0 {
+		order = a.set.ViewLayout(*v).Order
 	}
 	if len(order) == 0 {
 		hasPos := false
@@ -605,27 +616,41 @@ func (a *app) moveCard(from, to string) {
 		return
 	}
 	reordered := slices.Insert(order, at, from)
-	if idx := a.activeHomeViewIndex(); idx >= 0 {
-		v := &a.set.HomeViews[idx]
-		if v.All {
-			a.set.CardOrder = reordered
-			v.Order = append([]string(nil), reordered...)
-		} else {
-			seen := make(map[string]bool, len(reordered))
-			next := make([]string, 0, len(v.Scripts))
-			for _, id := range reordered {
-				seen[id] = true
-				next = append(next, id)
-			}
-			for _, id := range v.Scripts {
-				if !seen[id] {
-					next = append(next, id)
-				}
-			}
-			v.Scripts = next
+	for _, id := range reordered {
+		if _, ok := a.set.Components[id]; !ok {
+			a.prepareHomeConfig(&a.set, a.configScript(id))
 		}
+	}
+	if v := a.activeHomeView(); v != nil && !v.All {
+		layout := a.set.ViewLayout(*v)
+		layout.Scripts = mergeVisibleHomeOrder(layout.Scripts, reordered)
+		a.set.SetViewLayout(layout)
 	} else {
-		a.set.CardOrder = reordered
+		previous := a.set.HomeOrder()
+		if len(previous) == 0 && v != nil {
+			previous = a.set.ViewLayout(*v).Order
+		}
+		a.set.SetHomeOrder(mergeVisibleHomeOrder(previous, reordered))
 	}
 	a.persistSettings()
+}
+
+// Reorder only visible cards. Leave unavailable or paused members in their
+// existing slots so moving a neighbor does not erase their saved layout.
+func mergeVisibleHomeOrder(previous, visible []string) []string {
+	shown := make(map[string]bool, len(visible))
+	for _, id := range visible {
+		shown[id] = true
+	}
+	result := make([]string, 0, len(previous)+len(visible))
+	i := 0
+	for _, id := range previous {
+		if shown[id] {
+			result = append(result, visible[i])
+			i++
+		} else {
+			result = append(result, id)
+		}
+	}
+	return append(result, visible[i:]...)
 }

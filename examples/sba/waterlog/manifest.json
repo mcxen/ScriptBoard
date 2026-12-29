@@ -1,0 +1,15 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "id": "waterlog-example",
+  "version": "1.1.0",
+  "name": "饮水记录",
+  "description": "同一份读数，在不同窗口有不同呈现。离线样例。",
+  "icon": "droplet",
+  "hostApi": {
+    "min": 1
+  },
+  "entry": "component.ir.json",
+  "preview": "preview.png",
+  "preview_dark": "preview-dark.png"
+}

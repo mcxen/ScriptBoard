@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -137,15 +139,14 @@ func (a *app) floatingBarItems() []floatingBarItem {
 		})
 	}
 	for _, sc := range a.store.Scripts() {
-		if sc.IsBar() || !a.menuBarOn(sc.ID) {
+		if sc.IsBar() || !a.componentInMenuBar(sc) {
 			continue
 		}
 		meta, err := a.metaOf(sc)
 		if err != nil || !meta.Menubar || !a.supportsDesktopWidget(sc) {
 			continue
 		}
-		_, vals := a.viewOf(sc.ID, meta.Dims)
-		st := a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
+		st := a.presentComponent(sc, componentWindowRequest{Surface: "menubar"}).Run
 		sum := a.resolveScriptMenuBar(sc, meta, st)
 		iconName := meta.Icon
 		if st != nil && st.res.Icon != "" {
@@ -159,6 +160,11 @@ func (a *app) floatingBarItems() []floatingBarItem {
 			Degraded: sum.Degraded,
 		})
 	}
+	rank := map[string]int{}
+	for i, sc := range a.orderedMenuComponents() {
+		rank[sc.ID] = i
+	}
+	slices.SortStableFunc(out, func(x, y floatingBarItem) int { return cmp.Compare(rank[x.Script.ID], rank[y.Script.ID]) })
 	return out
 }
 
@@ -361,9 +367,9 @@ func (a *app) floatingBarView() {
 			m.Item(tr("打开主窗口")).OnClick(func() {
 				a.showMain()
 			})
-			m.Item(tr("菜单管理")).OnClick(func() {
+			m.Item(tr("投放矩阵")).OnClick(func() {
 				a.showMain()
-				a.router.Push("/bar")
+				a.router.Push(componentMatrixURL)
 			})
 			m.Separator()
 			m.Item(tr("重置位置")).OnClick(func() {
@@ -394,7 +400,7 @@ func (a *app) floatingBarView() {
 						ui.Text(tr("点击配置菜单组件")).Style(floatingTitleStyle(), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 					}).OnClick(func() {
 					a.showMain()
-					a.router.Push("/bar")
+					a.router.Push(componentMatrixURL)
 				})
 			} else {
 				ui.ScrollView().Key("fb-items").TrackScroll(a.scrollState("floating-bar:items")).Scrollbars(false).
@@ -574,8 +580,7 @@ func (a *app) toggleFloatingBarFlyout(it floatingBarItem) {
 			if err != nil {
 				return
 			}
-			_, vals := a.viewOf(id, meta.Dims)
-			st := a.ensure(a.runKeyOf(id, sc, meta, vals), sc, vals)
+			st := a.presentComponent(sc, componentWindowRequest{Surface: "panel"}).Run
 			ui.ScrollView().TrackScroll(a.scrollState("script:float:"+id)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				a.renderScriptMenuCard(sc, st, meta, th, true)
 			})

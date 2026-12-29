@@ -197,6 +197,19 @@ func toolbarIconBtn(key, iconName, tip string, danger, active bool) ui.Element {
 
 func (a *app) editorTopBarActions(p palette) {
 	c := ui.Current()
+	save := func(write func()) {
+		_, source := a.stageLocation(a.draft)
+		if !source && !a.draftDirty() {
+			return
+		}
+		paperToolbarBtn(tr("保存"), true).OnClick(func() {
+			write()
+			if a.status == tr("已保存") {
+				c.Toast(tr("已保存"))
+			}
+			a.bump()
+		})
+	}
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
 		if saved, ok := a.store.Script(a.draft.ID); ok && !a.draftDirty() && a.hasDataDetail(saved) {
 			topBarSVGIconBtn("tb-data:"+saved.ID, lucideDatabase(), tr("数据详情"), false, false).OnClick(func() {
@@ -212,13 +225,7 @@ func (a *app) editorTopBarActions(p palette) {
 			if a.canDelete(a.draft) {
 				ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
 			}
-			paperToolbarBtn(tr("保存"), true).OnClick(func() {
-				a.saveTable()
-				if a.status == tr("已保存") {
-					c.Toast(tr("已保存"))
-				}
-				a.bump()
-			})
+			save(a.saveTable)
 		case a.draft.IsBar():
 			// Keep the detail entry visible even when the draft has unsaved edits:
 			// /full/{id} reads the saved component from store while preserving local
@@ -245,13 +252,7 @@ func (a *app) editorTopBarActions(p palette) {
 			})
 			a.editorTopBarDeleteBtn(p)
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
-			paperToolbarBtn(tr("保存"), true).OnClick(func() {
-				a.saveDraft()
-				if a.status == tr("已保存") {
-					c.Toast(tr("已保存"))
-				}
-				a.bump()
-			})
+			save(a.saveDraft)
 		default:
 			decl, _, isDataOnly := a.scriptDataCap(a.draft)
 			toolbarIconBtn("tb-run:"+a.draft.ID, "play", tr("运行"), false, false).OnClick(func() {
@@ -295,13 +296,7 @@ func (a *app) editorTopBarActions(p palette) {
 			}
 			a.editorTopBarDeleteBtn(p)
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
-			paperToolbarBtn(tr("保存"), true).OnClick(func() {
-				a.saveDraft()
-				if a.status == tr("已保存") {
-					c.Toast(tr("已保存"))
-				}
-				a.bump()
-			})
+			save(a.saveDraft)
 		}
 	})
 }

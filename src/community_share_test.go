@@ -33,12 +33,12 @@ func TestOpenSlumSharedDashboard(t *testing.T) {
 	}
 	seedOptionalBuiltin(t, app, "world-clock")
 	for _, item := range app.store.Scripts() {
-		item.Home = item.ID == widget.ID || item.ID == "cal" || item.ID == "world-clock"
-		if err := app.store.SaveScript(item); err != nil {
-			t.Fatal(err)
+		app.setComponentHome(item, item.ID == widget.ID || item.ID == "cal" || item.ID == "world-clock")
+		if got := app.componentConfig(item).Home.Visible; got != (item.ID == widget.ID || item.ID == "cal" || item.ID == "world-clock") {
+			t.Fatalf("overview visibility for %s = %v", item.ID, got)
 		}
 	}
-	app.set.CardOrder = []string{widget.ID, "cal", "world-clock"}
+	app.set.SetHomeOrder([]string{widget.ID, "cal", "world-clock"})
 	app.setCardBoxForActivePreset(widget.ID, store.CardBox{Span: 6, Height: 448})
 	app.setCardBoxForActivePreset("cal", store.CardBox{Span: 6, Height: 220})
 	app.setCardBoxForActivePreset("world-clock", store.CardBox{Span: 6, Height: 212})

@@ -344,6 +344,6 @@ func TestRefreshMenuBarDueDoesNotWakeWhenIdle(t *testing.T) {
 	last := map[string]time.Time{}
 	now := time.Now()
 	if changed := a.refreshMenuBarDue(now, last); changed {
-		t.Fatalf("expected refreshMenuBarDue=false with no menu bar scripts, got true (%s)", fmt.Sprint(a.set.MenuBar))
+		t.Fatalf("expected refreshMenuBarDue=false with no menu bar scripts, got true (%s)", fmt.Sprint(a.set.MenuIDs()))
 	}
 }

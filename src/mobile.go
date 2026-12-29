@@ -156,7 +156,7 @@ type savedMobileState struct {
 func (a *app) encodeAppState() []byte {
 	a.flushSettings()
 	data, err := json.Marshal(savedMobileState{
-		Path:        a.router.Path(),
+		Path:        a.router.Location(),
 		SettingsTab: a.settingsTab,
 		EditTab:     a.editTab,
 	})
@@ -166,7 +166,8 @@ func (a *app) encodeAppState() []byte {
 	return data
 }
 
-func isValidRestorableRoute(path string) bool {
+func isValidRestorableRoute(location string) bool {
+	path, _, _ := strings.Cut(location, "?")
 	if path == "" || path == "/" {
 		return false
 	}

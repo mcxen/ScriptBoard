@@ -171,7 +171,7 @@ func TestPluginPositionPlacesTheCard(t *testing.T) {
 	if got := join(a.orderedHome(past)); got != "a,b,c" {
 		t.Errorf("a position past the end: %s, want a,b,c", got)
 	}
-	a.set.CardOrder = []string{"b", "a", "c"}
+	a.set.SetHomeOrder([]string{"b", "a", "c"})
 	if got := join(a.orderedHome(first)); got != "b,a,c" {
 		t.Errorf("arranged by the user: %s, want b,a,c", got)
 	}
@@ -230,8 +230,7 @@ func TestProgressRingsAlignAcrossTheCard(t *testing.T) {
 		a.setSize(id, 3) // wide (12 cols) so all three rows share equal width
 	}
 	for _, sc := range a.store.Scripts() {
-		sc.Home = len(sc.ID) > 3 && sc.ID[:3] == "ra-"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, len(sc.ID) > 3 && sc.ID[:3] == "ra-")
 	}
 	tt := ui.NewTester(a.view, 1200, 1800)
 	settle(tt)
@@ -257,8 +256,7 @@ func TestProgressRingsAlignDownTheCard(t *testing.T) {
 	ringCard(a, "rv-middle", "标题乙", `valign: "middle"`)
 	ringCard(a, "rv-bottom", "标题丙", `valign: "bottom"`)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = len(sc.ID) > 3 && sc.ID[:3] == "rv-"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, len(sc.ID) > 3 && sc.ID[:3] == "rv-")
 	}
 	tt := ui.NewTester(a.view, 1200, 1800)
 	settle(tt)

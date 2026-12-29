@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,7 +36,9 @@ func TestSharedBarSurfacesAndPause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host.set.HomeViews = []store.HomeView{{ID: "custom", Name: "Demo", Scripts: []string{script.ID}, SizeMode: 1}}
+	host.set.HomeViews = nil
+	host.set.SetViewLayout(store.HomeView{ID: "custom", Name: "Demo", SizeMode: 1})
+	host.setComponentHomeView(script, "custom", true)
 	host.set.ActiveHomeView = "custom"
 	inst, _, err := host.ensureBarInstance(script)
 	if err != nil || !inst.WaitIdle(time.Second) {
@@ -80,7 +83,10 @@ func TestSharedBarSurfacesAndPause(t *testing.T) {
 	if !inst.Snapshot().Retired() || host.barInsts[script.ID] != nil || host.componentInMenuBar(script) {
 		t.Fatal("stopped instance or tray survived")
 	}
-	requireText(t, home, "已停用")
+	absent(t, home, "Task 40% 0")
+	if !slices.Contains(host.set.ViewLayout(*host.activeHomeView()).Scripts, script.ID) {
+		t.Fatal("pausing erased custom view membership")
+	}
 	host.refreshAllHome(host.activeHomeScripts())
 	preview := ui.NewTester(func() {
 		host.barSnapshotForTheme(script, barThemeAuto)
@@ -89,7 +95,7 @@ func TestSharedBarSurfacesAndPause(t *testing.T) {
 	if host.barInsts[script.ID] != nil {
 		t.Fatal("preview or refresh restarted stopped instance")
 	}
-	click(t, home, "启用组件")
+	host.setComponentEnabled(script, true)
 	wait("Task 40% 0")
 	if !host.componentInMenuBar(script) || host.barInsts[script.ID] == inst {
 		t.Fatal("resume did not restore placement and a fresh instance")
@@ -108,7 +114,9 @@ func TestComponentRefreshPlacementPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.setComponentInMenuBar(script, false)
-	host.set.HomeViews = []store.HomeView{{ID: "active", Scripts: []string{script.ID}}}
+	host.set.HomeViews = nil
+	host.set.SetViewLayout(store.HomeView{ID: "active"})
+	host.setComponentHomeView(script, "active", true)
 	host.set.ActiveHomeView = "active"
 	now := time.Now()
 	last := map[string]time.Time{}
@@ -122,7 +130,7 @@ func TestComponentRefreshPlacementPolicy(t *testing.T) {
 	if last[script.ID] == now {
 		t.Fatal("hidden main window refreshed a foreground-only card")
 	}
-	host.set.DesktopWidgets = map[string]store.DesktopWidget{script.ID: {Enabled: true}}
+	host.set.SetDesktop(script, store.DesktopWidget{Enabled: true})
 	if !host.barInsts[script.ID].WaitIdle(time.Second) {
 		t.Fatal("startup did not settle")
 	}
@@ -130,7 +138,7 @@ func TestComponentRefreshPlacementPolicy(t *testing.T) {
 	if last[script.ID] != now {
 		t.Fatal("desktop-only widget skipped")
 	}
-	delete(host.set.DesktopWidgets, script.ID)
+	host.set.UpdateComponent(script, func(c *store.ComponentConfig) { c.Desktop = nil })
 	host.setComponentInMenuBar(script, true)
 	now = now.Add(time.Minute)
 	host.barInsts[script.ID].WaitIdle(time.Second)
@@ -205,13 +213,14 @@ func TestBarReimportKeepsSettingsAndDeleteClearsThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	host.setComponentHome(script, true)
 	script.Name, script.Home = "Personal", true
 	if err := host.store.SaveScript(script); err != nil {
 		t.Fatal(err)
 	}
-	host.set.ScriptVars = map[string]map[string]string{script.ID: {"token": "private"}}
+	host.set.SetParam(script, "token", "private")
 	host.set.Grants = map[string][]string{script.ID: {"notifications"}}
-	host.set.CardStyles = map[string]string{script.ID: "saved"}
+	host.set.UpdateComponent(script, func(c *store.ComponentConfig) { c.Home.Style = "saved" })
 	host.persistSettings()
 	reimported, err := host.importBarSource(lifecycleSource)
 	if err != nil || reimported != script {
@@ -224,7 +233,7 @@ func TestBarReimportKeepsSettingsAndDeleteClearsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, settings := range []store.Settings{host.set, host.store.Settings()} {
-		if settings.ScriptVars[script.ID] != nil || settings.Grants[script.ID] != nil || settings.CardStyles[script.ID] != "" {
+		if settings.ParamsFor(script.ID) != nil || settings.Grants[script.ID] != nil || settings.Config(script).Home.Style != "" {
 			t.Fatal("stale settings survived deletion")
 		}
 	}

@@ -95,13 +95,7 @@ func (a *app) importScript(text, origin, communityID string) error {
 		} else {
 			a.status = tr("已导入")
 		}
-		if strings.HasPrefix(a.router.Path(), "/edit") || !a.supported(sc) {
-			a.openEditor(sc.ID)
-			a.editorRouteID = sc.ID
-			a.router.Push("/edit/" + sc.ID)
-		} else {
-			a.router.Push("/bar/" + sc.ID)
-		}
+		a.router.Push(componentEditorURL(sc.ID, ""))
 		return nil
 	}
 	sc, err := parseScript(text)
@@ -134,8 +128,7 @@ func (a *app) importScript(text, origin, communityID string) error {
 		a.status = tr("已导入")
 	}
 	if resolved.MenuOnly && !strings.HasPrefix(a.router.Path(), "/edit") && a.supported(sc) {
-		a.selectBarComponent(sc.ID)
-		a.router.Push("/bar/" + sc.ID)
+		a.router.Push(componentEditorURL(sc.ID, "panel"))
 	} else if a.compact || strings.HasPrefix(a.router.Path(), "/edit") {
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
@@ -179,6 +172,11 @@ func (a *app) transferPanel() {
 				})
 			})
 			return
+		}
+		if !isMobile() {
+			if sc, ok := a.store.Script(a.draft.ID); ok {
+				a.installedSBAExportButtons(sc)
+			}
 		}
 		ui.Text(tr("导出脚本")).Style(style.FontWeight(style.Bold))
 		hint(tr("复制后发给别人，或粘贴到「导入」里"))

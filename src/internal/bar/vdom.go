@@ -21,6 +21,8 @@ type Snapshot struct {
 	Tray         *TraySpec         `json:"tray,omitempty"`
 	Panel        *Node             `json:"panel,omitempty"`
 	Card         *Node             `json:"card,omitempty"`
+	Desktop      *Node             `json:"desktop,omitempty"`
+	Dock         *Node             `json:"dock,omitempty"`
 	Detail       *Node             `json:"detail,omitempty"`
 	DetailChrome *DetailChromeSpec `json:"detailChrome,omitempty"`
 	Refreshing   bool              `json:"refreshing,omitempty"`
@@ -34,6 +36,36 @@ type Snapshot struct {
 func (snap Snapshot) CardNode() *Node {
 	if snap.Card != nil {
 		return snap.Card
+	}
+	return snap.Panel
+}
+
+// WindowNode selects a window's presentation from the shared render snapshot.
+// Dedicated desktop and dock trees take precedence; older .bar sources keep
+// the existing panel/card fallbacks without acquiring data or rendering again.
+// The shortcut overlay and ordinary panel keep the panel projection.
+func (snap Snapshot) WindowNode(window string) *Node {
+	switch window {
+	case "home", "card":
+		return snap.CardNode()
+	case "desktop":
+		if snap.Desktop != nil {
+			return snap.Desktop
+		}
+		if snap.Panel == nil {
+			return snap.Card
+		}
+	case "dock":
+		if snap.Dock != nil {
+			return snap.Dock
+		}
+	case "detail":
+		if snap.Detail != nil {
+			return snap.Detail
+		}
+		if snap.Panel == nil {
+			return snap.Card
+		}
 	}
 	return snap.Panel
 }
@@ -54,12 +86,13 @@ type SurfaceStatus struct {
 	Height   float32 `json:"height,omitempty"`
 }
 
-// SurfacesSummary gives a unified contract summary across card, panel, and
-// detail for MCP tooling and UI navigation.
+// SurfacesSummary describes all rendered window projections for tooling and UI navigation.
 type SurfacesSummary struct {
-	Card   SurfaceStatus `json:"card"`
-	Panel  SurfaceStatus `json:"panel"`
-	Detail SurfaceStatus `json:"detail"`
+	Card    SurfaceStatus `json:"card"`
+	Panel   SurfaceStatus `json:"panel"`
+	Desktop SurfaceStatus `json:"desktop"`
+	Dock    SurfaceStatus `json:"dock"`
+	Detail  SurfaceStatus `json:"detail"`
 }
 
 // SurfacesSummary summarizes the declared and rendered surfaces of snap for sp.
@@ -128,10 +161,37 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 			detail.Fallback = "card"
 		}
 	}
+	dw, dh = nodeDims(snap.Desktop)
+	desktop := SurfaceStatus{
+		Declared: sp.DeclaresSurface("desktop"),
+		Present:  snap.Desktop != nil,
+		Width:    dw,
+		Height:   dh,
+	}
+	if !desktop.Present {
+		switch {
+		case snap.Panel != nil:
+			desktop.Fallback = "panel"
+		case snap.Card != nil:
+			desktop.Fallback = "card"
+		}
+	}
+	dw, dh = nodeDims(snap.Dock)
+	dock := SurfaceStatus{
+		Declared: sp.DeclaresSurface("dock"),
+		Present:  snap.Dock != nil,
+		Width:    dw,
+		Height:   dh,
+	}
+	if !dock.Present && snap.Panel != nil {
+		dock.Fallback = "panel"
+	}
 	return SurfacesSummary{
-		Card:   card,
-		Panel:  panel,
-		Detail: detail,
+		Card:    card,
+		Panel:   panel,
+		Desktop: desktop,
+		Dock:    dock,
+		Detail:  detail,
 	}
 }
 
@@ -145,7 +205,7 @@ func (snap Snapshot) Retired() bool {
 }
 
 // ForHibernation returns a lightweight copy of snap retaining only the tray,
-// card, and panel trees needed to render an idle or hibernated component while
+// card, panel, desktop and dock trees needed to render an idle or hibernated component while
 // dropping large detail trees and debug logs.
 func (snap Snapshot) ForHibernation() Snapshot {
 	snap.Detail = nil
@@ -526,6 +586,8 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 		snap.Detail = parseNode(detailRaw, ac)
 	}
 	snap.Card = parseNode(rootMap["card"], ac)
+	snap.Desktop = parseNode(rootMap["desktop"], ac)
+	snap.Dock = parseNode(rootMap["dock"], ac)
 	return snap, ac.actions, nil
 }
 
@@ -1155,6 +1217,16 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		surface = "detail"
 		scope = "detail:" + asString(snap.Detail.Props["pageKey"])
 		walk(snap.Detail)
+	}
+	if snap.Desktop != nil {
+		surface = "desktop"
+		scope = "desktop:" + asString(snap.Desktop.Props["pageKey"])
+		walk(snap.Desktop)
+	}
+	if snap.Dock != nil {
+		surface = "dock"
+		scope = "dock:" + asString(snap.Dock.Props["pageKey"])
+		walk(snap.Dock)
 	}
 	if snap.DetailChrome != nil {
 		const chromeScope = "detailChrome"

@@ -55,7 +55,10 @@ func TestResizeCorner(t *testing.T) {
 	a.unit = 60
 	a.rz = &resize{id: "weight", span: 4, height: 208, dx: 200, dy: 40}
 	a.applyResize()
-	b := a.set.CardBoxes["weight"]
+	b := a.set.Components["weight"].Home.Box
+	if b == nil {
+		t.Fatal("resizing did not set a box")
+	}
 	if b.Span <= 4 {
 		t.Errorf("span %d after dragging the corner right, want more than 4", b.Span)
 	}
@@ -72,8 +75,8 @@ func TestMoveCard(t *testing.T) {
 	a.moveCard("weather", "weight")
 	want := []string{"weather", "weight", "fx"}
 	for i, id := range want {
-		if a.set.CardOrder[i] != id {
-			t.Fatalf("order %v, want %v", a.set.CardOrder, want)
+		if a.set.HomeOrder()[i] != id {
+			t.Fatalf("order %v, want %v", a.set.HomeOrder(), want)
 		}
 	}
 	if got := a.orderedHome([]store.Script{{ID: "fx"}, {ID: "weight"}, {ID: "weather"}}); got[0].ID != "weather" || got[2].ID != "fx" {
@@ -110,7 +113,7 @@ func TestEditModeDragResizesACard(t *testing.T) {
 	if a.rz != nil {
 		t.Error("the resize did not end with the release")
 	}
-	if got := a.store.Settings().CardBoxes["weight"].Span; got != a.boxOf("weight").Span {
+	if got := a.store.Settings().Components["weight"].Home.Box.Span; got != a.boxOf("weight").Span {
 		t.Errorf("the resize was not saved: store %d, page %d", got, a.boxOf("weight").Span)
 	}
 }
@@ -121,10 +124,9 @@ func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 	a := newTestApp(t)
 	keep := map[string]bool{"weight": true, "fx": true, "weather": true}
 	for _, sc := range a.store.Scripts() {
-		sc.Home = keep[sc.ID]
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, keep[sc.ID])
 	}
-	a.set.CardOrder = []string{"weight", "fx", "weather"}
+	a.set.SetHomeOrder([]string{"weight", "fx", "weather"})
 	a.setSize("weight", 1)  // 4 cols (row 0)
 	a.setSize("fx", 2)      // 8 cols (row 0)
 	a.setSize("weather", 1) // 4 cols (row 1, bottom row)
@@ -192,8 +194,8 @@ func TestEditModeDragMovesACard(t *testing.T) {
 	tt.Release(ui.Point{X: tx, Y: ty})
 	settle(tt)
 	settle(tt)
-	if len(a.set.CardOrder) == 0 || a.set.CardOrder[0] != "weather" {
-		t.Errorf("order %v after dropping weather on weight, want weather first", a.set.CardOrder)
+	if len(a.set.HomeOrder()) == 0 || a.set.HomeOrder()[0] != "weather" {
+		t.Errorf("order %v after dropping weather on weight, want weather first", a.set.HomeOrder())
 	}
 }
 
@@ -271,10 +273,9 @@ func TestCardsWithInputsAlignAndSnapToSiblings(t *testing.T) {
 	a := newTestApp(t)
 	keep := map[string]bool{"weight": true, "fx": true}
 	for _, sc := range a.store.Scripts() {
-		sc.Home = keep[sc.ID]
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, keep[sc.ID])
 	}
-	a.set.CardOrder = []string{"weight", "fx"}
+	a.set.SetHomeOrder([]string{"weight", "fx"})
 	a.editing = true
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)

@@ -76,6 +76,7 @@ func (a *app) ensureFabricService() *fabric.Service {
 func (a *app) newMCPHTTPHandler(key string) http.Handler {
 	return mcpsvc.Server{
 		DataDir:             a.dataDir,
+		SBAHost:             appSBAHost{a},
 		ReadOnly:            func() bool { return a.store.Settings().MCP.ReadOnly },
 		Displays:            a.mcpDisplays,
 		MenuBarSnapshot:     a.mcpMenuBarSnapshot,

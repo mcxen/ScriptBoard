@@ -81,7 +81,7 @@ func TestWideWindow(t *testing.T) {
 	settle(tt)
 	settle(tt)
 	savePNG(t, tt, "9-home-wide")
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	requireText(t, tt, "金融行情")
 	savePNG(t, tt, "9-editor-list-wide")
 	click(t, tt, "体重记录")

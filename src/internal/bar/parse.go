@@ -536,13 +536,13 @@ func parseSurfaces(raw string) ([]string, error) {
 	}) {
 		value = strings.ToLower(strings.TrimSpace(value))
 		switch value {
-		case "card", "panel", "detail":
+		case "card", "panel", "desktop", "dock", "detail":
 			if !seen[value] {
 				seen[value] = true
 				out = append(out, value)
 			}
 		default:
-			return nil, fmt.Errorf("invalid .bar surfaces %q (supported: card, panel, detail)", raw)
+			return nil, fmt.Errorf("invalid .bar surfaces %q (supported: card, panel, desktop, dock, detail)", raw)
 		}
 	}
 	return out, nil
@@ -561,7 +561,7 @@ func parseDetailLayout(raw string) (string, error) {
 }
 
 // DeclaresSurface reports whether sp explicitly lists name ("card", "panel",
-// or "detail") in its surfaces attribute.
+// "desktop", "dock", or "detail") in its surfaces attribute.
 func (sp Spec) DeclaresSurface(name string) bool {
 	target := strings.ToLower(strings.TrimSpace(name))
 	for _, s := range sp.Surfaces {

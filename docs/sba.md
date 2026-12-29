@@ -1,0 +1,129 @@
+# SBA v1：一个组件，一份数据，多种窗口
+
+SBA 是 ScriptBoard 的单组件发布包，文件扩展名为 `.sba`，容器采用 ZIP。它不是第三种脚本语言，也不需要第三个编辑器。在开发目录里写代码，在 Git 里看变更，把一个版本装进一个包；浏览市场介绍不必运行组件。正式示例：[节律 Rhythm 1.1.3](../examples/sba/rhythm)。它逐字采用内置 .bar，使用 SQLite 状态库并原样保留 Panel 和 Split Detail。另有[数据优先小例](../examples/sba/waterlog)演示六种窗口。
+
+## 先分清三件事
+
+| 层 | 内容 | 谁修改 |
+| --- | --- | --- |
+| **组件定义（IR）** | 仅一个数据/状态提供者，参数声明、视图和窗口绑定 | 作者；保存源码、打包和升级 |
+| **宿主投放配置** | 总开关、用户参数值、位置/次序/大小、浮窗和停靠，及机器/系统限制 | 用户；开关即时生效，没必要重打包 |
+| **窗口呈现** | 同一数据在各处的布局；菜单标题是一行，Panel 是展开面板，漂浮窗和 Dock 可各用自己的视图 | 作者选择视图，宿主提供窗口、主题、焦点、滚动和输入 |
+
+`home` 对应 Card，`menuBar` 对应系统标题/图标，`panel` 对应展开面板，`desktop` 对应浮窗，`dock` 对应停靠，`detail` 对应详情。左右/底停靠只是摆放同一 `dock` 视图的位置，不是三个提供者。包不携带宿主用户数据、社区账户或本机放置配置。一份**实际可用于运行的模型**与完全重写历史来源不同：老 .js/.bar 依旧走其已有执行器；SBA 装载边界统一为 Definition，动态脚本保持原样，不声称可以无损推导旧脚本的静态视图。
+
+## 源目录 = 可读工作稿；.sba = 一个发行快照
+
+```text
+waterlog/
+├── manifest.json        # 薄清单：稳定 ID、介绍、组件版本、hostApi.min、IR 入口
+├── component.ir.json    # 版本化的定义：provider + params + views + windows
+├── model.js            # 唯一提供者；也可以是未经改写的 widget.js / widget.bar
+├── preview.png         # 可选的预制浅色预览；文件名通过清单指定
+├── preview-dark.png    # 可选的预制深色预览
+├── README.md           # 可选详情
+├── CHANGELOG.md        # 可选人类可读的版本说明
+└── mock.json           # 可选离线演示数据；不是用户运行数据
+```
+
+`manifest.json` 最小示例：
+
+```json
+{
+  "format": "scriptboard.package", "formatVersion": 1, "entry": "component.ir.json",
+  "id": "waterlog", "name": "饮水记录", "version": "1.0.0", "hostApi": {"min": 1},
+  "description": "一眼看见当天饮水量"
+}
+```
+
+同一值展示为可读的首页大字和短小的菜单栏标题：
+
+```json
+{
+  "irVersion": 1,
+  "provider": {"adapter": "model-js", "entry": "model.js"},
+  "views": {
+    "hero": {"type": "metric", "title": "今日饮水", "fields": [{"key": "total", "suffix": " mL"}]},
+    "label": {"type": "text", "fields": [{"key": "total", "suffix": " mL"}]}
+  },
+  "windows": {"home": {"view": "hero"}, "menuBar": {"view": "label"}},
+  "requires": ["windows.v1"]
+}
+```
+
+```js
+function model(env) { return { total: 750 }; }
+```
+
+- **Data-first**：每次原生 render 只调用一次 `model(env)`，各窗口都投影这一份记录。不表示进程一辈子只调用一次，也不表示不同编辑预览/进程共享一个 JS 对象。六个窗口没有 provider、轮询或执行入口。v1 只接受同步记录及 `text` / `metric` / `stack` 三种投影视图，参数类型只有 `text` 与 `number`。既有 `.bar` 脚本可继续用原生交互/动态布局，不必改写成精简视图。纯菜单栏投影只生成标题与提示，不生成原生排版树。
+- **Native**：`js`、`bar`、`table` 适配器保留原有源码/读写入口；窗口使用该类型的原有效果（列表里显示 `viewPolicy: native`），不猜测动态源码中究竟有哪些窗口。原生作者可在发布清单显式声明 `presentation.windows` 以及 `presentation.detailLayout`，供市场在不运行源码时显示；这只是作者对原生输出的描述，不是第二套布局或开关。新建原生 .bar 可选择返回独立的 `desktop`、`dock` 树；老组件桌面优先使用 Panel，再回落 Card，停靠使用 Panel。
+- **三种版本不是一回事**：`formatVersion` 是外壳格式，`irVersion` 是组件描述结构，`version` 是作者发布的组件版本。未来的必需特性放 `requires`；未知必需特性或者不支持的格式/IR/宿主 API 不能静默降级。可选作者元数据放 `extensions` 中的命名空间键，例如 `"acme.label": {"style": "small"}`；读写可往返保留。v1 不会替一个未知扩展执行代码。
+- **表格**：仅传作者的列模板，如 `{"columns":["日期","备注"]}`；不会随包导出实际行或指标绑定。有已有行或指标绑定时，拒绝直接换列，避免覆盖本地表。v1 不提供自动数据迁移脚本。
+
+## 作者：打包、提取展示、比较版本
+
+在 ScriptBoard 仓库根目录运行（Go 版本见 go.mod）。CLI 不需要远端账户或运行市场服务。
+
+```sh
+go run ./src/cmd/sba pack -in examples/sba/waterlog -out waterlog.sba
+go run ./src/cmd/sba inspect -in waterlog.sba
+go run ./src/cmd/sba catalog -in waterlog.sba -out ./catalog-1.1.0
+go run ./src/cmd/sba wrap -in ./old-component.zip -out converted.sba
+go run ./src/cmd/sba wrap -in ./widget.js -id my-widget -name "My widget" -version 1.0.0 -out my-widget.sba
+```
+
+`catalog` 将 `listing.json` 和包内声明的明/暗图片写到新建或空目录；对于 SBA，inspect 只解压清单和 IR，catalog 再额外打开已声明的图片；两者都不打开 provider、文档或 mock，不执行作者代码、生成截图或附送源文件。市场介绍不证明包的运行内容完整；实际导入会另行校验。没有图就只写 JSON。原始 .bar 的包装方法同 JS；核实是列模板的 JSON 可用相同入口包装。旧版社区 ZIP 可直接导入或转换；不能把包含很多组件的市场快照当成一个组件。
+
+Git 仓库保留每一版的**完整源树**。公共组件库可用 `<id>/vX.Y.Z` 标签；单组件仓库也可用 `vX.Y.Z`。发布者从已经选定的版本目录构建，再把明确的标签/提交写入发布包（**不自动验证当前工作树与 Git 相同**）：
+
+```sh
+# 在作者已经 checkout 相应版本的本地仓库取得完整提交 ID：
+git rev-parse 'waterlog-example/v1.1.0^{commit}'
+# 从 ScriptBoard CLI 所在目录运行；将 FULL_COMMIT 换为上一步结果。
+go run ./src/cmd/sba pack -in /path/to/widgets/waterlog-example -out waterlog-1.1.0.sba \
+    -tag waterlog-example/v1.1.0 -revision FULL_COMMIT
+python3 tools/sba_history/history.py --repo /path/to/author-repo \
+    --component waterlog-example --path widgets/waterlog-example --output-dir /path/to/history
+```
+
+输出 `releases.json`（版本、日期、说明、Git 版本、前一版）以及每两个相邻稳定版本之间的 `diffs/*.patch`；每个差异只涉及当前组件的文件。将历史和市场预览放在发布包旁边，**不把 .git、其他版本源码、二进制历史写入每个 .sba**。只有数字形式的稳定 `MAJOR.MINOR.PATCH` 标签进入 v1 的历史索引；预发布和 build 元数据不进入。详见[历史工具说明](../tools/sba_history/README.md)。
+
+## 包体与速度
+
+可给 `sba pack` 显式增加 `-optimize-previews`。对于 PNG，仅无损重新压缩已有的图像扫描数据，整包确实更小时才采用；不降低分辨率或色彩，不把照片统一降为有损图。作者已优化的 PNG 可能完全不变。宿主保存现成的可运行源码，所以一个已经安装的普通组件不需要在每次显示时重新解压它的 .sba。详见[离线旧/新对照实测与复现命令](sba-bench.md)与[真实节律专项及最终 SQLite 优化复测](sba-rhythm-bench.md)；市场列表提速并不等于所有组件或应用启动加速。
+
+## 可选数据能力：SQLite 状态库
+
+在 `component.ir.json` 顶层声明 `"storage": "sqlite-kv.v1"`（可同时给 `requires` 加同名项）。v1 只在 `bar` / `model-js` 提供者上开放，与包名/预览目录分开。参考 [可点击的离线计数器](../examples/sba/sqlite-counter)：
+
+```js
+const n = Number(localStorage.getItem("count") || 0);
+const add = () => localStorage.setItem("count", String(n + 1));
+```
+
+- 复用既有 `localStorage` / `$metrix.storage` API（包括字符串和 JSON 形式）；普通 .bar 不声明该能力，继续用原有 JSON。启用后，多个窗口复用一个实例及其内存读缓存；写入事务落到当前组件专属的真实 SQLite 文件。沿用现有每组件键数量/体积上限。用户数据不会进入 IR、.sba、预览图或 Git 历史。包既不能指定任意 DB 文件，也不能提交原始 SQL；它不是通用关系查询/FTS 或随包分发用户数据库。
+- 首次从旧安装升级时，在同一事务内初始化表、复制已有 JSON KV、记入 SQLite 数据版本；后续启动不重复导入，原始 JSON 不改动。原包升级不修改用户数据；若较旧版本不再声明 SQLite，保留使用中的版本并明确报错。卸载组件保留数据库，以便同一稳定组件 ID 重装恢复。两个不同组件的存储互不共享。
+- SQLite 仅在组件实际要求时加载。利用项目已依赖的 FFI 和系统 SQLite；不添加 Go 模块版本、不拉取新运行时，也不注册新的编辑器。实际运行验证为 Linux x86-64，库为系统的 `libsqlite3.so.0`；macOS（`/usr/lib/libsqlite3.dylib`）与 Windows（`winsqlite3.dll`）提供 amd64/arm64 加载入口，不能把交叉编译当作本机验证。Android、iOS 和其他未支持体系结构，以及系统库缺失时，导入带此能力的组件会明确失败，绝不假装已转用 JSON。参见 [SQLite 预编译语句](https://www.sqlite.org/c3ref/stmt.html)。
+- 当前没有跨设备数据库同步、任意数据表 SQL 或自动移除用户数据的按钮。这些不是 v1 已有能力。
+
+## 现有数据中心（SB Data Fabric）
+
+SBA 使用原有 Data Center，不是新增服务。原生 JS、原生 .bar 或 model-js 可通过作者明确导出的 `data().operations` 注册数据操作，也可只做 UI，不注册。真实节律原版没有该声明，所以不把用户饮水、站立记录暴露为服务。参见[数据中心支持范围](sba-data-center.md)和[可安装的本地计算示例](../examples/sba/data-center-readout)：同一个函数让菜单显示 30，同一输入在数据中心返回 30；这不是跨运行环境自动共享储存。
+
+## MCP 客户端
+
+使用 [SBA MCP 接口](sba-mcp.md) 的 `sba_inspect`、`sba_install`、`sba_list`、`sba_export`；提交/返回附件字节，无需向应用提供文件路径或网络链接。安装使用相同宿主流程；5 MiB 附件上限、独立 stdio 和运行中宿主的差别详见接口说明。
+
+## 使用者：安装和保留上一版
+
+- 将一个或多个 `.sba` 文件直接拖入桌面主窗口，即走相同安装/升级流程；不同文件失败互不影响。系统的「打开方式 → ScriptBoard」也接入相同入口。正常安装完成后可从提示点「查看」。
+- 桌面端「社区 → 导入组件包」识别 `.sba` 及仍在使用的旧 ZIP。社区详情可以导出为 `.sba`，或为旧宿主导出其支持的脚本 ZIP。旧宿主不能读取新 `.sba`；如要用新窗口能力，需要当前这套宿主。
+- 以稳定发布 ID 对齐已安装的组件；无效更新不会替换当前可用版本。已安装的 SBA 源码若在本地被编辑，更新会保留本地修改、提示先备份，而不是静默覆盖。导出的安装**原包**不是附带本地编辑的草稿。
+- 宿主在市场缓存之外保留安装时的完整原包和上一版原包（最多两份），应用重启后仍可取。若发行包与内置 .bar 标识相同，内置版照常保留；SBA 副本在组件管理中标为 `(SBA)`，重复安装升级这个副本，而不擅自复制内置版的私人数据。原有同 ID 的社区副本则就地升级。桌面社区详情里可「导出安装时的原包」或「导出上一版原包」，再通过正常导入入口安装所选版本。还原不会绕过表格列/本地源码检查。保留的是组件版本，不复制用户历史或宿主偏好。
+- `src/internal/sba` 定义与降级到现有渲染协议；`src/internal/community/sba.go` 负责构建/读取发布包；`src/cmd/sba` 是作者工具。可编辑的完整源码请以作者 Git 工作树为准。v1 不提供任意私有 ZIP 文件或额外脚本路径的通用运行能力。
+
+## 参考而非复刻
+
+- [W3C EPUB 3.3：OCF 容器](https://www.w3.org/TR/epub-33/#sec-ocf)：参考一个归档搭配明确入口/资源文件的分工；SBA 不伪装 EPUB，也不复制其 XML 或媒体类型约束。
+- [VS Code：Extension Manifest](https://code.visualstudio.com/api/references/extension-manifest) / [Contribution Points](https://code.visualstudio.com/api/references/contribution-points)：借鉴作者声明扩展位置、宿主管理展示的思想；窗口只声明绑定，不变成可独立运行的插件。
+- [AppStream Metadata Quickstart](https://www.freedesktop.org/software/appstream/docs/chap-Quickstart.html)：参考适合软件目录使用的短说明和截图，把包的可展示资料与运行入口分开。

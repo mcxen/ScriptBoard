@@ -16,7 +16,7 @@ import (
 // varsOf is the value of each of the script's variables: the user's choice, or
 // the script's default.
 func (a *app) varsOf(sc store.Script, m engine.Meta) map[string]string {
-	return engine.ResolveVars(m.Vars, a.set.ScriptVars[sc.ID])
+	return engine.ResolveVars(m.Vars, a.runtimeParams(sc.ID))
 }
 
 // varSuffix tells the runs of a script apart by the values of its variables, so
@@ -48,22 +48,7 @@ func (a *app) runKeyOf(id string, sc store.Script, m engine.Meta, vals map[strin
 // setVar keeps the user's choice of a variable, and runs the script again with
 // it.
 func (a *app) setVar(sc store.Script, key, value string) {
-	if a.set.ScriptVars == nil {
-		a.set.ScriptVars = map[string]map[string]string{}
-	}
-	if a.set.ScriptVars[sc.ID] == nil {
-		a.set.ScriptVars[sc.ID] = map[string]string{}
-	}
-	a.set.ScriptVars[sc.ID][key] = value
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
-	if a.barInputDrafts != nil && a.barInputDrafts[sc.ID] != nil {
-		a.barInputDrafts[sc.ID][key] = value
-	}
-	a.syncInputDraft("var:"+sc.ID+":"+key, value)
-	a.invalidate(sc.ID)
-	a.invalidate(draftKey)
+	a.writeComponentParam(sc, key, value, false)
 }
 
 type inputDraft struct {
@@ -225,93 +210,7 @@ func varsSchemaKey(vars []engine.Var) string {
 // variables: a city, a currency pair, or a cookie/token. A script with none
 // draws nothing.
 func (a *app) varRow(sc store.Script, m engine.Meta) {
-	if len(m.Vars) == 0 {
-		return
-	}
-	p := pal()
-	vals := a.varsOf(sc, m)
-	if a.barInputDrafts == nil {
-		a.barInputDrafts = map[string]map[string]string{}
-	}
-	if a.barInputDrafts[sc.ID] == nil {
-		a.barInputDrafts[sc.ID] = map[string]string{}
-	}
-	drafts := a.barInputDrafts[sc.ID]
-
-	for _, v := range m.Vars {
-		v := v
-		name := v.Label
-		if name == "" {
-			name = v.Key
-		}
-		if len(v.Options) == 0 {
-			curVal := vals[v.Key]
-			scopeKey := "var:" + sc.ID + ":" + v.Key
-			st := a.ensureInputDraft(scopeKey, curVal)
-			a.syncInputDraft(scopeKey, curVal)
-			drafts[v.Key] = st.draft.Peek()
-			ph := v.Placeholder
-			if ph == "" {
-				ph = v.Default
-			}
-			ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-				onDraftChange := func() {
-					drafts[v.Key] = st.draft.Peek()
-				}
-				onDraftSubmit := func() {
-					val := st.draft.Peek()
-					drafts[v.Key] = val
-					st.committed.Set(val)
-					a.setVar(sc, v.Key, val)
-				}
-				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					boundTextInput(st.draft, ph, v.Type == "password", onDraftChange).
-						OnSubmit(onDraftSubmit).
-						Key("var-in:" + sc.ID + ":" + v.Key).
-						Style(s.Width(s.Fill))
-				})
-				ui.Show(func() bool {
-					return st.draft.Get() != st.committed.Get()
-				}, func() {
-					primaryBtn(tr("应用")).OnClick(func() {
-						onDraftSubmit()
-					})
-				})
-			})
-			continue
-		}
-
-		ui.Row().Key("var:"+sc.ID+":"+v.Key).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			labels := make([]string, len(v.Options))
-			for i, o := range v.Options {
-				labels[i] = o.Label
-			}
-			liveIdx := func() int {
-				a.trackUI()
-				curVals := a.varsOf(sc, m)
-				for i, o := range v.Options {
-					if o.Value == curVals[v.Key] {
-						return i
-					}
-				}
-				return 0
-			}
-			if len(labels) > 4 {
-				a.boundSelect("var-sel:"+sc.ID+":"+v.Key, labels, liveIdx, func(idx int) {
-					a.setVar(sc, v.Key, v.Options[idx].Value)
-				})
-			} else {
-				ui.Dynamic(func() {
-					idx := liveIdx()
-					choose(&idx, func() {
-						a.setVar(sc, v.Key, v.Options[idx].Value)
-					}, labels...)
-				})
-			}
-		})
-	}
+	a.componentParameterForm(sc, scriptParamFields(m), func() map[string]string { return engine.ResolveVars(m.Vars, a.componentConfig(sc).Params) })
 }
 
 // resetData forgets what the script has read and kept: the responses and the

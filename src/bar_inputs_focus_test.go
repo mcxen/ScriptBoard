@@ -45,24 +45,43 @@ export function render(ctx) {
   };
 }`
 
-	typeSlowlyAndVerify := func(t *testing.T, tt *ui.Tester, target, typed string, bumpFn func()) {
+	typeSlowlyAndVerify := func(t *testing.T, tt *ui.Tester, a *app, id, key, target, typed string, bumpFn func()) {
 		t.Helper()
-		if err := tt.Focus(target); err != nil {
+		if err := tt.Focus(parameterControlLabel(target)); err != nil {
 			t.Fatalf("focus %q: %v", target, err)
+		}
+		focus := tt.Access().Focus
+		if focus == 0 {
+			t.Fatalf("parameter %q has no focused node", key)
+		}
+		var want string
+		check := func() {
+			t.Helper()
+			if tt.Access().Focus != focus {
+				t.Fatalf("parameter %q lost focus after %q", key, want)
+			}
+			if got := a.store.Settings().Components[id].Params[key]; got != want {
+				t.Fatalf("persisted parameter %s=%q after typing %q, without Apply or blur", key, got, want)
+			}
 		}
 		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Frame()
 		for _, r := range typed {
 			tt.Type(string(r))
 			tt.Frame()
+			want += string(r)
+			check()
 		}
 		if bumpFn != nil {
 			bumpFn()
 			tt.Frame()
+			check()
 		}
 		for _, r := range "://ok" {
 			tt.Type(string(r))
 			tt.Frame()
+			want += string(r)
+			check()
 		}
 	}
 
@@ -81,21 +100,16 @@ export function render(ctx) {
 
 		tt := ui.NewTester(a.view, 1280, 820)
 		settle(tt)
-		click(t, tt, "菜单管理")
+		a.router.Push("/bar/focus-bar")
+		settle(tt)
 		settle(tt)
 
-		typeSlowlyAndVerify(t, tt, "initial-url", "https", func() {
+		click(t, tt, "组件参数")
+		typeSlowlyAndVerify(t, tt, a, "focus-bar", "baseUrl", "网关地址", "https", func() {
 			a.bumpBar()
 			a.bump()
 		})
-		if got := a.barInputDrafts["focus-bar"]["baseUrl"]; got != "https://ok" {
-			t.Fatalf("bar draft = %q, want %q", got, "https://ok")
-		}
-		click(t, tt, "应用")
-		settle(tt)
-		if got := a.set.ScriptVars["focus-bar"]["baseUrl"]; got != "https://ok" {
-			t.Fatalf("saved baseUrl = %q, want %q", got, "https://ok")
-		}
+		absent(t, tt, "应用")
 	})
 
 	t.Run("bar_in_editor", func(t *testing.T) {
@@ -116,18 +130,12 @@ export function render(ctx) {
 		a.bump()
 		settle(tt)
 
-		typeSlowlyAndVerify(t, tt, "initial-url", "http", func() {
+		click(t, tt, "组件参数")
+		typeSlowlyAndVerify(t, tt, a, "focus-bar", "baseUrl", "网关地址", "http", func() {
 			a.bumpBar()
 			a.bump()
 		})
-		if got := a.barInputDrafts["focus-bar"]["baseUrl"]; got != "http://ok" {
-			t.Fatalf("editor bar draft = %q, want %q", got, "http://ok")
-		}
-		click(t, tt, "应用")
-		settle(tt)
-		if got := a.set.ScriptVars["focus-bar"]["baseUrl"]; got != "http://ok" {
-			t.Fatalf("editor saved baseUrl = %q, want %q", got, "http://ok")
-		}
+		absent(t, tt, "应用")
 	})
 
 	t.Run("script_in_bar_view", func(t *testing.T) {
@@ -148,35 +156,23 @@ export function render(ctx) {
 
 		tt := ui.NewTester(a.view, 1280, 820)
 		settle(tt)
-		click(t, tt, "菜单管理")
+		a.router.Push("/bar/focus-js")
+		settle(tt)
 		settle(tt)
 
-		typeSlowlyAndVerify(t, tt, "js-init-url", "https", func() {
+		click(t, tt, "组件参数")
+		typeSlowlyAndVerify(t, tt, a, "focus-js", "gateway", "服务地址", "https", func() {
 			a.bumpBar()
 			a.bump()
 		})
-		if got := a.barInputDrafts["focus-js"]["gateway"]; got != "https://ok" {
-			t.Fatalf("script bar view draft = %q, want %q", got, "https://ok")
-		}
-		click(t, tt, "应用")
-		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["gateway"]; got != "https://ok" {
-			t.Fatalf("script bar view saved gateway = %q, want %q", got, "https://ok")
-		}
+		absent(t, tt, "应用")
 
 		// Also verify password var input retains typed characters across mid-edit bump.
-		typeSlowlyAndVerify(t, tt, "enter-token-ph", "magpie", func() {
+		typeSlowlyAndVerify(t, tt, a, "focus-js", "token", "访问令牌", "magpie", func() {
 			a.bumpBar()
 			a.bump()
 		})
-		if got := a.barInputDrafts["focus-js"]["token"]; got != "magpie://ok" {
-			t.Fatalf("script bar view password draft = %q, want %q", got, "magpie://ok")
-		}
-		click(t, tt, "应用")
-		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["token"]; got != "magpie://ok" {
-			t.Fatalf("script bar view saved token = %q, want %q", got, "magpie://ok")
-		}
+		absent(t, tt, "应用")
 	})
 
 	t.Run("script_in_editor", func(t *testing.T) {
@@ -200,16 +196,10 @@ export function render(ctx) {
 		a.bump()
 		settle(tt)
 
-		typeSlowlyAndVerify(t, tt, "js-init-url", "https", func() {
+		click(t, tt, "组件参数")
+		typeSlowlyAndVerify(t, tt, a, "focus-js", "gateway", "服务地址", "https", func() {
 			a.bump()
 		})
-		if got := a.barInputDrafts["focus-js"]["gateway"]; got != "https://ok" {
-			t.Fatalf("script editor draft = %q, want %q", got, "https://ok")
-		}
-		click(t, tt, "应用")
-		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["gateway"]; got != "https://ok" {
-			t.Fatalf("script editor saved gateway = %q, want %q", got, "https://ok")
-		}
+		absent(t, tt, "应用")
 	})
 }

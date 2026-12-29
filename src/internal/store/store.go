@@ -35,8 +35,9 @@ type Script struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Source string `json:"source"`
-	// Home shows the script as a card on the home page.
-	Home bool `json:"home"`
+	// Home is an import/default hint and a read compatibility projection. The
+	// installed value belongs only to ComponentConfig.Home.Visible.
+	Home bool `json:"home,omitempty"`
 	// Origin is where the script came from: one of the Origin constants. It is
 	// empty on a script saved before origins existed; the app works it out.
 	Origin string `json:"origin,omitempty"`
@@ -57,6 +58,10 @@ type Script struct {
 	Kind string `json:"kind,omitempty"`
 	// Table is the data of a data table, which has no source.
 	Table *Table `json:"table,omitempty"`
+	// Optional references to authored SBA releases, not editable source or placement state.
+	SBAPackage  string `json:"sbaPackage,omitempty"`
+	SBAPrevious string `json:"sbaPrevious,omitempty"`
+	SBASQLite   bool   `json:"sbaSQLite,omitempty"` // Derived from the installed definition, never a user setting.
 }
 
 // KindTable is the Kind of a data-table plugin: rows the user types in or
@@ -109,6 +114,13 @@ func (s Script) own() Script {
 
 // Settings are the app's settings.
 type Settings struct {
+	// Components owns every component's surface choices and parameters, independent of
+	// its source language. Treat returned snapshots as immutable; use UpdateComponent.
+	Components map[string]ComponentConfig `json:"components,omitempty"`
+	// Dirty IDs are local to a settings snapshot, never serialized. On commit only
+	// these entries replace the store's latest configs, preserving concurrent imports.
+	componentChanges map[string]bool
+
 	// WeightUnit is "kg" or "斤".
 	WeightUnit string `json:"weightUnit"`
 	// Lang is "zh", "en", "ja", "ru", or "" to follow the language of the computer.
@@ -157,38 +169,10 @@ type Settings struct {
 	Fabric FabricSettings `json:"fabric,omitempty"`
 	// Usage holds the key and the budgets of each AI usage provider, by ID.
 	Usage map[string]UsageConfig `json:"usage"`
-	// CardSizes is the size of each home card that is not the default: 0
-	// small, 1 medium, 2 large, by script ID.
-	CardSizes map[string]int `json:"cardSizes"`
-	// CardBoxes is where each home card sits and how big it is, by script ID:
-	// set by dragging in edit mode or by the size menu. A card without one
-	// takes the size of CardSizes.
-	CardBoxes map[string]CardBox `json:"cardBoxes"`
-	// CardOrder is the order the home cards were arranged in; cards not in it
-	// follow in the order of the scripts.
-	CardOrder []string `json:"cardOrder"`
-	// LegendHidden are the home cards whose legend the user hid, by script ID.
-	LegendHidden map[string]bool `json:"legendHidden"`
-	// CardStyles keeps the user-chosen chart style or swapped component view
-	// (such as "grid", "neon", or "view:progressRing"), by script ID.
-	CardStyles map[string]string `json:"cardStyles,omitempty"`
-	// MenuBar are the cards the user put in the menu bar, by script ID, in the
-	// order they were added. Only a script that asks for the menu bar can be
-	// here.
-	MenuBar []string `json:"menuBar"`
-	// ScriptVars are the values the user chose for a script's variables, by
-	// script ID and then variable key.
-	ScriptVars map[string]map[string]string `json:"scriptVars"`
 	// CardScale scales the home cards and their icons, from about 0.7 to 1.6.
 	CardScale float64 `json:"cardScale"`
-	// BarPlacements holds per-.bar-component enablement and display placements.
-	BarPlacements map[string]BarPlacement `json:"barPlacements,omitempty"`
-	// DesktopWidgets holds per-component floating desktop widget window configs,
-	// keyed by script, data table, .bar, or plugin ID.
-	DesktopWidgets map[string]DesktopWidget `json:"desktopWidgets,omitempty"`
-	// HomeViews stores multiple customizable Home dashboard view pages ("overview",
-	// "network", and user-created views), each keeping its component list, order,
-	// and per-size-preset ("small", "medium", "large") card size memory.
+	// HomeViews holds page descriptors, not component placement lists. ViewLayout
+	// projects current membership, ranks, and preset boxes from Components.
 	HomeViews         []HomeView `json:"homeViews,omitempty"`
 	ActiveHomeView    string     `json:"activeHomeView,omitempty"`
 	NetworkViewSeeded bool       `json:"networkViewSeeded,omitempty"`
@@ -444,10 +428,14 @@ func (s *Store) Reload() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var next file
+	var old struct{ Settings legacyComponentSettings }
 	b, err := os.ReadFile(s.path)
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(b, &next); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(b, &old); err != nil {
 			return err
 		}
 	case errors.Is(err, fs.ErrNotExist):
@@ -458,16 +446,16 @@ func (s *Store) Reload() error {
 		next.Metrics = map[string][]engine.Point{}
 	}
 	if next.Settings.WeightUnit == "" {
-		next.Settings = Settings{WeightUnit: "kg", RemindAt: "20:00"}
+		next.Settings.WeightUnit = "kg"
+		if next.Settings.RemindAt == "" {
+			next.Settings.RemindAt = "20:00"
+		}
 	}
 	if next.Settings.CardScale == 0 {
 		next.Settings.CardScale = 1
 	}
-	for _, sc := range next.Scripts {
-		if pl, ok := next.Settings.BarPlacements[sc.ID]; ok && !sc.IsBar() {
-			pl.MenuBar, pl.Enabled = false, true
-			next.Settings.BarPlacements[sc.ID] = pl
-		}
+	if next.migrateComponents(old.Settings) {
+		return s.commitLocked(next)
 	}
 	s.f = next
 	s.rev.Add(1)
@@ -487,6 +475,10 @@ func (s *Store) Seed(scripts []Script, metrics map[string][]engine.Point) error 
 	}
 	s.f.Seeded = true
 	s.f.Scripts = append([]Script(nil), scripts...)
+	for i, sc := range s.f.Scripts {
+		s.f.Settings.ensureConfig(sc)
+		s.f.Scripts[i].Home = false // legacy/import hint; not a second stored switch
+	}
 	for name, pts := range metrics {
 		s.f.Metrics[name] = append([]engine.Point(nil), pts...)
 	}
@@ -499,7 +491,7 @@ func (s *Store) Scripts() []Script {
 	defer s.mu.Unlock()
 	out := make([]Script, len(s.f.Scripts))
 	for i, sc := range s.f.Scripts {
-		out[i] = sc.own()
+		out[i] = s.projectScript(sc)
 	}
 	return out
 }
@@ -510,7 +502,7 @@ func (s *Store) Script(id string) (Script, bool) {
 	defer s.mu.Unlock()
 	for _, sc := range s.f.Scripts {
 		if sc.ID == id {
-			return sc.own(), true
+			return s.projectScript(sc), true
 		}
 	}
 	return Script{}, false
@@ -527,9 +519,11 @@ func (s *Store) SaveComponent(sc Script, settings *Settings) error {
 	next := s.f
 	next.Scripts = slices.Clone(next.Scripts)
 	if settings != nil {
-		next.Settings = *settings
+		next.Settings = settings.mergeComponents(s.f.Settings)
 	}
+	next.Settings.ensureConfig(sc)
 	sc = sc.own()
+	sc.Home = false
 	for index := range next.Scripts {
 		if next.Scripts[index].ID == sc.ID {
 			next.Scripts[index] = sc
@@ -549,7 +543,7 @@ func (s *Store) CommunityScripts() map[string]Script {
 	for _, sc := range s.f.Scripts {
 		if sc.CommunityID != "" {
 			if _, exists := out[sc.CommunityID]; !exists {
-				out[sc.CommunityID] = sc.own()
+				out[sc.CommunityID] = s.projectScript(sc)
 			}
 		}
 	}
@@ -575,7 +569,9 @@ func (s *Store) ApplyScriptChanges(deleteIDs []string, upsert []Script) error {
 		next.Scripts = slices.DeleteFunc(next.Scripts, func(sc Script) bool { return delSet[sc.ID] })
 	}
 	for _, sc := range upsert {
+		next.Settings.ensureConfig(sc)
 		sc = sc.own()
+		sc.Home = false
 		replaced := false
 		for i := range next.Scripts {
 			if next.Scripts[i].ID == sc.ID {
@@ -746,7 +742,7 @@ func (s *Store) SetSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.f
-	next.Settings = v
+	next.Settings = v.mergeComponents(s.f.Settings)
 	return s.commitLocked(next)
 }
 
@@ -755,7 +751,7 @@ func (s *Store) SetSettings(v Settings) error {
 func (s *Store) SetSettingsMemory(v Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.f.Settings = v
+	s.f.Settings = v.mergeComponents(s.f.Settings)
 	s.rev.Add(1)
 }
 
@@ -771,6 +767,7 @@ func (s *Store) saveLocked() error {
 }
 
 func (s *Store) commitLocked(next file) error {
+	next.Settings.componentChanges = nil
 	b, err := json.Marshal(next)
 	if err != nil {
 		return err

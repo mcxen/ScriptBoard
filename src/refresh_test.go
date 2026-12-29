@@ -34,8 +34,7 @@ func TestRefreshButtonAsksAgain(t *testing.T) {
 	a.set = st
 
 	for _, sc := range a.store.Scripts() { // only the new card, so there is one button
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	src := `export function meta() { return { name: "我的接口", sources: { api: "` + srv.URL + `/n" } }; }
 export function render(ctx) { return { title: "我的接口", big: String(ctx.sources.api.n), sub: "", lines: [], chart: null }; }`

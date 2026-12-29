@@ -1,0 +1,12 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "entry": "component.ir.json",
+  "hostApi": {
+    "min": 1
+  },
+  "id": "sqlite-counter",
+  "name": "Local counter",
+  "version": "1.0.0",
+  "description": "An offline counter stored on this device, shared between the panel and menu bar."
+}

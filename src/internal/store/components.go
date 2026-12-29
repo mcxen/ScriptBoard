@@ -2,25 +2,19 @@ package store
 
 import (
 	"maps"
-	"slices"
-
 	"scriptboard/src/internal/engine"
 )
 
-func (settings Settings) Placement(id string, isBar bool) BarPlacement {
-	placement, exists := settings.BarPlacements[id]
-	if !exists {
-		placement = BarPlacement{Enabled: true, MenuBar: isBar, ShortcutKey: "Alt+W"}
+// Placement is a value projection for existing host integrations, not another
+// persisted model. Its Enabled switch is meaningful for every source format.
+func (s Settings) Placement(id string, isBar bool) BarPlacement {
+	sc := Script{ID: id}
+	if isBar {
+		sc.Kind = KindBar
 	}
-	if !isBar {
-		placement.MenuBar = slices.Contains(settings.MenuBar, id)
-		placement.Enabled = true
-	} else if placement.MenuBarMode == "" {
-		placement.MenuBarMode = "panel"
-	}
-	return placement
+	c := s.Config(sc)
+	return BarPlacement{Enabled: c.Enabled, MenuBar: c.MenuBar.Visible, MenuBarMode: c.MenuBar.Mode, Display: c.MenuBar.Display, LeftSidebar: c.Dock.hasSlot("left"), RightSidebar: c.Dock.hasSlot("right"), BottomBar: c.Dock.hasSlot("bottom"), Shortcut: c.Dock.Shortcut, ShortcutKey: c.Dock.ShortcutKey}
 }
-
 func (placement BarPlacement) ClickMode(menu *engine.MenuBar) string {
 	switch placement.MenuBarMode {
 	case "menu", "panel", "open":
@@ -34,62 +28,40 @@ func (placement BarPlacement) ClickMode(menu *engine.MenuBar) string {
 	}
 	return "menu"
 }
-
-func (settings *Settings) SetPlacement(id string, isBar bool, placement BarPlacement) {
-	if !isBar {
-		pinned := slices.Contains(settings.MenuBar, id)
-		if placement.MenuBar && !pinned {
-			settings.MenuBar = append(slices.Clone(settings.MenuBar), id)
-		} else if !placement.MenuBar && pinned {
-			settings.MenuBar = slices.DeleteFunc(slices.Clone(settings.MenuBar), func(entry string) bool { return entry == id })
+func (s *Settings) SetPlacement(id string, isBar bool, p BarPlacement) {
+	sc := Script{ID: id}
+	if isBar {
+		sc.Kind = KindBar
+	}
+	rank := 0
+	for _, x := range s.Components {
+		rank = max(rank, x.MenuBar.Order)
+	}
+	s.UpdateComponent(sc, func(c *ComponentConfig) {
+		c.Enabled = p.Enabled
+		c.MenuBar.Visible, c.MenuBar.Mode, c.MenuBar.Display = p.MenuBar, p.MenuBarMode, p.Display
+		if p.MenuBar && c.MenuBar.Order == 0 {
+			c.MenuBar.Order = rank + 1
 		}
-		placement.Enabled = true
-		placement.MenuBar = false
-	}
-	settings.BarPlacements = maps.Clone(settings.BarPlacements)
-	if settings.BarPlacements == nil {
-		settings.BarPlacements = make(map[string]BarPlacement)
-	}
-	if !isBar && !placement.LeftSidebar && !placement.RightSidebar && !placement.BottomBar &&
-		!placement.Shortcut && placement.Display == "" && placement.MenuBarMode == "" &&
-		(placement.ShortcutKey == "" || placement.ShortcutKey == "Alt+W") {
-		delete(settings.BarPlacements, id)
-	} else {
-		settings.BarPlacements[id] = placement
-	}
+		c.Dock.setSlots(p)
+		c.Dock.Shortcut, c.Dock.ShortcutKey = p.Shortcut, p.ShortcutKey
+	})
 }
-
-func (settings *Settings) RemoveComponent(id string) {
-	remove := func(ids []string) []string {
-		return slices.DeleteFunc(slices.Clone(ids), func(entry string) bool { return entry == id })
+func (s *Settings) RemoveComponent(id string) {
+	s.Components = maps.Clone(s.Components)
+	delete(s.Components, id)
+	s.componentChanges = maps.Clone(s.componentChanges)
+	if s.componentChanges == nil {
+		s.componentChanges = map[string]bool{}
 	}
-	settings.HomeViews = slices.Clone(settings.HomeViews)
-	for index := range settings.HomeViews {
-		view := &settings.HomeViews[index]
-		view.Scripts = remove(view.Scripts)
-		view.Order = remove(view.Order)
-		view.SizeBoxes = maps.Clone(view.SizeBoxes)
-		for preset, boxes := range view.SizeBoxes {
-			view.SizeBoxes[preset] = withoutComponent(boxes, id)
-		}
-	}
-	settings.MenuBar = remove(settings.MenuBar)
-	settings.CardOrder = remove(settings.CardOrder)
-	settings.CardBoxes = withoutComponent(settings.CardBoxes, id)
-	settings.CardSizes = withoutComponent(settings.CardSizes, id)
-	settings.CardStyles = withoutComponent(settings.CardStyles, id)
-	settings.LegendHidden = withoutComponent(settings.LegendHidden, id)
-	settings.DesktopWidgets = withoutComponent(settings.DesktopWidgets, id)
-	settings.BarPlacements = withoutComponent(settings.BarPlacements, id)
-	settings.ScriptVars = withoutComponent(settings.ScriptVars, id)
-	settings.Grants = withoutComponent(settings.Grants, id)
+	s.componentChanges[id] = true
+	s.Grants = withoutComponent(s.Grants, id)
 }
-
 func withoutComponent[Value any](entries map[string]Value, id string) map[string]Value {
-	if _, exists := entries[id]; !exists {
+	if _, ok := entries[id]; !ok {
 		return entries
 	}
-	result := maps.Clone(entries)
-	delete(result, id)
-	return result
+	out := maps.Clone(entries)
+	delete(out, id)
+	return out
 }

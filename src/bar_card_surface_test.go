@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -28,9 +27,9 @@ export default {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc.Home = true
-	if err := a.store.SaveScript(sc); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(sc, true)
+	if got := a.componentConfig(sc).Home.Visible; !got {
+		t.Fatalf("overview visibility for %s = %v", sc.ID, got)
 	}
 
 	tt := ui.NewTester(a.view, 1200, 820)
@@ -53,9 +52,13 @@ export default {
 	settle(tt)
 	requireText(t, tt, "Surface Card Output")
 	absent(t, tt, "Surface Panel Output", "Surface Detail Output", "更多位置")
-	if strings.Count(strings.Join(tt.Texts(), "\n"), tr("在菜单管理中配置")) != 1 {
-		t.Fatalf("expected one placement link, got %v", tt.Texts())
-	}
-	click(t, tt, tr("在菜单管理中配置"))
+	stageClick(t, tt, "panel")
 	requireText(t, tt, "Surface Panel Output")
+	absent(t, tt, "Surface Card Output", "Surface Detail Output")
+	stageClick(t, tt, "detail")
+	requireText(t, tt, "Surface Detail Output")
+	absent(t, tt, "Surface Card Output", "Surface Panel Output")
+	if a.router.Path() != "/edit/"+sc.ID {
+		t.Fatalf("stage selection left the component's editor: %s", a.router.Location())
+	}
 }

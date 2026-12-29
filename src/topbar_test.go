@@ -78,13 +78,13 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	setThemeMode(themeLight)
 	a.router.Push("/edit")
 	settle(tt)
-	requireTexts("组件管理", "+ 脚本", "+ 数据表", "+ .bar")
+	requireTexts("组件", "+ 脚本", "+ 数据表", "+ .bar")
 	savePNG(t, tt, "39-topbar-edit-list")
 
-	// 3. Menu Bar Manager (/bar): top bar hosts theme switcher, refresh, home pin, edit, import.
+	// 3. A previous menu manager bookmark lands in the shared directory.
 	a.router.Push("/bar")
 	settle(tt)
-	requireTexts("菜单管理")
+	requireTexts("投放矩阵", "总开关", "桌面", "停靠区")
 	savePNG(t, tt, "39-topbar-bar")
 
 	// 4. Data Sources (/feeds): top bar opens Add Data Source form.
@@ -171,15 +171,13 @@ func TestTopBarNoDuplicateElements(t *testing.T) {
 		}
 	}
 
-	// 2. /bar: component name appears in rail + top bar only (no duplicate workspace header),
-	// and toggling 已启用 directly in the top bar works cleanly.
+	// 2. /bar aliases the matrix; creation actions are not duplicated in the body.
 	a.router.Push("/bar")
 	settle(tt)
-	requireText(t, tt, "已启用")
-	click(t, tt, "已启用")
-	settle(tt)
-	requireText(t, tt, "已停用")
-	savePNG(t, tt, "39-topbar-bar-clean")
+	assertOnlyInTopBar("+ 脚本")
+	requireText(t, tt, "投放矩阵")
+	absent(t, tt, "菜单管理")
+	savePNG(t, tt, "39-topbar-matrix-clean")
 
 	// 3. /commands: no duplicate AllowExec card or duplicate bottom + 新建命令 button on desktop.
 	a.router.Push("/commands")

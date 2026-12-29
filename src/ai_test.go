@@ -45,7 +45,7 @@ func TestCardSizeButton(t *testing.T) {
 	if got := a.boxOf("weight").Span; got != gridSpans[2] {
 		t.Errorf("span %d after setSize(2)", got)
 	}
-	if got := a.store.Settings().CardBoxes["weight"].Span; got != gridSpans[2] {
+	if got := a.store.Settings().Components["weight"].Home.Box.Span; got != gridSpans[2] {
 		t.Errorf("the size was not saved: span %d", got)
 	}
 	a.setAllSizes(0)

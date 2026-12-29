@@ -234,10 +234,7 @@ func (s *Service) isOffline() bool {
 
 func (s *Service) scriptVars(id string) map[string]string {
 	st := s.storeSettings()
-	if st.ScriptVars == nil {
-		return nil
-	}
-	return st.ScriptVars[id]
+	return st.ParamsFor(id)
 }
 
 func (s *Service) httpClient(timeout time.Duration) *http.Client {

@@ -24,7 +24,7 @@ export function render() { return { title: "Del Target", big: "1", sub: "", line
 	sc, _ := a.store.Script("del-target")
 	a.setComponentInMenuBar(sc, true)
 	// A custom view that lists it, so the cleanup has something to clean.
-	a.set.HomeViews = append(a.set.HomeViews, store.HomeView{ID: "v-del-test", Name: "Del test", Scripts: []string{"del-target"}})
+	a.set.SetViewLayout(store.HomeView{ID: "v-del-test", Name: "Del test", Scripts: []string{"del-target"}})
 	a.persistSettings()
 	if !a.componentInMenuBar(sc) {
 		t.Fatalf("componentInMenuBar = false after switching it on")
@@ -40,16 +40,16 @@ export function render() { return { title: "Del Target", big: "1", sub: "", line
 	if _, ok := a.store.Script("del-target"); ok {
 		t.Fatalf("script still in the store after the confirmation")
 	}
-	for _, id := range a.set.MenuBar {
+	for _, id := range a.set.MenuIDs() {
 		if id == "del-target" {
 			t.Fatalf("script left in the menu bar list")
 		}
 	}
-	if _, ok := a.set.BarPlacements["del-target"]; ok {
+	if _, ok := a.set.Components["del-target"]; ok {
 		t.Fatalf("script left in the placements")
 	}
 	for _, v := range a.set.HomeViews {
-		for _, id := range v.Scripts {
+		for _, id := range a.set.ViewLayout(v).Scripts {
 			if id == "del-target" {
 				t.Fatalf("script left in home view %q", v.ID)
 			}
@@ -88,7 +88,7 @@ func TestDeleteBarComponentTakesItsDataAndPlacement(t *testing.T) {
 	if _, ok := a.store.Script(sc.ID); ok {
 		t.Fatalf("component still in the store")
 	}
-	if _, ok := a.set.BarPlacements[sc.ID]; ok {
+	if _, ok := a.set.Components[sc.ID]; ok {
 		t.Fatalf("component left in the placements")
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

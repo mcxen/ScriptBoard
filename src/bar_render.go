@@ -150,12 +150,20 @@ func applyBarSpecBackdrop(opts *barui.RenderOptions, inst *bar.Instance) {
 }
 
 func (a *app) barRenderPanel(snap bar.Snapshot, th barui.Theme, width float32, material, prefix string, inst *bar.Instance) ui.Element {
-	opts := a.barRenderOptions(prefix, snap.Panel, inst.ActionsFor(snap))
+	return a.barRenderWindowPanel(snap, th, width, material, prefix, inst, "panel")
+}
+
+func (a *app) barRenderWindowPanel(snap bar.Snapshot, th barui.Theme, width float32, material, prefix string, inst *bar.Instance, surface string) ui.Element {
+	node := snap.WindowNode(surface)
+	// Bind actions to the original shared snapshot. Only alias the projected
+	// node into Panel after the callback captures its actual window scope.
+	opts := a.barRenderOptions(prefix, node, inst.ActionsFor(snap))
 	if width > 0 && width != 300 {
 		opts.Width = width
 	}
 	opts.Material = material
 	applyBarSpecBackdrop(&opts, inst)
+	snap.Panel = node
 	return barui.RenderPanel(snap, th, opts)
 }
 
@@ -376,10 +384,7 @@ func (a *app) barActionHandler(id string, snap bar.Snapshot) func(string, any) {
 
 func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
 	key := surface + ":bar:" + id
-	node := snap.Panel
-	if surface == "home" || surface == "desktop" && node == nil {
-		node = snap.CardNode()
-	}
+	node := snap.WindowNode(surface)
 	node = barui.NodeSizing(node).Content(node)
 	if page := barui.NodePageKey(node); page != "" {
 		key += ":" + page

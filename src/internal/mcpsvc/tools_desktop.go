@@ -223,7 +223,7 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 		items := make([]map[string]any, 0, len(all))
 		pinnedCount := 0
 		for _, e := range all {
-			raw, exists := set.DesktopWidgets[e.id]
+			raw, exists := set.DesktopFor(e.id)
 			cfg := store.NormalizeDesktopWidget(raw)
 			if !exists {
 				cfg = store.NormalizeDesktopWidget(store.DesktopWidget{AlwaysOnTop: true, AllWorkspaces: true})
@@ -309,10 +309,7 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 		}
 
 		set := st.Settings()
-		if set.DesktopWidgets == nil {
-			set.DesktopWidgets = map[string]store.DesktopWidget{}
-		}
-		cfg, exists := set.DesktopWidgets[id]
+		cfg, exists := set.DesktopFor(id)
 		if !exists {
 			cfg = defaultDesktopWidgetConfig(targetScript, targetSpec)
 			if _, hasEnabled := a["enabled"]; !hasEnabled {
@@ -327,7 +324,7 @@ func (s Server) callDesktop(name string, a map[string]any) (string, bool, error)
 		if cfg.Enabled && !canPinDesktop(*targetScript) {
 			return "", true, fmt.Errorf("组件 %q 不支持在此设备上固定到桌面", id)
 		}
-		set.DesktopWidgets[id] = cfg
+		set.SetDesktop(*targetScript, cfg)
 		if err := st.SetSettings(set); err != nil {
 			return "", true, err
 		}

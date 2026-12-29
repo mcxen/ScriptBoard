@@ -28,16 +28,16 @@ func TestMenuOnlySurfaces(t *testing.T) {
 	if script.Home || !host.componentInMenuBar(script) {
 		t.Fatal("menu-only import has incorrect defaults")
 	}
-	script.Home = true
-	if err := host.store.SaveScript(script); err != nil {
+	host.set.UpdateComponent(script, func(c *store.ComponentConfig) { c.Home.Visible = true })
+	if err := host.store.SetSettings(host.set); err != nil {
 		t.Fatal(err)
 	}
-	host.set.DesktopWidgets = map[string]store.DesktopWidget{script.ID: {Enabled: true, Width: 390}}
+	host.set.SetDesktop(script, store.DesktopWidget{Enabled: true, Width: 390})
 	host.set.SetPlacement(script.ID, true, store.BarPlacement{Enabled: true, MenuBar: true, LeftSidebar: true, Shortcut: true})
 	if onHome(host, script.ID) || host.isDesktopWidgetEnabled(script.ID) || host.placementFor(script).Shortcut || host.placementFor(script).LeftSidebar {
 		t.Fatal("an old placement bypassed menu-only restrictions")
 	}
-	if !host.set.DesktopWidgets[script.ID].Enabled || !host.barPlacement(script.ID).LeftSidebar {
+	if !host.set.Config(script).Desktop.Visible || !host.barPlacement(script.ID).LeftSidebar {
 		t.Fatal("stored placements should survive a change in compatibility")
 	}
 	tester := ui.NewTester(host.view, 1200, 850)
@@ -183,7 +183,7 @@ func TestMenubarImportAndDuplicateDoNotForceHomeOnDesktop(t *testing.T) {
 	host := newTestApp(t)
 	t.Cleanup(host.closeBarInstances)
 
-	host.set.HomeViews = append(host.set.HomeViews, store.HomeView{
+	host.set.SetViewLayout(store.HomeView{
 		ID:      "custom-focus",
 		Name:    "Focus",
 		Scripts: []string{"weather"},
@@ -202,8 +202,8 @@ func TestMenubarImportAndDuplicateDoNotForceHomeOnDesktop(t *testing.T) {
 	if sc.Home || onHome(host, sc.ID) || !host.componentInMenuBar(sc) {
 		t.Fatalf("desktop .bar import from Home: home=%v onHome=%v inMenuBar=%v", sc.Home, onHome(host, sc.ID), host.componentInMenuBar(sc))
 	}
-	if v := host.activeHomeView(); v != nil && slices.Contains(v.Scripts, sc.ID) {
-		t.Fatalf("desktop .bar import polluted active custom view: %v", v.Scripts)
+	if v := host.activeHomeView(); v != nil && slices.Contains(host.set.ViewLayout(*v).Scripts, sc.ID) {
+		t.Fatalf("desktop .bar import polluted active custom view: %v", host.set.ViewLayout(*v).Scripts)
 	}
 
 	// Re-importing an existing .bar preserves its Home=false choice even if home=true is passed.
@@ -232,8 +232,8 @@ func TestMenubarImportAndDuplicateDoNotForceHomeOnDesktop(t *testing.T) {
 	if jsSc.Home || onHome(host, jsSc.ID) || !host.componentInMenuBar(jsSc) {
 		t.Fatalf("menuOnly JS import: home=%v onHome=%v inMenuBar=%v", jsSc.Home, onHome(host, jsSc.ID), host.componentInMenuBar(jsSc))
 	}
-	if host.router.Path() != "/bar/"+jsSc.ID {
-		t.Fatalf("menuOnly JS route = %q, want /bar/%s", host.router.Path(), jsSc.ID)
+	if host.router.Location() != componentEditorURL(jsSc.ID, "panel") {
+		t.Fatalf("menuOnly JS did not open its panel in Components: %q", host.router.Location())
 	}
 
 	// On mobile (no system menu bar), importing a card-capable .bar still lands on Home.

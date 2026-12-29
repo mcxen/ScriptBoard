@@ -21,7 +21,7 @@ func TestPhoneLayout(t *testing.T) {
 	requireTextStart(t, tt, "USD /")
 	savePNG(t, tt, "4-phone-home")
 
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	requireText(t, tt, "脚本与数据表") // the list comes first
 	savePNG(t, tt, "4-phone-editor")
 	click(t, tt, "体重记录")
@@ -76,7 +76,7 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	a.now = func() time.Time { return time.Date(2026, 12, 6, 9, 30, 0, 0, time.Local) }
 	seedOptionalBuiltin(t, a, "year-countdown")
 	seedOptionalBuiltin(t, a, "world-clock")
-	a.set.CardOrder = []string{"weight", "cal", "world-clock", "year-countdown"}
+	a.set.SetHomeOrder([]string{"weight", "cal", "world-clock", "year-countdown"})
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	settle(tt)

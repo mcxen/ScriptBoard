@@ -170,9 +170,6 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 
 	if a.visual.cfg != nil && !ro {
 		a.visualComponentEditor(compact)
-		if draftMetaErr == nil && draftMeta.Menubar {
-			a.componentPlacementSummary(p, a.draft.ID)
-		}
 		return
 	}
 
@@ -193,12 +190,6 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 	}
 
 	a.visualBasicFields(ro)
-
-	if draftMetaErr == nil && draftMeta.Menubar {
-		a.componentPlacementSummary(p, a.draft.ID)
-	}
-	target, needed := scriptCookieTarget(draftMeta)
-	a.componentCookiesSection(p, a.draft.ID, target, needed)
 
 	if !ro {
 		a.visualLayoutControls()
@@ -372,9 +363,6 @@ func (a *app) visualBasicFields(ro bool) {
 		a.iconPickerPanel()
 	}
 
-	if a.supportsCard(a.draft) {
-		homeSwitch(&a.draft.Home, func() { a.bump() })
-	}
 }
 
 func (a *app) visualPlatformAndMenubar() {

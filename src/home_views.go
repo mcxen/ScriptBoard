@@ -74,17 +74,6 @@ func sizePresetLabel(mode int) string {
 	}
 }
 
-func cloneCardBoxes(src map[string]store.CardBox) map[string]store.CardBox {
-	if len(src) == 0 {
-		return nil
-	}
-	out := make(map[string]store.CardBox, len(src))
-	for k, v := range src {
-		out[k] = v
-	}
-	return out
-}
-
 func homeViewTitle(v store.HomeView) string {
 	switch v.ID {
 	case homeViewOverviewID:
@@ -147,14 +136,8 @@ func (a *app) ensureHomeViews() {
 			All:      true,
 			Builtin:  true,
 			SizeMode: 1,
-			Order:    append([]string(nil), a.set.CardOrder...),
 		}
-		if len(a.set.CardBoxes) > 0 {
-			ov.SizeBoxes = map[string]map[string]store.CardBox{
-				"medium": cloneCardBoxes(a.set.CardBoxes),
-			}
-		}
-		a.set.HomeViews = append(a.set.HomeViews, ov)
+		a.set.SetViewLayout(ov)
 		changed = true
 	}
 	if !a.set.NetworkViewSeeded {
@@ -166,7 +149,7 @@ func (a *app) ensureHomeViews() {
 			}
 		}
 		if !hasNet {
-			a.set.HomeViews = append(a.set.HomeViews, defaultNetworkView())
+			a.set.SetViewLayout(defaultNetworkView())
 		}
 		a.set.NetworkViewSeeded = true
 		changed = true
@@ -179,9 +162,7 @@ func (a *app) ensureHomeViews() {
 	}
 	a.cardSize = clampSizePreset(a.set.HomeViews[idx].SizeMode)
 	if changed && a.store != nil {
-		if err := a.store.SetSettings(a.set); err != nil {
-			a.set = a.store.Settings()
-		}
+		a.commitSurfaceSettings(a.set)
 	}
 }
 
@@ -237,6 +218,7 @@ func (a *app) switchSizePreset(mode int) {
 	mode = clampSizePreset(mode)
 	a.cardSize = mode
 	if idx := a.activeHomeViewIndex(); idx >= 0 {
+		a.set.HomeViews = slices.Clone(a.set.HomeViews)
 		a.set.HomeViews[idx].SizeMode = mode
 	}
 	a.rz = nil
@@ -255,14 +237,15 @@ func (a *app) activeHomeScripts() []store.Script {
 	if v == nil || v.All {
 		return a.orderedHome(a.homeScripts())
 	}
-	seen := make(map[string]bool, len(v.Scripts))
-	out := make([]store.Script, 0, len(v.Scripts))
-	for _, id := range v.Scripts {
+	layout := a.set.ViewLayout(*v)
+	seen := make(map[string]bool, len(layout.Scripts))
+	out := make([]store.Script, 0, len(layout.Scripts))
+	for _, id := range layout.Scripts {
 		if seen[id] {
 			continue
 		}
 		sc, ok := a.store.Script(id)
-		if !ok || !a.supportsCard(sc) {
+		if !ok || !a.componentConfig(sc).Enabled || !a.supportsCard(sc) {
 			continue
 		}
 		seen[id] = true
@@ -307,11 +290,11 @@ func (a *app) openEditHomeViewEditor(id string) {
 	if idx < 0 {
 		return
 	}
-	v := a.set.HomeViews[idx]
+	v := a.set.ViewLayout(a.set.HomeViews[idx])
 	sel := map[string]bool{}
 	if v.All {
 		for _, sc := range a.store.Scripts() {
-			if sc.Home && a.supportsCard(sc) {
+			if a.componentConfig(sc).Home.Visible && a.supportsCard(sc) {
 				sel[sc.ID] = true
 			}
 		}
@@ -371,6 +354,7 @@ func (a *app) saveHomeViewEditor() {
 		var picked []string
 		for _, sc := range all {
 			if a.supportsCard(sc) && e.selected[sc.ID] {
+				a.prepareHomeConfig(&a.set, sc)
 				picked = append(picked, sc.ID)
 			}
 		}
@@ -381,7 +365,7 @@ func (a *app) saveHomeViewEditor() {
 			Scripts:  picked,
 			SizeMode: 1,
 		}
-		a.set.HomeViews = append(a.set.HomeViews, v)
+		a.set.SetViewLayout(v)
 		a.set.ActiveHomeView = id
 		a.cardSize = 1
 		a.rz = nil
@@ -397,7 +381,7 @@ func (a *app) saveHomeViewEditor() {
 		a.bump()
 		return
 	}
-	v := &a.set.HomeViews[idx]
+	v := a.set.ViewLayout(a.set.HomeViews[idx])
 	v.Name = name
 	v.Icon = icName
 	if v.All {
@@ -406,11 +390,12 @@ func (a *app) saveHomeViewEditor() {
 				continue
 			}
 			want := e.selected[sc.ID]
-			if sc.Home != want {
-				sc.Home = want
-				_ = a.store.SaveScript(sc)
+			if a.componentConfig(sc).Home.Visible != want {
+				a.prepareHomeConfig(&a.set, sc)
+				a.set.UpdateComponent(sc, func(c *store.ComponentConfig) { c.Home.Visible = want })
 			}
 		}
+		a.set.SetViewLayout(v)
 		a.persistSettings()
 		e.open = false
 		a.bump()
@@ -428,11 +413,13 @@ func (a *app) saveHomeViewEditor() {
 	}
 	for _, sc := range all {
 		if a.supportsCard(sc) && e.selected[sc.ID] && !added[sc.ID] {
+			a.prepareHomeConfig(&a.set, sc)
 			added[sc.ID] = true
 			next = append(next, sc.ID)
 		}
 	}
 	v.Scripts = next
+	a.set.SetViewLayout(v)
 	a.persistSettings()
 	e.open = false
 	a.bump()
@@ -443,7 +430,8 @@ func (a *app) deleteHomeView(id string) {
 	if idx < 0 || a.set.HomeViews[idx].All {
 		return
 	}
-	a.set.HomeViews = append(a.set.HomeViews[:idx], a.set.HomeViews[idx+1:]...)
+	a.set.RemoveViewLayout(id)
+	a.set.HomeViews = slices.Delete(slices.Clone(a.set.HomeViews), idx, idx+1)
 	delete(a.viewTabMenus, id)
 	if a.set.ActiveHomeView == id {
 		if len(a.set.HomeViews) > 0 {
@@ -974,12 +962,54 @@ func (a *app) syncScriptToActiveCustomView(id string) {
 	if idx < 0 || a.set.HomeViews[idx].All {
 		return
 	}
-	v := &a.set.HomeViews[idx]
-	if slices.Contains(v.Scripts, id) {
+	a.setComponentHomeView(a.configScript(id), a.set.HomeViews[idx].ID, true)
+}
+
+// A component can be installed after the current layout was loaded. Preserve
+// its stored settings when first editing it instead of creating an unknown-ID
+// placeholder, which would lose source-specific choices such as a .bar tray.
+func (a *app) prepareHomeConfig(next *store.Settings, sc store.Script) {
+	if _, ok := next.Components[sc.ID]; !ok {
+		base := a.componentConfig(sc)
+		next.UpdateComponent(sc, func(c *store.ComponentConfig) { *c = base })
+	}
+}
+
+// setComponentHomeView changes one membership without overwriting other
+// views, saved preset sizes, or a disabled component's surface preferences.
+func (a *app) setComponentHomeView(sc store.Script, viewID string, on bool) {
+	idx := a.homeViewIndexByID(viewID)
+	if sc.ID == "" || idx < 0 || a.set.HomeViews[idx].All || (on && !a.supportsCard(sc)) {
 		return
 	}
-	v.Scripts = append(v.Scripts, id)
-	a.persistSettings()
+	current := a.componentConfig(sc)
+	if (current.Home.Views[viewID].Position > 0) == on {
+		return
+	}
+	position := 0
+	if on {
+		for _, c := range a.set.Components {
+			position = max(position, c.Home.Views[viewID].Position)
+		}
+		position++
+	}
+	next := a.set
+	a.prepareHomeConfig(&next, sc)
+	next.UpdateComponent(sc, func(c *store.ComponentConfig) {
+		if c.Home.Views == nil {
+			c.Home.Views = map[string]store.HomeViewPlacement{}
+		}
+		entry := c.Home.Views[viewID]
+		entry.Position = position
+		if entry.Position == 0 && entry.Order == 0 && len(entry.Boxes) == 0 {
+			delete(c.Home.Views, viewID)
+		} else {
+			c.Home.Views[viewID] = entry
+		}
+	})
+	if a.commitSurfaceSettings(next) {
+		a.bump()
+	}
 }
 
 func (a *app) toggleScriptHome(sc store.Script) {
@@ -988,15 +1018,15 @@ func (a *app) toggleScriptHome(sc store.Script) {
 	} else {
 		return
 	}
-	if !sc.Home && !a.supportsCard(sc) {
+	on := !a.componentConfig(sc).Home.Visible
+	if on && !a.supportsCard(sc) {
 		return
 	}
-	sc.Home = !sc.Home
-	if err := a.store.SaveScript(sc); err != nil {
-		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
+	a.setComponentHome(sc, on)
+	if a.componentConfig(sc).Home.Visible != on {
 		return
 	}
-	if sc.Home {
+	if on {
 		a.pushToast(tr("已添加到总览"), "", "success", "", nil)
 		return
 	}
@@ -1015,6 +1045,7 @@ func (a *app) cleanupDeletedScript(id string) {
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
 		a.floatingBarFlyout.Close()
 	}
+	a.cancelComponentParam(id)
 	delete(a.barInputDrafts, id)
 	delete(a.pausedBarTitles, id)
 	for key := range a.inputDrafts {

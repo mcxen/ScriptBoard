@@ -43,6 +43,7 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
+	stage   componentEditorStage
 	monitor monitorUI
 	rev     *ui.Signal[uint64] // reactive revision bumped on state changes
 	// barRev is the global revision of .bar surfaces (explicit refreshes,
@@ -278,7 +279,6 @@ type app struct {
 	barPreviewTheme       int
 	barSearch             string
 	barSelectedID         string
-	barRouteID            string
 	barCatOpen            map[string]*bool
 	barRailWidth          float32
 	barStagePercent       float32
@@ -294,6 +294,8 @@ type app struct {
 	deleteOpen            bool
 	barInputDrafts        map[string]map[string]string
 	inputDrafts           map[string]*inputDraft
+	pendingParams         sync.Map            // component ID -> transient provider update, never persisted
+	scheduleParamIdle     func(func()) func() // deterministic provider-coalescing clock in tests
 	barFieldFocus         map[string]*barui.FieldFocus
 	barChartStates        map[string]*barui.ChartState
 	barGalleryStates      map[string]*barui.GalleryState
@@ -314,26 +316,26 @@ type app struct {
 	desktopWinSig         map[string]string
 
 	// Mobile-specific UI & device state.
-	homeRefresh    *ui.Signal[bool]
-	fullRefresh    *ui.Signal[bool]
-	fullRefreshID  string
-	commRefresh    *ui.Signal[bool]
-	sheetOpen      bool
-	sheetScriptID  string
-	galleryZoom    *ui.Signal[mobile.Zoom]
-	galleryZoomKey string
-	lastBarStyle   mygo.BarStyle
-	shareFn        func(mygo.ShareOptions) error
+	homeRefresh      *ui.Signal[bool]
+	fullRefresh      *ui.Signal[bool]
+	fullRefreshID    string
+	commRefresh      *ui.Signal[bool]
+	sheetOpen        bool
+	sheetScriptID    string
+	galleryZoom      *ui.Signal[mobile.Zoom]
+	galleryZoomKey   string
+	lastBarStyle     mygo.BarStyle
+	shareFn          func(mygo.ShareOptions) error
 	paused           atomic.Bool
 	sched            *componentScheduler
 	routeMountSeq    uint64
 	routeLatestMount map[string]uint64
 	hideTrimMu       sync.Mutex
-	hideTrimTimer  *time.Timer
-	headlessMu     sync.Mutex
-	headlessClosed bool
-	headlessPosts  []func()
-	revMounted     atomic.Bool
+	hideTrimTimer    *time.Timer
+	headlessMu       sync.Mutex
+	headlessClosed   bool
+	headlessPosts    []func()
+	revMounted       atomic.Bool
 }
 
 var onHeadlessMount func(*app)
@@ -453,8 +455,10 @@ func newApp(dir string, offline bool) (*app, error) {
 	a.syncPlugins()
 	a.syncDeclaredCredentials()
 	a.ensureHomeViews()
-	for id, style := range a.set.CardStyles {
-		a.styles[id] = style
+	for id, c := range a.set.Components {
+		if c.Home.Style != "" {
+			a.styles[id] = c.Home.Style
+		}
 	}
 	if offline {
 		a.set.Offline = true
@@ -943,6 +947,9 @@ func (a *app) startState(sc store.Script, key string, meta engine.Meta) *runStat
 // one when the run is done; if the run fails, the last result stays, marked as
 // old.
 func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runState {
+	if !a.componentConfig(sc).Enabled {
+		return &runState{err: fmt.Errorf("%s", tr("已停用"))}
+	}
 	if st, ok := a.runs[key]; ok {
 		return st
 	}
@@ -961,8 +968,11 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 	delete(a.forced, sc.ID)
 	saved := st.res
 	page := a.pageIndexOf(sc.ID)
+	// Read the inputs on the same UI turn as the run key; a background run
+	// must never store a newer edit's result under an earlier snapshot key.
+	params := a.varsOf(sc, meta)
 	run := func() {
-		res, err := a.executePage(sc, vals, force, page)
+		res, err := a.executePageWithParams(sc, vals, force, page, params)
 		if err == nil {
 			a.saveResult(sc, key, meta, res)
 		}
@@ -1036,13 +1046,16 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 // invalidate drops every run of key, and of the dimensions under it, so that
 // they start again on the next frame.
 func (a *app) invalidate(key string) {
+	a.dropComponentRuns(key)
+	a.bump()
+}
+func (a *app) dropComponentRuns(key string) {
 	for k, st := range a.runs {
 		if k == key || strings.HasPrefix(k, key+"|") {
 			a.keepShown(k, st)
 			delete(a.runs, k)
 		}
 	}
-	a.bump()
 }
 
 // keepShown remembers the result a run shows, before the run is dropped to run
@@ -1142,6 +1155,9 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 }
 
 func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, page int) (engine.Result, error) {
+	return a.executePageWithParams(sc, vals, force, page, nil)
+}
+func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, force bool, page int, vars map[string]string) (engine.Result, error) {
 	if sc.IsTable() {
 		return a.tableResult(sc), nil
 	}
@@ -1174,7 +1190,9 @@ func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, 
 	}
 	// The variables the user chose fill the sources: each combination is its
 	// own URL, so its own cache and history.
-	vars := a.varsOf(sc, s.Meta)
+	if vars == nil {
+		vars = a.varsOf(sc, s.Meta)
+	}
 	expandedHeaders := make(map[string]map[string]string, len(s.Meta.SourceHeaders))
 	for name, hdrs := range s.Meta.SourceHeaders {
 		m := make(map[string]string, len(hdrs))
@@ -1400,10 +1418,12 @@ func (a *app) flushSettings() {
 func (a *app) persistSettings() {
 	if a.win == nil {
 		if err := a.store.SetSettings(a.set); err != nil {
-			a.set = a.store.Settings()
+			a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
 		}
+		a.set = a.store.Settings()
 	} else {
 		a.store.SetSettingsMemory(a.set)
+		a.set = a.store.Settings()
 		a.settingsFlushMu.Lock()
 		a.settingsDirty = true
 		if a.settingsFlushTimer != nil {
@@ -1432,8 +1452,8 @@ func (a *app) saveSettings() {
 	}
 	a.settingsDirty = false
 	a.settingsFlushMu.Unlock()
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	if !a.commitSurfaceSettings(a.set) {
+		return
 	}
 	a.post(func() {})
 	if a.settingsWin != nil {
@@ -1464,7 +1484,7 @@ func (a *app) homeScripts() []store.Script {
 	var out []store.Script
 	for _, sc := range a.store.Scripts() {
 		// A script this device cannot run has no card on it.
-		if sc.Home && a.supportsCard(sc) {
+		if c := a.componentConfig(sc); c.Enabled && c.Home.Visible && a.supportsCard(sc) {
 			out = append(out, sc)
 		}
 	}

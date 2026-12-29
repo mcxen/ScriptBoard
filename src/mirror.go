@@ -34,7 +34,7 @@ func isBuiltinMirror(script store.Script) bool {
 
 func (a *app) mirrorViewport() barViewport {
 	width, height := 400, 320
-	switch a.set.ScriptVars["sb-mirror"]["mirrorSize"] {
+	switch a.set.ParamsFor("sb-mirror")["mirrorSize"] {
 	case "340x256":
 		width, height = 340, 256
 	case "480x384":

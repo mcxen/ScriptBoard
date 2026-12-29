@@ -65,6 +65,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 	a.client = testWeatherClient()
 	a.set.Offline = false
+	a.persistSettings() // only the synthetic HTTP transport above is used
 	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
 		t.Fatalf("import weather bar: %v", err)
 	}
@@ -73,8 +74,9 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
 
-	// Navigate to Menu Bar Management (/bar)
-	click(t, tt, "菜单管理")
+	// Open the saved component directly in the unified panel preview.
+	a.router.Push(componentEditorURL("sb-weather", "panel"))
+	settle(tt)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if inst, ok := a.barInsts["sb-weather"]; ok && inst.Snapshot().Tray != nil && inst.Snapshot().Tray.Title == "11°" {
@@ -85,12 +87,12 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	settle(tt)
 
 	requireText(t, tt, "Weather")
-	requireText(t, tt, "预览")
+	requireText(t, tt, "实时预览：应用内面板")
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "输入参数")
-	requireText(t, tt, "来源")
+	requireText(t, tt, "数据源与权限")
 	requireText(t, tt, "菜单栏")
-	requireText(t, tt, "浮动面板")
+	requireText(t, tt, "组件参数")
 	requireText(t, tt, "11°")
 	requireText(t, tt, "多云")
 	savePNG(t, tt, "32-bar-studio-light")
@@ -106,7 +108,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "Partly cloudy")
 	requireText(t, tt, "Display locations")
-	requireText(t, tt, "Inputs")
+	requireText(t, tt, "Component parameters")
 	onlyEnglish(t, tt, "bar:studio")
 }
 
@@ -115,6 +117,7 @@ func TestBarDockPlacementsAndShortcutOverlay(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 	a.client = testWeatherClient()
 	a.set.Offline = false
+	a.persistSettings() // only the synthetic HTTP transport above is used
 	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
 		t.Fatalf("import weather bar: %v", err)
 	}
@@ -177,13 +180,13 @@ func TestBarImportAndInputsAndHomeCard(t *testing.T) {
 	a.setBarInput("custom-ping", "host", "127.0.0.1")
 
 	// Enable on Home to verify home card rendering
-	sc.Home = true
-	if err := a.store.SaveScript(sc); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(sc, true)
+	if got := a.componentConfig(sc).Home.Visible; !got {
+		t.Fatalf("overview visibility for %s = %v", sc.ID, got)
 	}
 
 	tt := ui.NewTester(a.view, 1200, 800)
-	a.router.Push("/bar/custom-ping")
+	a.router.Push(componentEditorURL("custom-ping", "panel"))
 	settle(tt)
 	requireText(t, tt, "Custom Ping")
 	requireText(t, tt, "Host: 127.0.0.1")
@@ -197,68 +200,59 @@ func TestMenuAndComponentManagementSplitAuthoringFromRuntime(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
 	src := `<bar id="split-manage" title="Split Manage" version="1.0.0">
-  <permissions>
-    <network origin="https://api.example.com" />
-    <cookies />
-  </permissions>
-  <inputs>
-    <input name="host" type="string" label="Host" default="localhost" />
-  </inputs>
+  <inputs><input name="host" type="string" label="Host" default="localhost" /></inputs>
   <script><![CDATA[
-    export default {
-      render(env) {
-        return {
-          tray: { title: env.inputs.host },
-          panel: { type: "Text", children: ["Runtime output"] }
-        };
-      }
-    };
+    export default { render(env) { return {
+      tray: { title: env.inputs.host },
+      panel: { type: "Text", children: ["Runtime output"] }
+    }; } };
   ]]></script>
 </bar>`
 	sc, err := a.importBarSource(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	tt := ui.NewTester(a.view, 1280, 1000)
-	a.router.Push("/bar/" + sc.ID)
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
 	settle(tt)
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "输入参数")
-	requireText(t, tt, "来源")
-	absent(t, tt, "Cookie 会话", "联网权限", "在组件管理中编辑")
-	a.barSourceOpen = true
-	a.bump()
+	requireText(t, tt, "组件参数")
+	requireText(t, tt, "数据源与权限")
+	requireText(t, tt, "Runtime output")
+	absent(t, tt, "组件源码")
+	click(t, tt, "源码")
 	settle(tt)
-	requireText(t, tt, "在组件管理中编辑")
-	absent(t, tt, "Cookie 会话", "联网权限")
-
-	a.router.Push("/edit/" + sc.ID)
-	settle(tt)
-	requireText(t, tt, "显示位置")
-	requireText(t, tt, "输入参数")
-	requireText(t, tt, "来源")
-	requireText(t, tt, "Cookie 会话")
-	requireText(t, tt, "联网权限")
+	if a.router.Query("surface") != "source" {
+		t.Fatal("source tab did not open")
+	}
+	if a.draft.ID != sc.ID || a.draft.Source != src {
+		t.Fatal("authoring is not bound to the current component")
+	}
+	absent(t, tt, "显示位置", "Runtime output")
+	click(t, tt, "配置")
+	requireText(t, tt, "Runtime output")
+	requireText(t, tt, "实时预览：应用内面板")
 }
 
 func TestMenuManageRegularScripts(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
-
 	tt := ui.NewTester(a.view, 1280, 820)
-	a.router.Push("/bar/fx")
+	a.router.Push(componentEditorURL("fx", "menubar"))
 	settle(tt)
 	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "来源")
-	absent(t, tt, "在组件管理中编辑")
-	a.barSourceOpen = true
-	a.bump()
-	settle(tt)
-	requireText(t, tt, "在组件管理中编辑")
-
+	requireText(t, tt, "实时预览：菜单栏")
+	requireText(t, tt, "数据源与权限")
+	click(t, tt, "源码")
+	if a.router.Query("surface") != "source" {
+		t.Fatal("source tab did not open")
+	}
+	click(t, tt, "配置")
+	if a.router.Query("surface") != "menubar" {
+		t.Fatal("configuration forgot menu preview")
+	}
 	setLang(langEN)
 	a.invalidateAll()
 	settle(tt)
@@ -271,7 +265,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1300, 860)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	requireText(t, tt, "全部")
 	requireText(t, tt, "+ .bar")
 
@@ -290,7 +284,7 @@ func TestComponentManagerCategoriesAndCollapse(t *testing.T) {
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1360, 860)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	for _, cat := range []string{"金融行情", "生活与天气", "网络与监控", "数据表"} {
 		requireText(t, tt, cat)
 	}
@@ -449,7 +443,7 @@ export function render() {
 	// Case A: Dark app window + Light menu card preview override.
 	setThemeMode(themeDark)
 	a.barPreviewTheme = barThemeLight
-	a.router.Push("/bar/test-fx-table")
+	a.router.Push(componentEditorURL("test-fx-table", "panel"))
 	settle(tt)
 	settle(tt)
 	savePNG(t, tt, "34-script-menu-card-light-in-dark")
@@ -484,8 +478,8 @@ export function render() {
 		}
 		return band
 	}
-	// Search inside preview stage area (between component rail and right inspector).
-	stageArea := image.Rect(b.Min.X+b.Dx()/3, b.Min.Y, b.Min.X+b.Dx()*3/4, b.Max.Y)
+	// Search inside the central preview stage.
+	stageArea := image.Rect(b.Min.X+b.Dx()/5, b.Min.Y+b.Dy()/7, b.Min.X+b.Dx()*3/4, b.Min.Y+b.Dy()*3/4)
 	cardBox, ok := boundingBoxOfRGB(imgLight, stageArea, lightCard)
 	if !ok {
 		t.Fatalf("could not locate white preview card (%v) in dark window", lightCard)
@@ -517,110 +511,45 @@ export function render() {
 	}
 }
 
-func TestBarCookiesUIImportClearAndBadgeProgressEnglish(t *testing.T) {
+func TestBarBadgeProgressPresentationEnglish(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
-	src := `<bar id="cookie-ui-bar" title="Cookie UI" version="1.0.0" category="developer" icon="key" refresh="10m">
-  <permissions>
-    <network origin="https://api.example.com" />
-  </permissions>
-  <inputs>
-    <input name="tok" type="password" label="API Token" default="secret-default-token" />
-  </inputs>
+	src := `<bar id="badge-progress" title="Status preview" version="1.0.0">
+  <inputs><input name="status" type="string" label="Status" default="Ready" /></inputs>
   <script><![CDATA[
-    const h = (type, props, ...children) => ({
-      type, props: props || {}, children: children.flat().filter(c => c !== null && c !== undefined && c !== false)
-    });
-    export default {
-      render(env) {
-        const cnt = Object.keys($metrix.cookies.get("https://api.example.com")).length;
-        return {
-          tray: { title: "CK:" + cnt },
-          panel: h("Column", { preferredWidth: 290, padding: 12, gap: 8 },
-            h("Row", { alignItems: "center", gap: 6 },
-              h("Text", { fontSize: 13, fontWeight: 600 }, "Session Panel"),
-              h("Spacer"),
-              h("Badge", { background: cnt > 0 ? "accent" : "warning" }, cnt > 0 ? "Live" : "Empty")
-            ),
-            h("Progress", { value: 60, max: 100, height: 8 })
-          )
-        };
-      }
-    };
+    const h = (type, props, ...children) => ({ type, props, children });
+    export default { render(env) {
+      return {
+        tray: { title: env.inputs.status },
+        panel: h("Column", { preferredWidth: 290, padding: 12, gap: 8 },
+          h("Text", {}, "Status Panel"),
+          h("Badge", { background: "accent" }, env.inputs.status),
+          h("Progress", { value: 60, max: 100, height: 8 }))
+      };
+    } };
   ]]></script>
 </bar>`
 	sc, err := a.importBarSource(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	tt := ui.NewTester(a.view, 1280, 1400)
-	a.router.Push("/edit/" + sc.ID)
+	tt := ui.NewTester(a.view, 1280, 1000)
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
 	settle(tt)
-	requireText(t, tt, "Session Panel")
-	requireText(t, tt, "Empty")
-	requireText(t, tt, "Cookie 会话")
-
-	// Open cookie session manager, import cookies, and verify count updates.
-	click(t, tt, "管理 Cookie")
-	requireText(t, tt, "收起")
-	a.barCookieURL = "https://api.example.com"
-	a.barCookieInput = "sid=demo123; csrf=456"
-	click(t, tt, "导入并刷新")
-	if got := a.barCookieCount(sc.ID); got != 2 {
-		t.Fatalf("barCookieCount after UI import = %d, want 2", got)
-	}
+	requireText(t, tt, "Status Panel")
+	requireText(t, tt, "Ready")
+	requireText(t, tt, "组件参数")
+	a.setBarInput(sc.ID, "status", "Working")
 	if inst, ok := a.barInsts[sc.ID]; ok {
-		inst.WaitIdle(0)
+		inst.WaitIdle(time.Second)
 	}
 	settle(tt)
-	requireText(t, tt, "已保存 2 条 Cookie")
-	requireText(t, tt, "Live")
-
-	// Clear cookies via UI button.
-	click(t, tt, "清空 Cookie")
-	if got := a.barCookieCount(sc.ID); got != 0 {
-		t.Fatalf("barCookieCount after clear = %d, want 0", got)
-	}
-	if inst, ok := a.barInsts[sc.ID]; ok {
-		inst.WaitIdle(0)
-	}
+	requireText(t, tt, "Working")
+	setLang(langEN)
 	settle(tt)
-	requireText(t, tt, "未保存 Cookie")
-
-	// Switch to English UI and test importing & clearing in English.
-	setLang("en")
-	defer setLang("zh")
-	tt = ui.NewTester(a.view, 1280, 960)
-	settle(tt)
-	requireText(t, tt, "Cookie session")
-	requireText(t, tt, "No cookies saved")
-	requireText(t, tt, "Cookies cleared")
-	requireText(t, tt, "Import & refresh")
-	onlyEnglish(t, tt, "bar cookies empty")
-
-	a.barCookieURL = "https://api.example.com"
-	a.barCookieInput = "sid=en123"
-	click(t, tt, "Import & refresh")
-	if got := a.barCookieCount(sc.ID); got != 1 {
-		t.Fatalf("barCookieCount after English import = %d, want 1", got)
-	}
-	if inst, ok := a.barInsts[sc.ID]; ok {
-		inst.WaitIdle(0)
-	}
-	settle(tt)
-	requireText(t, tt, "1 cookies saved")
-	requireText(t, tt, "Clear cookies")
-	requireText(t, tt, "Live")
-	onlyEnglish(t, tt, "bar cookies loaded")
-
-	click(t, tt, "Clear cookies")
-	if inst, ok := a.barInsts[sc.ID]; ok {
-		inst.WaitIdle(0)
-	}
-	settle(tt)
-	requireText(t, tt, "No cookies saved")
-	requireText(t, tt, "Empty")
-	onlyEnglish(t, tt, "bar cookies cleared")
+	requireText(t, tt, "Component parameters")
+	requireText(t, tt, "Working")
+	onlyEnglish(t, tt, "bar-status-presentation")
 }
 
 func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
@@ -630,9 +559,9 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	}
 	a.selectBarComponent("sb-weather")
 	tt := ui.NewTester(a.view, 1280, 1400)
-	a.router.Push("/bar")
-	a.barImportOpen = true
-	a.bump()
+	a.router.Push("/edit")
+	settle(tt)
+	click(t, tt, "+ .bar")
 	settle(tt)
 
 	requireText(t, tt, "参考样式模板")
@@ -667,7 +596,7 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("import bento-glass: %v", err)
 	}
-	a.router.Push("/bar/" + sc.ID)
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
 	settle(tt)
 	if inst, ok := a.barInsts["bento-glass"]; ok {
 		inst.WaitIdle(0)
@@ -685,41 +614,34 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	requireText(t, tt, "31")
 }
 
-func TestBarRailSwitchWithoutRouterPush(t *testing.T) {
+func TestComponentDirectoryNavigationAndStableStageTabs(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
-	a.client = testWeatherClient()
-
 	tt := ui.NewTester(a.view, 1280, 820)
-	settle(tt)
-
-	click(t, tt, "菜单管理")
-	settle(tt)
-	if a.router.Path() != "/bar" {
-		t.Fatalf("path = %q, want /bar", a.router.Path())
-	}
-
-	// Clicking another component in the left rail must update selection without
-	// pushing a new route (which would animate/jitter the whole page).
-	click(t, tt, "实时汇率")
-	settle(tt)
-	if a.router.Path() != "/bar" {
-		t.Fatalf("path after clicking rail item = %q, want /bar", a.router.Path())
-	}
-	if a.barSelectedID != "fx" {
-		t.Fatalf("barSelectedID = %q, want fx", a.barSelectedID)
-	}
-
-	// Deep-linking via /bar/{id} selects that component, and subsequent rail
-	// clicks must not be overwritten by the route param on the next frame.
-	a.router.Push("/bar/sb-ping")
-	settle(tt)
-	if a.barSelectedID != "sb-ping" {
-		t.Fatalf("barSelectedID after Push = %q, want sb-ping", a.barSelectedID)
+	click(t, tt, "组件")
+	if a.router.Path() != "/edit" {
+		t.Fatalf("path = %q, want /edit", a.router.Path())
 	}
 	click(t, tt, "实时汇率")
+	if a.router.Path() != "/edit/fx" || a.draft.ID != "fx" {
+		t.Fatalf("component selection = %q, %q", a.router.Path(), a.draft.ID)
+	}
+	click(t, tt, "预览：菜单栏")
+	if a.router.Path() != "/edit/fx" || a.router.Query("surface") != "menubar" {
+		t.Fatal("surface switch changed component identity")
+	}
+	a.router.Back()
 	settle(tt)
-	if a.barSelectedID != "fx" {
-		t.Fatalf("barSelectedID after rail click on /bar/{id} = %q, want fx", a.barSelectedID)
+	if a.router.Path() != "/edit" {
+		t.Fatalf("surface tabs added history: %q", a.router.Path())
+	}
+	click(t, tt, trMeta("Ping Monitor"))
+	if a.router.Path() != "/edit/sb-ping" || a.draft.ID != "sb-ping" {
+		t.Fatalf("component selection = %q, %q", a.router.Path(), a.draft.ID)
+	}
+	a.router.Push("/bar/fx")
+	settle(tt)
+	if a.router.Path() != "/edit/fx" || a.draft.ID != "fx" {
+		t.Fatalf("legacy link = %q, %q", a.router.Path(), a.draft.ID)
 	}
 }

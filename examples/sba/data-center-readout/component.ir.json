@@ -1,0 +1,37 @@
+{
+  "irVersion": 1,
+  "provider": {
+    "adapter": "model-js",
+    "entry": "model.js"
+  },
+  "windows": {
+    "home": {
+      "view": "large"
+    },
+    "menuBar": {
+      "view": "small"
+    }
+  },
+  "views": {
+    "large": {
+      "type": "metric",
+      "title": "Readout",
+      "fields": [
+        {
+          "key": "amount"
+        }
+      ]
+    },
+    "small": {
+      "type": "text",
+      "fields": [
+        {
+          "key": "amount"
+        }
+      ]
+    }
+  },
+  "requires": [
+    "windows.v1"
+  ]
+}

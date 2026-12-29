@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
+
 	"math"
 	"slices"
 	"strconv"
@@ -154,19 +154,12 @@ func (s Server) setBarInputs(args map[string]any) (string, bool, error) {
 		return "", true, err
 	}
 	s.notifyChange()
-	data, err := json.Marshal(bar.MaskInputs(sp, bar.MergeInputs(sp, set.ScriptVars[id])))
+	data, err := json.Marshal(bar.MaskInputs(sp, bar.MergeInputs(sp, set.ParamsFor(id))))
 	return string(data), true, err
 }
 
 func applyBarInputs(set *store.Settings, id string, sp bar.Spec, fields map[string]any) error {
-	set.ScriptVars = maps.Clone(set.ScriptVars)
-	if set.ScriptVars == nil {
-		set.ScriptVars = make(map[string]map[string]string)
-	}
-	set.ScriptVars[id] = maps.Clone(set.ScriptVars[id])
-	if set.ScriptVars[id] == nil {
-		set.ScriptVars[id] = make(map[string]string)
-	}
+	cfgScript := store.Script{ID: id, Kind: store.KindBar}
 	for name, raw := range fields {
 		pos := slices.IndexFunc(sp.Inputs, func(input bar.InputSpec) bool { return input.Name == name })
 		if pos < 0 {
@@ -188,7 +181,7 @@ func applyBarInputs(set *store.Settings, id string, sp bar.Spec, fields map[stri
 		if !valid || (field.Required && strings.TrimSpace(value) == "") {
 			return fmt.Errorf("invalid %s input %q", field.Type, name)
 		}
-		set.ScriptVars[id][name] = value
+		set.SetParam(cfgScript, name, value)
 	}
 	return nil
 }

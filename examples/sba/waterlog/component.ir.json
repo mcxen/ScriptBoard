@@ -1,0 +1,124 @@
+{
+  "irVersion": 1,
+  "provider": {
+    "adapter": "model-js",
+    "entry": "model.js"
+  },
+  "params": [
+    {
+      "id": "cupMl",
+      "type": "number",
+      "label": "Cup size (mL)",
+      "default": "250"
+    }
+  ],
+  "windows": {
+    "home": {
+      "view": "dashboard"
+    },
+    "menuBar": {
+      "view": "compact"
+    },
+    "panel": {
+      "view": "summary"
+    },
+    "desktop": {
+      "view": "big"
+    },
+    "dock": {
+      "view": "glance"
+    },
+    "detail": {
+      "view": "breakdown"
+    }
+  },
+  "views": {
+    "dashboard": {
+      "type": "metric",
+      "title": "Waterlog · Home",
+      "fields": [
+        {
+          "key": "amount",
+          "suffix": " mL"
+        },
+        {
+          "key": "goal",
+          "label": "Goal",
+          "suffix": " mL"
+        }
+      ]
+    },
+    "compact": {
+      "type": "text",
+      "fields": [
+        {
+          "key": "amount",
+          "suffix": " mL"
+        }
+      ]
+    },
+    "summary": {
+      "type": "stack",
+      "title": "Panel",
+      "fields": [
+        {
+          "key": "amount",
+          "label": "Total",
+          "suffix": " mL"
+        },
+        {
+          "key": "cups",
+          "label": "Cups"
+        }
+      ]
+    },
+    "big": {
+      "type": "metric",
+      "title": "Desktop",
+      "fields": [
+        {
+          "key": "amount",
+          "suffix": " mL"
+        }
+      ]
+    },
+    "glance": {
+      "type": "text",
+      "fields": [
+        {
+          "key": "amount",
+          "label": "Dock",
+          "suffix": " mL"
+        }
+      ]
+    },
+    "breakdown": {
+      "type": "stack",
+      "title": "Detail",
+      "fields": [
+        {
+          "key": "cups",
+          "label": "Cups"
+        },
+        {
+          "key": "cupMl",
+          "label": "Per cup",
+          "suffix": " mL"
+        },
+        {
+          "key": "amount",
+          "label": "Total",
+          "suffix": " mL"
+        }
+      ]
+    }
+  },
+  "requires": [
+    "windows.v1"
+  ],
+  "extensions": {
+    "example.notes": {
+      "purpose": "offline"
+    }
+  }
+}

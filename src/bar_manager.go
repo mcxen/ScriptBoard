@@ -219,12 +219,16 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		pl.MenuBarMode = "panel"
 	}
 	next := a.set
+	// Seed from the installed config when this ID was imported after a.set was read;
+	// the compatibility placement DTO has no Home/Params/Desktop fields.
+	if _, ok := next.Components[id]; !ok {
+		base := a.componentConfig(sc)
+		next.UpdateComponent(sc, func(c *store.ComponentConfig) { *c = base })
+	}
 	next.SetPlacement(id, isBar, pl)
-	if err := a.store.SetSettings(next); err != nil {
-		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
+	if !a.commitSurfaceSettings(next) {
 		return
 	}
-	a.set = next
 	if (!pl.Enabled || !pl.Shortcut) && a.barOverlayID == id {
 		a.barOverlayID = ""
 	}
@@ -239,42 +243,22 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		a.syncDesktopWidgets()
 		a.bumpBarFor(id)
 	} else {
+		if !pl.Enabled {
+			a.invalidate(id)
+			a.closeDetailWindow(id)
+		}
 		a.syncMenuBar()
+		a.syncDesktopWidgets()
+		a.bump()
 	}
 }
 
 func (a *app) barInputs(id string, spec bar.Spec) map[string]string {
-	var saved map[string]string
-	if a.set.ScriptVars != nil {
-		saved = a.set.ScriptVars[id]
-	}
-	return bar.MergeInputs(spec, saved)
+	return bar.MergeInputs(spec, a.runtimeParams(id))
 }
 
 func (a *app) setBarInput(id, key, val string) {
-	if a.set.ScriptVars == nil {
-		a.set.ScriptVars = map[string]map[string]string{}
-	}
-	if a.set.ScriptVars[id] == nil {
-		a.set.ScriptVars[id] = map[string]string{}
-	}
-	a.set.ScriptVars[id][key] = val
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
-	if a.barInputDrafts != nil && a.barInputDrafts[id] != nil {
-		a.barInputDrafts[id][key] = val
-	}
-	a.syncInputDraft("bar:"+id+":"+key, val)
-	if sc, ok := a.store.Script(id); ok {
-		delete(a.barCachedSnaps, id)
-		if sp, err := a.barSpecOf(sc); err == nil {
-			if inst, ok := a.barInsts[id]; ok {
-				inst.UpdateInputs(a.barInputs(id, sp), curLang())
-			}
-		}
-	}
-	a.bumpBarFor(id)
+	a.writeComponentParam(a.configScript(id), key, val, false)
 }
 
 func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error) {
@@ -305,6 +289,10 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	id := sc.ID
 	themeName := a.effectiveThemeName()
 	componentDir := bar.ComponentDataDir(a.dataDir, id)
+	sqliteStore, err := a.componentSBAStorage(sc, componentDir)
+	if err != nil {
+		return nil, sp, err
+	}
 	client := a.client
 	remote := monitor.Root(a.dataDir).WidgetClient(sc)
 	if remote != nil {
@@ -312,6 +300,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
+		Storage:     sqliteStore,
 		Client:      client,
 		Inputs:      a.barInputs(id, sp),
 		Lang:        curLang(),
@@ -528,6 +517,9 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 				sc.Name = sp.Title
 			}
 		} else {
+			if sc.SBAPackage != "" && existing.Origin == store.OriginBuiltin {
+				sc.Name = sp.Title + " (SBA)"
+			}
 			for suffix := a.now().UnixNano(); ; suffix++ {
 				sc.ID = fmt.Sprintf("%s-%d", sp.ID, suffix)
 				if _, taken := a.store.Script(sc.ID); !taken {
@@ -554,6 +546,7 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
+	a.set = a.store.Settings()
 	delete(a.barCachedSnaps, sc.ID)
 	if inst := a.barInsts[sc.ID]; inst != nil && !inst.Spec().MatchesSource(sc.Source) {
 		a.retireBar(sc.ID)
@@ -745,7 +738,7 @@ func (a *app) barPinnedInWarmPool(id string) bool {
 	}
 	if a.router != nil {
 		path := a.router.Path()
-		if path == "/full/"+id || path == "/bar/"+id || path == "/edit/"+id || (path == "/bar" && a.barSelectedID == id) {
+		if path == "/full/"+id || path == "/bar/"+id || path == "/edit/"+id {
 			return true
 		}
 	}
@@ -950,13 +943,7 @@ func (a *app) openBarFileDialog() {
 			a.barImportErr = ""
 			a.barImportOpen = false
 			a.barImportText = ""
-			if strings.HasPrefix(a.router.Path(), "/edit") || !a.supported(sc) {
-				a.openEditor(sc.ID)
-				a.editorRouteID = sc.ID
-				a.router.Push("/edit/" + sc.ID)
-			} else {
-				a.router.Push("/bar/" + sc.ID)
-			}
+			a.router.Push(componentEditorURL(sc.ID, ""))
 			a.syncBarMenuBar()
 		})
 	}()
@@ -1008,16 +995,16 @@ func (a *app) componentActive(sc store.Script) bool {
 	}
 	path := a.router.Path()
 	if path == "/full/"+sc.ID || path == "/bar/"+sc.ID || path == "/edit/"+sc.ID ||
-		path == "/bar" && a.barSelectedID == sc.ID || a.homePreviewID == sc.ID {
+		a.homePreviewID == sc.ID {
 		return true
 	}
 	if path != "/" || !a.supportsCard(sc) {
 		return false
 	}
 	if view := a.activeHomeView(); view != nil && !view.All {
-		return slices.Contains(view.Scripts, sc.ID)
+		return a.componentConfig(sc).Home.Views[view.ID].Position > 0
 	}
-	return sc.Home
+	return a.componentConfig(sc).Home.Visible
 }
 
 func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {

@@ -93,15 +93,15 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 				a.pausedBarView(sc)
 				return
 			}
-			inst, sp, err := a.ensureBarInstance(sc)
+			model := a.presentComponent(sc, componentWindowRequest{Surface: "detail", Theme: barThemeAuto, Interactive: true})
+			inst, sp, err := model.BarInstance, model.BarSpec, model.Err
 			if err != nil {
 				card().Children(func() {
 					empty("activity", tr("组件加载失败"), err.Error())
 				})
 				return
 			}
-			snap := inst.Snapshot()
-			th := barThemeFor(barThemeAuto)
+			snap, th := model.BarSnapshot, model.BarTheme
 			ds := barui.DetailSizing(snap, sp)
 			availW, availH := resolveHostDims(host.compact)
 			hasBottom := snap.DetailChrome.HasBottom()

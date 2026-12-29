@@ -301,6 +301,7 @@ func (a *app) saveTable() {
 		a.invalidate(a.draft.ID)
 		a.invalidate(draftKey)
 		a.status = tr("已保存")
+		a.markDraftSaved()
 		return
 	}
 	pts, skipped := a.pointsOf(t)
@@ -318,6 +319,7 @@ func (a *app) saveTable() {
 		a.syncScriptToActiveCustomView(a.draft.ID)
 	}
 	a.loadBound(&a.draft)
+	a.markDraftSaved()
 	a.invalidateMetric(t.Metric)
 	a.invalidate(a.draft.ID)
 	a.status = tr("已保存")
@@ -505,10 +507,8 @@ func (a *app) tableForm(compact bool, gridW float32) {
 	}
 	if !bound {
 		field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("数据表名称")) })
-		homeSwitch(&a.draft.Home, func() { a.bump() })
 	} else {
 		hint(fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
-		homeSwitch(&a.draft.Home, func() { a.bump() })
 	}
 	a.specInfo(a.draft)
 

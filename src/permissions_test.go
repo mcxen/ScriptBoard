@@ -152,7 +152,7 @@ func TestEditorGrantButtons(t *testing.T) {
 	a := newTestApp(t)
 	sc := saveUserScript(t, a, "needs-grant", `{ name: "needs", platforms: ["desktop"], needs: ["files"], usage: ["claude-code"] }`)
 	tt := ui.NewTester(a.view, 1300, 900)
-	click(t, tt, "组件管理")
+	click(t, tt, "组件")
 	click(t, tt, sc.ID)
 	requireText(t, tt, "未授权")
 	click(t, tt, "授权")
