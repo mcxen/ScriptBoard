@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -62,6 +63,18 @@ func (a *app) componentStorageAndCommunityRow(sc store.Script) {
 	})
 }
 
+func sameDraftContent(a, b store.Script) bool {
+	return a.Name == b.Name && a.Source == b.Source && reflect.DeepEqual(a.Table, b.Table)
+}
+func (a *app) resetEditorBaseline(sc store.Script) {
+	a.draft = sc
+	a.draft.Table = sc.Table.Clone()
+	a.loadBound(&a.draft)
+	a.editorBase = a.draft
+	a.editorBase.Table = a.draft.Table.Clone()
+}
+func (a *app) markDraftSaved() { a.editorBase = a.draft; a.editorBase.Table = a.draft.Table.Clone() }
+
 // draftDirty reports whether a.draft differs from the saved script in store.
 func (a *app) draftDirty() bool {
 	if a.draft.ID == "" || isPluginScript(a.draft.ID) {
@@ -71,7 +84,8 @@ func (a *app) draftDirty() bool {
 	if !ok {
 		return true
 	}
-	return saved.Name != a.draft.Name || saved.Source != a.draft.Source || saved.Home != a.draft.Home
+	a.loadBound(&saved)
+	return !sameDraftContent(saved, a.draft)
 }
 
 // closeBarDraftInst stops any isolated preview instance created for an unsaved
@@ -89,7 +103,7 @@ func (a *app) draftHasLocalEdits() bool {
 	if a.draft.ID == "" || isPluginScript(a.draft.ID) {
 		return false
 	}
-	return a.draft.Name != a.editorBase.Name || a.draft.Source != a.editorBase.Source || a.draft.Home != a.editorBase.Home
+	return !sameDraftContent(a.draft, a.editorBase)
 }
 
 // openEditor selects script id in the detail editor. It does nothing when id is
@@ -101,9 +115,12 @@ func (a *app) openEditor(id string) {
 	}
 	if id == a.editorID {
 		if !a.draftHasLocalEdits() {
-			if sc, ok := a.store.Script(id); ok && (sc.Name != a.draft.Name || sc.Source != a.draft.Source || sc.Home != a.draft.Home) {
-				a.draft = sc
-				a.editorBase = sc
+			if sc, ok := a.store.Script(id); ok {
+				a.loadBound(&sc)
+				if sameDraftContent(sc, a.draft) {
+					return
+				}
+				a.resetEditorBaseline(sc)
 				a.closeBarDraftInst()
 			}
 		}
@@ -114,8 +131,7 @@ func (a *app) openEditor(id string) {
 		return
 	}
 	a.editorID = id
-	a.draft = sc
-	a.editorBase = sc
+	a.resetEditorBaseline(sc)
 	a.closeBarDraftInst()
 	a.status = ""
 	a.visual.sourceSig = ""
@@ -128,12 +144,8 @@ func (a *app) openEditor(id string) {
 	a.barDetailTab = 0
 	a.editorMoreOpen = false
 	a.editorPreviewData = false
-	if _, _, dataOnly := a.scriptDataCap(sc); dataOnly {
-		a.editMode = 1
-		a.editorPreviewData = true
-	}
+	a.editMode = 0
 	a.resetCookieEditor(id)
-	a.loadBound(&a.draft)
 	a.afterOpenTable()
 }
 
@@ -165,7 +177,7 @@ func (a *app) duplicateDraft() {
 		ID:     fmt.Sprintf("script-%d", a.now().UnixNano()),
 		Name:   a.draft.Name + " " + tr("副本"),
 		Source: a.draft.Source,
-		Home:   a.draft.Home && a.supportsCard(a.draft),
+		Home:   a.componentConfig(a.draft).Home.Visible && a.supportsCard(a.draft),
 		// A copy is the user's own, whatever it was copied from.
 		Origin: store.OriginUser,
 		Kind:   a.draft.Kind,
@@ -180,8 +192,7 @@ func (a *app) duplicateDraft() {
 	}
 	a.editorID = sc.ID
 	a.editorRouteID = sc.ID
-	a.draft = sc
-	a.editorBase = sc
+	a.resetEditorBaseline(sc)
 	a.closeBarDraftInst()
 	a.afterOpenTable()
 	a.invalidate(sc.ID)
@@ -221,7 +232,7 @@ func (a *app) saveDraft() {
 		a.syncBarMenuBar()
 	}
 	a.syncDesktopWidgets()
-	a.editorBase = a.draft
+	a.markDraftSaved()
 	a.closeBarDraftInst()
 	a.status = tr("已保存")
 }

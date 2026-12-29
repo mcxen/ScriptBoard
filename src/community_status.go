@@ -313,52 +313,19 @@ func (a *app) updatableCommunityWidgets() []community.Widget {
 	return out
 }
 
-func (a *app) isCommunityComponentEnabled(sc store.Script) bool {
-	if sc.IsBar() {
-		return a.barPlacement(sc.ID).Enabled
-	}
-	if sc.Home {
-		return true
-	}
-	if a.componentInMenuBar(sc) {
-		return true
-	}
-	return a.isDesktopWidgetEnabled(sc.ID)
-}
+func (a *app) isCommunityComponentEnabled(sc store.Script) bool { return a.componentConfig(sc).Enabled }
 
 func (a *app) toggleCommunityComponentEnabled(sc store.Script) {
-	if sc.IsBar() {
-		pl := a.barPlacement(sc.ID)
-		pl.Enabled = !pl.Enabled
-		a.setBarPlacement(sc.ID, pl)
-		if pl.Enabled {
-			a.pushToast(fmt.Sprintf(tr("已启用「%s」"), a.scriptDisplayName(sc)), "", "success", "", nil)
-		} else {
-			a.pushToast(fmt.Sprintf(tr("已停用「%s」"), a.scriptDisplayName(sc)), "", "info", "", nil)
-		}
-		a.bump()
+	on := !a.componentConfig(sc).Enabled
+	a.setComponentEnabled(sc, on)
+	if a.componentConfig(sc).Enabled != on {
 		return
 	}
-	if a.isCommunityComponentEnabled(sc) {
-		sc.Home = false
-		_ = a.store.SaveScript(sc)
-		if a.componentInMenuBar(sc) {
-			a.setComponentInMenuBar(sc, false)
-		}
-		if a.isDesktopWidgetEnabled(sc.ID) {
-			a.toggleDesktopWidget(sc.ID)
-		}
-		a.pushToast(fmt.Sprintf(tr("已停用「%s」"), a.scriptDisplayName(sc)), "", "info", "", nil)
-	} else {
-		if a.supportsCard(sc) {
-			sc.Home = true
-			_ = a.store.SaveScript(sc)
-		} else if !isMobile() && a.supported(sc) {
-			a.setComponentInMenuBar(sc, true)
-		}
+	if on {
 		a.pushToast(fmt.Sprintf(tr("已启用「%s」"), a.scriptDisplayName(sc)), "", "success", "", nil)
+	} else {
+		a.pushToast(fmt.Sprintf(tr("已停用「%s」"), a.scriptDisplayName(sc)), "", "info", "", nil)
 	}
-	a.bump()
 }
 
 func isDangerousPerm(perm string) bool {

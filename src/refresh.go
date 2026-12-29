@@ -286,6 +286,9 @@ func paintRefreshBar(pt *ui.Painter, r ui.Rect, st refreshState, col style.Color
 // its own sources (meta.sources, such as a custom endpoint) afresh. Offline,
 // nothing is requested and the script runs again on what is stored.
 func (a *app) refreshScript(sc store.Script) {
+	if !a.componentConfig(sc).Enabled {
+		return
+	}
 	if sc.IsBar() {
 		a.refreshBar(sc.ID)
 		return

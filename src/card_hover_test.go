@@ -44,8 +44,7 @@ func rgbAt(tt *ui.Tester, x, y float32) (r, g, b uint32) {
 // showOnly keeps one script on the home page.
 func showOnly(a *app, id string) {
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == id
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == id)
 	}
 }
 
@@ -194,8 +193,7 @@ export function render(ctx) { return { title: "` + title + `", big: "5", sub: ""
 	mk("tt-hidden", "标题隐藏", "")
 	mk("tt-shown", "标题常显", `, layout: { title: "show" }`)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "tt-hidden" || sc.ID == "tt-shown"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "tt-hidden" || sc.ID == "tt-shown")
 	}
 	tt := ui.NewTester(a.view, 1200, 600)
 	settle(tt)
@@ -224,8 +222,7 @@ export function render(ctx) { return { title: "` + title + `", big: "5", sub: ""
 func TestWideCardWithQuickEntryDoesNotOverflow(t *testing.T) {
 	a := newTestApp(t)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "weight" || sc.ID == "goldk"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "weight" || sc.ID == "goldk")
 	}
 	a.setSize("weight", 3)
 	a.setSize("goldk", 3)

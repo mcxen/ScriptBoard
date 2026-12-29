@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
+
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -20,35 +20,25 @@ import (
 // the system menu bar.
 
 // componentInMenuBar reports whether a component shows an icon in the system
-// menu bar. A .bar component keeps that in its placement (it also needs to be
-// enabled); a script keeps it in the menu bar list. Callers use this instead of
-// reading the two stores themselves, so every switch agrees with every other.
+// menu bar. This is an effective value, not the saved outlet checkbox: a
+// paused component never displays a tray, but keeps its preferred surfaces.
 func (a *app) componentInMenuBar(sc store.Script) bool {
 	pl := a.set.Placement(sc.ID, sc.IsBar())
 	return pl.Enabled && pl.MenuBar && !isMobile() && a.supported(sc)
 }
 
-// setComponentInMenuBar puts a component in the menu bar or takes it out, and
-// keeps the choice. Turning it on for a stopped .bar component also starts it,
-// so that the switch the user just flipped actually shows something.
+// setComponentInMenuBar changes only the requested outlet; pausing a
+// component and choosing where it will resume are separate operations.
 func (a *app) setComponentInMenuBar(sc store.Script, on bool) {
 	if on && (isMobile() || !a.supported(sc)) {
 		return
 	}
-	if sc.IsBar() {
-		pl := a.barPlacement(sc.ID)
-		if pl.MenuBar == on && (!on || pl.Enabled) {
-			return
-		}
-		pl.MenuBar = on
-		if on {
-			pl.Enabled = true
-		}
-		a.setBarPlacement(sc.ID, pl)
-		a.bump()
+	p := a.set.Placement(sc.ID, sc.IsBar())
+	if p.MenuBar == on {
 		return
 	}
-	a.setMenuBarOn(sc.ID, on)
+	p.MenuBar = on
+	a.setBarPlacement(sc.ID, p)
 	a.bump()
 }
 
@@ -66,14 +56,14 @@ func (a *app) componentStatus(sc store.Script) (label string, live bool) {
 	}
 	pl := a.placementFor(sc)
 	var places []string
-	if sc.IsBar() && !pl.Enabled {
+	if !pl.Enabled {
 		return tr("已停用"), false
 	}
 	if sc.Home && a.supportsCard(sc) {
 		places = append(places, tr("总览"))
 	}
 	for _, view := range a.set.HomeViews {
-		if !view.All && slices.Contains(view.Scripts, sc.ID) && a.supportsCard(sc) {
+		if !view.All && a.componentConfig(sc).Home.Views[view.ID].Position > 0 && a.supportsCard(sc) {
 			places = append(places, homeViewTitle(view))
 		}
 	}

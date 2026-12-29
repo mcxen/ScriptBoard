@@ -41,9 +41,9 @@ func TestMobileUnrelatedBarRefreshIsolated(t *testing.T) {
 		if !ok {
 			t.Fatal("missing fixture")
 		}
-		v.Home = false
-		if err := a.store.SaveScript(v); err != nil {
-			t.Fatal(err)
+		a.setComponentHome(v, false)
+		if got := a.componentConfig(v).Home.Visible; got {
+			t.Fatalf("overview visibility for %s = %v", v.ID, got)
 		}
 	}
 	a.router.Push("/bar/" + sc.ID)
@@ -286,7 +286,7 @@ func TestMobileBarRefreshFeedbackAndInputFocus(t *testing.T) {
 		t.Fatalf("draft text=%q, want abcdef", got)
 	}
 	click(t, tt, "应用")
-	if got := a.set.ScriptVars[sc.ID]["note"]; got != "abcdef" {
+	if got := a.set.ParamsFor(sc.ID)["note"]; got != "abcdef" {
 		t.Fatalf("saved text=%q, want abcdef", got)
 	}
 	if !inst.WaitIdle(3 * time.Second) {

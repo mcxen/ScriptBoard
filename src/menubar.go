@@ -49,7 +49,8 @@ func menuBarOffered(m engine.Meta) bool { return m.Menubar }
 
 // menuBarOn says whether the user has put the card in the menu bar.
 func (a *app) menuBarOn(id string) bool {
-	return a.scriptDockPlacement(id).MenuBar
+	p := a.scriptDockPlacement(id)
+	return p.Enabled && p.MenuBar
 }
 
 // menuBarActive says whether a card or .bar component is in the bar. Then the app keeps running
@@ -58,8 +59,8 @@ func (a *app) menuBarActive() bool {
 	if isMobile() {
 		return false
 	}
-	for _, id := range a.set.MenuBar {
-		if sc, ok := a.store.Script(id); ok && !sc.IsBar() && a.placementFor(sc).MenuBar {
+	for _, sc := range a.orderedMenuComponents() {
+		if !sc.IsBar() && a.componentInMenuBar(sc) {
 			return true
 		}
 	}
@@ -76,10 +77,10 @@ func (a *app) toggleMenuBar(id string) {
 // Components and scripts both end up here, so a script's switch on any page
 // reads and writes the same list.
 func (a *app) setMenuBarOn(id string, on bool) {
-	if a.menuBarOn(id) == on {
+	pl := a.scriptDockPlacement(id)
+	if pl.MenuBar == on {
 		return
 	}
-	pl := a.scriptDockPlacement(id)
 	pl.MenuBar = on
 	a.setBarPlacement(id, pl)
 }
@@ -102,9 +103,8 @@ func (a *app) menuBarCard(id string) (store.Script, *runState, bool) {
 	if err != nil || sc.IsBar() || !meta.Menubar || !a.componentInMenuBar(sc) {
 		return sc, nil, false
 	}
-	a.watchLive(sc.ID, meta)
-	_, vals := a.viewOf(sc.ID, meta.Dims)
-	return sc, a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals), true
+	m := a.presentComponent(sc, componentWindowRequest{Surface: "menubar"})
+	return sc, m.Run, true
 }
 
 // syncMenuBar shows exactly the cards the user chose: an icon for each, and no
@@ -123,7 +123,12 @@ func (a *app) syncMenuBar() {
 		st *runState
 	}
 	var cards []barCard
-	for _, id := range a.set.MenuBar {
+	ordered := a.orderedMenuComponents()
+	for _, entry := range ordered {
+		id := entry.ID
+		if entry.IsBar() {
+			continue
+		}
 		if sc, st, ok := a.menuBarCard(id); ok {
 			cards = append(cards, barCard{sc, st})
 		}
@@ -143,10 +148,30 @@ func (a *app) syncMenuBar() {
 			}
 		}
 	}
+	byID := map[string]barCard{}
 	for _, c := range cards {
-		a.showInBar(c.sc, c.st)
+		byID[c.sc.ID] = c
 	}
-	a.syncBarMenuBar()
+	liveBar := map[string]bool{}
+	for _, sc := range ordered {
+		if sc.IsBar() {
+			p := a.placementFor(sc)
+			if p.Enabled && p.MenuBar {
+				liveBar[sc.ID] = true
+				a.showBarInMenuBar(sc, p)
+			}
+			continue
+		}
+		if c, ok := byID[sc.ID]; ok {
+			a.showInBar(c.sc, c.st)
+		}
+	}
+	for id := range a.barTrays {
+		if !liveBar[id] {
+			a.removeBarTray(id)
+		}
+	}
+	a.syncFloatingBar()
 }
 
 // showInBar shows a card's icon with its title, tooltip and menu. An icon whose
@@ -764,8 +789,10 @@ func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) bool {
 // refreshMenuBar drops the bar's runs, so that each card runs again (its cache
 // answers within a minute), and shows what it has.
 func (a *app) refreshMenuBar() {
-	for _, id := range a.set.MenuBar {
-		a.invalidate(id)
+	for _, sc := range a.orderedMenuComponents() {
+		if !sc.IsBar() {
+			a.invalidate(sc.ID)
+		}
 	}
 	a.syncMenuBar()
 }

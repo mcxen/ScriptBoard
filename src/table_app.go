@@ -301,6 +301,7 @@ func (a *app) saveTable() {
 		a.invalidate(a.draft.ID)
 		a.invalidate(draftKey)
 		a.status = tr("已保存")
+		a.markDraftSaved()
 		return
 	}
 	pts, skipped := a.pointsOf(t)
@@ -318,6 +319,7 @@ func (a *app) saveTable() {
 		a.syncScriptToActiveCustomView(a.draft.ID)
 	}
 	a.loadBound(&a.draft)
+	a.markDraftSaved()
 	a.invalidateMetric(t.Metric)
 	a.invalidate(a.draft.ID)
 	a.status = tr("已保存")

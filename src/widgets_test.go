@@ -15,8 +15,7 @@ import (
 func TestProgressBarNeedsNoChartAndNoFullViewChartControls(t *testing.T) {
 	a := newTestApp(t)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	pbSrc := `export function meta() { return { name: "霓虹目标", icon: "zap", sources: {} }; }
 export function render(ctx) {
@@ -66,8 +65,7 @@ export function render(ctx) {
 func TestSixNewWidgetComponentsRenderOnHomeAndFull(t *testing.T) {
 	a := newTestApp(t)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	widgets := []struct {
 		id     string
@@ -270,8 +268,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 
 	// Enable the offline-ready ones on Home and verify rendering + screenshot.
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "year-countdown" || sc.ID == "world-clock"
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "year-countdown" || sc.ID == "world-clock")
 	}
 	tt := ui.NewTester(a.view, 1200, 760)
 	settle(tt)
@@ -376,8 +373,7 @@ export function render() { return { title: "圆环", big: "", sub: "", lines: []
 func TestMatrixProgressBarVisualAndBehavior(t *testing.T) {
 	a := newTestApp(t)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	matrixSrc := `export function meta() { return { name: "点阵配额", icon: "sparkles", sources: {} }; }
 export function render() {
@@ -453,8 +449,7 @@ export function render() {
 func TestMatrixFamilyShowcase(t *testing.T) {
 	a := newTestApp(t)
 	for _, sc := range a.store.Scripts() {
-		sc.Home = false
-		a.store.SaveScript(sc)
+		a.setComponentHome(sc, false)
 	}
 	donutSrc := `export function meta() { return { name: "点阵占比", icon: "circle-dollar-sign", sources: {} }; }
 export function render() {

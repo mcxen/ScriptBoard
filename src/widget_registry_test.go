@@ -138,7 +138,7 @@ func TestTableWidgetSortFilterAndCopy(t *testing.T) {
 	savePNG(t, tt, "26-table-widget")
 }
 
-// Card styles and runtime component swaps persist in store.Settings.CardStyles
+// Card styles and runtime component swaps persist in the component Home config
 // across app restarts.
 func TestCardStylesPersistAcrossRestart(t *testing.T) {
 	dir := t.TempDir()

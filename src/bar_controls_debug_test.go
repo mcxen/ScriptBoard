@@ -56,7 +56,7 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 		t.Fatalf("click 剩余额度从低到高 after bumpBar failed: %v", err)
 	}
 	settle(tt)
-	if got := a.set.ScriptVars["magpie-quotas"]["sortBy"]; got != "remaining_asc" {
+	if got := a.set.ParamsFor("magpie-quotas")["sortBy"]; got != "remaining_asc" {
 		t.Fatalf("sortBy = %q, want %q", got, "remaining_asc")
 	}
 

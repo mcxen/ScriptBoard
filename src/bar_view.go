@@ -1978,10 +1978,13 @@ func (a *app) placementFor(sc store.Script) store.BarPlacement {
 
 // dockInsets returns the desktop widths/heights currently occupied by enabled docked panels.
 func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
-	if a.compact || len(a.set.BarPlacements) == 0 || a.store == nil {
+	if a.compact || len(a.set.Components) == 0 || a.store == nil {
 		return 0, 0, 0
 	}
-	for id := range a.set.BarPlacements {
+	for id, c := range a.set.Components {
+		if !c.Enabled || c.Dock.Slot == "" {
+			continue
+		}
 		sc, ok := a.store.Script(id)
 		if !ok {
 			continue
@@ -2627,7 +2630,8 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 func (a *app) liveBarPanel(sc store.Script, surface string) {
 	ui.Dynamic(func() {
 		a.trackBarComponentUI(sc.ID)
-		sp, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
+		m := a.presentComponent(sc, componentWindowRequest{Surface: "dock", Theme: barThemeAuto})
+		sp, th, snap := m.BarSpec, m.BarTheme, m.BarSnapshot
 		a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":"+surface, a.barInsts[sc.ID])
 	})
 }

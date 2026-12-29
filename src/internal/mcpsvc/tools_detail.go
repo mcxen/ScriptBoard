@@ -325,9 +325,7 @@ func (s Server) callBarDetailSnapshot(a map[string]any) (string, bool, error) {
 		title = orStr(sp.Title, sc.Name)
 		set := st.Settings()
 		var saved map[string]string
-		if set.ScriptVars != nil {
-			saved = set.ScriptVars[id]
-		}
+		saved = set.ParamsFor(id)
 		inputs := bar.MergeInputs(sp, saved)
 		var jar *bar.CookieJar
 		if diskJar, err := bar.NewCookieJar(bar.CookiesPath(s.DataDir, id)); err == nil {

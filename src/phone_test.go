@@ -76,7 +76,7 @@ func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	a.now = func() time.Time { return time.Date(2026, 12, 6, 9, 30, 0, 0, time.Local) }
 	seedOptionalBuiltin(t, a, "year-countdown")
 	seedOptionalBuiltin(t, a, "world-clock")
-	a.set.CardOrder = []string{"weight", "cal", "world-clock", "year-countdown"}
+	a.set.SetHomeOrder([]string{"weight", "cal", "world-clock", "year-countdown"})
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	settle(tt)

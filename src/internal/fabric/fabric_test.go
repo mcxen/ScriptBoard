@@ -265,9 +265,7 @@ func TestPhase1TokenHubJSComponentCacheSingleFlightAndCreds(t *testing.T) {
 	defer thSrv.Close()
 
 	svc, st, mgr := newTestFabricService(t, func(s *store.Settings) {
-		s.ScriptVars = map[string]map[string]string{
-			"token-hub-usage": {"endpoint": thSrv.URL + "/bridge/usage/credits"},
-		}
+		s.SetParam(store.Script{ID: "token-hub-usage"}, "endpoint", thSrv.URL+"/bridge/usage/credits")
 	})
 
 	// Seed scoped TokenHub cookie credential in vault; JS component fetches via webapi + AuthTransport.
@@ -605,9 +603,7 @@ func TestBridgeUnauthenticatedLANDeviceAndVideoStreams(t *testing.T) {
 	svc, st, mgr := newTestFabricService(t, func(s *store.Settings) {
 		// Global LAN is OFF; only the explicitly mounted bridges allow private LAN!
 		s.Fabric.LAN = false
-		s.ScriptVars = map[string]map[string]string{
-			"mijia-home": {"api": deviceUpstream.URL + "/devices"},
-		}
+		s.SetParam(store.Script{ID: "mijia-home"}, "api", deviceUpstream.URL+"/devices")
 		s.Fabric.Adapters = []store.FabricAdapterMount{
 			{
 				ID:       "mijia-device-stream",

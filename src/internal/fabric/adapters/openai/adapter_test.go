@@ -99,9 +99,7 @@ func TestOpenAIAdapterAsPluggableMount(t *testing.T) {
 	settings.Fabric.Enabled = true
 	settings.Fabric.Key = key
 	// Configure token-hub-usage.js endpoint via standard scriptVars (no TokenHub field in FabricSettings!).
-	settings.ScriptVars = map[string]map[string]string{
-		"token-hub-usage": {"endpoint": thSrv.URL + "/credits"},
-	}
+	settings.SetParam(store.Script{ID: "token-hub-usage"}, "endpoint", thSrv.URL+"/credits")
 	if err := st.SetSettings(settings); err != nil {
 		t.Fatal(err)
 	}

@@ -346,13 +346,13 @@ export function render() { return { title: "Demo", menubar: { title: "DM" } }; }
 	}
 	st, _ := store.Open(dir)
 	menuCount := 0
-	for _, x := range st.Settings().MenuBar {
+	for _, x := range st.Settings().MenuIDs() {
 		if x == "plugin-demo" || x == "plugin:demo" {
 			menuCount++
 		}
 	}
 	if menuCount != 1 {
-		t.Fatalf("expected deduplicated menu bar entry count=1, got %v", st.Settings().MenuBar)
+		t.Fatalf("expected deduplicated menu bar entry count=1, got %v", st.Settings().MenuIDs())
 	}
 
 	if showOut, showErr := callMCPTool(t, srv, "menubar_show", map[string]any{"id": "plugin:demo"}); showErr || !strings.Contains(showOut, `"plugin-demo"`) {

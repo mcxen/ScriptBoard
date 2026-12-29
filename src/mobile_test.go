@@ -421,9 +421,9 @@ func TestMobileBarSchedulerIgnoresLastSelectionOutsideMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sc.Home = false
-	if err := a.store.SaveScript(sc); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(sc, false)
+	if got := a.componentConfig(sc).Home.Visible; got {
+		t.Fatalf("overview visibility for %s = %v", sc.ID, got)
 	}
 	// Hold the worker offline without disabling the scheduler's own guard.
 	inst, _, err := a.ensureBarInstance(sc)
@@ -456,9 +456,9 @@ func TestMobileBarSchedulerIgnoresLastSelectionOutsideMenu(t *testing.T) {
 		t.Fatal("mobile component was refreshed before its next interval")
 	}
 
-	sc.Home = true
-	if err := a.store.SaveScript(sc); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(sc, true)
+	if got := a.componentConfig(sc).Home.Visible; !got {
+		t.Fatalf("overview visibility for %s = %v", sc.ID, got)
 	}
 	a.router.Back()
 	next := now.Add(24 * time.Hour)

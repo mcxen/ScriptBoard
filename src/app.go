@@ -314,26 +314,26 @@ type app struct {
 	desktopWinSig         map[string]string
 
 	// Mobile-specific UI & device state.
-	homeRefresh    *ui.Signal[bool]
-	fullRefresh    *ui.Signal[bool]
-	fullRefreshID  string
-	commRefresh    *ui.Signal[bool]
-	sheetOpen      bool
-	sheetScriptID  string
-	galleryZoom    *ui.Signal[mobile.Zoom]
-	galleryZoomKey string
-	lastBarStyle   mygo.BarStyle
-	shareFn        func(mygo.ShareOptions) error
+	homeRefresh      *ui.Signal[bool]
+	fullRefresh      *ui.Signal[bool]
+	fullRefreshID    string
+	commRefresh      *ui.Signal[bool]
+	sheetOpen        bool
+	sheetScriptID    string
+	galleryZoom      *ui.Signal[mobile.Zoom]
+	galleryZoomKey   string
+	lastBarStyle     mygo.BarStyle
+	shareFn          func(mygo.ShareOptions) error
 	paused           atomic.Bool
 	sched            *componentScheduler
 	routeMountSeq    uint64
 	routeLatestMount map[string]uint64
 	hideTrimMu       sync.Mutex
-	hideTrimTimer  *time.Timer
-	headlessMu     sync.Mutex
-	headlessClosed bool
-	headlessPosts  []func()
-	revMounted     atomic.Bool
+	hideTrimTimer    *time.Timer
+	headlessMu       sync.Mutex
+	headlessClosed   bool
+	headlessPosts    []func()
+	revMounted       atomic.Bool
 }
 
 var onHeadlessMount func(*app)
@@ -453,8 +453,10 @@ func newApp(dir string, offline bool) (*app, error) {
 	a.syncPlugins()
 	a.syncDeclaredCredentials()
 	a.ensureHomeViews()
-	for id, style := range a.set.CardStyles {
-		a.styles[id] = style
+	for id, c := range a.set.Components {
+		if c.Home.Style != "" {
+			a.styles[id] = c.Home.Style
+		}
 	}
 	if offline {
 		a.set.Offline = true
@@ -943,6 +945,9 @@ func (a *app) startState(sc store.Script, key string, meta engine.Meta) *runStat
 // one when the run is done; if the run fails, the last result stays, marked as
 // old.
 func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runState {
+	if !a.componentConfig(sc).Enabled {
+		return &runState{err: fmt.Errorf("%s", tr("已停用"))}
+	}
 	if st, ok := a.runs[key]; ok {
 		return st
 	}
@@ -1400,10 +1405,12 @@ func (a *app) flushSettings() {
 func (a *app) persistSettings() {
 	if a.win == nil {
 		if err := a.store.SetSettings(a.set); err != nil {
-			a.set = a.store.Settings()
+			a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
 		}
+		a.set = a.store.Settings()
 	} else {
 		a.store.SetSettingsMemory(a.set)
+		a.set = a.store.Settings()
 		a.settingsFlushMu.Lock()
 		a.settingsDirty = true
 		if a.settingsFlushTimer != nil {
@@ -1432,8 +1439,8 @@ func (a *app) saveSettings() {
 	}
 	a.settingsDirty = false
 	a.settingsFlushMu.Unlock()
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	if !a.commitSurfaceSettings(a.set) {
+		return
 	}
 	a.post(func() {})
 	if a.settingsWin != nil {
@@ -1464,7 +1471,7 @@ func (a *app) homeScripts() []store.Script {
 	var out []store.Script
 	for _, sc := range a.store.Scripts() {
 		// A script this device cannot run has no card on it.
-		if sc.Home && a.supportsCard(sc) {
+		if c := a.componentConfig(sc); c.Enabled && c.Home.Visible && a.supportsCard(sc) {
 			out = append(out, sc)
 		}
 	}

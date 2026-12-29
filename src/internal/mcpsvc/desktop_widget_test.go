@@ -154,7 +154,7 @@ func TestDesktopWidgetMCPToolsAndAgyResetsShowcase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	got := st.Settings().DesktopWidgets["agy-resets-desktop"]
+	got := st.Settings().Config(store.Script{ID: "agy-resets-desktop"}).Desktop.Widget()
 	if !got.Enabled || got.Width != 420 || got.Height != 440 || !got.HasXY || got.X != 120 || got.Y != 80 ||
 		got.Material != "vibrancy" || got.Opacity != 0.9 || !got.Panel || !got.ClickThrough || !got.Locked || got.Display != "external" {
 		t.Fatalf("persisted DesktopWidget mismatch: %+v", got)
@@ -169,7 +169,7 @@ func TestDesktopWidgetMCPToolsAndAgyResetsShowcase(t *testing.T) {
 		t.Fatalf("resetPosition failed: %s", out)
 	}
 	st, _ = store.Open(dir)
-	got = st.Settings().DesktopWidgets["agy-resets-desktop"]
+	got = st.Settings().Config(store.Script{ID: "agy-resets-desktop"}).Desktop.Widget()
 	if got.HasXY || got.X != 0 || got.Y != 0 || got.Display != "" {
 		t.Fatalf("resetPosition did not clear coords/display: %+v", got)
 	}

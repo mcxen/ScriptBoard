@@ -81,16 +81,16 @@ func TestComponentUpdatePlacementAndDelete(t *testing.T) {
 	sc, _ := st.Script(id)
 	sc.Name = "Personal"
 	settings := st.Settings()
-	settings.HomeViews = []store.HomeView{{ID: "custom", Scripts: []string{id, "keep"}, Order: []string{id},
-		SizeBoxes: map[string]map[string]store.CardBox{"small": {id: {Span: 6}}}}}
+	settings.SetViewLayout(store.HomeView{ID: "custom", Scripts: []string{id, "keep"}, Order: []string{id},
+		SizeBoxes: map[string]map[string]store.CardBox{"small": {id: {Span: 6}}}})
 	settings.Grants = map[string][]string{id: {"notifications"}}
-	settings.CardStyles = map[string]string{id: "table"}
+	settings.UpdateComponent(sc, func(c *store.ComponentConfig) { c.Home.Style = "table" })
 	if err := st.SaveComponent(sc, &settings); err != nil {
 		t.Fatal(err)
 	}
 	call("bar_save", map[string]any{"source": lifecycleBar, "enabled": false})
 	sc, _ = st.Script(id)
-	if !sc.Home || sc.Name != "Personal" || st.Settings().ScriptVars[id]["count"] != "8" {
+	if !sc.Home || sc.Name != "Personal" || st.Settings().ParamsFor(id)["count"] != "8" {
 		t.Fatalf("lost user settings: %+v", sc)
 	}
 	before := st.Settings().Placement(id, true)
@@ -104,9 +104,9 @@ func TestComponentUpdatePlacementAndDelete(t *testing.T) {
 	}
 	call("bar_delete", map[string]any{})
 	settings = st.Settings()
-	view := settings.HomeViews[0]
+	view := settings.ViewLayout(settings.HomeViews[0])
 	if len(view.Scripts) != 1 || view.Scripts[0] != "keep" || len(view.Order)+len(view.SizeBoxes["small"])+
-		len(settings.Grants)+len(settings.DesktopWidgets)+len(settings.ScriptVars)+len(settings.CardStyles)+len(settings.BarPlacements) != 0 {
+		len(settings.Grants) != 0 || settings.Components[id].Desktop != nil || settings.ParamsFor(id) != nil || settings.Components[id].Home.Style != "" {
 		t.Fatal("component references survived deletion")
 	}
 }

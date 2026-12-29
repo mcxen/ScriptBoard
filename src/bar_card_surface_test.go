@@ -28,9 +28,9 @@ export default {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc.Home = true
-	if err := a.store.SaveScript(sc); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(sc, true)
+	if got := a.componentConfig(sc).Home.Visible; !got {
+		t.Fatalf("overview visibility for %s = %v", sc.ID, got)
 	}
 
 	tt := ui.NewTester(a.view, 1200, 820)

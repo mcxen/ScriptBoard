@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
+
 	"slices"
 	"strings"
 	"time"
@@ -399,10 +399,11 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			sc = store.Script{ID: id, Kind: store.KindTable, Origin: store.OriginUser}
 		}
 		sc.Name, sc.Table = title, &store.Table{Columns: cols, Rows: rows}
+		set := st.Settings()
 		if home, ok := a["home"].(bool); ok {
-			sc.Home = home
+			set.UpdateComponent(sc, func(c *store.ComponentConfig) { c.Home.Visible = home })
 		}
-		if err := st.SaveScript(sc); err != nil {
+		if err := st.SaveComponent(sc, &set); err != nil {
 			return "", true, err
 		}
 		s.notifyChange()
@@ -489,9 +490,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				var inputs map[string]string
 				if len(sp.Inputs) > 0 {
 					var saved map[string]string
-					if set.ScriptVars != nil {
-						saved = set.ScriptVars[sc.ID]
-					}
+					saved = set.ParamsFor(sc.ID)
 					inputs = bar.MaskInputs(sp, bar.MergeInputs(sp, saved))
 				}
 				eligible = append(eligible, candidate{
@@ -580,7 +579,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 		}
 		var ordered []string
-		for _, id := range set.MenuBar {
+		for _, id := range set.MenuIDs() {
 			if pinnedScripts[id] {
 				ordered = append(ordered, id)
 				delete(pinnedScripts, id)
@@ -783,10 +782,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		if err := validatePlacement(resolved, a); err != nil {
 			return "", true, err
 		}
-		if home, ok := a["home"].(bool); ok {
-			sc.Home = home
-		}
 		set := st.Settings()
+		if home, ok := a["home"].(bool); ok {
+			set.UpdateComponent(sc, func(c *store.ComponentConfig) { c.Home.Visible = home })
+		}
 		pl := set.Placement(id, true)
 		if err := applyPlacementArgs(&pl, a); err != nil {
 			return "", true, err
@@ -798,11 +797,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 		}
 		if rawDW, ok := a["desktopWidget"]; ok {
-			set.DesktopWidgets = maps.Clone(set.DesktopWidgets)
-			if set.DesktopWidgets == nil {
-				set.DesktopWidgets = map[string]store.DesktopWidget{}
-			}
-			dwCfg, exists := set.DesktopWidgets[id]
+			dwCfg, exists := set.DesktopFor(id)
 			if !exists {
 				dwCfg = defaultDesktopWidgetConfig(&sc, &sp)
 			} else {
@@ -825,7 +820,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			if dwCfg.Enabled && !resolved.SupportsDesktopWidget(caps.OS()) {
 				return "", true, fmt.Errorf("组件 %q 不支持在此设备上固定到桌面", id)
 			}
-			set.DesktopWidgets[id] = dwCfg
+			set.SetDesktop(sc, dwCfg)
 		}
 		if err := st.SaveComponent(sc, &set); err != nil {
 			return "", true, err
@@ -860,9 +855,14 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 			feeds = len(st.Feeds())
 			commands = len(st.Commands())
-			pinned += len(set.MenuBar)
-			for _, dw := range set.DesktopWidgets {
-				if dw.Enabled {
+			for _, sc := range st.Scripts() {
+				cfg := set.Config(sc)
+				if !sc.IsBar() && cfg.Enabled && cfg.MenuBar.Visible {
+					pinned++
+				}
+			}
+			for _, c := range set.Components {
+				if c.Enabled && c.Desktop != nil && c.Desktop.Visible {
 					desktopPinned++
 				}
 			}
@@ -1034,9 +1034,7 @@ func (s Server) renderBarMCPShow(sc store.Script, pl store.BarPlacement, set sto
 		return map[string]any{"id": sc.ID, "name": sc.Name, "kind": "bar", "error": err.Error()}
 	}
 	var saved map[string]string
-	if set.ScriptVars != nil {
-		saved = set.ScriptVars[sc.ID]
-	}
+	saved = set.ParamsFor(sc.ID)
 	inputs := bar.MergeInputs(sp, saved)
 	var snap bar.Snapshot
 	jar, _ := bar.NewCookieJar(bar.CookiesPath(s.DataDir, sc.ID))
@@ -1112,7 +1110,7 @@ func (s Server) renderScriptMCPShow(id, name, source string, set store.Settings,
 		Lang: lang,
 		OS:   caps.OS(),
 		Kind: caps.Platform(),
-		Vars: engine.ResolveVars(compiled.Meta.Vars, set.ScriptVars[id]),
+		Vars: engine.ResolveVars(compiled.Meta.Vars, set.ParamsFor(id)),
 	})
 	if err != nil {
 		out["error"] = err.Error()

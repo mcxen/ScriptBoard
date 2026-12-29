@@ -136,10 +136,9 @@ func TestIPDashboardBentoHomeDarkLightAndMedium(t *testing.T) {
 
 	// Put ip-dashboard first on Home so the wide Bento card is front and center.
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "ip-dashboard" || sc.ID == "weight" || sc.ID == "fx" || sc.ID == "weather"
-		_ = a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "ip-dashboard" || sc.ID == "weight" || sc.ID == "fx" || sc.ID == "weather")
 	}
-	a.set.CardOrder = []string{"ip-dashboard", "weight", "fx", "weather"}
+	a.set.SetHomeOrder([]string{"ip-dashboard", "weight", "fx", "weather"})
 	_ = a.store.SetSettings(a.set)
 
 	setThemeMode(themeDark)
@@ -231,8 +230,7 @@ func TestIPDashboardEnglishZeroLeakedChinese(t *testing.T) {
 	setLang(langEN)
 
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "ip-dashboard"
-		_ = a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "ip-dashboard")
 	}
 
 	tt := ui.NewTester(a.view, 1280, 860)

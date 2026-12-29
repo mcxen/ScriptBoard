@@ -133,6 +133,9 @@ func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		// Keep the working layout aware of this just-installed component before
+		// other fixture operations (e.g. SetHomeOrder) assign its placement.
+		a.prepareHomeConfig(&a.set, a.configScript(b.ID))
 		return
 	}
 	t.Fatalf("unknown optional builtin %q", id)

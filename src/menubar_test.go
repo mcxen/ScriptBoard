@@ -81,14 +81,14 @@ func TestToggleMenuBarKeepsTheChoice(t *testing.T) {
 	if !a.menuBarOn("weather") || !a.menuBarOn("gold") {
 		t.Fatal("the cards are not in the bar")
 	}
-	if got := a.store.Settings().MenuBar; len(got) != 2 {
+	if got := testScriptPins(a); len(got) != 2 {
 		t.Errorf("saved %v", got)
 	}
 	a.toggleMenuBar("weather")
 	if a.menuBarOn("weather") || !a.menuBarOn("gold") {
 		t.Error("taking one card out changed the other")
 	}
-	if got := a.store.Settings().MenuBar; len(got) != 1 || got[0] != "gold" {
+	if got := testScriptPins(a); len(got) != 1 || got[0] != "gold" {
 		t.Errorf("saved %v", got)
 	}
 }
@@ -155,4 +155,17 @@ func TestMenuBarIconIsATemplate(t *testing.T) {
 	if drawn == 0 {
 		t.Error("the icon draws nothing")
 	}
+}
+
+// Keeps the original assertion scoped to non-.bar pins when the common
+// menu also contains installed .bar components.
+func testScriptPins(a *app) []string {
+	var out []string
+	for _, id := range a.store.Settings().MenuIDs() {
+		sc, ok := a.store.Script(id)
+		if !ok || !sc.IsBar() {
+			out = append(out, id)
+		}
+	}
+	return out
 }

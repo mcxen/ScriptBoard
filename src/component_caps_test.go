@@ -243,16 +243,16 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 	if err != nil {
 		t.Fatalf("importBarSource card-only: %v", err)
 	}
-	cardOnly.Home = true
-	if err := a.store.SaveScript(cardOnly); err != nil {
-		t.Fatal(err)
+	a.setComponentHome(cardOnly, true)
+	if got := a.componentConfig(cardOnly).Home.Visible; !got {
+		t.Fatalf("overview visibility for %s = %v", cardOnly.ID, got)
 	}
 
 	// Add a custom-detail .bar component onto Home too (sb-rhythm).
 	if rhythm, ok := a.store.Script("sb-rhythm"); ok {
-		rhythm.Home = true
-		if err := a.store.SaveScript(rhythm); err != nil {
-			t.Fatal(err)
+		a.setComponentHome(rhythm, true)
+		if got := a.componentConfig(rhythm).Home.Visible; !got {
+			t.Fatalf("overview visibility for %s = %v", rhythm.ID, got)
 		}
 	}
 
@@ -313,8 +313,7 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 
 	// 6. Home cards: show only weight (JS), sb-ping (panel-fallback), and card-only-bar.
 	for _, sc := range a.store.Scripts() {
-		sc.Home = sc.ID == "weight" || sc.ID == "sb-ping" || sc.ID == cardOnly.ID
-		_ = a.store.SaveScript(sc)
+		a.setComponentHome(sc, sc.ID == "weight" || sc.ID == "sb-ping" || sc.ID == cardOnly.ID)
 	}
 	a.router.Push("/")
 	settle(tt)

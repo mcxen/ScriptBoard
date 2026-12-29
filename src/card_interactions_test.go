@@ -42,8 +42,7 @@ export function render(ctx) {
 	}
 	// Keep only our demo card on Home so it is cleanly visible and clickable.
 	for _, s := range a.store.Scripts() {
-		s.Home = s.ID == sc.ID
-		_ = a.store.SaveScript(s)
+		a.setComponentHome(s, s.ID == sc.ID)
 	}
 
 	tt := ui.NewTester(a.view, 1200, 820)

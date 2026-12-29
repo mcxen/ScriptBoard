@@ -485,7 +485,7 @@ func (a *app) reloadFromMCP() {
 			cookies, storage := inst.Cookies().List(), inst.Storage().All()
 			inst.SetOffline(a.set.Offline)
 			_ = inst.ReloadState()
-			if previousSettings.Offline != a.set.Offline || !maps.Equal(previousSettings.ScriptVars[id], a.set.ScriptVars[id]) ||
+			if previousSettings.Offline != a.set.Offline || !maps.Equal(previousSettings.ParamsFor(id), a.set.ParamsFor(id)) ||
 				!slices.Equal(cookies, inst.Cookies().List()) || !maps.Equal(storage, inst.Storage().All()) {
 				inst.UpdateInputs(a.barInputs(id, sp), curLang())
 			}
@@ -504,8 +504,7 @@ func (a *app) reloadFromMCP() {
 	}
 	if a.editorID != "" && !a.draftHasLocalEdits() {
 		if sc, ok := a.store.Script(a.editorID); ok {
-			a.draft = sc
-			a.editorBase = sc
+			a.resetEditorBaseline(sc)
 			a.closeBarDraftInst()
 		}
 	}

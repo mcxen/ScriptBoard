@@ -93,7 +93,7 @@ export function render(ctx) {
 		}
 		click(t, tt, "应用")
 		settle(tt)
-		if got := a.set.ScriptVars["focus-bar"]["baseUrl"]; got != "https://ok" {
+		if got := a.set.ParamsFor("focus-bar")["baseUrl"]; got != "https://ok" {
 			t.Fatalf("saved baseUrl = %q, want %q", got, "https://ok")
 		}
 	})
@@ -125,7 +125,7 @@ export function render(ctx) {
 		}
 		click(t, tt, "应用")
 		settle(tt)
-		if got := a.set.ScriptVars["focus-bar"]["baseUrl"]; got != "http://ok" {
+		if got := a.set.ParamsFor("focus-bar")["baseUrl"]; got != "http://ok" {
 			t.Fatalf("editor saved baseUrl = %q, want %q", got, "http://ok")
 		}
 	})
@@ -160,7 +160,7 @@ export function render(ctx) {
 		}
 		click(t, tt, "应用")
 		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["gateway"]; got != "https://ok" {
+		if got := a.set.ParamsFor("focus-js")["gateway"]; got != "https://ok" {
 			t.Fatalf("script bar view saved gateway = %q, want %q", got, "https://ok")
 		}
 
@@ -174,7 +174,7 @@ export function render(ctx) {
 		}
 		click(t, tt, "应用")
 		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["token"]; got != "magpie://ok" {
+		if got := a.set.ParamsFor("focus-js")["token"]; got != "magpie://ok" {
 			t.Fatalf("script bar view saved token = %q, want %q", got, "magpie://ok")
 		}
 	})
@@ -208,7 +208,7 @@ export function render(ctx) {
 		}
 		click(t, tt, "应用")
 		settle(tt)
-		if got := a.set.ScriptVars["focus-js"]["gateway"]; got != "https://ok" {
+		if got := a.set.ParamsFor("focus-js")["gateway"]; got != "https://ok" {
 			t.Fatalf("script editor saved gateway = %q, want %q", got, "https://ok")
 		}
 	})

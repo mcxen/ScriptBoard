@@ -355,9 +355,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		set := st.Settings()
 		pl := mcpPlacementFor(id, true, set)
 		var saved map[string]string
-		if set.ScriptVars != nil {
-			saved = set.ScriptVars[id]
-		}
+		saved = set.ParamsFor(id)
 		inputs := bar.MergeInputs(sp, saved)
 		if inc, _ := a["includeSecrets"].(bool); !inc {
 			inputs = bar.MaskInputs(sp, inputs)
@@ -1233,9 +1231,7 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 		}
 		source = sc.Source
 		set := st.Settings()
-		if set.ScriptVars != nil {
-			savedInputs = set.ScriptVars[id]
-		}
+		savedInputs = set.ParamsFor(id)
 	}
 	if strings.TrimSpace(source) == "" {
 		return nil, fmt.Errorf("请提供 source 或 id")

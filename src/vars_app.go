@@ -16,7 +16,7 @@ import (
 // varsOf is the value of each of the script's variables: the user's choice, or
 // the script's default.
 func (a *app) varsOf(sc store.Script, m engine.Meta) map[string]string {
-	return engine.ResolveVars(m.Vars, a.set.ScriptVars[sc.ID])
+	return engine.ResolveVars(m.Vars, a.set.ParamsFor(sc.ID))
 }
 
 // varSuffix tells the runs of a script apart by the values of its variables, so
@@ -48,15 +48,10 @@ func (a *app) runKeyOf(id string, sc store.Script, m engine.Meta, vals map[strin
 // setVar keeps the user's choice of a variable, and runs the script again with
 // it.
 func (a *app) setVar(sc store.Script, key, value string) {
-	if a.set.ScriptVars == nil {
-		a.set.ScriptVars = map[string]map[string]string{}
-	}
-	if a.set.ScriptVars[sc.ID] == nil {
-		a.set.ScriptVars[sc.ID] = map[string]string{}
-	}
-	a.set.ScriptVars[sc.ID][key] = value
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	next := a.set
+	next.SetParam(sc, key, value)
+	if !a.commitSurfaceSettings(next) {
+		return
 	}
 	if a.barInputDrafts != nil && a.barInputDrafts[sc.ID] != nil {
 		a.barInputDrafts[sc.ID][key] = value

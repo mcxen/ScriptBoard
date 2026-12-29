@@ -104,13 +104,8 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 					subheader(a, tr("没有这个脚本"), "", nil)
 					return
 				}
-				meta, metaErr := a.metaOf(sc)
-				_, vals := a.viewOf(sc.ID, meta.Dims)
-				st := &runState{err: metaErr}
-				if metaErr == nil {
-					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-					a.watchLive(sc.ID, meta)
-				}
+				model := a.presentComponent(sc, componentWindowRequest{Surface: "detail"})
+				meta, st := model.Meta, model.Run
 				bodyCol := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(gap))
 				bodyCol.Children(func() {
 					// On desktop, the fused traffic-light top control bar owns Back, title,
@@ -541,7 +536,7 @@ func (a *app) infoBlock(sc store.Script, meta engine.Meta, compact bool) {
 		{title: tr("来源"), control: val(kind)},
 		{title: tr("平台"), control: val(where)},
 		{title: tr("图标"), control: val(meta.Icon)},
-		{title: tr("首页显示"), control: val(onOff(sc.Home && a.supportsCard(sc)))},
+		{title: tr("首页显示"), control: val(onOff(a.componentConfig(sc).Enabled && a.componentConfig(sc).Home.Visible && a.supportsCard(sc)))},
 	}
 	if len(needs) > 0 {
 		rows = append(rows, row{title: tr("依赖"), control: val(joinNames(needs))})
@@ -720,17 +715,10 @@ func (a *app) setCardStyle(id, style string) {
 	} else {
 		a.styles[id] = style
 	}
-	if a.set.CardStyles == nil {
-		a.set.CardStyles = map[string]string{}
-	}
-	if style == "" {
-		delete(a.set.CardStyles, id)
-	} else {
-		a.set.CardStyles[id] = style
-	}
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
-	}
+	sc := a.configScript(id)
+	a.prepareHomeConfig(&a.set, sc)
+	a.set.UpdateComponent(sc, func(c *store.ComponentConfig) { c.Home.Style = style })
+	a.persistSettings()
 }
 
 func (a *app) pinnedSelOf(id string) *int {

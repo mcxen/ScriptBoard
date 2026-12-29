@@ -219,12 +219,16 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		pl.MenuBarMode = "panel"
 	}
 	next := a.set
+	// Seed from the installed config when this ID was imported after a.set was read;
+	// the compatibility placement DTO has no Home/Params/Desktop fields.
+	if _, ok := next.Components[id]; !ok {
+		base := a.componentConfig(sc)
+		next.UpdateComponent(sc, func(c *store.ComponentConfig) { *c = base })
+	}
 	next.SetPlacement(id, isBar, pl)
-	if err := a.store.SetSettings(next); err != nil {
-		a.pushToast(tr("保存失败：")+err.Error(), "", "error", "", nil)
+	if !a.commitSurfaceSettings(next) {
 		return
 	}
-	a.set = next
 	if (!pl.Enabled || !pl.Shortcut) && a.barOverlayID == id {
 		a.barOverlayID = ""
 	}
@@ -239,28 +243,25 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		a.syncDesktopWidgets()
 		a.bumpBarFor(id)
 	} else {
+		if !pl.Enabled {
+			a.invalidate(id)
+			a.closeDetailWindow(id)
+		}
 		a.syncMenuBar()
+		a.syncDesktopWidgets()
+		a.bump()
 	}
 }
 
 func (a *app) barInputs(id string, spec bar.Spec) map[string]string {
-	var saved map[string]string
-	if a.set.ScriptVars != nil {
-		saved = a.set.ScriptVars[id]
-	}
-	return bar.MergeInputs(spec, saved)
+	return bar.MergeInputs(spec, a.set.ParamsFor(id))
 }
 
 func (a *app) setBarInput(id, key, val string) {
-	if a.set.ScriptVars == nil {
-		a.set.ScriptVars = map[string]map[string]string{}
-	}
-	if a.set.ScriptVars[id] == nil {
-		a.set.ScriptVars[id] = map[string]string{}
-	}
-	a.set.ScriptVars[id][key] = val
-	if err := a.store.SetSettings(a.set); err != nil {
-		a.set = a.store.Settings()
+	next := a.set
+	next.SetParam(a.configScript(id), key, val)
+	if !a.commitSurfaceSettings(next) {
+		return
 	}
 	if a.barInputDrafts != nil && a.barInputDrafts[id] != nil {
 		a.barInputDrafts[id][key] = val
@@ -554,6 +555,7 @@ func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}
+	a.set = a.store.Settings()
 	delete(a.barCachedSnaps, sc.ID)
 	if inst := a.barInsts[sc.ID]; inst != nil && !inst.Spec().MatchesSource(sc.Source) {
 		a.retireBar(sc.ID)
@@ -1015,9 +1017,9 @@ func (a *app) componentActive(sc store.Script) bool {
 		return false
 	}
 	if view := a.activeHomeView(); view != nil && !view.All {
-		return slices.Contains(view.Scripts, sc.ID)
+		return a.componentConfig(sc).Home.Views[view.ID].Position > 0
 	}
-	return sc.Home
+	return a.componentConfig(sc).Home.Visible
 }
 
 func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {

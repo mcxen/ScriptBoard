@@ -61,8 +61,8 @@ func (a *app) contentW() float32 {
 // sizeOf is the size of a home card: its own when the user gave it one, else
 // the default.
 func (a *app) sizeOf(id string) int {
-	if n, ok := a.set.CardSizes[id]; ok && n >= 0 && n <= sizeMini {
-		return n
+	if n := a.set.Components[id].Home.Size; n != nil && *n >= 0 && *n <= sizeMini {
+		return *n
 	}
 	return a.cardSize
 }
@@ -347,13 +347,12 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 		a.barHomeCard(sc, b, span, w, s)
 		return
 	}
-	meta, metaErr := a.metaOf(sc)
-	idx, vals := a.viewOf(sc.ID, meta.Dims)
-	st := &runState{err: metaErr}
-	if metaErr == nil {
-		st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-		a.watchLive(sc.ID, meta)
+	surface := "home"
+	if desktop {
+		surface = "desktop"
 	}
+	m := a.presentComponent(sc, componentWindowRequest{Surface: surface})
+	meta, idx, st := m.Meta, m.Dimensions, m.Run
 
 	size := classOf(b)
 	// A card with values to type in has room for them.
@@ -933,7 +932,7 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 	// The legend of this card: only offered when the chart actually has multiple series.
 	if hasLegend {
 		legend := tr("隐藏图例")
-		if a.set.LegendHidden[sc.ID] {
+		if a.componentConfig(sc).Home.LegendHidden {
 			legend = tr("显示图例")
 		}
 		paperMenuRow("", nil, legend, false, false).OnClick(func() {
@@ -1125,21 +1124,16 @@ func (a *app) removeFromHomeLabel() string {
 // removeFromHome takes a script off the active Home view (or Overview home=false).
 func (a *app) removeFromHome(sc store.Script) {
 	if idx := a.activeHomeViewIndex(); idx >= 0 && !a.set.HomeViews[idx].All {
-		v := &a.set.HomeViews[idx]
-		kept := v.Scripts[:0]
-		for _, id := range v.Scripts {
-			if id != sc.ID {
-				kept = append(kept, id)
-			}
+		viewID := a.set.HomeViews[idx].ID
+		a.setComponentHomeView(sc, viewID, false)
+		if a.componentConfig(sc).Home.Views[viewID].Position > 0 {
+			return
 		}
-		v.Scripts = kept
-		a.persistSettings()
 		a.pushToast(tr("已从当前视图移除"), "", "success", "", nil)
 		return
 	}
-	sc.Home = false
-	if err := a.store.SaveScript(sc); err != nil {
-		a.pushToast(tr("移除失败：")+err.Error(), "", "error", "", nil)
+	a.setComponentHome(sc, false)
+	if a.componentConfig(sc).Home.Visible {
 		return
 	}
 	a.pushToast(tr("已从首页移除，在「组件管理」里可以再显示"), "", "success", "", nil)
@@ -1165,7 +1159,8 @@ func (a *app) pausedBarView(sc store.Script) {
 
 func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal()
-	sp, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
+	m := a.presentComponent(sc, componentWindowRequest{Surface: "home", Theme: barThemeAuto})
+	sp, th, snap := m.BarSpec, m.BarTheme, m.BarSnapshot
 	title := a.scriptDisplayName(sc)
 	if sc.Name == "" && sp.Title != "" {
 		title = trMeta(sp.Title)
@@ -1374,7 +1369,7 @@ func (a *app) cardActionSheet() {
 		comp, viewRes, _ := resolveComponent(st.res, a.styles[sc.ID])
 		if comp != nil && comp.Spec().Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1 {
 			legendLbl := tr("隐藏图例")
-			if a.set.LegendHidden[sc.ID] {
+			if a.componentConfig(sc).Home.LegendHidden {
 				legendLbl = tr("显示图例")
 			}
 			actions = append(actions, mobile.Action{Label: legendLbl, OnTap: func() { a.toggleLegend(sc.ID) }})

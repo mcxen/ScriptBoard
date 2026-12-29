@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -361,8 +362,8 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 	}
 
 	// 4. Custom view edits must not overwrite Overview legacy CardBoxes.
-	if _, leaked := a.set.CardBoxes["sb-ping"]; leaked {
-		t.Fatalf("custom view setSize polluted global Overview CardBoxes: %+v", a.set.CardBoxes)
+	if box := a.set.Components["sb-ping"].Home.Box; box != nil {
+		t.Fatalf("custom view setSize polluted global Overview box: %+v", box)
 	}
 
 	// 5. Creating/importing from Home on an active custom view adds the widget to that view and removeFromHome does not leak a.status.
@@ -398,10 +399,134 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 		t.Fatalf("deleting left stale tick state for %q", createdID)
 	}
 	for _, v := range a.set.HomeViews {
-		for _, id := range v.Scripts {
+		for _, id := range a.set.ViewLayout(v).Scripts {
 			if id == createdID {
 				t.Fatalf("deleted script %q remained in HomeView %q", createdID, v.ID)
 			}
 		}
+	}
+}
+
+func TestHomeMasterPreservesOverviewAndCustomMembership(t *testing.T) {
+	a := newTestApp(t)
+	weight, _ := a.store.Script("weight")
+	const id = "focus-test"
+	ids := []string{"fx", weight.ID, "weather"}
+	box := store.CardBox{Span: 5, Height: 368}
+	a.set.SetViewLayout(store.HomeView{
+		ID: id, SizeMode: 1, Scripts: ids,
+		SizeBoxes: map[string]map[string]store.CardBox{"medium": {weight.ID: box}},
+	})
+	a.set.SetHomeOrder(ids)
+	a.selectHomeView(id)
+	active := func() []string {
+		var out []string
+		for _, sc := range a.activeHomeScripts() {
+			out = append(out, sc.ID)
+		}
+		return out
+	}
+	if got := active(); !slices.Equal(got, ids) {
+		t.Fatalf("initial order = %v", got)
+	}
+	a.setComponentEnabled(weight, false)
+	if got := active(); !slices.Equal(got, []string{"fx", "weather"}) {
+		t.Fatalf("paused custom view = %v", got)
+	}
+	if !a.componentConfig(weight).Home.Visible {
+		t.Fatal("pause erased overview visibility")
+	}
+	a.homeIDs = active()
+	a.moveCard("weather", "fx")
+	a.selectHomeView(homeViewOverviewID)
+	if slices.Contains(active(), weight.ID) {
+		t.Fatal("paused card still on overview")
+	}
+	a.selectHomeView(id)
+	a.setComponentEnabled(weight, true)
+	if got := active(); !slices.Equal(got, []string{"weather", weight.ID, "fx"}) {
+		t.Fatalf("restored order = %v", got)
+	}
+	if got := a.boxOf(weight.ID); got != box {
+		t.Fatalf("restored box = %+v", got)
+	}
+
+	a.setComponentHome(weight, false)
+	if !slices.Contains(active(), weight.ID) {
+		t.Fatal("overview toggle erased custom membership")
+	}
+	a.setComponentHomeView(weight, id, false)
+	if slices.Contains(active(), weight.ID) {
+		t.Fatal("explicitly removed card remains")
+	}
+	a.setComponentHomeView(weight, id, true)
+	if !slices.Contains(active(), weight.ID) || a.boxOf(weight.ID) != box {
+		t.Fatal("re-adding custom card lost its saved box")
+	}
+	a.deleteHomeView(id)
+	if _, exists := a.store.Settings().Components[weight.ID].Home.Views[id]; exists {
+		t.Fatal("deleted view's placement survived")
+	}
+	if a.componentConfig(weight).Home.Visible {
+		t.Fatal("deleting custom view changed overview visibility")
+	}
+}
+
+func TestOverviewPresetMigratedOverrideAndResetIsolation(t *testing.T) {
+	a := newTestApp(t)
+	weight, _ := a.store.Script("weight")
+	base := store.CardBox{Span: 6, Height: 208}
+	oldOverride := store.CardBox{Span: 9, Height: 304}
+	large := store.CardBox{Span: 12, Height: 416}
+	chosen := store.CardBox{Span: 4, Height: 224}
+	a.set.UpdateComponent(weight, func(c *store.ComponentConfig) { c.Home.Box = &base })
+	view := a.set.ViewLayout(*a.activeHomeView())
+	view.SizeBoxes = map[string]map[string]store.CardBox{
+		"medium": {weight.ID: oldOverride},
+		"large":  {weight.ID: large},
+	}
+	a.set.SetViewLayout(view)
+	if a.boxOf(weight.ID) != oldOverride {
+		t.Fatal("migrated per-preset override did not beat fallback")
+	}
+	a.setAllSizes(0)
+	a.switchSizePreset(1)
+	if a.boxOf(weight.ID) != oldOverride {
+		t.Fatal("resetting small cleared medium")
+	}
+	a.setCardBoxForActivePreset(weight.ID, chosen)
+	home := a.set.Components[weight.ID].Home
+	if b := home.Box; b == nil || *b != chosen {
+		t.Fatalf("new overview box = %+v", b)
+	}
+	if _, dup := home.Views[view.ID].Boxes["medium"]; dup {
+		t.Fatal("medium customization persisted twice")
+	}
+	a.setAllSizes(1)
+	if a.set.Components[weight.ID].Home.Box != nil {
+		t.Fatal("reset medium left overview fallback")
+	}
+	a.switchSizePreset(2)
+	if a.boxOf(weight.ID) != large {
+		t.Fatal("resetting medium cleared large")
+	}
+}
+
+func TestCustomViewEditorPreservesFreshBarDefaults(t *testing.T) {
+	a := newTestApp(t)
+	sc, err := a.importBarSource(lifecycleSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.componentConfig(sc); !got.MenuBar.Visible || got.Home.Visible {
+		t.Fatalf("unexpected imported bar defaults: %+v", got)
+	}
+	a.openNewHomeViewEditor()
+	a.viewEdit.name = "Fresh bar"
+	a.viewEdit.selected[sc.ID] = true
+	a.saveHomeViewEditor()
+	c := a.store.Settings().Config(sc)
+	if !c.MenuBar.Visible || c.Home.Visible || c.Home.Views[a.set.ActiveHomeView].Position == 0 {
+		t.Fatalf("custom view editor replaced imported bar defaults: %+v", c)
 	}
 }

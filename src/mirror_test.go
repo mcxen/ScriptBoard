@@ -186,7 +186,7 @@ func TestMirrorBuiltin(t *testing.T) {
 	}
 	click(t, tester, "400 × 320")
 	click(t, tester, "480 × 384")
-	if got := host.store.Settings().ScriptVars[script.ID]["mirrorSize"]; got != "480x384" {
+	if got := host.store.Settings().ParamsFor(script.ID)["mirrorSize"]; got != "480x384" {
 		t.Fatalf("size not saved: %q", got)
 	}
 	tester.SetDark(true)
@@ -232,7 +232,7 @@ func TestMirrorPreviewDimensions(t *testing.T) {
 		{"480x384", 480, 384},
 		{"unknown", 400, 320},
 	} {
-		host.set.ScriptVars = map[string]map[string]string{"sb-mirror": {"mirrorSize": size.value}}
+		host.set.SetParam(host.configScript("sb-mirror"), "mirrorSize", size.value)
 		view := host.mirrorViewport()
 		tester := ui.NewTester(func() {
 			applySkin()
