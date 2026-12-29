@@ -41,7 +41,7 @@ func main() {
 		return
 	}
 	if err := registerSkinFonts(); err != nil {
-		log.Printf("the pixel font: %v", err)
+		log.Printf("register UI fonts: %v", err)
 	}
 	a, err := newApp(dir, false)
 	if err != nil {

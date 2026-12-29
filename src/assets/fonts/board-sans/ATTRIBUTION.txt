@@ -1,0 +1,5 @@
+Board Sans preview is a modified subset of Inter, not an Apple typeface.
+Original: The Inter Project Authors (https://github.com/rsms/inter). SIL Open Font License 1.1; see OFL.txt.
+Source: https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/inter/Inter%5Bopsz,wght%5D.ttf
+Derived for this ScriptBoard Linux evaluation: renamed family and PostScript names, pinned opsz to 14, subset character and feature sets; weight 100–900 retained. No Apple glyph files, marks or assets included.
+The original copyright strings in the font and accompanying upstream OFL are retained. This derivative is also distributed under the SIL Open Font License 1.1.

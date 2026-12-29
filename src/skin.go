@@ -335,14 +335,14 @@ func applyNativeThemeSource() {
 }
 
 // skinFont is the font family of the skin's text, as s.Font takes it;
-// "" for the default skin, which keeps the system font.
+// The default skin honors the system font unless an optional Linux face is ready.
 func skinFont() string {
 	if curSkin() == skinMac9 {
 		// The bundled pixel face is Platinum's own (Fusion Pixel 12px, OFL);
 		// Geneva and the system's face follow if it is not registered.
 		return "Fusion Pixel 12px Prop zh-Hans, Geneva, system-ui"
 	}
-	return ""
+	return linuxPreviewFontFamily()
 }
 
 // skinBackground paints the page's background: a gray-white gradient for the

@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -16,5 +17,5 @@ var platinumFont []byte
 // registerSkinFonts makes the bundled faces available to Font(family). It is
 // called once, before the window opens.
 func registerSkinFonts() error {
-	return ui.RegisterFont(platinumFont, "")
+	return errors.Join(ui.RegisterFont(platinumFont, ""), loadLinuxPreviewFont())
 }
