@@ -43,9 +43,10 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
-	stage   componentEditorStage
-	monitor monitorUI
-	rev     *ui.Signal[uint64] // reactive revision bumped on state changes
+	boardStatus boardStatusState
+	stage       componentEditorStage
+	monitor     monitorUI
+	rev         *ui.Signal[uint64] // reactive revision bumped on state changes
 	// barRev is the global revision of .bar surfaces (explicit refreshes,
 	// settings/offline changes, imports/deletes). barItemRevs tracks updates
 	// per component ID so a component's background refresh only wakes its own
@@ -341,7 +342,8 @@ type app struct {
 var onHeadlessMount func(*app)
 
 type runState struct {
-	loading bool
+	finished time.Time
+	loading  bool
 	// old: res is the result saved from an earlier run, shown until the
 	// run that is under way gives a new one.
 	old bool
@@ -981,10 +983,12 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 				return // superseded by a newer run
 			}
 			st.loading, st.updating = false, false
+			st.finished = time.Now()
 			refreshingNow := a.isRefreshing(sc.ID)
 			var failMsg string
 			if (err != nil || ((len(meta.Sources) > 0 || meta.NetProbe != nil) && !hasResult(res))) && st.old && hasResult(saved) {
 				st.res, st.res.Stale = saved, true
+				st.res.RenderStats, st.res.Health = res.RenderStats, res.Health
 				// Preserve diagnostic logs from the failed attempt instead of
 				// overwriting them with the older successful cached run's logs.
 				if len(res.Logs) > 0 {

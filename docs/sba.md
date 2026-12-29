@@ -130,6 +130,10 @@ const add = () => localStorage.setItem("count", String(n + 1));
 
 SBA 使用原有 Data Center，不是新增服务。原生 JS、原生 .bar 或 model-js 可通过作者明确导出的 `data().operations` 注册数据操作，也可只做 UI，不注册。真实节律原版没有该声明，所以不把用户饮水、站立记录暴露为服务。参见[数据中心支持范围](sba-data-center.md)和[可安装的本地计算示例](../examples/sba/data-center-readout)：同一个函数让菜单显示 30，同一输入在数据中心返回 30；这不是跨运行环境自动共享储存。
 
+## 内置的运行状态组件
+
+[ScriptBoard · 运行状态](../src/status/README.md) 从菜单栏展示当前客户端的内存趋势、JS 渲染和数据操作、服务状态与组件上报。普通 JS 和原生 BAR 可在 `render` 的返回值中附加 `health: { status: "warn", message: "数据有延迟" }`。宿主只向与内置源码一致的状态组件提供本机汇总快照，社区沙箱使用标为「演示」的示例数据。
+
 ## MCP 客户端
 
 使用 [SBA MCP 接口](sba-mcp.md) 的 `sba_inspect`、`sba_install`、`sba_list`、`sba_export`；提交/返回附件字节，无需向应用提供文件路径或网络链接。安装使用相同宿主流程；5 MiB 附件上限、独立 stdio 和运行中宿主的差别详见接口说明。

@@ -20,6 +20,7 @@ import (
 
 	"github.com/MoeForge/moejs"
 
+	"scriptboard/src/internal/boardhealth"
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/controlmodel"
 	"scriptboard/src/internal/cred"
@@ -757,13 +758,15 @@ type Pager struct {
 }
 
 type Result struct {
-	Notification *notify.Message `json:"notification,omitempty"`
-	Title        string          `json:"title"`
-	Icon         string          `json:"icon"`
-	Big          string          `json:"big"`
-	Sub          string          `json:"sub"`
-	Lines        []string        `json:"lines"`
-	Chart        *Chart          `json:"chart"`
+	Health       *boardhealth.Report `json:"health,omitempty"`
+	RenderStats  boardhealth.Render  `json:"-"`
+	Notification *notify.Message     `json:"notification,omitempty"`
+	Title        string              `json:"title"`
+	Icon         string              `json:"icon"`
+	Big          string              `json:"big"`
+	Sub          string              `json:"sub"`
+	Lines        []string            `json:"lines"`
+	Chart        *Chart              `json:"chart"`
 	// ProgressBar is a standalone progress bar component (including neon bars),
 	// rendered without a chart container or chart detail controls.
 	ProgressBar *ProgressBar `json:"progressBar,omitempty"`
@@ -1153,6 +1156,10 @@ func (s *Script) invoke(ctx context.Context, fn, arg string, target any) ([]stri
 		}
 	}
 
+	if result, ok := target.(*Result); ok {
+		start, before := time.Now(), rt.Stats().AllocatedBytes
+		defer func() { result.RenderStats = boardhealth.Measure(start, rt.Stats().AllocatedBytes-before) }()
+	}
 	res, err := rt.Call(hook, argv)
 	if err != nil {
 		return logs, err

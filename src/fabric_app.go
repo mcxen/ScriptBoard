@@ -60,6 +60,7 @@ func (r *fabricRunner) stop() {
 func (a *app) ensureFabricService() *fabric.Service {
 	if a.fabricSvc == nil {
 		a.fabricSvc = fabric.NewService(fabric.Options{
+			OnJSRun: a.recordDataRun,
 			DataDir: a.dataDir,
 			Store:   a.store,
 			Cache:   a.cache,

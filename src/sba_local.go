@@ -153,6 +153,9 @@ func (a *app) exportInstalledSBA(sc store.Script, previous bool) {
 		return
 	}
 	base := sc.CommunityID
+	if sc.Origin == store.OriginBuiltin {
+		base = sc.ID
+	}
 	if base == "" {
 		base = "component"
 	}

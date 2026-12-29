@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"scriptboard/src/internal/boardhealth"
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
@@ -19,6 +20,7 @@ import (
 
 // Options configures a SB Data Fabric Service instance.
 type Options struct {
+	OnJSRun      func(scriptID, operation string, stats boardhealth.Render, failed bool)
 	DataDir      string
 	Store        *store.Store
 	Cache        *cache.Store
@@ -43,6 +45,7 @@ type resolvedComponent struct {
 // component data() catalog, operation execution, caching, declarative pipelines,
 // pluggable protocol adapters, scoped auth, and sanitized traces.
 type Service struct {
+	onJSRun      func(string, string, boardhealth.Render, bool)
 	dataDir      string
 	store        *store.Store
 	dataCache    *DataCache
@@ -91,6 +94,7 @@ func NewService(opts Options) *Service {
 		cStore = cache.Open(opts.DataDir + "/cache")
 	}
 	svc := &Service{
+		onJSRun:      opts.OnJSRun,
 		dataDir:      opts.DataDir,
 		store:        opts.Store,
 		dataCache:    NewDataCache(cStore, nowFn),
@@ -542,7 +546,9 @@ func (s *Service) Invoke(ctx context.Context, component, operation string, input
 
 	run := func() (any, error) {
 		if comp.script != "" {
-			return InvokeJS(ctx, JSInvokeRequest{
+			started := time.Now()
+			var allocated int64
+			result, err := invokeJS(ctx, JSInvokeRequest{
 				ComponentID: component,
 				Operation:   opName,
 				Spec:        opSpec,
@@ -557,7 +563,11 @@ func (s *Service) Invoke(ctx context.Context, component, operation string, input
 				Client:      s.client,
 				CredMgr:     s.activeCredManager(),
 				Emit:        opts.Emit,
-			})
+			}, &allocated)
+			if s.onJSRun != nil && comp.scriptID != "" {
+				s.onJSRun(comp.scriptID, opName, boardhealth.Measure(started, allocated), err != nil)
+			}
+			return result, err
 		}
 		if handler := comp.native[opName]; handler != nil {
 			return handler(ctx, &OpCall{

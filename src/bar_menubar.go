@@ -351,6 +351,8 @@ func (a *app) toggleBarFlyout(id string, t *mygo.Tray) {
 	inst := a.barInsts[id]
 	if inst == nil && script.IsBar() {
 		inst, _, _ = a.ensureBarInstance(script)
+	} else if inst != nil && a.updateBoardSnapshot(script, inst) {
+		inst.RefreshRender()
 	}
 	material := ""
 	var blurRadius *float64

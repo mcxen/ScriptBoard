@@ -23,6 +23,7 @@ import (
 	"github.com/MoeForge/moejs/eventloop"
 	"github.com/MoeForge/moejs/webapi"
 
+	"scriptboard/src/internal/boardhealth"
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/cred"
@@ -118,6 +119,7 @@ type CommandBridge interface {
 
 // Options configures a running .bar Instance.
 type Options struct {
+	BoardStatus    *boardhealth.Snapshot
 	Client         *http.Client
 	Inputs         map[string]string
 	Lang           string
@@ -166,6 +168,7 @@ type Instance struct {
 	onNotify       func(context.Context, notify.Message) <-chan error
 
 	mu             sync.RWMutex
+	boardStatus    *boardhealth.Snapshot
 	inputs         map[string]string
 	lang           string
 	theme          string
@@ -297,6 +300,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	instCtx, cancel := context.WithCancel(context.Background())
 	inst := &Instance{
+		boardStatus:    opts.BoardStatus,
 		spec:           storedSpec,
 		rt:             rt,
 		cookies:        cookies,
@@ -2478,10 +2482,10 @@ func hasTrailingErrorLog(logs []string) bool {
 }
 
 func envJSONValue(r *moejs.Runtime, spec Spec, inputs map[string]string, lang string) (moejs.Value, error) {
-	return envJSONValueWithAppearance(r, spec, inputs, lang, "dark", false, false, false, false)
+	return envJSONValueWithAppearance(r, spec, inputs, lang, "dark", false, false, false, false, nil)
 }
 
-func envJSONValueWithAppearance(r *moejs.Runtime, spec Spec, inputs map[string]string, lang, theme string, vibrancy, refreshing, offline, manual bool) (moejs.Value, error) {
+func envJSONValueWithAppearance(r *moejs.Runtime, spec Spec, inputs map[string]string, lang, theme string, vibrancy, refreshing, offline, manual bool, status *boardhealth.Snapshot) (moejs.Value, error) {
 	if lang == "" {
 		lang = "en"
 	}
@@ -2505,7 +2509,7 @@ func envJSONValueWithAppearance(r *moejs.Runtime, spec Spec, inputs map[string]s
 			typedInputs[k] = v
 		}
 	}
-	b, err := json.Marshal(map[string]any{
+	env := map[string]any{
 		"inputs":     typedInputs,
 		"lang":       lang,
 		"theme":      normalizeBarTheme(theme),
@@ -2514,11 +2518,23 @@ func envJSONValueWithAppearance(r *moejs.Runtime, spec Spec, inputs map[string]s
 		"offline":    offline,
 		"manual":     manual,
 		"platform":   runtime.GOOS,
-	})
+	}
+	if status != nil {
+		env["boardStatus"] = status
+	}
+	b, err := json.Marshal(env)
 	if err != nil {
 		return moejs.Undefined(), err
 	}
 	return r.ParseJSONString(string(b))
+}
+
+// SetBoardStatus replaces the immutable snapshot for the next render. The JS
+// event loop never reads the host's mutable app state.
+func (inst *Instance) SetBoardStatus(status *boardhealth.Snapshot) {
+	inst.mu.Lock()
+	inst.boardStatus = status
+	inst.mu.Unlock()
 }
 
 func (inst *Instance) envValue(r *moejs.Runtime) (moejs.Value, error) {
@@ -2533,8 +2549,9 @@ func (inst *Instance) envValue(r *moejs.Runtime) (moejs.Value, error) {
 	refreshing := inst.schedSeq > inst.doneSchedSeq
 	offline := inst.offline
 	manual := inst.schedManual
+	status := inst.boardStatus
 	inst.mu.RUnlock()
-	return envJSONValueWithAppearance(r, inst.spec, rawInputs, lang, theme, vibrancy, refreshing, offline, manual)
+	return envJSONValueWithAppearance(r, inst.spec, rawInputs, lang, theme, vibrancy, refreshing, offline, manual, status)
 }
 
 func (inst *Instance) renderNow(r *moejs.Runtime) {
@@ -2571,12 +2588,16 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		inst.setErrorSnapshot(err.Error())
 		return
 	}
+	start, before := time.Now(), r.Stats().AllocatedBytes
 	res, err := r.CallFunction(renderFn, defVal, envVal)
 	if err != nil {
 		inst.setErrorSnapshot(err.Error())
 		return
 	}
 	snap, actions, err := extractSnapshot(r, res)
+	stats := r.Stats()
+	snap.RenderStats = boardhealth.Measure(start, stats.AllocatedBytes-before)
+	snap.RenderStats.Retained = stats.LiveBytes
 	if err != nil {
 		inst.setErrorSnapshot(err.Error())
 		return
@@ -2683,6 +2704,8 @@ func extractJSError(r *moejs.Runtime, realm *moejs.Realm, args []moejs.Value) st
 
 func (inst *Instance) setErrorSnapshot(msg string) {
 	inst.mu.Lock()
+	inst.snap.Health = nil
+	inst.snap.RenderStats = boardhealth.Render{}
 	inst.snap.done = inst.ctx.Done()
 	inst.snap.Refreshing = inst.schedSeq > inst.doneSchedSeq
 	inst.snap.RefreshSeq = inst.doneSchedSeq

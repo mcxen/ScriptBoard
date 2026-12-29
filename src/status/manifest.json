@@ -1,0 +1,24 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "hostApi": { "min": 1 },
+  "entry": "component.ir.json",
+  "id": "sb-status",
+  "name": "ScriptBoard · 运行状态",
+  "author": "ScriptBoard",
+  "version": "1.0.0",
+  "kind": "bar",
+  "file": "widget.bar",
+  "category": "system",
+  "icon": "activity",
+  "description": "从菜单栏查看 ScriptBoard 的内存趋势、JS 组件和本地服务。点击组件检查上次运行，星标常用组件。实测需支持 boardStatus 的客户端。",
+  "preview": "preview.png",
+  "preview_dark": "preview-dark.png",
+  "presentation": {
+    "windows": ["menuBar", "panel", "home"],
+    "primaryWindow": "panel"
+  },
+  "extensions": {
+    "scriptboard.status": { "previewData": "synthetic", "snapshot": 1 }
+  }
+}

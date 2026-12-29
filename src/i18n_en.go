@@ -698,6 +698,7 @@ var enText = map[string]string{
 	"登录成功，但没能保存：":        "Logged in, but it could not be saved: ",
 	"盯盯板":                "ScriptBoard",
 	"节律":                 "Rhythm",
+	"ScriptBoard · 运行状态": "ScriptBoard · Status",
 	"社区":                 "Community",
 	"社区地址":               "Community address",
 	"社区里还没有脚本":           "No scripts in the community yet",

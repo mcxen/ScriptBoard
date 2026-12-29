@@ -1,0 +1,4 @@
+{
+  "irVersion": 1,
+  "provider": { "adapter": "bar", "entry": "widget.bar" }
+}

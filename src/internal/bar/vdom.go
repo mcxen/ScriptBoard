@@ -12,11 +12,14 @@ import (
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/engine"
 
+	"scriptboard/src/internal/boardhealth"
 	"scriptboard/src/internal/controlmodel"
 )
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
 type Snapshot struct {
+	Health       *boardhealth.Report `json:"health,omitempty"`
+	RenderStats  boardhealth.Render  `json:"-"`
 	done         <-chan struct{}
 	Tray         *TraySpec         `json:"tray,omitempty"`
 	Panel        *Node             `json:"panel,omitempty"`
@@ -557,6 +560,9 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 	ac := &actionCollector{actions: map[string]*moejs.Object{}}
 	var snap Snapshot
 
+	if h, ok := rootMap["health"].(map[string]any); ok {
+		snap.Health = boardhealth.NewReport(asString(h["status"]), asString(h["message"]))
+	}
 	if trayRaw, ok := rootMap["tray"]; ok && trayRaw != nil {
 		if tm, ok := trayRaw.(map[string]any); ok {
 			snap.Tray = parseTray(tm, ac)

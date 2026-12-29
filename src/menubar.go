@@ -663,14 +663,23 @@ func (a *app) destroyAppTray() {
 }
 
 func (a *app) appTrayMenu() *mygo.Menu {
-	return mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{Label: appName(), Disabled: true},
 		mygo.Separator(),
 		{Label: tr("显示主窗口"), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
-		{Label: tr("设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
+	}
+	if sc, ok := a.store.Script(boardStatusID); ok && isBoardStatus(sc) && a.componentInMenuBar(sc) {
+		items = append(items, &mygo.MenuItem{Label: trMeta(sc.Name), Click: func(*mygo.MenuItem, *mygo.Window) {
+			if a.appTray != nil && a.componentInMenuBar(sc) {
+				a.toggleBarFlyout(sc.ID, a.appTray)
+			}
+		}})
+	}
+	return mygo.NewMenu(append(items,
+		&mygo.MenuItem{Label: tr("设置"), Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }},
 		mygo.Separator(),
-		{Label: tr("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { quitApp() }},
-	})
+		&mygo.MenuItem{Label: tr("退出"), Click: func(*mygo.MenuItem, *mygo.Window) { quitApp() }},
+	))
 }
 
 // hideMainWindow dismisses the main UI to tray mode (hiding the window instead

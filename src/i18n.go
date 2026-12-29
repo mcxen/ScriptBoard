@@ -157,6 +157,9 @@ func trMeta(s string) string {
 }
 
 var zhMetaText = map[string]string{
+	"Memory alert (MiB)":                                             "内存提醒阈值 (MiB)",
+	"Set to 0 to turn off memory alerts.":                            "设为 0 可关闭内存提醒。",
+	"Local ScriptBoard health, memory trends and component reports.": "查看本机 ScriptBoard 的运行状态、内存趋势和组件上报。",
 	"Ping Monitor":          "Ping 监控",
 	"Daily water goal (ml)": "每日饮水目标 (ml)",
 	"Daily stands":          "每日站立次数",

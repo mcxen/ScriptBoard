@@ -1040,6 +1040,9 @@ func (a *app) cleanupDeletedScript(id string) {
 		return
 	}
 	a.set.RemoveComponent(id)
+	a.boardStatus.dataMu.Lock()
+	delete(a.boardStatus.data, id)
+	a.boardStatus.dataMu.Unlock()
 	a.closeDetailWindow(id)
 	a.closeDesktopWidget(id)
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {

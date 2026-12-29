@@ -105,6 +105,13 @@ func (a *app) ensureBuiltinBars() error {
 			Kind:   store.KindBar,
 		})
 	}
+	if _, ok := a.store.Script(boardStatusID); !ok {
+		status, err := a.builtinBoardStatus()
+		if err != nil {
+			return err
+		}
+		upserts = append(upserts, status)
+	}
 	if len(upserts) > 0 {
 		if err := a.store.ApplyScriptChanges(nil, upserts); err != nil {
 			return err
@@ -301,6 +308,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
+		BoardStatus: a.boardSnapshot(sc),
 		Storage:     sqliteStore,
 		Client:      client,
 		Inputs:      a.barInputs(id, sp),
@@ -417,6 +425,7 @@ func (a *app) refreshBar(id string) {
 		return
 	}
 	inst.SetOffline(a.set.Offline)
+	a.updateBoardSnapshot(sc, inst)
 	seq := inst.RefreshManual()
 	if seq == 0 {
 		a.finishRefresh(id, false, tr("组件实例未就绪"))
@@ -1068,6 +1077,7 @@ func (a *app) refreshBarsDue(now time.Time, last map[string]time.Time) {
 			last[sc.ID] = now
 		} else if now.Sub(last[sc.ID]) >= bar.RefreshDuration(sp) && !inst.Refreshing() {
 			last[sc.ID] = now
+			a.updateBoardSnapshot(sc, inst)
 			inst.Refresh()
 		}
 	}

@@ -61,7 +61,9 @@ func (h appSBAHost) ListSBA(ctx context.Context) ([]mcpsvc.SBAInstalled, error) 
 	return sbaHostCall(ctx, h.a, func() ([]mcpsvc.SBAInstalled, error) {
 		list := []mcpsvc.SBAInstalled{}
 		for _, sc := range h.a.store.Scripts() {
-			if sc.SBAPackage != "" {
+			// ExportSBA resolves user installations by their community ID.
+			// Bundled providers have no such ID and may coexist with a copy.
+			if sc.SBAPackage != "" && sc.CommunityID != "" {
 				list = append(list, sbaInstalled(sc))
 			}
 		}

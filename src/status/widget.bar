@@ -1,0 +1,351 @@
+<bar protocol-version="0" version="1.0.0" id="sb-status"
+     title="ScriptBoard · 运行状态" category="system" icon="activity"
+     description="Local ScriptBoard health, memory trends and component reports."
+     surfaces="panel,card" refresh="15s">
+  <inputs>
+    <input name="warningMiB" type="number" label="Memory alert (MiB)" default="0"
+           help="Set to 0 to turn off memory alerts." />
+  </inputs>
+  <script><![CDATA[
+    const MiB = 1048576;
+    let zh = true, p, board, demo, recent = new Map();
+    let tab = "components", page = 0, selected = "", settings = false;
+    let prefs = { pins: [], accent: 0, tray: "health", filter: "all", metric: "memory" };
+    try {
+      const saved = JSON.parse($metrix.storage.get("board-prefs") || "{}");
+      if (Array.isArray(saved.pins)) prefs.pins = saved.pins.filter(x => typeof x === "string");
+      if ([0,1,2,3].indexOf(saved.accent) >= 0) prefs.accent = saved.accent;
+      if (["health","memory","js"].indexOf(saved.tray) >= 0) prefs.tray = saved.tray;
+      if (["all","pins","alerts"].indexOf(saved.filter) >= 0) prefs.filter = saved.filter;
+      if (saved.metric === "heap") prefs.metric = "heap";
+    } catch (_) {}
+
+    function save() {
+      try { $metrix.storage.set("board-prefs", JSON.stringify(prefs)); } catch (_) {}
+      $metrix.invalidate();
+    }
+    function t(c,e) { return zh ? c : e; }
+    function pad(v) { return v < 10 ? "0"+v : String(v); }
+    function clock(ms) {
+      const d = new Date(ms);
+      return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+    }
+    function uptime(s) {
+      if (s < 60) return s+"s";
+      if (s < 3600) return Math.floor(s/60)+"m "+pad(s%60)+"s";
+      return Math.floor(s/3600)+"h "+pad(Math.floor(s/60)%60)+"m";
+    }
+    function bytes(b) {
+      if (b == null) return "—";
+      if (b >= 1024*MiB) return (b/(1024*MiB)).toFixed(1)+" GiB";
+      if (b >= MiB) return (b/MiB).toFixed(1)+" MiB";
+      return b >= 1024 ? Math.round(b/1024)+" KiB" : b+" B";
+    }
+    function duration(c) {
+      if (!c.at) return "—";
+      return c.micros >= 1000000 ? (c.micros/1000000).toFixed(1)+" s" :
+        (c.micros < 100 ? "<0.1" : (c.micros/1000).toFixed(1))+" ms";
+    }
+    function palette(dark) {
+      const colors = dark ? ["#8CBEE9","#72CBA9","#BBADF1","#E9AD76"] : ["#235C89","#197457","#6654A2","#A75818"];
+      return {
+        text:dark?"#F0EFEA":"#181715", sub:dark?"#B0AFA9":"#66655F",
+        page:dark?"#1C1C1F":"#FFFFFF", line:dark?"#37373B":"#E6E5E0",
+        soft:dark?"#29292D":"#F5F4F0", accent:colors[prefs.accent], colors:colors,
+        ok:dark?"#6CCEAB":"#187756", warn:dark?"#F2B366":"#A25A0D", error:dark?"#F48A85":"#B9363C",
+        tint:dark?["#233647","#1C3932","#333048","#402E22"]:["#E8F1F8","#E4F3ED","#F0EDF9","#FBEEE1"]
+      };
+    }
+
+    // A static, visibly labelled illustration for catalog previews and older hosts.
+    // No example point or component is mixed into a live snapshot.
+    function example() {
+      const end = new Date(2026, 9, 8, 14, 32, 15).getTime();
+      const points = [71,72,71,74,72,72,76,75,79,82,81,80,83,81,79,75,74,75,76,76,78,83,87,85,85,86,82,80,81,81,84,82,87,91,93,91,88,86,84,85,86.4];
+      const rows = [
+        ["sb-rhythm",t("节律","Rhythm"),"BAR", 624, 3400, "ok", [4,5,3,6,5,9,6,4,3,5,7,6,8,6]],
+        ["air",t("天气速览","Weather"),"JS", 318, 7100, "ok", [4,3,6,7,5,3,3,6,9,8,7,4,3,5]],
+        ["net","Ping Monitor","BAR", 186, 1800, "ok", [2,5,3,4,7,3,2,3,4,3,5,7,4,3]],
+        ["usage",t("用量统计","Usage"),"DATA", 92, 5200, "ok", [4,3,2,5,6,8,4,5,3,3,6,7,5,6]],
+        ["fx",t("汇率换算","Exchange"),"JS", 78, 1200, "ok", [3,4,2,5,4]],
+        ["clock",t("世界时钟","World clock"),"BAR", 43, 600, "ok", [4,2,3,4]],
+        ["calendar",t("日历","Calendar"),"JS", 0, 0, "idle", []],
+        ["notes",t("速记","Notes"),"BAR", 0, 0, "sleep", []]
+      ];
+      return {version:"0.3.12", platform:"darwin / arm64", pid:4821, uptime:30360, goroutines:54,
+        instances:4, resident:true, storage:132120576,
+        samples:points.map((v,i) => ({ time:end-(40-i)*15000, memory:v*MiB, heap:(v*.54-6)*MiB })),
+        components:rows.map((r,i) => ({
+          id:r[0], name:r[1], kind:r[2], allocated:r[3]*1024, micros:r[4], state:r[5],
+          at:r[3] ? end-1000*(i+1) : 0, history:r[6], operation:r[2]==="DATA"?"summary":"",
+          report:i===0 ? {status:"ok",message:t("本地记录已同步","Local records synced")} : null
+        })),
+        services:{scheduler:"ok",mcp:"ok",fabric:"ok",sharing:"off"}
+      };
+    }
+    function remember() {
+      const next = new Map();
+      board.components.forEach(c => {
+        const prev = recent.get(c.id);
+        const history = prev && prev.kind === c.kind ? prev.history : [];
+        if (c.at && (!prev || prev.at !== c.at)) history.push(c.allocated);
+        if (history.length > 14) history.shift();
+        next.set(c.id,{at:c.at,kind:c.kind,history:history});
+      });
+      recent = next;
+    }
+    const problem = c => c.state === "warn" || c.state === "error";
+    const pinned = c => prefs.pins.indexOf(c.id) >= 0;
+    function stateName(code) {
+      return {ok:t("正常","OK"), warn:t("警告","Warn"), error:t("异常","Error"),
+        off:t("已停用","Off"), busy:t("刷新中","Busy"), sleep:t("休眠","Asleep"),
+        pending:t("启动中","Starting"), idle:t("未运行","Idle")}[code] || "—";
+    }
+    function tone(code) {
+      return code==="ok" ? p.ok : code==="error" ? p.error : code==="warn" ? p.warn : code==="busy" ? p.accent : p.sub;
+    }
+    function text(value,size,color,weight,extra) {
+      return h("Text",Object.assign({fontSize:size||12,fontWeight:weight||400,textColor:color||p.sub,
+        fontFeatures:"tnum",singleLine:true},extra||{}),String(value));
+    }
+    function icon(name,size,color) { return h("Icon",{name:name,fontSize:size||15,textColor:color||p.sub}); }
+    function line() { return h("Box",{height:1,fillWidth:true,background:p.line}); }
+    function gap() { return h("Spacer"); }
+    function dot(color) { return h("Box",{width:7,height:7,radius:4,background:color}); }
+    function row(props,...kids) { return h("Row",Object.assign({alignItems:"center",gap:7},props),kids); }
+    function col(props,...kids) { return h("Column",props,kids); }
+    function tap(key,fn) {
+      return {key:key, onClick:fn,hover:{background:p.soft},radius:6};
+    }
+    function tool(key,name,title,fn) {
+      return row(Object.assign(tap(key,fn),{width:28,height:28,justify:"center",ariaLabel:title}),icon(name,16,p.sub));
+    }
+    function logo() {
+      const tile = (height,background) => h("Box",{width:9,height:height,radius:2,background:background});
+      return row({background:"#1C2E61",width:31,height:31,gap:3,radius:8,justify:"center"},
+        col({gap:3},tile(9,"#FFFFFF"),tile(9,"#8892AC")),
+        col({gap:3},tile(5,"#A4AEC5"),tile(13,"#DEE1E9")));
+    }
+    function header(status) {
+      return row({fillWidth:true,gap:9},logo(),
+        text("ScriptBoard",17,p.text,650,{letterSpacing:-0.55}),
+        text((board.version==="dev" ? "dev" : "v"+board.version.replace(/^v/,""))+(demo?t(" · 演示"," · Demo"):""),11,p.sub,500,{shrink:1}),
+        gap(),dot(status.color),text(status.title,12,status.color,550),
+        tool("customize",settings?"x":"settings",t("个性化","Customize"),()=>{
+          settings=!settings; selected=""; $metrix.invalidate();
+        }));
+    }
+    function metricTitle() {
+      return prefs.metric==="heap" ? t("Go 堆内存","Go heap") : board.resident ? t("进程内存","Resident memory") : t("Go 运行时内存","Go memory");
+    }
+    function memoryChart(height) {
+      const series=board.samples, key=prefs.metric;
+      const first=series[0].time, last=series[series.length-1].time;
+      if (series.length===1) return row({fillWidth:true,height:height,justify:"center"},
+        icon("activity",17,p.accent),text(t("正在采集内存趋势","Collecting memory samples")));
+      const values=series.map(v => v[key]/MiB);
+      const lo=Math.min.apply(null,values), hi=Math.max.apply(null,values);
+      const scale=Math.max(2,hi-lo);
+      return h("Chart",{key:"memory-"+key,type:"area",height:height,fillWidth:true,
+        xDomain:[0,(last-first)/1000],yDomain:[Math.max(0,lo-scale*.25),hi+scale*.14],
+        strokeWidth:2,curve:"monotone",grid:{horizontal:true,count:3,dashed:true},
+        endDot:{show:true,halo:true,radius:3.1},interactive:true,
+        series:[{name:"MiB",color:p.accent,fill:{from:0.24,to:0.015},
+          points:series.map((v,i)=>({x:(v.time-first)/1000,y:Math.round(values[i]*10)/10,label:clock(v.time)}))}]});
+    }
+    function hero() {
+      const latest=board.samples[board.samples.length-1], key=prefs.metric;
+      const span=(latest.time-board.samples[0].time)/1000;
+      const range=span>=60 ? Math.round(span/60)+t(" 分钟"," min") : Math.round(span)+t(" 秒"," sec");
+      const peak=Math.max.apply(null,board.samples.map(s=>s[key]));
+      return col({fillWidth:true,gap:4},
+        row({fillWidth:true},row(tap("metric",()=>{prefs.metric=key==="heap"?"memory":"heap";save();}),
+          text(metricTitle(),13,p.sub,500),icon("arrow-left-right",13)),
+          gap(),text(t("峰值  ","Peak  ")+bytes(peak),11.5)),
+        row({fillWidth:true,gap:6,alignItems:"end"},
+          text((latest[key]/MiB).toFixed(1),38,p.text,550,{letterSpacing:-1.5}),
+          col({padding:[0,0,6,0]},text("MiB",15,p.sub,500)),
+          gap(),col({padding:[0,0,6,0]},text(span ? t("近 ","Last ")+range : t("首次采样","First sample"),11.5,p.sub))),
+        memoryChart(74));
+    }
+    function stats() {
+      const item=(sym,title,val)=>col({basis:0,grow:1,minWidth:0,gap:4},
+        row({gap:5},icon(sym,13),text(title,11.5)),text(val,16,p.text,600,{letterSpacing:-.3}));
+      const divider=()=>h("Box",{width:1,height:30,background:p.line});
+      return row({fillWidth:true,gap:15},
+        item("layers",t("JS 实例","JS VMs"),board.instances),
+        divider(),item("database",t("本地存储","Storage"),bytes(board.storage)),
+        divider(),item("clock",t("运行时间","Uptime"),uptime(board.uptime)));
+    }
+
+    function seriesBars(c,color) {
+      const seq=demo ? c.history : recent.get(c.id).history;
+      const top=Math.max(1,...seq);
+      const bars=[];
+      for(let i=0;i<12;i++) {
+        const v=seq[i-12+seq.length];
+        bars.push(h("Box",{width:3,radius:1.5,height:v==null?3:Math.max(3,Math.round(22*v/top)),
+          background:v==null?p.line:color,opacity:i===11?1:.66}));
+      }
+      return row({gap:2,height:24,alignItems:"end"},bars);
+    }
+    function symbol(c) {
+      if (c.id==="sb-rhythm") return "droplet";
+      if (c.id==="weight") return "scale";
+      if (/weather|天气/i.test(c.name)) return "cloud-sun";
+      if (/ping/i.test(c.name)) return "activity";
+      if (/calendar|日历/i.test(c.name)) return "calendar-days";
+      return c.kind==="DATA"?"database":c.kind==="JS"?"square-terminal":"layout-grid";
+    }
+    function badge(c) {
+      const i=problem(c)?3:c.kind==="DATA"?2:c.kind==="JS"?1:0;
+      return row({width:32,height:32,justify:"center",radius:9,background:p.tint[i]},icon(symbol(c),17,p.colors[i]));
+    }
+    function indicator(state) {
+      return row({gap:5},dot(tone(state)),text(stateName(state),11.5,tone(state),500));
+    }
+    function componentRow(c) {
+      return row(Object.assign(tap("inspect-"+c.id,()=>{selected=c.id;$metrix.invalidate();}),
+          {fillWidth:true,height:51,gap:7}),
+        badge(c),
+        col({basis:0,grow:1,minWidth:0,gap:3},
+          row({fillWidth:true,gap:5},text(c.name,13.5,p.text,550,{shrink:1,minWidth:0}),
+            pinned(c)?icon("star",12,p.warn):null),
+          text(c.kind+(c.at?" · "+duration(c):""),11,p.sub)),
+        seriesBars(c,problem(c)?tone(c.state):p.accent),
+        text(c.at?bytes(c.allocated):"—",12,p.text,500,{width:61,textAlign:"right"}),
+        row({width:52,justify:"end"},indicator(c.state)),icon("chevron-right",13));
+    }
+    function serviceRows() {
+      const data=[
+        ["scheduler","timer",t("刷新调度器","Scheduler"),t("组件与数据源","Widgets and feeds")],
+        ["mcp","square-terminal","MCP",t("本地控制接口","Control service")],
+        ["fabric","database",t("数据中心","Data Fabric"),t("数据操作与网关","Operations and gateway")],
+        ["sharing","screen-share",t("监控共享","Sharing"),t("本机共享服务","Local sharing service")]
+      ];
+      return data.map(item=>row({fillWidth:true,height:51,gap:10},
+        row({width:32,height:32,radius:9,background:p.soft,justify:"center"},icon(item[1],17,p.accent)),
+        col({gap:3},text(item[2],13.5,p.text,550),text(item[3],11)),gap(),indicator(board.services[item[0]])));
+    }
+    function keyValue(k,v) {
+      return row({fillWidth:true,height:31},text(k,12.5),gap(),text(v,13,p.text,550,{shrink:1}));
+    }
+    function details(c) {
+      return col({fillWidth:true,gap:5},
+        row({fillWidth:true,gap:9},
+          tool("back","chevron-left",t("返回","Back"),()=>{selected="";$metrix.invalidate();}),
+          badge(c),text(c.name,15,p.text,600,{shrink:1}),gap(),indicator(c.state)),
+        keyValue(t("执行环境","Runtime"),c.kind+"   ·   PID "+board.pid),
+        c.operation ? keyValue(t("数据操作","Operation"),c.operation) : null,
+        keyValue(t("上次执行","Last execution"),c.at?clock(c.at):"—"),
+        keyValue(t("单次分配","Allocated"),c.at?bytes(c.allocated):"—"),
+        c.retained ? keyValue(t("上次测得的 JS 保留量","Last retained JS heap"),bytes(c.retained)) : null,
+        keyValue(t("耗时","Duration"),duration(c)),
+        c.report && c.report.message ? h("Text",{fontSize:12.5,textColor:p.sub,wrap:true},c.report.message) : null,
+        row(Object.assign(tap("pin",()=>{
+          prefs.pins=pinned(c)?prefs.pins.filter(x=>x!==c.id):prefs.pins.concat([c.id]);
+          page=0;save();
+        }),{fillWidth:true,background:p.soft,height:34,justify:"center"}),
+        icon("star",15,p.accent),text(pinned(c)?t("取消关注","Unpin"):t("关注并置顶","Pin to top"),13,p.accent,550)));
+    }
+    function nav(key,label) {
+      const active=tab===key;
+      return col(Object.assign(tap("tab-"+key,()=>{tab=key;page=0;$metrix.invalidate();}),{gap:7,padding:[6,0,0,0]}),
+        text(label,14,active?p.text:p.sub,active?600:450),
+        h("Box",{height:2,fillWidth:true,background:active?p.accent:p.page,radius:1}));
+    }
+    function choose(key,value,values,labels,onChange,width) {
+      return h("Segmented",{key:key,title:key,width:width,fillWidth:false,fontSize:12,
+        value:value,options:values.map((v,i)=>({value:v,label:labels[i]})),
+        onChange:v=>onChange(String(v))});
+    }
+    function list() {
+      const rows=board.components.filter(c=>prefs.filter==="pins"?pinned(c):prefs.filter==="alerts"?problem(c):true);
+      const rank=c=>pinned(c)?0:problem(c)?1:c.state==="busy"?2:c.state==="ok"?3:4;
+      rows.sort((a,b)=>rank(a)-rank(b) || b.allocated-a.allocated || a.name.localeCompare(b.name));
+      const n=Math.max(1,Math.ceil(rows.length/4));
+      page=Math.min(page,n-1);
+      const services=tab==="services";
+      const controls=row({fillWidth:true,gap:17},
+        nav("components",t("组件 ","Widgets ")+board.components.length),
+        nav("services",t("服务","Services")),gap(),
+        services?text(board.platform,11.5):
+          choose("scope",prefs.filter,["all","pins","alerts"],[t("全部","All"),t("关注","Pins"),t("异常","Alerts")],
+            v=>{prefs.filter=v;page=0;save();},160));
+      const list=services?serviceRows():rows.slice(page*4,page*4+4).map(componentRow);
+      return col({fillWidth:true,gap:5},controls,
+        col({fillWidth:true},list.length?list:row({fillWidth:true,height:82,justify:"center"},
+          text(prefs.filter==="pins"?t("点开组件即可关注","Open a widget to pin it"):
+            prefs.filter==="alerts"?t("暂无组件异常","No widget alerts"):t("暂无组件","No widgets")))),
+        line(),
+        row({fillWidth:true,gap:5,height:29},
+          icon("clock",13),
+          text(clock(board.samples[board.samples.length-1].time),11.5),
+          text(services ? " ·  PID "+board.pid : t(" ·  单次分配"," ·  Allocated"),11.5),
+          gap(),
+          !services && n>1 ? [
+            tool("prev","chevron-left",t("上一页","Previous"),()=>{page=(page+n-1)%n;$metrix.invalidate();}),
+            text((page+1)+" / "+n,12,p.text,500),
+            tool("next","chevron-right",t("下一页","Next"),()=>{page=(page+1)%n;$metrix.invalidate();})
+          ] : text(services?t("本机服务","Local services"):"ScriptBoard",11.5)
+        ));
+    }
+    function preferences() {
+      return col({fillWidth:true,gap:9},
+        text(t("个性化","Customize"),16,p.text,600),
+        row({fillWidth:true},text(t("图表配色","Palette"),13,p.text),gap(),
+          p.colors.map((color,i)=>row(Object.assign(tap("accent-"+i,()=>{prefs.accent=i;save();}),
+            {width:29,height:29,radius:15,background:color,justify:"center"}),
+            prefs.accent===i?icon("check",16,p.page):null))),
+        row({fillWidth:true},text(t("菜单栏","Tray title"),13,p.text),gap(),
+          choose("tray",prefs.tray,["health","memory","js"],[t("状态","Status"),t("内存","RAM"),"JS"],v=>{prefs.tray=v;save();},195)),
+        line(),
+        keyValue(t("进程","Process"),board.platform+"   ·   PID "+board.pid),
+        keyValue(t("协程","Goroutines"),board.goroutines),
+        keyValue(t("刷新间隔","Refresh"),"15 s"),
+        h("Text",{fontSize:12,wrap:true,textColor:p.sub},demo ?
+          t("当前为演示数据。安装支持运行状态的 ScriptBoard 客户端后可查看实测值。","Demo data. Use a compatible ScriptBoard build to see live measurements.") :
+          t("柱状图按组件显示最近采到的单次 JS 分配量，按各自峰值缩放。组件共享宿主进程。","Bars show sampled JS allocations per run, scaled to each widget’s own peak. All share the host process.")));
+    }
+
+    export default {
+      render(env) {
+        zh = !env.lang || env.lang.indexOf("zh")===0;
+        demo = !env.boardStatus;
+        board = demo ? example() : env.boardStatus;
+        p = palette(env.theme!=="light");
+        if (!demo) remember();
+        const last = board.samples[board.samples.length-1];
+        const limit = Number(env.inputs.warningMiB);
+        const high = limit>0 && last.memory>limit*MiB;
+        const bad = board.components.filter(problem);
+        const services = Object.keys(board.services).filter(k=>board.services[k]==="error");
+        const alerts = bad.length+services.length+(high?1:0);
+        const status = {
+          color:services.length||bad.some(c=>c.state==="error")?p.error:alerts?p.warn:p.ok,
+          title:high?t("内存偏高","High RAM"):alerts?alerts+t(" 项提醒"," alerts"):t("运行正常","Healthy")
+        };
+        const current = board.components.find(c=>c.id===selected);
+        const info = demo ? t("演示数据","Demo") : status.title;
+        const title = prefs.tray==="memory" ? Math.round(last.memory/MiB)+" MiB" :
+          prefs.tray==="js" ? "JS "+board.instances : alerts?"SB · "+alerts:"SB";
+        return {
+          tray:{title:demo?"SB · "+info:title,icon:"activity",
+            tooltip:"ScriptBoard · "+info+" · "+bytes(last.memory),
+            menu:[{label:info+" · "+bytes(last.memory),disabled:true},
+              ...board.components.filter(c=>pinned(c)||problem(c)).slice(0,8).map(c=>({
+                label:c.name+" · "+stateName(c.state),disabled:true}))]},
+          panel:col({preferredWidth:400,preferredHeight:"auto",maxHeight:690,
+            fillWidth:true,padding:[16,19,10,19],gap:12,adaptColors:false,background:p.page},
+            header(status),line(),hero(),stats(),line(),
+            settings?preferences():current?details(current):list()),
+          card:col({fillWidth:true,adaptColors:false,gap:8,padding:12,background:p.page},
+            row({fillWidth:true},logo(),text("ScriptBoard",15,p.text,600),gap(),dot(status.color),text(info,12,status.color)),
+            row({fillWidth:true},text(metricTitle()),gap(),text(bytes(last[prefs.metric]),20,p.text,600)),
+            memoryChart(58),
+            row({fillWidth:true},text("JS × "+board.instances),gap(),text(t("已运行 ","Up ")+uptime(board.uptime))))
+        };
+      }
+    };
+  ]]></script>
+</bar>

@@ -987,6 +987,7 @@ func (a *app) barEditorSnapshot(sc store.Script, themeChoice int) (bar.Spec, bar
 	a.closeBarDraftInst()
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
+		BoardStatus: a.boardSnapshot(sc),
 		Client:      a.client,
 		Inputs:      a.barInputs(sc.ID, sp),
 		Lang:        curLang(),

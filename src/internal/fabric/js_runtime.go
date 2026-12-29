@@ -474,6 +474,10 @@ type JSInvokeRequest struct {
 // Pure transform/router ops run without network/secrets; source/sink/adapter ops
 // run on moejs + eventloop + webapi with scoped credentials and origin checks.
 func InvokeJS(ctx context.Context, req JSInvokeRequest) (any, error) {
+	return invokeJS(ctx, req, nil)
+}
+
+func invokeJS(ctx context.Context, req JSInvokeRequest, allocated *int64) (any, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -628,14 +632,15 @@ func InvokeJS(ctx context.Context, req JSInvokeRequest) (any, error) {
 	}()
 
 	type outcome struct {
-		val any
-		err error
+		val       any
+		err       error
+		allocated int64
 	}
 	doneCh := make(chan outcome, 1)
 	var once sync.Once
 	finish := func(val any, callErr error) {
 		once.Do(func() {
-			doneCh <- outcome{val: val, err: callErr}
+			doneCh <- outcome{val: val, err: callErr, allocated: rt.Stats().AllocatedBytes}
 		})
 	}
 
@@ -727,6 +732,9 @@ func InvokeJS(ctx context.Context, req JSInvokeRequest) (any, error) {
 
 	select {
 	case out := <-doneCh:
+		if allocated != nil {
+			*allocated = out.allocated
+		}
 		return out.val, out.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
