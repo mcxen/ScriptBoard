@@ -30,6 +30,13 @@ var enText = map[string]string{
 	"下移菜单项：%s": "Move down: %s",
 	"在「组件」里新建脚本，或到「社区」下载别人写好的。": "Create a script in Components or get one from Community.",
 	"已从首页移除，在「组件」里可以再显示":        "Removed from Home. You can show it again in Components.",
+	// SBA package lifecycle
+	"导入组件包 (.sba / .zip)":    "Import component package (.sba / .zip)",
+	"导出组件包 (.sba / .zip)":    "Export component package (.sba / .zip)",
+	"导出安装时的原包 (.sba)":        "Export originally installed package (.sba)",
+	"导出上一版原包 (.sba)":         "Export previous package (.sba)",
+	"展示窗口":                   "Display windows",
+	"已安装组件的源码有本地改动；请先备份，未覆盖": "The installed source has local edits. Back them up first; nothing was overwritten.",
 
 	"数据详情":        "Data details",
 	"暂无数据操作":      "No data operations available",

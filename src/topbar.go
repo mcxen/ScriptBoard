@@ -710,7 +710,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 				actionIcon(lucideShare2(), tr("分享组件"), false).OnClick(func() { a.showWidgetShare(w) })
 			}
 			if !isMobile() && a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
-				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.zip)"), false, false).OnClick(func() {
+				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.sba / .zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)
 				})
 			}

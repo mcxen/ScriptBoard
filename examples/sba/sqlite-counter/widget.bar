@@ -1,0 +1,14 @@
+<bar id="sqlite-counter" title="Local counter" surfaces="card,panel,detail"><script><![CDATA[
+export default {
+  render() {
+    const n = Number(localStorage.getItem("count") || 0);
+    const add = () => localStorage.setItem("count", String(n + 1));
+    return {
+      tray: { title: String(n) },
+      card: h("Text", {}, "Count: " + n),
+      panel: h("Button", { key: "increment", onClick: add }, "Add one"),
+      detail: h("Text", {}, "On this device: " + n)
+    };
+  }
+};
+]]></script></bar>

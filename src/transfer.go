@@ -173,6 +173,11 @@ func (a *app) transferPanel() {
 			})
 			return
 		}
+		if !isMobile() {
+			if sc, ok := a.store.Script(a.draft.ID); ok {
+				a.installedSBAExportButtons(sc)
+			}
+		}
 		ui.Text(tr("导出脚本")).Style(style.FontWeight(style.Bold))
 		hint(tr("复制后发给别人，或粘贴到「导入」里"))
 		textArea(&a.transferText, "", 8).

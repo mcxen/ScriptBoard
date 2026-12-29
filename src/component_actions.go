@@ -195,6 +195,7 @@ func (a *app) deleteComponent(id string) error {
 		}
 		a.cleanupDeletedScript(id)
 	}
+	a.dropUnreferencedSBA(sc.SBAPackage, sc.SBAPrevious)
 	a.bump()
 	// Both trays and cards are rewritten, so neither keeps a ghost icon.
 	a.syncMenuBar()

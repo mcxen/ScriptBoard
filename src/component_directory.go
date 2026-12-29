@@ -92,6 +92,7 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		return tr("此设备不支持")
 	}
 	hasCard, hasPanel := true, !sc.IsTable() && meta.Menubar
+	hasDesktop, hasDock := hasCard, hasPanel
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		if err != nil {
@@ -99,10 +100,14 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		}
 		hasPanel = len(sp.Surfaces) == 0 || sp.DeclaresSurface("panel")
 		hasCard = hasPanel || sp.DeclaresSurface("card")
+		hasDesktop = hasCard || sp.DeclaresSurface("desktop")
+		hasDock = hasPanel || sp.DeclaresSurface("dock")
 		if inst := a.barInsts[sc.ID]; inst != nil {
 			snap := inst.Snapshot()
 			hasPanel = hasPanel || snap.Panel != nil
 			hasCard = hasCard || hasPanel || snap.Card != nil
+			hasDesktop = hasDesktop || snap.WindowNode("desktop") != nil
+			hasDock = hasDock || snap.WindowNode("dock") != nil
 		}
 	}
 	switch surface {
@@ -115,11 +120,11 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 			return tr("无菜单栏入口")
 		}
 	case "desktop":
-		if !a.supportsDesktopWidget(sc) || !hasCard {
+		if !a.supportsDesktopWidget(sc) || !hasDesktop {
 			return tr("无桌面视图")
 		}
 	case "dock":
-		if !a.supportsDesktopWidget(sc) || !resolved.Menubar || !hasPanel {
+		if !a.supportsDesktopWidget(sc) || !resolved.Menubar || !hasDock {
 			return tr("无停靠面板")
 		}
 	case "panel":

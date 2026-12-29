@@ -2838,8 +2838,8 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if snap.Tray != nil && utf8.RuneCountInString(snap.Tray.Title) > 12 {
 		warnings = append(warnings, fmt.Sprintf("tray.title %q exceeds 12 characters and will be truncated in the menu bar", snap.Tray.Title))
 	}
-	if snap.Tray == nil && snap.Panel == nil && snap.Card == nil && snap.Detail == nil {
-		warnings = append(warnings, "render(env) returned no tray, panel, card, or detail output")
+	if snap.Tray == nil && snap.Panel == nil && snap.Card == nil && snap.Desktop == nil && snap.Dock == nil && snap.Detail == nil {
+		warnings = append(warnings, "render(env) returned no tray, panel, card, desktop, dock, or detail output")
 	}
 	if sp.HasDeclaredDetail() && snap.Detail == nil {
 		warnings = append(warnings, "component declares detail surface or detail-layout, but render(env) returned no detail output")
@@ -2849,6 +2849,12 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	}
 	if sp.DeclaresSurface("card") && snap.Card == nil {
 		warnings = append(warnings, "component declares card surface, but render(env) returned no card output (will fall back to panel)")
+	}
+	if sp.DeclaresSurface("desktop") && snap.Desktop == nil {
+		warnings = append(warnings, "component declares desktop surface, but render(env) returned no desktop output (will fall back to panel or card)")
+	}
+	if sp.DeclaresSurface("dock") && snap.Dock == nil {
+		warnings = append(warnings, "component declares dock surface, but render(env) returned no dock output (will fall back to panel)")
 	}
 	return sp, snap, warnings, nil
 }

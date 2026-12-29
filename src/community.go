@@ -531,6 +531,10 @@ func (a *app) finishCommunityInstall(w community.Widget, detail community.Widget
 }
 
 func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Script, updated bool, err error) {
+	return a.saveCommunityWidgetArchive(detail, "")
+}
+
+func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveRef string) (saved store.Script, updated bool, err error) {
 	resolved, err := communitySourceSpec(detail)
 	if err != nil {
 		return store.Script{}, false, err
@@ -538,10 +542,22 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	if !resolved.SupportsOS(caps.OS()) {
 		return store.Script{}, false, errUnsupported(resolved)
 	}
+	sqlite, err := wantsSBASQLite(detail)
+	if err != nil {
+		return store.Script{}, false, err
+	}
 	id := detail.Manifest.ID
 	src := detail.Source
 	existing, hasExisting := a.installedCommunityScript(id)
 	if hasExisting {
+		if existing.SBASQLite && !sqlite {
+			return store.Script{}, false, fmt.Errorf("this release omits the installed SQLite data capability; the current version and data were kept")
+		}
+		if err := a.checkInstalledSBASource(existing); err != nil {
+			return store.Script{}, false, err
+		}
+		defer a.dropUnreferencedSBA(existing.SBAPrevious)
+		advanceSBAArchive(&existing, archiveRef)
 		applyCommunityLimits(&existing, resolved)
 	}
 	ver := strings.TrimSpace(detail.Manifest.Version)
@@ -562,10 +578,21 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 		if ver == "" {
 			ver = strings.TrimSpace(sp.Version)
 		}
+		if sqlite {
+			legacyPath := ""
+			if hasExisting && existing.IsBar() {
+				legacyPath = filepath.Join(bar.ComponentDataDir(a.dataDir, existing.ID), "storage.json")
+			}
+			if _, e := bar.NewSQLiteKVStore(a.componentSQLitePath(id), legacyPath); e != nil {
+				return store.Script{}, false, e
+			}
+		}
 		if hasExisting && existing.IsBar() {
 			if old, err := bar.Parse(existing.Source); existing.Name == "" || err == nil && existing.Name == old.Title {
 				existing.Name = sp.Title
 			}
+			modeChanged := existing.SBASQLite != sqlite
+			existing.SBASQLite = sqlite
 			existing.Source = src
 			existing.CommunityVersion = ver
 			existing.CommunitySHA256 = sha
@@ -573,9 +600,13 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 			if err := a.saveBarScript(existing, sp); err != nil {
 				return store.Script{}, false, err
 			}
+			if modeChanged {
+				a.retireBar(existing.ID)
+			}
 			return existing, true, nil
 		}
 		component := store.Script{
+			SBASQLite:          sqlite,
 			Source:             src,
 			Origin:             store.OriginCommunity,
 			CommunityID:        id,
@@ -583,6 +614,7 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 			CommunitySHA256:    sha,
 			CommunityUpdatedAt: nowUnix,
 		}
+		advanceSBAArchive(&component, archiveRef)
 		applyCommunityLimits(&component, resolved)
 		sc, err := a.importBarScript(component, isMobile())
 		return sc, false, err
@@ -619,6 +651,7 @@ func (a *app) saveCommunityWidget(detail community.WidgetDetail) (saved store.Sc
 	parsed.CommunityVersion = ver
 	parsed.CommunitySHA256 = sha
 	parsed.CommunityUpdatedAt = nowUnix
+	advanceSBAArchive(&parsed, archiveRef)
 	applyCommunityLimits(&parsed, resolved)
 	parsed.Home = !resolved.MenuOnly
 	if resolved.MenuOnly {
@@ -1679,6 +1712,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 							}
 						})
 					}
+					if installed && !isMobile() {
+						a.installedSBAExportButtons(localSc)
+					}
 					if compact && a.canShareWidget(m.ID) {
 						btn(tr("分享组件")).Style(style.Width(style.Fill)).OnClick(func() { a.showWidgetShare(m) })
 					}
@@ -1689,7 +1725,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						})
 					}
 					if compact && !isMobile() {
-						btn(tr("导出组件包 (.zip)")).Style(style.Width(style.Fill)).OnClick(func() {
+						btn(tr("导出组件包 (.sba / .zip)")).Style(style.Width(style.Fill)).OnClick(func() {
 							a.exportCommunityWidgetZip(detail)
 						})
 					}
@@ -2187,6 +2223,8 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 	kind := ".js"
 	if m.Kind == "bar" {
 		kind = ".bar"
+	} else if m.Kind == "table" {
+		kind = "table"
 	}
 	author := m.Author
 	if author == "" {
@@ -2237,6 +2275,16 @@ func buildCommunityDetailMarkdown(detail community.WidgetDetail) string {
 		fmt.Fprintf(&b, "| %s | %s |\n", tr("权限"), strings.Join(labels, " · "))
 	}
 
+	if detail.SBA != nil {
+		d := detail.SBA
+		fmt.Fprintf(&b, "| SBA | v%d · %s |\n", d.Manifest.FormatVersion, escapeMDCell(d.Definition.Provider.Adapter))
+		if w := d.Definition.WindowNames(); len(w) > 0 {
+			fmt.Fprintf(&b, "| %s | %s |\n", tr("展示窗口"), escapeMDCell(strings.Join(w, ", ")))
+		}
+		if s := d.Manifest.Source; s != nil {
+			fmt.Fprintf(&b, "| Git | %s · %s |\n", escapeMDCell(s.Tag), escapeMDCell(s.Revision))
+		}
+	}
 	if detail.GitHubURL != "" {
 		fmt.Fprintf(&b, "| GitHub | [%s](%s) |\n", escapeMDCell(detail.GitHubURL), detail.GitHubURL)
 	}
@@ -2253,7 +2301,7 @@ func (a *app) communityMarkdownDocView(detail community.WidgetDetail) {
 }
 
 func (a *app) importWidgetZipBytes(raw []byte) error {
-	bundle, err := community.UnpackWidgetZip(raw)
+	bundle, err := community.OpenComponentPackage(raw)
 	if err != nil {
 		return err
 	}
@@ -2265,8 +2313,25 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 		m.ID = "local-pkg-" + fmt.Sprintf("%d", a.now().Unix()%100000)
 		bundle.Detail.Manifest.ID = m.ID
 	}
-	if _, _, err := a.saveCommunityWidget(bundle.Detail); err != nil {
-		return err
+	archiveRef := ""
+	if bundle.Detail.SBA != nil {
+		archiveRef, err = a.stageSBA(raw)
+		if err != nil {
+			return err
+		}
+		defer a.dropUnreferencedSBA(archiveRef)
+	}
+	if m.Kind == "table" {
+		if err := a.installSBATable(bundle.Detail, archiveRef); err != nil {
+			return err
+		}
+	} else {
+		if existing, ok := a.installedCommunityScript(m.ID); bundle.Detail.SBA != nil && ok && (existing.IsTable() || existing.IsBar() != (m.Kind == "bar")) {
+			return fmt.Errorf("SBA update changes the installed provider type; original component kept")
+		}
+		if _, _, err := a.saveCommunityWidgetArchive(bundle.Detail, archiveRef); err != nil {
+			return err
+		}
 	}
 	a.syncMenuBar()
 	a.syncDesktopWidgets()
@@ -2296,9 +2361,9 @@ func (a *app) importWidgetZipBytes(raw []byte) error {
 func (a *app) pickImportWidgetZip() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Title: tr("导入社区组件包 (.zip)"),
+			Title: tr("导入组件包 (.sba / .zip)"),
 			Filters: []mygo.FileFilter{
-				{Name: "Widget Bundle", Extensions: []string{"zip", "sbwidget"}},
+				{Name: "Widget Bundle", Extensions: []string{"sba", "zip", "sbwidget"}},
 			},
 		})
 		if err != nil || len(paths) == 0 {
@@ -2326,25 +2391,23 @@ func (a *app) exportCommunityWidgetZip(detail community.WidgetDetail) {
 	if len(lb) == 0 {
 		lb, db, _ = a.hydrateWidgetFromSnapshot(m.ID, digest)
 	}
-	zipBytes, err := community.PackWidgetZip(community.WidgetBundle{
-		Detail:       detail,
-		PreviewLight: lb,
-		PreviewDark:  db,
-	})
-	if err != nil {
-		a.pushToast(tr("打包失败：")+err.Error(), "", "error", "", nil)
-		return
-	}
+	bundle := community.WidgetBundle{Detail: detail, PreviewLight: lb, PreviewDark: db}
 	go func() {
 		outPath, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Title:       tr("导出组件包 (.zip)"),
-			DefaultPath: m.ID + ".zip",
+			Title:       tr("导出组件包 (.sba / .zip)"),
+			DefaultPath: m.ID + ".sba",
+			Filters:     []mygo.FileFilter{{Name: "ScriptBoard (.sba)", Extensions: []string{"sba"}}, {Name: "Legacy ZIP (.zip)", Extensions: []string{"zip"}}},
 		})
 		if err != nil || strings.TrimSpace(outPath) == "" {
 			return
 		}
 		if filepath.Ext(outPath) == "" {
-			outPath += ".zip"
+			outPath += ".sba"
+		}
+		zipBytes, err := encodeComponentFile(outPath, bundle)
+		if err != nil {
+			a.post(func() { a.pushToast(tr("打包失败：")+err.Error(), "", "error", "", nil) })
+			return
 		}
 		if err := os.WriteFile(outPath, zipBytes, 0o644); err != nil {
 			a.post(func() { a.pushToast(tr("保存组件包失败：")+err.Error(), "", "error", "", nil) })

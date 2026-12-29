@@ -62,6 +62,7 @@ type IndexResponse struct {
 
 // WidgetDetail is returned by GET /api/market/widgets/{id}.
 type WidgetDetail struct {
+	SBA       *SBAContent     `json:"sba,omitempty"`
 	Manifest  Widget          `json:"manifest"`
 	Source    string          `json:"source"`
 	Readme    string          `json:"readme,omitempty"`

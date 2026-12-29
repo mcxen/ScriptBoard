@@ -289,6 +289,10 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	id := sc.ID
 	themeName := a.effectiveThemeName()
 	componentDir := bar.ComponentDataDir(a.dataDir, id)
+	sqliteStore, err := a.componentSBAStorage(sc, componentDir)
+	if err != nil {
+		return nil, sp, err
+	}
 	client := a.client
 	remote := monitor.Root(a.dataDir).WidgetClient(sc)
 	if remote != nil {
@@ -296,6 +300,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
+		Storage:     sqliteStore,
 		Client:      client,
 		Inputs:      a.barInputs(id, sp),
 		Lang:        curLang(),

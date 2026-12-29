@@ -244,7 +244,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 							where = tr("底部侧栏")
 						}
 						label(where)
-						scroll(outlet+where, func() { renderContent("panel", pw-12, h-60) })
+						scroll(outlet+where, func() { renderContent("dock", pw-12, h-60) })
 					})
 				}
 				if bottom {
@@ -305,19 +305,21 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 	if action == nil && !draft {
 		action = a.barActionHandler(sc.ID, snap)
 	}
-	panel := func() {
-		opts := a.barRenderOptions(prefix, snap.Panel, action)
+	panel := func(surface string) {
+		// Project the requested window without changing the action map in the
+		// captured source snapshot or starting a second instance.
+		node := snap.WindowNode(surface)
+		projected := snap
+		projected.Panel = node
+		opts := a.barRenderOptions(prefix, node, action)
 		opts.Width = min(300, w)
 		opts.Material = sp.Material
 		applyBarSpecBackdrop(&opts, inst)
-		barui.RenderPanel(snap, th, opts)
+		barui.RenderPanel(projected, th, opts)
 	}
 	switch outlet {
 	case "home", "desktop":
-		node := snap.CardNode()
-		if outlet == "desktop" && snap.Panel != nil {
-			node = snap.Panel
-		}
+		node := snap.WindowNode(outlet)
 		if node == nil {
 			hint(firstNonEmpty(snap.Error, tr("暂无数据")))
 			return
@@ -337,7 +339,7 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 		if node == nil {
 			if snap.Panel != nil {
 				hint(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。"))
-				panel()
+				panel("panel")
 			} else {
 				hint(firstNonEmpty(snap.Error, tr("暂无数据")))
 			}
@@ -363,7 +365,7 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 			}
 		})
 	default:
-		panel()
+		panel(outlet)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"scriptboard/src/internal/sbadb"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ const (
 type KVStore struct {
 	mu   sync.RWMutex
 	path string
+	db   *sbadb.Store
 	data map[string]string
 }
 
@@ -45,6 +47,15 @@ func NewKVStore(path string) (*KVStore, error) {
 
 // Reload reloads persisted key-value pairs from disk.
 func (s *KVStore) Reload() error {
+	if s != nil && s.db != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		items, e := s.db.Load()
+		if e == nil {
+			s.data = items
+		}
+		return e
+	}
 	if s == nil || s.path == "" {
 		return nil
 	}
@@ -114,6 +125,13 @@ func (s *KVStore) Set(key, val string) error {
 	if s.data == nil {
 		s.data = map[string]string{}
 	}
+	if s.db != nil {
+		if e := s.db.Put(key, val); e != nil {
+			return e
+		}
+		s.data[key] = val
+		return nil
+	}
 	s.data[key] = val
 	return s.saveLocked()
 }
@@ -128,6 +146,13 @@ func (s *KVStore) Delete(key string) error {
 	if _, ok := s.data[key]; !ok {
 		return nil
 	}
+	if s.db != nil {
+		if e := s.db.Delete(key); e != nil {
+			return e
+		}
+		delete(s.data, key)
+		return nil
+	}
 	delete(s.data, key)
 	return s.saveLocked()
 }
@@ -139,6 +164,13 @@ func (s *KVStore) Clear() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db != nil {
+		if e := s.db.Clear(); e != nil {
+			return e
+		}
+		s.data = map[string]string{}
+		return nil
+	}
 	s.data = map[string]string{}
 	return s.saveLocked()
 }

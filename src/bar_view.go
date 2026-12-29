@@ -1180,9 +1180,12 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 func (a *app) liveBarPanel(sc store.Script, surface string) {
 	ui.Dynamic(func() {
 		a.trackBarComponentUI(sc.ID)
-		m := a.presentComponent(sc, componentWindowRequest{Surface: "dock", Theme: barThemeAuto})
-		sp, th, snap := m.BarSpec, m.BarTheme, m.BarSnapshot
-		a.barRenderPanel(snap, th, 300, sp.Material, "barui:"+sc.ID+":"+surface, a.barInsts[sc.ID])
+		binding := "dock"
+		if surface != "dock" {
+			binding = "panel"
+		} // shortcut overlay is still the ordinary Panel
+		m := a.presentComponent(sc, componentWindowRequest{Surface: binding, Theme: barThemeAuto})
+		a.barRenderWindowPanel(m.BarSnapshot, m.BarTheme, 300, m.BarSpec.Material, "barui:"+sc.ID+":"+surface, m.BarInstance, surface)
 	})
 }
 

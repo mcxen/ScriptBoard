@@ -58,6 +58,10 @@ type Script struct {
 	Kind string `json:"kind,omitempty"`
 	// Table is the data of a data table, which has no source.
 	Table *Table `json:"table,omitempty"`
+	// Optional references to authored SBA releases, not editable source or placement state.
+	SBAPackage  string `json:"sbaPackage,omitempty"`
+	SBAPrevious string `json:"sbaPrevious,omitempty"`
+	SBASQLite   bool   `json:"sbaSQLite,omitempty"` // Derived from the installed definition, never a user setting.
 }
 
 // KindTable is the Kind of a data-table plugin: rows the user types in or
