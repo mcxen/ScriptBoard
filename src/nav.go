@@ -101,6 +101,7 @@ func (a *app) view() {
 	}
 
 	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
+	a.bindSBADrop(root)
 	// Escape closes active overlays first, or goes back one page.
 	root.OverlayShortcut(0, ui.KeyEscape, func() {
 		switch {

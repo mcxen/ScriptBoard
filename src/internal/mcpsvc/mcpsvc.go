@@ -74,6 +74,8 @@ type DisplayInfo struct {
 
 // Server is the MCP server over a data folder.
 type Server struct {
+	// SBAHost uses the app’s own component package import and archive lifecycle.
+	SBAHost SBAHost
 	DataDir string
 	// ReadOnly, when set and true, refuses the tools that change anything:
 	// the read tools still work.
@@ -377,7 +379,7 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 	switch name {
 	case "plugin_save", "plugin_delete", "icon_add", "table_save", "table_append", "tray_set",
 		"monitor_publish", "monitor_remove", "monitor_connect", "monitor_forget", "monitor_pin", "monitor_control",
-		"desktop_widget_set",
+		"desktop_widget_set", "sba_install",
 		"bar_save", "bar_delete", "bar_cookies_set", "bar_cookies_clear", "bar_inputs_set", "menubar_action", "component_notify",
 		"bar_storage_set", "bar_storage_clear", "feed_save", "feed_delete",
 		"cmd_save", "cmd_delete", "cmd_run", "cmd_history_clear", "cmd_style_set",

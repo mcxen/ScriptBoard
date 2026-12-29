@@ -55,6 +55,15 @@ func main() {
 	// install) never check.
 	mygo.Use(updater.New(updater.Options{}))
 	mygo.App.OnSaveState(a.encodeAppState)
+	mygo.App.SetOpenFileExtensions("sba")
+	var pendingFiles []string
+	mygo.App.OnOpenFile(func(p string) {
+		if a.win == nil {
+			pendingFiles = append(pendingFiles, p)
+			return
+		}
+		a.installDroppedSBAs([]string{p})
+	})
 	var pendingLink string
 	mygo.App.OnOpenURL(func(raw string) {
 		if sharedWidgetID(raw) == "" {
@@ -93,6 +102,10 @@ func main() {
 		}))
 		a.keepRunning(w)
 		a.attach(w)
+		if len(pendingFiles) != 0 {
+			a.installDroppedSBAs(pendingFiles)
+			pendingFiles = nil
+		}
 		if pendingLink != "" {
 			a.openWidgetLink(pendingLink)
 			pendingLink = ""

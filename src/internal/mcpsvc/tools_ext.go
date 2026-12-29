@@ -140,6 +140,7 @@ func extraTools() []Tool {
 			InputSchema: obj(map[string]any{}),
 		},
 	}
+	base = append(base, sbaTools()...)
 	base = append(base, barTools()...)
 	base = append(base, monitorTools()...)
 	base = append(base, desktopTools()...)
@@ -162,6 +163,9 @@ func (s Server) callExtra(name string, a map[string]any) (string, bool, error) {
 }
 
 func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any) (string, bool, error) {
+	if out, handled, err := s.callSBA(ctx, name, a); handled {
+		return out, true, err
+	}
 	if strings.HasPrefix(name, "monitor_") {
 		out, err := s.callMonitor(ctx, name, a)
 		return out, true, err

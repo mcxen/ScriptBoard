@@ -6,6 +6,7 @@
   "urlSchemes": [
     "scriptboard"
   ],
+  "fileAssociations": [{"ext":["sba"], "name":"ScriptBoard Component Package", "mimeType":"application/x-scriptboard-sba", "role":"Viewer"}],
   "version": "0.3.11",
   "out": "build",
   "updates": {
