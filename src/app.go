@@ -43,6 +43,7 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
+	stage   componentEditorStage
 	monitor monitorUI
 	rev     *ui.Signal[uint64] // reactive revision bumped on state changes
 	// barRev is the global revision of .bar surfaces (explicit refreshes,

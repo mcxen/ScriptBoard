@@ -90,104 +90,6 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool) {
 	})
 }
 
-// phoneEditor is the thing being edited: a title with Save, a switch between
-// the editor and the preview, and one of them under it.
-func (a *app) phoneEditor(preview func()) {
-	p := pal()
-	isTable := a.draft.IsTable()
-	a.pageTracked(fmt.Sprintf("edit:phone:%s:%d", a.draft.ID, a.editTab), true, func() {
-		ui.Dynamic(func() {
-			a.trackUI()
-			subheader(a, tr(a.draft.Name), a.scriptNote(a.draft), func() {
-				primaryBtn(tr("保存")).OnClick(func() {
-					if isTable {
-						a.saveTable()
-					} else {
-						a.saveDraft()
-					}
-					a.bump()
-				})
-			})
-			if a.status != "" {
-				ui.Text(a.status).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			}
-			if isTable {
-				if a.editTab > 1 {
-					a.editTab = 0
-				}
-				choose(&a.editTab, func() {
-					a.invalidate(draftKey)
-					a.bump()
-				}, tr("表格"), tr("预览"))
-			} else {
-				choose(&a.editTab, func() {
-					a.invalidate(draftKey)
-					a.bump()
-				}, tr("可视化"), tr("源码"), tr("预览"))
-			}
-			switch {
-			case isTable && a.editTab == 1:
-				card().Style(s.Padding(16), s.Gap(10)).Children(preview)
-			case isTable:
-				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneTable() })
-			case a.editTab == 2:
-				card().Style(s.Padding(16), s.Gap(10)).Children(preview)
-			case a.editTab == 0:
-				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() {
-					draftMeta, draftMetaErr := a.metaOf(a.draft)
-					a.specSummaryCaption(a.draft)
-					a.specInfoAlerts(a.draft)
-					a.visualScriptEditor(true, draftMeta, draftMetaErr)
-					a.phoneScriptActions()
-				})
-			default:
-				card().Style(s.Padding(14), s.Gap(gapItem)).Children(func() { a.phoneScript() })
-			}
-		})
-	})
-}
-
-// phoneScript is the source form of a script on a phone.
-func (a *app) phoneScript() {
-	a.specInfoAlerts(a.draft)
-	rows := int(clampF((a.height-280)/17, 12, 42))
-	field(tr("源码"), tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里"), func() {
-		textArea(&a.draft.Source, "", rows).
-			Capitalize(ui.CapitalizeNone).
-			Autocorrect(false).
-			Style(s.Font("monospace"), s.FontSize(fsSmall))
-	})
-	a.phoneScriptActions()
-}
-
-func (a *app) phoneScriptActions() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-		btn(tr("复制")).OnClick(func() {
-			a.duplicateDraft()
-			a.router.Replace("/edit/" + a.editorID)
-			a.bump()
-		})
-		btn(tr("导出")).OnClick(func() {
-			a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
-			a.bump()
-		})
-		if isMobile() {
-			btn(tr("分享")).OnClick(func() {
-				a.shareScript(a.draft)
-			})
-		}
-		a.resetIcon(a.draft)
-		if a.originOf(a.draft) == store.OriginBuiltin {
-			btn(tr("还原")).OnClick(func() {
-				a.restoreDraft()
-				a.bump()
-			})
-		}
-		a.deleteButton()
-	})
-	a.transferPanel()
-}
-
 // deleteButton is Delete, which opens the confirmation dialog, when the draft
 // can be deleted.
 func (a *app) deleteButton() {
@@ -213,7 +115,6 @@ func (a *app) phoneTable() {
 	} else {
 		hint(fmt.Sprintf(tr("这张表就是「%s」的记录：保存后，首页的卡片和图表都用这里的数据。"), tr(metricName(t.Metric))))
 	}
-	homeSwitch(&a.draft.Home, func() { a.bump() })
 	a.importBar(t)
 	a.pastePanel()
 

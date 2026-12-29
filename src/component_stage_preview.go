@@ -1,0 +1,381 @@
+package main
+
+import (
+	"fmt"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/barui"
+	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/store"
+)
+
+// All saved surfaces use presentComponent's identity, run/cache and instance.
+// Only an explicitly edited source gets a private draft preview; the live
+// widget never sees an unsaved XML/JS module.
+func (a *app) stageModel(sc store.Script, surface string, draft bool) componentWindowModel {
+	window := componentWindowRequest{Surface: surface, Theme: a.barPreviewTheme}
+	if !draft {
+		return a.presentComponent(sc, window)
+	}
+	m := componentWindowModel{ComponentID: sc.ID, Surface: surface, DataKey: draftKey}
+	if sc.IsBar() {
+		m.BarSpec, m.BarTheme, m.BarSnapshot, m.Err = a.barEditorSnapshot(sc, window.Theme)
+		m.BarInstance = a.barStageInst(sc)
+	} else {
+		m.Meta, m.Err = a.metaOf(sc)
+		m.Dimensions, m.Values = a.viewOf(sc.ID, m.Meta.Dims)
+		if m.Err != nil {
+			m.Run = &runState{err: m.Err}
+		} else {
+			m.DataKey = a.runKeyOf(draftKey, sc, m.Meta, m.Values)
+			m.Run = a.ensure(m.DataKey, sc, m.Values)
+		}
+	}
+	return m
+}
+
+func (a *app) stageScriptResult(sc store.Script, draft bool) (engine.Meta, *runState) {
+	m := a.stageModel(sc, "menubar", draft)
+	return m.Meta, m.Run
+}
+
+func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
+	p := pal()
+	out, _ := stageOutletFor(outlet)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+		label(fmt.Sprintf(tr("实时预览：%s"), tr(out.label)))
+		ui.Spacer()
+		ui.DynamicOn(func() refreshState {
+			if sc.IsBar() {
+				a.trackBarComponentUI(sc.ID)
+			} else {
+				a.trackUI()
+			}
+			return a.refreshStateOf(sc.ID)
+		}, func(st refreshState) {
+			if st.phase != refreshIdle {
+				ui.Text(refreshButtonLabel(st)).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+			}
+			a.refreshGhostButton("stage-refresh:"+sc.ID, sc.ID, func() {
+				cur, ok := a.store.Script(sc.ID)
+				if !ok {
+					return
+				}
+				if cur.IsBar() {
+					a.refreshBar(cur.ID)
+				} else {
+					a.refreshScript(cur)
+				}
+			})
+		})
+		if sc.IsBar() && outlet != "data" {
+			a.barThemeSwitcher(p)
+		}
+	})
+	if reason := a.stageSurfaceReason(sc, outlet); reason != "" {
+		card().Style(s.Padding(20)).Children(func() { empty("layout-grid", tr("此位置不可用"), reason) })
+		return
+	}
+	h := float32(290)
+	if outlet == "detail" {
+		h = 394
+	} else if compact {
+		h = 250
+	}
+	if outlet == "data" {
+		if d, _, _ := a.scriptDataCap(sc); d != nil {
+			ui.Dynamic(func() { a.trackUI(); a.fabricDataStage(p, sc, d, compact) })
+		}
+		return
+	}
+	frame := ui.Column().Key("stage-frame:"+outlet).Style(s.Width(s.Fill), s.Height(h), s.MinWidth(0), s.Overflow(s.Clip), s.Radius(radControl+3), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline))
+	size := frame.Size()
+	frame.Children(func() {
+		type paintKey struct {
+			width                                      float32
+			theme                                      int
+			enabled, dirty, offline, loading, updating bool
+			item, global, draftItem                    uint64
+			live                                       *runState
+			source, err                                string
+			box                                        store.CardBox
+			placement                                  store.BarPlacement
+			desktop                                    store.DesktopWidget
+		}
+		previewScript := func() (store.Script, bool) {
+			saved, ok := a.store.Script(sc.ID)
+			// Selected source, not a placement toggle, is the only thing that
+			// can isolate a draft from the saved data source.
+			if !ok || a.draft.ID == sc.ID && a.draftHasLocalEdits() && (a.draft.Source != saved.Source || sc.IsTable()) {
+				return a.draft, true
+			}
+			return saved, false
+		}
+		ui.DynamicOn(func() paintKey {
+			a.trackUI()
+			script, dirty := previewScript()
+			k := paintKey{width: size.Get().Width, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.set.Placement(sc.ID, sc.IsBar()), desktop: a.desktopWidgetOf(sc.ID)}
+			if !k.enabled || k.width <= 0 {
+				return k
+			}
+			if sc.IsBar() {
+				k.item = a.ensureBarItemRev(sc.ID).Get()
+				k.global = a.ensureBarRev().Get()
+				if dirty {
+					k.draftItem = a.ensureBarItemRev(draftKey).Get()
+				}
+			} else {
+				m := a.stageModel(script, outlet, dirty)
+				if m.Err != nil {
+					k.err = m.Err.Error()
+				} else if m.Run != nil {
+					k.live = m.Run
+					k.loading = m.Run.loading
+					k.updating = m.Run.updating
+				}
+			}
+			return k
+		}, func(k paintKey) {
+			if k.width <= 0 {
+				return
+			}
+			if !k.enabled {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() { hint(tr("组件已停用：打开后才会出现在设定的位置")) })
+				return
+			}
+			script, dirty := previewScript()
+			m := a.stageModel(script, outlet, dirty)
+			if m.Err != nil {
+				hint(m.Err.Error())
+				return
+			}
+			// Match each native host's card/panel/detail selection. The test
+			// renderer sizes this very box, not the application's outer window.
+			w := max(float32(96), k.width-20)
+			renderContent := func(target string, width, height float32) {
+				if sc.IsBar() {
+					a.stageBarContent(script, m, target, width, height, dirty)
+					return
+				}
+				switch target {
+				case "detail":
+					a.fullViewBodySized(script, m.Meta, m.Run, max(100, width-24), height, 145, true, false)
+				case "home", "desktop":
+					b := k.box
+					if target == "desktop" {
+						b = store.CardBox{Span: 4, Height: height / a.scale()}
+						if width >= 420 {
+							b.Span = 6
+						}
+					}
+					if dirty {
+						a.stageDraftCard(script, m, width, b)
+					} else {
+						a.cardIn(script, b, b.Span, width, target == "desktop")
+					}
+				default:
+					a.renderScriptMenuCardWidth(script, m.Run, m.Meta, barThemeFor(k.theme), false, min(300, width))
+				}
+			}
+			scroll := func(key string, body func()) {
+				ui.ScrollView().TrackScroll(a.scrollState("stage:preview:"+sc.ID+":"+key)).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(body)
+			}
+			switch outlet {
+			case "menubar":
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(7)).Children(func() {
+					mode := k.placement.MenuBarMode
+					if sc.IsBar() {
+						sp, snap := m.BarSpec, m.BarSnapshot
+						title, tip, ic, template := sp.Title, sp.Title, sp.Icon, true
+						if t := snap.Tray; t != nil {
+							title = firstNonEmpty(t.Title, title)
+							tip = firstNonEmpty(t.Tooltip, tip)
+							ic = firstNonEmpty(t.Icon, ic)
+							template = t.IconTemplate
+						}
+						renderTrayPreviewBarWithIcon(p, ic, template, title, tip, snap.Error != "", 0, a.barRenderOptions("stage:tray:"+sc.ID, nil, nil))
+					} else {
+						sum := a.resolveScriptMenuBar(sc, m.Meta, m.Run)
+						mode = sum.ClickMode
+						renderTrayPreviewBar(p, firstNonEmpty(m.Run.res.Icon, m.Meta.Icon), sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
+					}
+					scroll(outlet+mode, func() {
+						switch mode {
+						case "open":
+							renderContent("detail", w, h-54)
+						case "menu":
+							if sc.IsBar() {
+								var entries []engine.MenuEntry
+								if tray := m.BarSnapshot.Tray; tray != nil {
+									for _, e := range tray.Menu {
+										entries = append(entries, engine.MenuEntry{Label: e.Label, Separator: e.Separator})
+									}
+								}
+								if len(entries) == 0 {
+									entries = []engine.MenuEntry{{Label: tr("立即刷新")}, {Label: tr("打开组件详情")}}
+								}
+								renderMenuEntriesPreview(p, entries)
+							} else {
+								renderMenuEntriesPreview(p, a.resolveScriptMenuBar(sc, m.Meta, m.Run).Entries)
+							}
+						default:
+							renderContent("panel", w, h-54)
+						}
+					})
+				})
+			case "dock":
+				pl := k.placement
+				right := pl.RightSidebar && !pl.LeftSidebar
+				bottom := pl.BottomBar && !pl.LeftSidebar && !pl.RightSidebar
+				pane := func() {
+					pw := w
+					if !bottom {
+						pw = min(w, 300)
+					}
+					ui.Column().Style(s.Width(pw), s.MaxWidth(s.Fill), s.Height(h-24), s.Gap(5), s.Padding(6), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+						where := tr("左侧栏")
+						if right {
+							where = tr("右侧栏")
+						}
+						if bottom {
+							where = tr("底部侧栏")
+						}
+						label(where)
+						scroll(outlet+where, func() { renderContent("panel", pw-12, h-60) })
+					})
+				}
+				if bottom {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(pane)
+				} else {
+					align := s.Start
+					if right {
+						align = s.End
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(align), s.Align(s.Center)).Children(pane)
+				}
+			case "desktop":
+				cfg := k.desktop
+				dw, dh := a.desktopWidgetSize(sc.ID, cfg)
+				pw := min(w, float32(dw))
+				ph := min(h-18, float32(dh))
+				bg, bd := a.desktopWidgetSurfaceColors(p, cfg.Material)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
+						scroll(outlet, func() { renderContent("desktop", pw, ph) })
+					})
+				})
+			case "detail":
+				scroll(outlet, func() { renderContent("detail", k.width, h) })
+			case "home", "panel":
+				scroll(outlet, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center)).Children(func() { renderContent(outlet, min(w, 440), h-16) })
+				})
+			}
+		})
+	})
+}
+
+func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet string, w, h float32, draft bool) {
+	sp, th, snap := m.BarSpec, m.BarTheme, m.BarSnapshot
+	prefix := "barui:" + sc.ID + ":editor:" + outlet
+	inst := m.BarInstance
+	action := inst.ActionsFor(snap)
+	if action == nil && !draft {
+		action = a.barActionHandler(sc.ID, snap)
+	}
+	panel := func() {
+		opts := a.barRenderOptions(prefix, snap.Panel, action)
+		opts.Width = min(300, w)
+		opts.Material = sp.Material
+		applyBarSpecBackdrop(&opts, inst)
+		barui.RenderPanel(snap, th, opts)
+	}
+	switch outlet {
+	case "home", "desktop":
+		node := snap.CardNode()
+		if outlet == "desktop" && snap.Panel != nil {
+			node = snap.Panel
+		}
+		if node == nil {
+			hint(firstNonEmpty(snap.Error, tr("暂无数据")))
+			return
+		}
+		node = barui.NodeSizing(node).Content(node)
+		attrs := []s.Attr{s.Width(w), s.MaxWidth(s.Fill), s.MinHeight(60), s.Overflow(s.Clip)}
+		if outlet == "home" {
+			attrs = append(attrs, s.Radius(radCard), s.Background(pal().card), s.BorderWidth(1), s.BorderColor(pal().hairline), s.Height(a.boxOf(sc.ID).Height*a.scale()))
+		}
+		ui.Column().Style(attrs...).Children(func() {
+			opts := a.barRenderOptions(prefix, node, action)
+			opts.Width = w
+			barui.RenderNode(node, th, opts)
+		})
+	case "detail":
+		node := snap.Detail
+		if node == nil {
+			if snap.Panel != nil {
+				hint(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。"))
+				panel()
+			} else {
+				hint(firstNonEmpty(snap.Error, tr("暂无数据")))
+			}
+			return
+		}
+		ui.Column().Style(s.Position(s.Relative), s.Width(w), s.Height(h), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+			ds := barui.DetailSizing(snap, sp)
+			bodyW := w
+			if ds.Layout == "centered" && ds.MaxWidth > 0 {
+				bodyW = min(w, ds.MaxWidth)
+			}
+			ui.ScrollView().TrackScroll(a.scrollState(prefix+":body")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Width(bodyW), s.MinHeight(h)).Children(func() { a.barRenderDetailNode(node, th, prefix, bodyW, action, s.Attr{}) })
+				})
+			})
+			if c := snap.DetailChrome; c != nil {
+				opts := a.barRenderOptions(prefix+":chrome", node, action)
+				barui.RenderDetailBottomDock(c, th, opts, prefix)
+				if c.Floating != nil {
+					barui.RenderDetailFloating(c.Floating, th, opts, w, h, c.HasBottom())
+				}
+			}
+		})
+	default:
+		panel()
+	}
+}
+
+func (a *app) stageDraftCard(sc store.Script, m componentWindowModel, w float32, box store.CardBox) {
+	st := m.Run
+	card().Style(s.Width(w), s.MaxWidth(s.Fill), s.Padding(12), s.Gap(6)).Children(func() {
+		if st.loading {
+			hint(tr("加载中…"))
+			return
+		}
+		if st.err != nil {
+			hint(st.err.Error())
+			return
+		}
+		res := st.res
+		comp, view, style := resolveComponent(res, a.styles[sc.ID])
+		if !isSelfHeroResult(comp, view, classOf(box)) {
+			if res.Title != "" {
+				label(res.Title)
+			}
+			if res.Big != "" {
+				sectionTitle(res.Big)
+			}
+			if res.Sub != "" {
+				hint(res.Sub)
+			}
+		}
+		if comp != nil {
+			comp.RenderCard(ComponentRenderReq{App: a, Script: sc, Result: view, Style: style, Size: classOf(box), Width: w - 24, Height: max(72, box.Height-64), Selected: a.selOf(draftKey), Now: a.now()})
+		}
+		for _, line := range res.Lines {
+			hint(line)
+		}
+	})
+}
