@@ -8,7 +8,7 @@ import (
 // opt-in component-specific SQLite file. Legacy JSON is copied once, inside
 // the first DB transaction; the old file is never modified or exported.
 func NewSQLiteKVStore(dbPath, legacyPath string) (*KVStore, error) {
-	db, err := sbadb.Open(dbPath, func() (map[string]string, error) {
+	db, items, err := sbadb.OpenAndLoad(dbPath, func() (map[string]string, error) {
 		old, e := NewKVStore(legacyPath)
 		if e != nil {
 			return nil, e
@@ -18,9 +18,5 @@ func NewSQLiteKVStore(dbPath, legacyPath string) (*KVStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &KVStore{db: db}
-	if err = s.Reload(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return &KVStore{db: db, data: items}, nil
 }

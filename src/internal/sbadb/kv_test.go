@@ -78,3 +78,36 @@ func TestSBASQLiteMigrationFailureLeavesRetryableFile(t *testing.T) {
 		t.Fatal("failed transaction incorrectly committed", m, e)
 	}
 }
+
+// A normal reader can proceed while another connection holds a reserved
+// write lock. The previous unconditional BEGIN IMMEDIATE would time out.
+func TestSBASQLiteReopenDoesNotTakeWriteLock(t *testing.T) {
+	if err := Available(); err != nil {
+		t.Skipf("optional system SQLite missing: %v", err)
+	}
+	p := filepath.Join(t.TempDir(), "warm.sqlite3")
+	db, e := Open(p, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = db.Put("current", "ready"); e != nil {
+		t.Fatal(e)
+	}
+	e = db.with(func(c conn) error {
+		if e := c.statement("BEGIN IMMEDIATE", nil, nil); e != nil {
+			return e
+		}
+		defer c.statement("ROLLBACK", nil, nil)
+		_, items, e := OpenAndLoad(p, func() (map[string]string, error) { return nil, errors.New("unexpected reseed") })
+		if e != nil {
+			return e
+		}
+		if items["current"] != "ready" {
+			return errors.New("reader lost existing value")
+		}
+		return nil
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+}

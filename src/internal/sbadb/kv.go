@@ -102,65 +102,113 @@ func (s *Store) with(fn func(conn) error) error {
 	return fn(c)
 }
 func Open(path string, initial func() (map[string]string, error)) (*Store, error) {
+	s, _, e := openState(path, initial, false)
+	return s, e
+}
+
+// OpenAndLoad returns an existing store and its state on one connection. Normal
+// startup only reads; the exclusive initialization transaction is for a new DB.
+func OpenAndLoad(path string, initial func() (map[string]string, error)) (*Store, map[string]string, error) {
+	return openState(path, initial, true)
+}
+func openState(path string, initial func() (map[string]string, error), wantRows bool) (*Store, map[string]string, error) {
 	if e := Available(); e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	if path == "" {
-		return nil, errors.New("missing component state path")
+		return nil, nil, errors.New("missing component state path")
 	}
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	s := &Store{path}
+	var items map[string]string
 	e := s.with(func(c conn) error {
-		if e := c.statement("BEGIN IMMEDIATE", nil, nil); e != nil {
+		v, e := c.schemaVersion()
+		if e != nil {
 			return e
 		}
-		defer c.statement("ROLLBACK", nil, nil) // ignored after successful commit
-		version := ""
-		if e := c.statement("PRAGMA user_version", nil, func(st uintptr) error { version = c.text(st, 0); return nil }); e != nil {
-			return e
-		}
-		switch version {
+		switch v {
 		case "0":
-			if e := c.statement("CREATE TABLE IF NOT EXISTS sba_kv (k TEXT PRIMARY KEY NOT NULL, v TEXT NOT NULL)", nil, nil); e != nil {
-				return e
-			}
-			if initial != nil {
-				seed, e := initial()
-				if e != nil {
-					return e
-				}
-				keys := make([]string, 0, len(seed))
-				for k := range seed {
-					keys = append(keys, k)
-				}
-				sort.Strings(keys)
-				for _, k := range keys {
-					if e = c.statement("INSERT OR IGNORE INTO sba_kv(k,v) VALUES(?,?)", []string{k, seed[k]}, nil); e != nil {
-						return e
-					}
-				}
-			}
-			if e := c.statement("PRAGMA user_version=1", nil, nil); e != nil {
+			if e = c.initialize(initial); e != nil {
 				return e
 			}
 		case "1":
 		default:
-			return fmt.Errorf("unsupported local SBA SQLite data version %s", version)
+			return fmt.Errorf("unsupported local SBA SQLite data version %s", v)
 		}
-		return c.statement("COMMIT", nil, nil)
+		if wantRows {
+			items, e = c.load()
+		}
+		return e
 	})
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
-	return s, nil
+	return s, items, nil
+}
+func (c conn) schemaVersion() (string, error) {
+	v := ""
+	e := c.statement("PRAGMA user_version", nil, func(st uintptr) error { v = c.text(st, 0); return nil })
+	return v, e
+}
+func (c conn) initialize(seed func() (map[string]string, error)) error {
+	if e := c.statement("BEGIN IMMEDIATE", nil, nil); e != nil {
+		return e
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = c.statement("ROLLBACK", nil, nil)
+		}
+	}()
+	// A concurrent opener may have finished initialization since our first read.
+	version, e := c.schemaVersion()
+	if e != nil {
+		return e
+	}
+	switch version {
+	case "0":
+		if e = c.statement("CREATE TABLE IF NOT EXISTS sba_kv (k TEXT PRIMARY KEY NOT NULL,v TEXT NOT NULL)", nil, nil); e != nil {
+			return e
+		}
+		if seed != nil {
+			m, e := seed()
+			if e != nil {
+				return e
+			}
+			keys := make([]string, 0, len(m))
+			for k := range m {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if e = c.statement("INSERT OR IGNORE INTO sba_kv(k,v) VALUES(?,?)", []string{k, m[k]}, nil); e != nil {
+					return e
+				}
+			}
+		}
+		if e = c.statement("PRAGMA user_version=1", nil, nil); e != nil {
+			return e
+		}
+	case "1":
+	default:
+		return fmt.Errorf("unsupported local SBA SQLite data version %s", version)
+	}
+	if e = c.statement("COMMIT", nil, nil); e != nil {
+		return e
+	}
+	committed = true
+	return nil
+}
+func (c conn) load() (map[string]string, error) {
+	m := map[string]string{}
+	e := c.statement("SELECT k,v FROM sba_kv", nil, func(st uintptr) error { m[c.text(st, 0)] = c.text(st, 1); return nil })
+	return m, e
 }
 func (s *Store) Load() (map[string]string, error) {
-	m := map[string]string{}
-	e := s.with(func(c conn) error {
-		return c.statement("SELECT k,v FROM sba_kv", nil, func(st uintptr) error { m[c.text(st, 0)] = c.text(st, 1); return nil })
-	})
+	var m map[string]string
+	e := s.with(func(c conn) error { var e error; m, e = c.load(); return e })
 	return m, e
 }
 func (s *Store) Put(k, v string) error {
