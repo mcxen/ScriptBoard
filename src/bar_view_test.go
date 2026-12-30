@@ -56,21 +56,29 @@ func testWeatherClient() *http.Client {
 	}
 }
 
+func newWeatherPreviewApp(t *testing.T) *app {
+	t.Helper()
+	a := newTestApp(t)
+	// Home also starts the built-in ping command when online. It bypasses
+	// the test HTTP client and can write command history during cleanup.
+	if ping, ok := a.store.Script("sb-ping"); ok {
+		a.setComponentEnabled(ping, false)
+	}
+	a.client = testWeatherClient()
+	a.set.Offline = false
+	a.persistSettings()
+	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
+		t.Fatalf("import weather bar: %v", err)
+	}
+	return a
+}
+
 func TestBarStudioViewAndEnglish(t *testing.T) {
 	t.Cleanup(func() {
 		setLang(langZH)
 		setThemeMode(themeSystem)
 	})
-	a := newTestApp(t)
-	t.Cleanup(a.closeBarInstances)
-	a.client = testWeatherClient()
-	a.set.Offline = false
-	a.persistSettings() // only the synthetic HTTP transport above is used
-	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
-		t.Fatalf("import weather bar: %v", err)
-	}
-	a.selectBarComponent("sb-weather")
-
+	a := newWeatherPreviewApp(t)
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
 
@@ -113,16 +121,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 }
 
 func TestBarDockPlacementsAndShortcutOverlay(t *testing.T) {
-	a := newTestApp(t)
-	t.Cleanup(a.closeBarInstances)
-	a.client = testWeatherClient()
-	a.set.Offline = false
-	a.persistSettings() // only the synthetic HTTP transport above is used
-	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
-		t.Fatalf("import weather bar: %v", err)
-	}
-	a.selectBarComponent("sb-weather")
-
+	a := newWeatherPreviewApp(t)
 	pl := a.barPlacement("sb-weather")
 	pl.LeftSidebar = true
 	pl.RightSidebar = true
