@@ -203,6 +203,9 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 			return
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			if compact {
+				brandMark(18, p.text)
+			}
 			titleSize := float32(26)
 			if compact {
 				titleSize = 22
@@ -600,7 +603,10 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 			switch {
 			case st.loading:
 				ui.Spacer()
-				ui.Text(tr("加载中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+					brandLoader(14, p.muted)
+					ui.Text(tr("加载中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+				})
 			case st.err != nil:
 				ui.Text(st.err.Error()).Style(style.FontSize(fsTiny), style.TextColor(p.up))
 			default:

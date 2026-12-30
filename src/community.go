@@ -1137,7 +1137,7 @@ func (a *app) community(compact bool) {
 			})
 		case a.comm.loading && len(a.comm.items) == 0:
 			card().Children(func() {
-				empty("refresh-cw", tr("正在加载社区市场…"), tr("正在从开放 GitHub 仓库同步组件目录。"))
+				loadingBlock(tr("正在加载社区市场…"), tr("正在从开放 GitHub 仓库同步组件目录。"))
 			})
 		case len(a.comm.items) == 0 && a.comm.err == "":
 			card().Children(func() {
@@ -1309,7 +1309,10 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 						a.updateAllCommunityWidgets()
 					})
 				} else if a.comm.loading {
-					ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+					ui.Row().Style(style.Align(style.Center), style.Gap(5), style.NoShrink(true)).Children(func() {
+						brandLoader(12, p.muted)
+						ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+					})
 				}
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
@@ -1526,7 +1529,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 		if a.comm.detailLoading {
 			card().Style(style.Width(style.Fill)).Children(func() {
-				empty("refresh-cw", tr("正在加载组件详情…"), tr("正在拉取并缓存源码，准备本地沙箱渲染效果。"))
+				loadingBlock(tr("正在加载组件详情…"), tr("正在拉取并缓存源码，准备本地沙箱渲染效果。"))
 			})
 			return
 		}

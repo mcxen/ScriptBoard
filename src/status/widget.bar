@@ -1,5 +1,5 @@
-<bar protocol-version="0" version="1.1.0" id="sb-status"
-     title="ScriptBoard · 运行状态" category="system" icon="activity"
+<bar protocol-version="0" version="1.1.1" id="sb-status"
+     title="ScriptBoard · 运行状态" category="system" icon="scriptboard"
      description="Local ScriptBoard health, memory trends and component reports."
      surfaces="panel,card" refresh="15s">
   <inputs>
@@ -134,10 +134,7 @@
       return row(Object.assign(tap(key,fn),{width:28,height:28,justify:"center",ariaLabel:title}),icon(name,16,p.sub));
     }
     function logo() {
-      const tile = (height,background) => h("Box",{width:9,height:height,radius:2,background:background});
-      return row({background:"#1C2E61",width:31,height:31,gap:3,radius:8,justify:"center"},
-        col({gap:3},tile(9,"#FFFFFF"),tile(9,"#8892AC")),
-        col({gap:3},tile(5,"#A4AEC5"),tile(13,"#DEE1E9")));
+      return icon("scriptboard", 22, p.text);
     }
     function header(status) {
       return row({fillWidth:true,gap:9},logo(),
@@ -349,7 +346,7 @@
         const title = prefs.tray==="memory" ? Math.round(last.memory/MiB)+" MiB" :
           prefs.tray==="js" ? "JS "+board.instances : alerts?"SB · "+alerts:"SB";
         return {
-          tray:{title:demo?"SB · "+info:title,icon:"activity",
+          tray:{title:demo?"SB · "+info:title,icon:"scriptboard",iconTemplate:true,
             tooltip:"ScriptBoard · "+info+" · "+bytes(last.memory),
             menu:[{label:info+" · "+bytes(last.memory),disabled:true},
               ...board.components.filter(c=>pinned(c)||problem(c)).slice(0,8).map(c=>({

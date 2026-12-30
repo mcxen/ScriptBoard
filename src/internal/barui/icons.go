@@ -45,6 +45,9 @@ func DefaultIcon(name string) *ui.SVG {
 	if key == "" {
 		return nil
 	}
+	if key == "scriptboard" {
+		return ParseSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><rect x="2.5" y="2.5" width="8.3" height="8.3" rx="2"/><rect x="13.2" y="2.5" width="8.3" height="4.8" rx="1.6" fill-opacity="0.62"/><rect x="2.5" y="13.2" width="8.3" height="8.3" rx="2" fill-opacity="0.48"/><rect x="13.2" y="9.7" width="8.3" height="11.8" rx="2" fill-opacity="0.88"/></svg>`)
+	}
 	if inner, ok := builtinIconPaths[key]; ok {
 		return ParseSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + inner + `</svg>`)
 	}

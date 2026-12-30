@@ -230,7 +230,7 @@ func (a *app) fullViewBodySized(sc store.Script, meta engine.Meta, st *runState,
 
 	switch {
 	case st.loading:
-		card().Children(func() { empty("activity", tr("加载中…"), "") })
+		card().Children(func() { loadingBlock(tr("加载中…"), "") })
 		return
 	case st.err != nil:
 		card().Style(mygostyle.Padding(16)).Children(func() {

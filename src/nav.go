@@ -467,6 +467,14 @@ func (a *app) sidebarRail(p palette, path string) {
 		s.Width(railWidth), s.Background(p.sidebar), s.BorderColor(borderCol),
 		s.Padding(10, 6, 14, 6), s.Gap(6), s.Align(s.Center), s.BorderWidth(0, 1, 0, 0),
 	).Children(func() {
+		brandInk := p.text
+		if isMac() {
+			brandInk = macBlack
+		}
+		ui.Box().Style(s.Width(28), s.Height(28), s.Align(s.Center), s.Justify(s.Center)).Tooltip(appName()).Children(func() {
+			brandMark(16, brandInk)
+		})
+		ui.Box().Style(s.Width(24), s.Height(1), s.Background(borderCol))
 		for _, n := range mainNavItems {
 			n := n
 			macOrRailItem(n, n.active(path), p, func() {

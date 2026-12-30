@@ -227,15 +227,9 @@ func (a *app) settingsTabStrip(p palette, activeKey string) {
 // settingsTabContent renders the groups belonging to tab.
 func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 	c := ui.Current()
-	p := pal()
 	inputW := float32(260)
 	if compact {
 		inputW = 180
-	}
-	muted := func(text string) func() {
-		return func() {
-			ui.Text(text).Style(s.FontSize(fsCaption), s.TextColor(p.muted))
-		}
 	}
 
 	// Default skin shows a crisp tab heading once at the top of the right pane
@@ -418,8 +412,30 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 		if logDir, err := mygo.App.Path(mygo.PathLogs); err == nil && logDir != "" {
 			crashLogPath = filepath.Join(logDir, "crash.log")
 		}
+		p := pal()
+		brandCard := card().Style(s.Padding(14, 16)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+				badgeR := float32(10)
+				badgeBG, badgeBorder, badgeInk := p.sidebar, p.hairline, p.text
+				if isMac() {
+					badgeR = 0
+					badgeBG, badgeBorder, badgeInk = macFace, macBlack, macBlack
+				}
+				ui.Box().Style(
+					s.Width(42), s.Height(42), s.Radius(badgeR),
+					s.Background(badgeBG), s.BorderWidth(1), s.BorderColor(badgeBorder),
+					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				).Children(func() {
+					brandMark(24, badgeInk)
+				})
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(appName()).Style(s.FontSize(fsHeading), s.FontWeight(650), s.TextColor(p.text), s.NoWrap(true))
+					ui.Text(versionString()).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.FontFeatures("tnum"))
+				})
+			})
+		})
+		_ = brandCard
 		aboutRows := []row{
-			{title: appName(), control: muted(versionString())},
 			{title: tr("数据文件"), note: a.store.Path()},
 			{title: tr("插件目录"), note: plugins.PluginDir(a.dataDir)},
 			{title: tr("崩溃日志"), note: crashLogPath, control: func() {

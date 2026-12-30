@@ -1020,7 +1020,10 @@ func (a *app) renderScriptMenuCardWidth(sc store.Script, st *runState, meta engi
 			})
 			switch {
 			case st.loading:
-				ui.Text(tr("加载中…")).Style(s.FontSize(12), s.TextColor(th.TextMuted))
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					brandLoader(14, th.TextMuted)
+					ui.Text(tr("加载中…")).Style(s.FontSize(12), s.TextColor(th.TextMuted))
+				})
 			case st.err != nil:
 				ui.Text(st.err.Error()).Style(s.FontSize(12), s.TextColor(th.Danger))
 			default:

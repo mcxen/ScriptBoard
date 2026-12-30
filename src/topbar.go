@@ -218,7 +218,10 @@ func (a *app) topBarRefreshControl(p palette, key, stateKey, tip string, onClick
 	a.refreshIconButton(key, stateKey, tip, 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, onClick)
 	switch st.phase {
 	case refreshRunning:
-		ui.Text(tr("刷新中…")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.accent), style.NoWrap(true))
+		ui.Row().Style(style.Align(style.Center), style.Gap(5), style.NoShrink(true)).Children(func() {
+			brandLoader(12, p.accent)
+			ui.Text(tr("刷新中…")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.accent), style.NoWrap(true))
+		})
 	case refreshOK:
 		ui.Text(tr("已刷新")).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.down), style.NoWrap(true))
 	case refreshError:

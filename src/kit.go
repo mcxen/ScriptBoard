@@ -947,6 +947,26 @@ func empty(iconName, title, note string) {
 	})
 }
 
+func loadingBlock(title, note string) {
+	p := pal()
+	ink := p.text.Alpha(0.86)
+	if isMac() {
+		ink = macBlack
+	}
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(36, 20), s.Gap(10),
+		s.Align(s.Center), s.Justify(s.Center),
+	).Children(func() {
+		brandLoader(28, ink)
+		if title != "" {
+			ui.Text(title).Style(s.FontSize(fsHeading), s.FontWeight(600), s.TextColor(p.text), s.TextAlign(s.Center))
+		}
+		if note != "" {
+			ui.Text(note).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.TextAlign(s.Center), s.MaxWidth(360), s.LineHeight(1.45))
+		}
+	})
+}
+
 func formatPct(v float64) string { return fmtFloat(v, 2) + "%" }
 
 func fmtFloat(v float64, decimals int) string {

@@ -940,24 +940,11 @@ func absInt(v int) int {
 	return v
 }
 
-// menuBarIconPNG is the icon of the cards in the bar: three bars, black on
-// transparent, which the system tints for the bar it is on.
+// menuBarIconPNG is the Monochrome Bento template icon of ScriptBoard and its
+// bar items: black ink with tonal alpha on transparent, tinted by the OS.
 var menuBarIconPNG = sync.OnceValue(func() []byte {
-	const n = 32
-	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	ink := color.NRGBA{A: 255}
-	for i, h := range []int{12, 20, 16} {
-		x0 := 5 + i*9
-		for y := n - 4 - h; y < n-4; y++ {
-			for x := x0; x < x0+6; x++ {
-				img.SetNRGBA(x, y, ink)
-			}
-		}
-	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	return buf.Bytes()
+	return brandMonoTrayPNG(32)
 })
 
-// menuBarIcon is the PNG of a card's icon in the bar.
+// menuBarIcon is the PNG of ScriptBoard and fallback card icons in the menu bar.
 func menuBarIcon() []byte { return menuBarIconPNG() }

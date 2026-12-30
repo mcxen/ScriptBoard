@@ -95,10 +95,10 @@ func desktopTopBar(a *app, p palette, path string) {
 					ui.Box().Style(s.Width(trafficInset), s.NoShrink(true))
 				}
 				if isMac() {
-					ui.Box().Style(s.Width(9), s.Height(9), s.Radius(0), s.Background(macBlack), s.NoShrink(true))
+					brandMark(14, macBlack)
 					ui.Text(appName()).Style(s.FontSize(fsCaption), s.FontWeight(s.Bold), s.TextColor(macBlack), s.NoWrap(true))
 				} else {
-					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2.5), s.Background(p.text), s.NoShrink(true))
+					brandMark(15, p.text)
 					ui.Text(appName()).Style(s.FontSize(13.5), s.FontWeight(650), s.LetterSpacing(-0.3), s.TextColor(p.text), s.NoWrap(true))
 				}
 				ui.Spacer()

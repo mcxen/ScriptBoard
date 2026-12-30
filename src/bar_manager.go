@@ -226,8 +226,9 @@ func (a *app) ensureBuiltinBars() error {
 		upserts = append(upserts, status)
 	} else {
 		const statusV100Digest = "192046e0bec98c6645b80bc22132c9d00bbb0c1e75ecda03ce06566a934eaccc"
+		const statusV110Digest = "c5982f0aaa00cad82b9b79dcaa539af7692c4f2cc1bdd833c9e663b92eb73f51"
 		statusDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(existing.Source)))
-		if existing.Origin == store.OriginBuiltin && statusDigest == statusV100Digest {
+		if existing.Origin == store.OriginBuiltin && (statusDigest == statusV100Digest || statusDigest == statusV110Digest) {
 			if status, err := a.builtinBoardStatus(); err == nil {
 				status.Home = existing.Home
 				upserts = append(upserts, status)

@@ -11,7 +11,6 @@ import (
 
 	"scriptboard/src/internal/cmdrun"
 	"scriptboard/src/internal/feed"
-	"scriptboard/src/internal/kubai"
 	"scriptboard/src/internal/store"
 )
 
@@ -224,7 +223,7 @@ func refreshTextButtonWidth() float32 {
 func refreshGlyph(button ui.Element, st refreshState, size float32, ink style.Color) {
 	switch st.phase {
 	case refreshRunning:
-		kubai.View("kubai:loader-circle", kubai.Options{Size: size, Color: ink, Animation: "loop"})
+		brandLoader(size, ink)
 	case refreshOK:
 		buttonIcon(button, "check", size, ink)
 	case refreshError:

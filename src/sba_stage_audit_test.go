@@ -267,7 +267,7 @@ func TestUpgradedBuiltinsAndDeadSurfaceRemoval(t *testing.T) {
 	}{
 		{"sb-weather", "1.1.0", true, true},
 		{"sb-ping", "1.3.0", true, true},
-		{boardStatusID, "1.1.0", false, false},
+		{boardStatusID, "1.1.1", false, false},
 	} {
 		sc, ok := a.store.Script(tc.id)
 		if !ok {
