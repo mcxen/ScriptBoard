@@ -12,6 +12,7 @@ import (
 // the sidebar, and the pages stack in one column.
 func TestPhoneLayout(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt) // the first frame learns the width
 	settle(tt)
@@ -74,6 +75,7 @@ func TestImportExport(t *testing.T) {
 
 func TestPhoneHomeCardsDoNotOverflowOrCollide(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.now = func() time.Time { return time.Date(2026, 12, 6, 9, 30, 0, 0, time.Local) }
 	seedOptionalBuiltin(t, a, "year-countdown")
 	seedOptionalBuiltin(t, a, "world-clock")

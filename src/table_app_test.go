@@ -104,6 +104,7 @@ func TestImportIntoATable(t *testing.T) {
 // unit of the settings, and what is typed wrong is skipped.
 func TestBoundTableEditsTheRecords(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	sc, ok := a.store.Script("weight-data")
 	if !ok || !sc.IsTable() || sc.Table.Metric != "weight" || sc.Home {
 		t.Fatalf("builtin weight table: %+v %v", sc, ok)
@@ -165,6 +166,7 @@ func TestBoundTableEditsTheRecords(t *testing.T) {
 // the other, never both.
 func TestEditorSplitsScriptsFromTables(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	saveTable(t, a, "t1", []string{"日期", "值"}, [][]string{{"2026-11-01", "1"}, {"2026-11-02", "2"}})
 	tt := ui.NewTester(a.view, 1500, 900)
 	a.router.Push("/edit/t1")

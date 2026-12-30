@@ -9,6 +9,7 @@ import (
 func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 
 	setThemeMode(themeLight)
@@ -83,6 +84,7 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 func TestHomeCenteredPreviewModalAndDualNavigation(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 
 	setThemeMode(themeLight)
@@ -146,6 +148,7 @@ func TestHomeCenteredPreviewModalAndDualNavigation(t *testing.T) {
 func TestHomeUpgradedInteractionsEnglishAndPhone(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 	a.set.Lang = langEN
 	setLang(langEN)

@@ -826,80 +826,14 @@ func barRelativeTime(updated, now time.Time) string {
 	return fmt.Sprintf(tr("%d 小时前"), hrs)
 }
 
-const (
-	dockSideWidth    = 324
-	dockBottomHeight = 250
-)
-
-type dockGroups struct {
-	left, right, bottom, shortcut []store.Script
-}
-
-// collectDockGroups gathers all enabled .bar and menubar dock targets in a single pass.
-func (a *app) collectDockGroups() dockGroups {
-	var g dockGroups
-	if a.store == nil {
-		return g
-	}
-	for _, sc := range a.menuManageScripts() {
-		pl := a.placementFor(sc)
-		if !pl.Enabled {
-			continue
-		}
-		if pl.LeftSidebar {
-			g.left = append(g.left, sc)
-		}
-		if pl.RightSidebar {
-			g.right = append(g.right, sc)
-		}
-		if pl.BottomBar {
-			g.bottom = append(g.bottom, sc)
-		}
-		if pl.Shortcut {
-			g.shortcut = append(g.shortcut, sc)
-		}
-	}
-	return g
-}
-
 func (a *app) placementFor(sc store.Script) store.BarPlacement {
 	return a.specOf(sc).Placement(caps.OS(), a.set.Placement(sc.ID, sc.IsBar()))
 }
 
-// dockInsets returns the desktop widths/heights currently occupied by enabled docked panels.
-func (a *app) dockInsets() (leftW, rightW, bottomH float32) {
-	if a.compact || len(a.set.Components) == 0 || a.store == nil {
-		return 0, 0, 0
-	}
-	for id, c := range a.set.Components {
-		if !c.Enabled || c.Dock.Slot == "" {
-			continue
-		}
-		sc, ok := a.store.Script(id)
-		if !ok {
-			continue
-		}
-		pl := a.placementFor(sc)
-		if !pl.Enabled {
-			continue
-		}
-		if pl.LeftSidebar {
-			leftW = dockSideWidth
-		}
-		if pl.RightSidebar {
-			rightW = dockSideWidth
-		}
-		if pl.BottomBar {
-			bottomH = dockBottomHeight
-		}
-	}
-	return leftW, rightW, bottomH
-}
-
 // barThemeLockedByLiveSurface reports whether another active live surface (such
-// as a menu bar flyout, desktop widget, or floating bar popover) owns the
-// shared runtime's env.theme so an in-app preview override or light-mode HUD
-// mismatch must not ping-pong SetTheme against SetAppearance.
+// as a menu bar flyout or desktop widget) owns the shared runtime's env.theme
+// so an in-app preview override or light-mode HUD mismatch must not ping-pong
+// SetTheme against SetAppearance.
 func (a *app) barThemeLockedByLiveSurface(id string, sp bar.Spec, themeChoice int) bool {
 	flyoutVisible := false
 	if f := a.barFlyouts[id]; f != nil && f.IsVisible() {
@@ -911,9 +845,7 @@ func (a *app) barThemeLockedByLiveSurface(id string, sp bar.Spec, themeChoice in
 	if themeChoice == barThemeAuto {
 		return flyoutVisible
 	}
-	pl := a.barPlacement(id)
-	return flyoutVisible || a.desktopWins[id] != nil || pl.LeftSidebar || pl.RightSidebar || pl.BottomBar ||
-		a.homePreviewID == id || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id)
+	return flyoutVisible || a.desktopWins[id] != nil || a.homePreviewID == id
 }
 
 func (a *app) barStageInst(sc store.Script) *bar.Instance {
@@ -1137,111 +1069,4 @@ func (a *app) renderScriptMenuCardWidth(sc store.Script, st *runState, meta engi
 				}
 			}
 		})
-}
-
-func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
-	title := a.scriptDisplayName(sc)
-	iconName := "gauge"
-	th := barThemeFor(barThemeAuto)
-	if sc.IsBar() {
-		sp, _ := a.barSpecOf(sc)
-		if sc.Name == "" && sp.Title != "" {
-			title = trMeta(sp.Title)
-		}
-		iconName = barIconName(sp.Icon)
-	} else {
-		meta, _ := a.metaOf(sc)
-		iconName = meta.Icon
-		if sc.Name == "" && meta.Name != "" {
-			title = trMeta(meta.Name)
-		}
-	}
-
-	ui.Column().Key("dock:" + sc.ID).Style(s.Gap(6)).Children(func() {
-		ui.Row().Style(s.Width(300), s.Align(s.Center), s.Gap(6)).Children(func() {
-			widgetIcon(iconName, 13, p.muted).Style(s.NoShrink(true))
-			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
-			if a.detailAvailable(sc) {
-				ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
-					a.router.Push("/full/" + sc.ID)
-				})
-			}
-			ghostIconBtn(icon("x"), tr("关闭"), false).OnClick(func() {
-				onClose()
-			})
-		})
-		if sc.IsBar() {
-			a.liveBarPanel(sc, "dock")
-		} else {
-			meta, metaErr := a.metaOf(sc)
-			_, vals := a.viewOf(sc.ID, meta.Dims)
-			st := &runState{err: metaErr}
-			if metaErr == nil {
-				st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-			}
-			a.renderScriptMenuCard(sc, st, meta, th, false)
-		}
-	})
-}
-
-func (a *app) liveBarPanel(sc store.Script, surface string) {
-	ui.Dynamic(func() {
-		a.trackBarComponentUI(sc.ID)
-		binding := "dock"
-		if surface != "dock" {
-			binding = "panel"
-		} // shortcut overlay is still the ordinary Panel
-		m := a.presentComponent(sc, componentWindowRequest{Surface: binding, Theme: barThemeAuto})
-		a.barRenderWindowPanel(m.BarSnapshot, m.BarTheme, 300, m.BarSpec.Material, "barui:"+sc.ID+":"+surface, m.BarInstance, surface)
-	})
-}
-
-func (a *app) barShortcutOverlay(p palette) {
-	if a.barOverlayID == "" {
-		return
-	}
-	sc, ok := a.store.Script(a.barOverlayID)
-	if !ok {
-		a.barOverlayID = ""
-		return
-	}
-	if pl := a.placementFor(sc); !pl.Enabled || !pl.Shortcut {
-		a.barOverlayID = ""
-		return
-	}
-
-	open := true
-	openSig := bindOpenSig(&open, func() {
-		a.barOverlayID = ""
-		a.bump()
-	})
-	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
-		backdrop.Style(s.Padding(24), s.Background(s.Hex("#000000").Alpha(0.38)))
-		panel.Style(s.Gap(8), s.Align(s.End)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(4, 6), s.Radius(10), s.Background(p.card.Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-				if a.detailAvailable(sc) {
-					btn(tr("打开组件详情")).OnClick(func() {
-						a.barOverlayID = ""
-						a.router.Push("/full/" + sc.ID)
-						a.bump()
-					})
-				}
-				btn(tr("关闭")).OnClick(func() {
-					a.barOverlayID = ""
-					a.bump()
-				})
-			})
-			if sc.IsBar() {
-				a.liveBarPanel(sc, "overlay")
-			} else {
-				meta, metaErr := a.metaOf(sc)
-				_, vals := a.viewOf(sc.ID, meta.Dims)
-				st := &runState{err: metaErr}
-				if metaErr == nil {
-					st = a.ensure(a.runKeyOf(sc.ID, sc, meta, vals), sc, vals)
-				}
-				a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), false)
-			}
-		})
-	})
 }

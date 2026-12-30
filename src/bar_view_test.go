@@ -67,9 +67,6 @@ func newWeatherPreviewApp(t *testing.T) *app {
 	a.client = testWeatherClient()
 	a.set.Offline = false
 	a.persistSettings()
-	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
-		t.Fatalf("import weather bar: %v", err)
-	}
 	return a
 }
 
@@ -120,17 +117,10 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	onlyEnglish(t, tt, "bar:studio")
 }
 
-func TestBarDockPlacementsAndShortcutOverlay(t *testing.T) {
+func TestBuiltinWeatherCardAndDetailViews(t *testing.T) {
 	a := newWeatherPreviewApp(t)
-	pl := a.barPlacement("sb-weather")
-	pl.LeftSidebar = true
-	pl.RightSidebar = true
-	pl.BottomBar = true
-	pl.Shortcut = true
-	a.setBarPlacement("sb-weather", pl)
-	a.barOverlayID = "sb-weather"
-
-	tt := ui.NewTester(a.view, 1400, 900)
+	a.router.Push("/full/sb-weather")
+	tt := ui.NewTester(a.view, 1200, 820)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if inst, ok := a.barInsts["sb-weather"]; ok && inst.Snapshot().Tray != nil && inst.Snapshot().Tray.Title == "11°" {
@@ -140,7 +130,7 @@ func TestBarDockPlacementsAndShortcutOverlay(t *testing.T) {
 	}
 	settle(tt)
 	requireText(t, tt, "11°")
-	requireText(t, tt, "打开组件详情")
+	requireText(t, tt, "未来 6 日预报")
 }
 
 func TestBarImportAndInputsAndHomeCard(t *testing.T) {
@@ -262,6 +252,7 @@ func TestMenuManageRegularScripts(t *testing.T) {
 func TestComponentManagerFiltering(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
+	seedOptionalBuiltin(t, a, "weight")
 
 	tt := ui.NewTester(a.view, 1300, 860)
 	click(t, tt, "组件")

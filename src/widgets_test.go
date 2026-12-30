@@ -131,6 +131,7 @@ func TestSixNewWidgetComponentsRenderOnHomeAndFull(t *testing.T) {
 // mode.
 func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
 
@@ -240,8 +241,8 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	a := newTestApp(t)
 	wantCore := []string{
-		"weight", "cal", "fx", "weather", "goldk", "ip-dashboard",
-		"sb-ping", "weight-data", "gold-data",
+		"cal", "fx", "ip-dashboard",
+		"sb-weather", "sb-ping", "sb-rhythm", "sb-status",
 	}
 	for _, id := range wantCore {
 		if _, ok := a.store.Script(id); !ok {
@@ -249,11 +250,16 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 		}
 	}
 	wantTrimmed := []string{
-		"world-clock", "year-countdown", "bing", "aqi-neon", "gold-kv", "hs300", "btc",
+		"weight", "world-clock", "year-countdown", "bing", "aqi-neon", "gold-kv", "hs300", "btc",
 	}
 	for _, id := range wantTrimmed {
 		if _, ok := a.store.Script(id); ok {
 			t.Errorf("optional builtin %q should not be pre-installed on fresh install", id)
+		}
+	}
+	for _, removedTable := range []string{"weight-data", "gold-data"} {
+		if _, ok := a.store.Script(removedTable); ok {
+			t.Errorf("legacy demo table %q should not be pre-installed on fresh install", removedTable)
 		}
 	}
 	for id := range retiredBuiltins {
@@ -300,6 +306,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 // recording right in fullView, and panels shows stats & date labels.
 func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "year-countdown")
 	seedOptionalBuiltin(t, a, "world-clock")
 	tt := ui.NewTester(a.view, 1180, 820)

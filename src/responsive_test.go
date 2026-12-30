@@ -77,6 +77,7 @@ func TestCardScaleBounds(t *testing.T) {
 // clicking one opens a dedicated split detail settings screen.
 func TestWideWindow(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 1280, 800)
 	settle(tt)
 	settle(tt)
@@ -92,6 +93,7 @@ func TestWideWindow(t *testing.T) {
 // The dark appearance: every page keeps its contrast.
 func TestDarkAppearance(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "goldk")
 	tt := ui.NewTester(a.view, 1100, 760)
 	tt.SetDark(true)
 	settle(tt)
@@ -107,6 +109,7 @@ func TestDarkAppearance(t *testing.T) {
 // record goes in, and the click does not open the full-screen page.
 func TestQuickEntryOnHomeCard(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
 	before := len(a.store.Series("weight"))

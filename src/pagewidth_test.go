@@ -36,6 +36,7 @@ func TestPageCap(t *testing.T) {
 func TestContentWidthDecidesTheDetailPage(t *testing.T) {
 	edges := func(mode string) (left, right float32) {
 		a := newTestApp(t)
+		seedOptionalBuiltin(t, a, "weight")
 		a.set.ContentWidth = mode
 		tt := ui.NewTester(a.view, 1700, 900)
 		a.router.Push("/full/weight")

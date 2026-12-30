@@ -28,7 +28,6 @@ var stageOutlets = []stageOutlet{
 	{"menubar", "菜单栏", "panel-top"},
 	{"panel", "应用内面板", "panels-top-left"},
 	{"desktop", "桌面悬浮窗", "monitor"},
-	{"dock", "停靠栏", "panel-left"},
 	{"detail", "详情", "maximize-2"},
 	{"data", "数据工厂", "database"},
 }
@@ -43,7 +42,7 @@ func stageOutletFor(key string) (stageOutlet, bool) {
 }
 
 func stageCanShow(key string) bool {
-	return key == "home" || key == "menubar" || key == "desktop" || key == "dock"
+	return key == "home" || key == "menubar" || key == "desktop"
 }
 
 // Entry points that preselected the source tab before URL query support remain
@@ -69,7 +68,7 @@ func (a *app) stageLocation(sc store.Script) (surface string, source bool) {
 		case strings.HasPrefix(a.router.Path(), "/bar/") && a.componentSurfaceReason(sc, "panel") == "":
 			surface = "panel"
 		case sc.SBAPackage != "" || sc.IsBar():
-			for _, key := range []string{strings.ToLower(sc.SBAPrimary), "home", "panel", "detail", "menubar", "desktop", "dock"} {
+			for _, key := range []string{strings.ToLower(sc.SBAPrimary), "home", "panel", "detail", "menubar", "desktop"} {
 				if key != "" && a.componentSurfaceReason(sc, key) == "" {
 					surface = key
 					break
@@ -219,7 +218,7 @@ func (a *app) componentDetailPage(compact bool) {
 			menuOnly := a.specOf(sc).MenuOnly
 			_, _, pure := a.scriptDataCap(sc)
 			hidden := func(key string) bool {
-				return !sc.SBAWindows.Allows(key) || pure || (menuOnly && (key == "home" || key == "desktop" || key == "dock"))
+				return !sc.SBAWindows.Allows(key) || pure || (menuOnly && (key == "home" || key == "desktop"))
 			}
 
 			// Keep related actions together so they wrap as a group on narrow screens.

@@ -11,6 +11,8 @@ import (
 // statistics and what the script says about itself.
 func TestFullViewStylesAndStats(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "goldk")
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 960, 900)
 	a.router.Push("/full/goldk")
 	settle(tt)
@@ -45,6 +47,7 @@ func TestFullViewStylesAndStats(t *testing.T) {
 // names it, and the hint to hover goes away.
 func TestFullViewHoverReadout(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 960, 900)
 	a.router.Push("/full/weight")
 	settle(tt)
@@ -76,6 +79,7 @@ func TestFullViewHoverReadout(t *testing.T) {
 // On a phone the full-screen view stacks: the chart, then the statistics.
 func TestFullViewPhone(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "goldk")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	a.router.Push("/full/goldk")

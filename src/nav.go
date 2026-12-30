@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"scriptboard/src/internal/caps"
-	"scriptboard/src/internal/store"
 )
 
 // navItem is one place the app can go to.
@@ -108,9 +107,6 @@ func (a *app) view() {
 	// Escape closes active overlays first, or goes back one page.
 	root.OverlayShortcut(0, ui.KeyEscape, func() {
 		switch {
-		case a.barOverlayID != "":
-			a.barOverlayID = ""
-			a.bump()
 		case a.homePreviewID != "":
 			a.homePreviewID = ""
 			a.bump()
@@ -137,21 +133,6 @@ func (a *app) view() {
 		}
 	})
 	if !isMobile() {
-		root.OverlayShortcut(ui.Alt, ui.KeyW, func() {
-			if a.compact {
-				return
-			}
-			docks := a.collectDockGroups()
-			if len(docks.shortcut) == 0 {
-				return
-			}
-			if a.barOverlayID != "" {
-				a.barOverlayID = ""
-			} else {
-				a.barOverlayID = docks.shortcut[0].ID
-			}
-			a.bump()
-		})
 		// Cmd+, (macOS) or Ctrl+, (Windows/Linux) opens the settings window.
 		root.OverlayShortcut(ui.Cmd, ui.KeyComma, func() {
 			a.goTo(settingsNavItem.path)
@@ -344,7 +325,6 @@ func (a *app) view() {
 					})
 					ui.Dynamic(func() {
 						a.trackUI()
-						a.barShortcutOverlay(pal())
 						a.homeOverlays(compact)
 						a.componentDeleteDialog(compact)
 						a.communityPermConfirmDialog(compact)
@@ -358,40 +338,12 @@ func (a *app) view() {
 						a.trackUI()
 						a.sidebar(pal(), a.router.Path())
 					})
-					ui.Dynamic(func() {
-						a.trackUI()
-						if !isMobile() {
-							docks := a.collectDockGroups()
-							if len(docks.left) > 0 {
-								a.renderBarDockSide(pal(), docks.left, false)
-							}
-						}
-					})
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 						ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(pages)
-						ui.Dynamic(func() {
-							a.trackUI()
-							if !isMobile() {
-								docks := a.collectDockGroups()
-								if len(docks.bottom) > 0 {
-									a.renderBarDockBottom(pal(), docks.bottom)
-								}
-							}
-						})
-					})
-					ui.Dynamic(func() {
-						a.trackUI()
-						if !isMobile() {
-							docks := a.collectDockGroups()
-							if len(docks.right) > 0 {
-								a.renderBarDockSide(pal(), docks.right, true)
-							}
-						}
 					})
 				})
 				ui.Dynamic(func() {
 					a.trackUI()
-					a.barShortcutOverlay(pal())
 					a.homeOverlays(compact)
 					a.componentDeleteDialog(compact)
 					a.communityPermConfirmDialog(compact)
@@ -400,61 +352,6 @@ func (a *app) view() {
 						a.credEditFormCard(compact)
 					}
 				})
-			})
-		})
-	})
-}
-
-func (a *app) renderBarDockSide(p palette, list []store.Script, right bool) {
-	bw := s.BorderWidth(0, 1, 0, 0)
-	sideKey := "left"
-	if right {
-		bw = s.BorderWidth(0, 0, 0, 1)
-		sideKey = "right"
-	}
-	col := ui.Column().Style(
-		s.Width(dockSideWidth), s.Height(s.Fill),
-		s.Background(p.sidebar), s.BorderColor(p.hairline),
-		bw, s.Padding(14, 12),
-	)
-	col.Children(func() {
-		ui.ScrollView().TrackScroll(a.scrollState("dock:"+sideKey)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-				for _, sc := range list {
-					sc := sc
-					a.renderDockedBarPanel(sc, p, func() {
-						pl := a.placementFor(sc)
-						if right {
-							pl.RightSidebar = false
-						} else {
-							pl.LeftSidebar = false
-						}
-						a.setBarPlacement(sc.ID, pl)
-						a.bump()
-					})
-				}
-			})
-		})
-	})
-}
-
-func (a *app) renderBarDockBottom(p palette, list []store.Script) {
-	ui.Column().Style(
-		s.Width(s.Fill), s.Height(dockBottomHeight),
-		s.Background(p.sidebar), s.BorderColor(p.hairline),
-		s.Padding(12, 16), s.BorderWidth(1, 0, 0, 0),
-	).Children(func() {
-		ui.ScrollView().TrackScroll(a.scrollState("dock:bottom")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
-				for _, sc := range list {
-					sc := sc
-					a.renderDockedBarPanel(sc, p, func() {
-						pl := a.placementFor(sc)
-						pl.BottomBar = false
-						a.setBarPlacement(sc.ID, pl)
-						a.bump()
-					})
-				}
 			})
 		})
 	})

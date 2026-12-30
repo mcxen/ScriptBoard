@@ -291,7 +291,6 @@ type app struct {
 	barImportOpen         bool
 	barImportText         string
 	barImportErr          string
-	barOverlayID          string
 	barMoreOpen           bool
 	deleteConfirmID       string
 	deleteOpen            bool
@@ -311,10 +310,6 @@ type app struct {
 	barCookieURL          string
 	barCookieInput        string
 	barCookieNote         string
-	floatingBarWin        *mygo.Window
-	floatingBarW          int
-	floatingBarFlyout     *mygo.Window
-	floatingBarFlyoutID   *ui.Signal[string]
 	desktopWins           map[string]*mygo.Window
 	desktopWinSig         map[string]string
 
@@ -427,7 +422,6 @@ func newApp(dir string, offline bool) (*app, error) {
 		desktopWinSig:     map[string]string{},
 		detailWins:        map[string]*mygo.Window{},
 	}
-	a.floatingBarFlyoutID = ui.NewSignal("")
 	a.dataDir = filepath.Dir(st.Path())
 	a.initMonitor()
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
@@ -513,28 +507,7 @@ func (a *app) seed() error {
 			Size: s.Meta.DefaultSize,
 		})
 	}
-	now := time.Now()
-	var weight, gold []engine.Point
-	for i := 0; i < 21; i++ {
-		t := now.AddDate(0, 0, -2*(20-i)).UnixMilli()
-		weight = append(weight, engine.Point{T: t, V: 66.4 - 0.07*float64(i) + 0.3*math.Sin(float64(i))})
-	}
-	// Several prices a day for 30 days, so that the K-lines have a range.
-	base := 628.0
-	for d := 0; d < 30; d++ {
-		day := now.AddDate(0, 0, -(29 - d))
-		// Five prices a day with a swing in the middle, so that candles have
-		// wicks and some close lower than they open.
-		closeOff := 3 * math.Cos(float64(d)*1.7)
-		offs := []float64{-2, 4, -3.5, 1.5, closeOff}
-		for k, hour := range []int{9, 11, 13, 16, 20} {
-			t := time.Date(day.Year(), day.Month(), day.Day(), hour, 0, 0, 0, day.Location())
-			v := base + 5*math.Sin(float64(d)/3) + offs[k] + 0.3*float64(d)
-			gold = append(gold, engine.Point{T: t.UnixMilli(), V: v})
-		}
-		base += 0.2
-	}
-	return a.store.Seed(scripts, map[string][]engine.Point{"weight": weight, "gold": gold})
+	return a.store.Seed(scripts, nil)
 }
 
 // attach connects the app to its window, so that runs can post results, and
@@ -1517,6 +1490,8 @@ var retiredBuiltins = map[string][]string{
 	"weight-contrib":  {"e3b3a243214d6c2b019e19cceba8664beb4d14fde470a0fbbb18fa5f91af3e60"},
 	"ai-claude-neon":  {"b2b00a1743a4c583b4c70290904b2dfb347aef0af9c428d823e0786a3bcdf405"},
 	"ai-balance-neon": {"9d2a242dc94dd352e9a15d6011f261a9be90e213b13ccccd6a8c1002479467ce"},
+	"goldk":           {"24588d82ee43037da1e45ffc5d97aa07febd7debd19b82c4147bc75f8e321c00"},
+	"weather":         {"e6a4a5bae9d91e69ae3f13c2cbc430a6264ed4ce552b662109d4e612c7708040"},
 }
 
 func isRetiredUnmodified(id, source string) bool {
@@ -1551,6 +1526,9 @@ func (a *app) ensureBuiltins() error {
 		}
 	}
 	for _, b := range engine.Builtins() {
+		if _, retired := retiredBuiltins[b.ID]; retired {
+			continue
+		}
 		sc, ok := a.store.Script(b.ID)
 		if !ok && b.Optional {
 			continue
@@ -1729,6 +1707,7 @@ var previousBuiltins = map[string][]string{
 	"cal": {
 		"ba3aec5acad14d0f9051df8b316aa219ee9227654635f08899eabbd7c23d25ee",
 		"4053ad7389aa232c915f67dda960217c3ccaa518b962c14c835cf904059600b8",
+		"2136486af8ed5a0e11b497d247b26d01e88a3d6e98032c3cba8afc7c96e0dc71",
 	},
 	"ip-dashboard": {
 		"3c78b224b2c2796d5cb9fbf82594d317db93798023a462259c4cfa026b099e74",
@@ -1760,7 +1739,11 @@ func legacyColors(src string) string {
 // builtinIDs are the ids of the scripts that ship with the app.
 func builtinIDs() map[string]bool {
 	ids := map[string]bool{
-		"sb-ping": true,
+		"sb-weather":  true,
+		"sb-ping":     true,
+		"sb-rhythm":   true,
+		"sb-mirror":   true,
+		boardStatusID: true,
 	}
 	for _, b := range engine.Builtins() {
 		ids[b.ID] = true

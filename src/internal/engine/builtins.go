@@ -21,6 +21,9 @@ type Builtin struct {
 }
 
 var optionalBuiltins = map[string]bool{
+	"weight":          true,
+	"weather":         true,
+	"goldk":           true,
 	"world-clock":     true,
 	"year-countdown":  true,
 	"bing":            true,

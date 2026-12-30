@@ -1,4 +1,4 @@
-<bar protocol-version="0" version="1.0.0" id="sb-status"
+<bar protocol-version="0" version="1.1.0" id="sb-status"
      title="ScriptBoard · 运行状态" category="system" icon="activity"
      description="Local ScriptBoard health, memory trends and component reports."
      surfaces="panel,card" refresh="15s">
@@ -8,7 +8,7 @@
   </inputs>
   <script><![CDATA[
     const MiB = 1048576;
-    let zh = true, p, board, demo, recent = new Map();
+    let lang = "zh", p, board, demo, recent = new Map();
     let tab = "components", page = 0, selected = "", settings = false;
     let prefs = { pins: [], accent: 0, tray: "health", filter: "all", metric: "memory" };
     try {
@@ -24,7 +24,15 @@
       try { $metrix.storage.set("board-prefs", JSON.stringify(prefs)); } catch (_) {}
       $metrix.invalidate();
     }
-    function t(c,e) { return zh ? c : e; }
+    function normLang(v) {
+      if (!v || v.indexOf("zh") === 0) return "zh";
+      if (v.indexOf("ja") === 0) return "ja";
+      if (v.indexOf("ru") === 0) return "ru";
+      return "en";
+    }
+    function t(c, e, j, r) {
+      return lang === "zh" ? c : lang === "ja" ? (j || e) : lang === "ru" ? (r || e) : e;
+    }
     function pad(v) { return v < 10 ? "0"+v : String(v); }
     function clock(ms) {
       const d = new Date(ms);
@@ -63,22 +71,20 @@
       const end = new Date(2026, 9, 8, 14, 32, 15).getTime();
       const points = [71,72,71,74,72,72,76,75,79,82,81,80,83,81,79,75,74,75,76,76,78,83,87,85,85,86,82,80,81,81,84,82,87,91,93,91,88,86,84,85,86.4];
       const rows = [
-        ["sb-rhythm",t("节律","Rhythm"),"BAR", 624, 3400, "ok", [4,5,3,6,5,9,6,4,3,5,7,6,8,6]],
-        ["air",t("天气速览","Weather"),"JS", 318, 7100, "ok", [4,3,6,7,5,3,3,6,9,8,7,4,3,5]],
-        ["net","Ping Monitor","BAR", 186, 1800, "ok", [2,5,3,4,7,3,2,3,4,3,5,7,4,3]],
-        ["usage",t("用量统计","Usage"),"DATA", 92, 5200, "ok", [4,3,2,5,6,8,4,5,3,3,6,7,5,6]],
-        ["fx",t("汇率换算","Exchange"),"JS", 78, 1200, "ok", [3,4,2,5,4]],
-        ["clock",t("世界时钟","World clock"),"BAR", 43, 600, "ok", [4,2,3,4]],
-        ["calendar",t("日历","Calendar"),"JS", 0, 0, "idle", []],
-        ["notes",t("速记","Notes"),"BAR", 0, 0, "sleep", []]
+        ["sb-rhythm",t("节律","Rhythm","リズム","Ритм"),"BAR", 624, 3400, "ok", [4,5,3,6,5,9,6,4,3,5,7,6,8,6]],
+        ["sb-weather",t("天气","Weather","天気","Погода"),"BAR", 318, 7100, "ok", [4,3,6,7,5,3,3,6,9,8,7,4,3,5]],
+        ["sb-ping","Ping Monitor","BAR", 186, 1800, "ok", [2,5,3,4,7,3,2,3,4,3,5,7,4,3]],
+        ["usage",t("用量统计","Usage","使用量","Расход"),"DATA", 92, 5200, "ok", [4,3,2,5,6,8,4,5,3,3,6,7,5,6]],
+        ["fx",t("实时汇率","Live FX","為替","Курсы"),"JS", 78, 1200, "ok", [3,4,2,5,4]],
+        ["cal",t("日历","Calendar","カレンダー","Календарь"),"JS", 0, 0, "idle", []]
       ];
-      return {version:"0.3.12", platform:"darwin / arm64", pid:4821, uptime:30360, goroutines:54,
+      return {version:"0.3.14", platform:"darwin / arm64", pid:4821, uptime:30360, goroutines:54,
         instances:4, resident:true, storage:132120576,
         samples:points.map((v,i) => ({ time:end-(40-i)*15000, memory:v*MiB, heap:(v*.54-6)*MiB })),
         components:rows.map((r,i) => ({
           id:r[0], name:r[1], kind:r[2], allocated:r[3]*1024, micros:r[4], state:r[5],
           at:r[3] ? end-1000*(i+1) : 0, history:r[6], operation:r[2]==="DATA"?"summary":"",
-          report:i===0 ? {status:"ok",message:t("本地记录已同步","Local records synced")} : null
+          report:i===0 ? {status:"ok",message:t("本地记录已同步","Local records synced","ローカル記録を同期済み","Локальные записи синхронизированы")} : null
         })),
         services:{scheduler:"ok",mcp:"ok",fabric:"ok",sharing:"off"}
       };
@@ -97,9 +103,16 @@
     const problem = c => c.state === "warn" || c.state === "error";
     const pinned = c => prefs.pins.indexOf(c.id) >= 0;
     function stateName(code) {
-      return {ok:t("正常","OK"), warn:t("警告","Warn"), error:t("异常","Error"),
-        off:t("已停用","Off"), busy:t("刷新中","Busy"), sleep:t("休眠","Asleep"),
-        pending:t("启动中","Starting"), idle:t("未运行","Idle")}[code] || "—";
+      return {
+        ok: t("正常","OK","正常","ОК"),
+        warn: t("警告","Warn","警告","Предупр."),
+        error: t("异常","Error","異常","Ошибка"),
+        off: t("已停用","Off","停止","Выкл"),
+        busy: t("刷新中","Busy","更新中","Занят"),
+        sleep: t("休眠","Asleep","スリープ","Сон"),
+        pending: t("启动中","Starting","起動中","Запуск"),
+        idle: t("未运行","Idle","待機","Ожид.")
+      }[code] || "—";
     }
     function tone(code) {
       return code==="ok" ? p.ok : code==="error" ? p.error : code==="warn" ? p.warn : code==="busy" ? p.accent : p.sub;
@@ -129,20 +142,24 @@
     function header(status) {
       return row({fillWidth:true,gap:9},logo(),
         text("ScriptBoard",17,p.text,650,{letterSpacing:-0.55}),
-        text((board.version==="dev" ? "dev" : "v"+board.version.replace(/^v/,""))+(demo?t(" · 演示"," · Demo"):""),11,p.sub,500,{shrink:1}),
+        text((board.version==="dev" ? "dev" : "v"+board.version.replace(/^v/,""))+(demo?t(" · 演示"," · Demo"," · デモ"," · Демо"):""),11,p.sub,500,{shrink:1}),
         gap(),dot(status.color),text(status.title,12,status.color,550),
-        tool("customize",settings?"x":"settings",t("个性化","Customize"),()=>{
+        tool("customize",settings?"x":"settings",t("个性化","Customize","カスタマイズ","Настройки"),()=>{
           settings=!settings; selected=""; $metrix.invalidate();
         }));
     }
     function metricTitle() {
-      return prefs.metric==="heap" ? t("Go 堆内存","Go heap") : board.resident ? t("进程内存","Resident memory") : t("Go 运行时内存","Go memory");
+      return prefs.metric==="heap"
+        ? t("Go 堆内存","Go heap","Go ヒープ","Куча Go")
+        : board.resident
+          ? t("进程内存","Resident memory","プロセスメモリ","Память процесса")
+          : t("Go 运行时内存","Go memory","Go メモリ","Память Go");
     }
     function memoryChart(height) {
       const series=board.samples, key=prefs.metric;
       const first=series[0].time, last=series[series.length-1].time;
       if (series.length===1) return row({fillWidth:true,height:height,justify:"center"},
-        icon("activity",17,p.accent),text(t("正在采集内存趋势","Collecting memory samples")));
+        icon("activity",17,p.accent),text(t("正在采集内存趋势","Collecting memory samples","メモリ推移を収集中","Сбор данных о памяти")));
       const values=series.map(v => v[key]/MiB);
       const lo=Math.min.apply(null,values), hi=Math.max.apply(null,values);
       const scale=Math.max(2,hi-lo);
@@ -156,16 +173,16 @@
     function hero() {
       const latest=board.samples[board.samples.length-1], key=prefs.metric;
       const span=(latest.time-board.samples[0].time)/1000;
-      const range=span>=60 ? Math.round(span/60)+t(" 分钟"," min") : Math.round(span)+t(" 秒"," sec");
+      const range=span>=60 ? Math.round(span/60)+t(" 分钟"," min"," 分"," мин") : Math.round(span)+t(" 秒"," sec"," 秒"," сек");
       const peak=Math.max.apply(null,board.samples.map(s=>s[key]));
       return col({fillWidth:true,gap:4},
         row({fillWidth:true},row(tap("metric",()=>{prefs.metric=key==="heap"?"memory":"heap";save();}),
           text(metricTitle(),13,p.sub,500),icon("arrow-left-right",13)),
-          gap(),text(t("峰值  ","Peak  ")+bytes(peak),11.5)),
+          gap(),text(t("峰值  ","Peak  ","ピーク  ","Пик  ")+bytes(peak),11.5)),
         row({fillWidth:true,gap:6,alignItems:"end"},
           text((latest[key]/MiB).toFixed(1),38,p.text,550,{letterSpacing:-1.5}),
           col({padding:[0,0,6,0]},text("MiB",15,p.sub,500)),
-          gap(),col({padding:[0,0,6,0]},text(span ? t("近 ","Last ")+range : t("首次采样","First sample"),11.5,p.sub))),
+          gap(),col({padding:[0,0,6,0]},text(span ? t("近 ","Last ","直近 ","За ")+range : t("首次采样","First sample","初回サンプル","Первый замер"),11.5,p.sub))),
         memoryChart(74));
     }
     function stats() {
@@ -173,9 +190,9 @@
         row({gap:5},icon(sym,13),text(title,11.5)),text(val,16,p.text,600,{letterSpacing:-.3}));
       const divider=()=>h("Box",{width:1,height:30,background:p.line});
       return row({fillWidth:true,gap:15},
-        item("layers",t("JS 实例","JS VMs"),board.instances),
-        divider(),item("database",t("本地存储","Storage"),bytes(board.storage)),
-        divider(),item("clock",t("运行时间","Uptime"),uptime(board.uptime)));
+        item("layers",t("JS 实例","JS VMs","JS VM","JS VM"),board.instances),
+        divider(),item("database",t("本地存储","Storage","保存容量","Хранилище"),bytes(board.storage)),
+        divider(),item("clock",t("运行时间","Uptime","稼働時間","Аптайм"),uptime(board.uptime)));
     }
 
     function seriesBars(c,color) {
@@ -191,10 +208,12 @@
     }
     function symbol(c) {
       if (c.id==="sb-rhythm") return "droplet";
+      if (c.id==="sb-weather") return "cloud-sun";
+      if (c.id==="sb-ping") return "activity";
       if (c.id==="weight") return "scale";
-      if (/weather|天气/i.test(c.name)) return "cloud-sun";
+      if (/weather|天气|天気|погод/i.test(c.name)) return "cloud-sun";
       if (/ping/i.test(c.name)) return "activity";
-      if (/calendar|日历/i.test(c.name)) return "calendar-days";
+      if (/calendar|日历|カレンダー|календар/i.test(c.name)) return "calendar-days";
       return c.kind==="DATA"?"database":c.kind==="JS"?"square-terminal":"layout-grid";
     }
     function badge(c) {
@@ -218,10 +237,10 @@
     }
     function serviceRows() {
       const data=[
-        ["scheduler","timer",t("刷新调度器","Scheduler"),t("组件与数据源","Widgets and feeds")],
-        ["mcp","square-terminal","MCP",t("本地控制接口","Control service")],
-        ["fabric","database",t("数据中心","Data Fabric"),t("数据操作与网关","Operations and gateway")],
-        ["sharing","screen-share",t("监控共享","Sharing"),t("本机共享服务","Local sharing service")]
+        ["scheduler","timer",t("刷新调度器","Scheduler","スケジューラ","Планировщик"),t("组件与数据源","Widgets and feeds","ウィジェットとフィード","Виджеты и источники")],
+        ["mcp","square-terminal","MCP",t("本地控制接口","Control service","ローカル制御","Служба управления")],
+        ["fabric","database",t("数据中心","Data Fabric","データハブ","Центр данных"),t("数据操作与网关","Operations and gateway","操作とゲートウェイ","Операции и шлюз")],
+        ["sharing","screen-share",t("监控共享","Sharing","共有","Общий доступ"),t("本机共享服务","Local sharing service","ローカル共有サービス","Локальный доступ")]
       ];
       return data.map(item=>row({fillWidth:true,height:51,gap:10},
         row({width:32,height:32,radius:9,background:p.soft,justify:"center"},icon(item[1],17,p.accent)),
@@ -233,20 +252,20 @@
     function details(c) {
       return col({fillWidth:true,gap:5},
         row({fillWidth:true,gap:9},
-          tool("back","chevron-left",t("返回","Back"),()=>{selected="";$metrix.invalidate();}),
+          tool("back","chevron-left",t("返回","Back","戻る","Назад"),()=>{selected="";$metrix.invalidate();}),
           badge(c),text(c.name,15,p.text,600,{shrink:1}),gap(),indicator(c.state)),
-        keyValue(t("执行环境","Runtime"),c.kind+"   ·   PID "+board.pid),
-        c.operation ? keyValue(t("数据操作","Operation"),c.operation) : null,
-        keyValue(t("上次执行","Last execution"),c.at?clock(c.at):"—"),
-        keyValue(t("单次分配","Allocated"),c.at?bytes(c.allocated):"—"),
-        c.retained ? keyValue(t("上次测得的 JS 保留量","Last retained JS heap"),bytes(c.retained)) : null,
-        keyValue(t("耗时","Duration"),duration(c)),
+        keyValue(t("执行环境","Runtime","実行環境","Среда"),c.kind+"   ·   PID "+board.pid),
+        c.operation ? keyValue(t("数据操作","Operation","データ操作","Операция"),c.operation) : null,
+        keyValue(t("上次执行","Last execution","最終実行","Последний запуск"),c.at?clock(c.at):"—"),
+        keyValue(t("单次分配","Allocated","割当量","Выделено"),c.at?bytes(c.allocated):"—"),
+        c.retained ? keyValue(t("上次测得的 JS 保留量","Last retained JS heap","保持 JS ヒープ","Удержано JS"),bytes(c.retained)) : null,
+        keyValue(t("耗时","Duration","所要時間","Длительность"),duration(c)),
         c.report && c.report.message ? h("Text",{fontSize:12.5,textColor:p.sub,wrap:true},c.report.message) : null,
         row(Object.assign(tap("pin",()=>{
           prefs.pins=pinned(c)?prefs.pins.filter(x=>x!==c.id):prefs.pins.concat([c.id]);
           page=0;save();
         }),{fillWidth:true,background:p.soft,height:34,justify:"center"}),
-        icon("star",15,p.accent),text(pinned(c)?t("取消关注","Unpin"):t("关注并置顶","Pin to top"),13,p.accent,550)));
+        icon("star",15,p.accent),text(pinned(c)?t("取消关注","Unpin","ピン解除","Открепить"):t("关注并置顶","Pin to top","上部に固定","Закрепить"),13,p.accent,550)));
     }
     function nav(key,label) {
       const active=tab===key;
@@ -267,50 +286,50 @@
       page=Math.min(page,n-1);
       const services=tab==="services";
       const controls=row({fillWidth:true,gap:17},
-        nav("components",t("组件 ","Widgets ")+board.components.length),
-        nav("services",t("服务","Services")),gap(),
+        nav("components",t("组件 ","Widgets ","コンポーネント ","Виджеты ")+board.components.length),
+        nav("services",t("服务","Services","サービス","Службы")),gap(),
         services?text(board.platform,11.5):
-          choose("scope",prefs.filter,["all","pins","alerts"],[t("全部","All"),t("关注","Pins"),t("异常","Alerts")],
+          choose("scope",prefs.filter,["all","pins","alerts"],[t("全部","All","すべて","Все"),t("关注","Pins","ピン","Закр."),t("异常","Alerts","異常","Сбои")],
             v=>{prefs.filter=v;page=0;save();},160));
       const list=services?serviceRows():rows.slice(page*4,page*4+4).map(componentRow);
       return col({fillWidth:true,gap:5},controls,
         col({fillWidth:true},list.length?list:row({fillWidth:true,height:82,justify:"center"},
-          text(prefs.filter==="pins"?t("点开组件即可关注","Open a widget to pin it"):
-            prefs.filter==="alerts"?t("暂无组件异常","No widget alerts"):t("暂无组件","No widgets")))),
+          text(prefs.filter==="pins"?t("点开组件即可关注","Open a widget to pin it","コンポーネントを開いて固定","Откройте виджет для закрепления"):
+            prefs.filter==="alerts"?t("暂无组件异常","No widget alerts","異常はありません","Сбоев нет"):t("暂无组件","No widgets","コンポーネントなし","Нет виджетов")))),
         line(),
         row({fillWidth:true,gap:5,height:29},
           icon("clock",13),
           text(clock(board.samples[board.samples.length-1].time),11.5),
-          text(services ? " ·  PID "+board.pid : t(" ·  单次分配"," ·  Allocated"),11.5),
+          text(services ? " ·  PID "+board.pid : t(" ·  单次分配"," ·  Allocated"," ·  割当量"," ·  Выделено"),11.5),
           gap(),
           !services && n>1 ? [
-            tool("prev","chevron-left",t("上一页","Previous"),()=>{page=(page+n-1)%n;$metrix.invalidate();}),
+            tool("prev","chevron-left",t("上一页","Previous","前へ","Назад"),()=>{page=(page+n-1)%n;$metrix.invalidate();}),
             text((page+1)+" / "+n,12,p.text,500),
-            tool("next","chevron-right",t("下一页","Next"),()=>{page=(page+1)%n;$metrix.invalidate();})
-          ] : text(services?t("本机服务","Local services"):"ScriptBoard",11.5)
+            tool("next","chevron-right",t("下一页","Next","次へ","Вперёд"),()=>{page=(page+1)%n;$metrix.invalidate();})
+          ] : text(services?t("本机服务","Local services","ローカルサービス","Локальные службы"):"ScriptBoard",11.5)
         ));
     }
     function preferences() {
       return col({fillWidth:true,gap:9},
-        text(t("个性化","Customize"),16,p.text,600),
-        row({fillWidth:true},text(t("图表配色","Palette"),13,p.text),gap(),
+        text(t("个性化","Customize","カスタマイズ","Настройки"),16,p.text,600),
+        row({fillWidth:true},text(t("图表配色","Palette","配色","Палитра"),13,p.text),gap(),
           p.colors.map((color,i)=>row(Object.assign(tap("accent-"+i,()=>{prefs.accent=i;save();}),
             {width:29,height:29,radius:15,background:color,justify:"center"}),
             prefs.accent===i?icon("check",16,p.page):null))),
-        row({fillWidth:true},text(t("菜单栏","Tray title"),13,p.text),gap(),
-          choose("tray",prefs.tray,["health","memory","js"],[t("状态","Status"),t("内存","RAM"),"JS"],v=>{prefs.tray=v;save();},195)),
+        row({fillWidth:true},text(t("菜单栏","Tray title","メニューバー","Строка меню"),13,p.text),gap(),
+          choose("tray",prefs.tray,["health","memory","js"],[t("状态","Status","状態","Статус"),t("内存","RAM","メモリ","ОЗУ"),"JS"],v=>{prefs.tray=v;save();},195)),
         line(),
-        keyValue(t("进程","Process"),board.platform+"   ·   PID "+board.pid),
-        keyValue(t("协程","Goroutines"),board.goroutines),
-        keyValue(t("刷新间隔","Refresh"),"15 s"),
+        keyValue(t("进程","Process","プロセス","Процесс"),board.platform+"   ·   PID "+board.pid),
+        keyValue(t("协程","Goroutines","ゴルーチン","Горутины"),board.goroutines),
+        keyValue(t("刷新间隔","Refresh","更新間隔","Интервал"),"15 s"),
         h("Text",{fontSize:12,wrap:true,textColor:p.sub},demo ?
-          t("当前为演示数据。安装支持运行状态的 ScriptBoard 客户端后可查看实测值。","Demo data. Use a compatible ScriptBoard build to see live measurements.") :
-          t("柱状图按组件显示最近采到的单次 JS 分配量，按各自峰值缩放。组件共享宿主进程。","Bars show sampled JS allocations per run, scaled to each widget’s own peak. All share the host process.")));
+          t("当前为演示数据。安装支持运行状态的 ScriptBoard 客户端后可查看实测值。","Demo data. Use a compatible ScriptBoard build to see live measurements.","デモデータです。対応版 ScriptBoard で実測値を表示します。","Демо-данные. Используйте актуальную сборку ScriptBoard для реальных показателей.") :
+          t("柱状图按组件显示最近采到的单次 JS 分配量，按各自峰值缩放。组件共享宿主进程。","Bars show sampled JS allocations per run, scaled to each widget’s own peak. All share the host process.","棒グラフは各コンポーネントの直近 JS 割当量を示します。すべてホストプロセスを共有します。","Столбцы показывают выделение памяти JS за запуск по каждому виджету в общем процессе.")));
     }
 
     export default {
       render(env) {
-        zh = !env.lang || env.lang.indexOf("zh")===0;
+        lang = normLang(env.lang);
         demo = !env.boardStatus;
         board = demo ? example() : env.boardStatus;
         p = palette(env.theme!=="light");
@@ -323,10 +342,10 @@
         const alerts = bad.length+services.length+(high?1:0);
         const status = {
           color:services.length||bad.some(c=>c.state==="error")?p.error:alerts?p.warn:p.ok,
-          title:high?t("内存偏高","High RAM"):alerts?alerts+t(" 项提醒"," alerts"):t("运行正常","Healthy")
+          title:high?t("内存偏高","High RAM","メモリ高","Много ОЗУ"):alerts?alerts+t(" 项提醒"," alerts"," 件の警告"," предупр."):t("运行正常","Healthy","正常","Норма")
         };
         const current = board.components.find(c=>c.id===selected);
-        const info = demo ? t("演示数据","Demo") : status.title;
+        const info = demo ? t("演示数据","Demo","デモ","Демо") : status.title;
         const title = prefs.tray==="memory" ? Math.round(last.memory/MiB)+" MiB" :
           prefs.tray==="js" ? "JS "+board.instances : alerts?"SB · "+alerts:"SB";
         return {
@@ -343,7 +362,7 @@
             row({fillWidth:true},logo(),text("ScriptBoard",15,p.text,600),gap(),dot(status.color),text(info,12,status.color)),
             row({fillWidth:true},text(metricTitle()),gap(),text(bytes(last[prefs.metric]),20,p.text,600)),
             memoryChart(58),
-            row({fillWidth:true},text("JS × "+board.instances),gap(),text(t("已运行 ","Up ")+uptime(board.uptime))))
+            row({fillWidth:true},text("JS × "+board.instances),gap(),text(t("已运行 ","Up ","稼働 ","Аптайм ")+uptime(board.uptime))))
         };
       }
     };

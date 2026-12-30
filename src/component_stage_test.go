@@ -75,7 +75,7 @@ func TestUnifiedStageLiveOutputsAndVisibility(t *testing.T) {
 	}
 	before := a.componentConfig(sc)
 	for _, route := range []struct{ surface, want string }{
-		{"panel", "Panel sample 0"}, {"menubar", "Tray sample"}, {"desktop", "Panel sample 0"}, {"dock", "Panel sample 0"}, {"detail", "Detail sample 0"}, {"home", "Home sample 0"},
+		{"panel", "Panel sample 0"}, {"menubar", "Tray sample"}, {"desktop", "Panel sample 0"}, {"detail", "Detail sample 0"}, {"home", "Home sample 0"},
 	} {
 		stageClick(t, tt, route.surface)
 		requireText(t, tt, route.want)
@@ -96,7 +96,7 @@ func TestUnifiedStageLiveOutputsAndVisibility(t *testing.T) {
 	if a.componentConfig(sc).Enabled {
 		t.Fatal("master was not switched off")
 	}
-	for _, key := range []string{"home", "menubar", "desktop", "dock"} {
+	for _, key := range []string{"home", "menubar", "desktop"} {
 		o, _ := stageOutletFor(key)
 		prev := a.componentSurfaceOn(sc, key)
 		click(t, tt, fmt.Sprintf(tr("显示位置：%s"), tr(o.label)))
@@ -136,7 +136,7 @@ func TestUnifiedStageSharedJSModelAndIsolatedDraft(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "Production")
 	first := a.stageModel(sc, "home", false)
-	for _, key := range []string{"menubar", "desktop", "dock", "detail", "panel", "home"} {
+	for _, key := range []string{"menubar", "desktop", "detail", "panel", "home"} {
 		stageClick(t, tt, key)
 		live := a.stageModel(sc, key, false)
 		if live.Run != first.Run || live.DataKey != first.DataKey {

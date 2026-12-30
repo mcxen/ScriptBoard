@@ -15,6 +15,7 @@ import (
 
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
+	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/monitor"
 	"scriptboard/src/internal/notify"
@@ -22,6 +23,55 @@ import (
 	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
+
+func (a *app) builtinBarSBA(src string, home bool, windows []string, primary string) (store.Script, error) {
+	sp, err := bar.Parse(src)
+	if err != nil {
+		return store.Script{}, fmt.Errorf("builtin bar: %w", err)
+	}
+	w := community.Widget{
+		ID:          sp.ID,
+		Name:        sp.Title,
+		Author:      "ScriptBoard",
+		Version:     firstNonEmpty(sp.Version, "1.0.0"),
+		Kind:        store.KindBar,
+		File:        "widget.bar",
+		Category:    firstNonEmpty(sp.Category, "system"),
+		Icon:        sp.Icon,
+		Description: sp.Description,
+	}
+	content, err := community.AdaptSource(w, src)
+	if err != nil {
+		return store.Script{}, fmt.Errorf("builtin sba %s: %w", sp.ID, err)
+	}
+	if len(windows) > 0 || primary != "" {
+		content.Manifest.Presentation = &community.SBAPresentation{
+			Windows:       slices.Clone(windows),
+			PrimaryWindow: primary,
+		}
+	}
+	detail := community.WidgetDetail{Manifest: w, Source: src, SBA: content}
+	raw, err := community.PackSBA(community.WidgetBundle{Detail: detail})
+	if err != nil {
+		return store.Script{}, fmt.Errorf("pack builtin sba %s: %w", sp.ID, err)
+	}
+	ref, err := a.stageSBA(raw)
+	if err != nil {
+		return store.Script{}, fmt.Errorf("stage builtin sba %s: %w", sp.ID, err)
+	}
+	sc := store.Script{
+		ID:               sp.ID,
+		Name:             sp.Title,
+		Source:           src,
+		Home:             home,
+		Origin:           store.OriginBuiltin,
+		Kind:             store.KindBar,
+		SBAPackage:       ref,
+		CommunityVersion: w.Version,
+	}
+	applySBAViews(&sc, detail)
+	return sc, nil
+}
 
 func (a *app) ensureBuiltinBars() error {
 	var upserts []store.Script
@@ -31,15 +81,41 @@ func (a *app) ensureBuiltinBars() error {
 		}
 	}
 	type builtinDef struct {
-		src  string
-		home bool
+		src     string
+		home    bool
+		packSBA bool
+		windows []string
+		primary string
 	}
 	defs := []builtinDef{
-		{src: bar.BuiltinPingBar, home: !isMobile()},
-		{src: bar.BuiltinRhythmBar, home: false},
+		{
+			src:     bar.BuiltinWeatherBar,
+			home:    true,
+			packSBA: true,
+			windows: []string{"menuBar", "panel", "home", "desktop", "detail"},
+			primary: "panel",
+		},
+		{
+			src:     bar.BuiltinPingBar,
+			home:    !isMobile(),
+			packSBA: true,
+			windows: []string{"menuBar", "panel", "home", "desktop", "detail"},
+			primary: "panel",
+		},
+		{
+			src:     bar.BuiltinRhythmBar,
+			home:    false,
+			windows: []string{"menuBar", "panel", "detail"},
+			primary: "panel",
+		},
 	}
 	if runtime.GOOS == "darwin" {
-		defs = append(defs, builtinDef{src: bar.BuiltinMirrorBar})
+		defs = append(defs, builtinDef{
+			src:     bar.BuiltinMirrorBar,
+			home:    false,
+			windows: []string{"menuBar", "panel"},
+			primary: "panel",
+		})
 	}
 	for _, d := range defs {
 		spec, err := bar.Parse(d.src)
@@ -56,14 +132,23 @@ func (a *app) ensureBuiltinBars() error {
 				sc.Origin = store.OriginBuiltin
 				changed = true
 			}
+			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
+			if sc.ID == "sb-weather" && sc.Origin == store.OriginBuiltin {
+				const weatherV100Digest = "2f761d14f9d162b2ea11daa5d2e971c06e2aab1ec5fe3dfd6fdab0ea48f7773c"
+				if digest == weatherV100Digest {
+					sc.Source = d.src
+					sc.Name = spec.Title
+					changed = true
+				}
+			}
 			// Auto-upgrade unmodified shipped sb-ping to the bundled version; keep user-edited copies.
 			const (
 				pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
 				pingV120Digest    = "ca74b1f4d5e2caf9c51778cacb2e3c944b130747e379b9ade096e5e490f149a7"
+				pingV121Digest    = "0f78f2421d5202af339ded3d2254ad1deafa6d6950a335c6e43d6ad0999244f2"
 			)
-			pingDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 			if sc.ID == "sb-ping" && sc.Origin == store.OriginBuiltin &&
-				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || pingDigest == pingPreI18nDigest || pingDigest == pingV120Digest) {
+				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || digest == pingPreI18nDigest || digest == pingV120Digest || digest == pingV121Digest) {
 				sc.Source = d.src
 				sc.Name = spec.Title
 				changed = true
@@ -75,13 +160,12 @@ func (a *app) ensureBuiltinBars() error {
 					rhythm112Digest = "24008d1558c1eca68c2872abff2d56116b495caa26e05a5c19b7f4bf8987b123"
 					rhythm113Digest = "60e6c569a2973d6244092e283ff427fa8b45cba5b3a84b8a9e3d8eb98208d16d"
 				)
-				rhythmDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
 				switch {
 				case strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`):
 					sc.Source = d.src
 					sc.Name = spec.Title
 					changed = true
-				case rhythmDigest == rhythm110Digest || rhythmDigest == rhythm111Digest || rhythmDigest == rhythm112Digest || rhythmDigest == rhythm113Digest:
+				case digest == rhythm110Digest || digest == rhythm111Digest || digest == rhythm112Digest || digest == rhythm113Digest:
 					sc.Source = d.src
 					changed = true
 				case strings.Contains(sc.Source, `version="1.1.0"`) &&
@@ -92,19 +176,47 @@ func (a *app) ensureBuiltinBars() error {
 					changed = true
 				}
 			}
+			if sc.Origin == store.OriginBuiltin && sc.Source == d.src {
+				if d.packSBA && (sc.SBAPackage == "" || sc.CommunityVersion != firstNonEmpty(spec.Version, "1.0.0")) {
+					if packed, err := a.builtinBarSBA(d.src, sc.Home, d.windows, d.primary); err == nil {
+						sc.SBAPackage = packed.SBAPackage
+						sc.SBAWindows = packed.SBAWindows
+						sc.SBAPrimary = packed.SBAPrimary
+						sc.CommunityVersion = packed.CommunityVersion
+						changed = true
+					}
+				} else if len(d.windows) > 0 && sc.SBAWindows == "" {
+					sc.SBAWindows = sba.WindowSet(strings.Join(d.windows, " "))
+					if sc.SBAPrimary == "" {
+						sc.SBAPrimary = d.primary
+					}
+					changed = true
+				}
+			}
 			if changed {
 				upserts = append(upserts, sc)
 			}
 			continue
 		}
-		upserts = append(upserts, store.Script{
-			ID:     spec.ID,
-			Name:   spec.Title,
-			Source: d.src,
-			Home:   d.home,
-			Origin: store.OriginBuiltin,
-			Kind:   store.KindBar,
-		})
+		if d.packSBA {
+			packed, err := a.builtinBarSBA(d.src, d.home, d.windows, d.primary)
+			if err != nil {
+				return err
+			}
+			upserts = append(upserts, packed)
+			continue
+		}
+		sc = store.Script{
+			ID:         spec.ID,
+			Name:       spec.Title,
+			Source:     d.src,
+			Home:       d.home,
+			Origin:     store.OriginBuiltin,
+			Kind:       store.KindBar,
+			SBAWindows: sba.WindowSet(strings.Join(d.windows, " ")),
+			SBAPrimary: d.primary,
+		}
+		upserts = append(upserts, sc)
 	}
 	if existing, ok := a.store.Script(boardStatusID); !ok {
 		status, err := a.builtinBoardStatus()
@@ -112,11 +224,20 @@ func (a *app) ensureBuiltinBars() error {
 			return err
 		}
 		upserts = append(upserts, status)
-	} else if existing.SBAPackage != "" && existing.SBAWindows == "" {
-		if status, err := a.builtinBoardStatus(); err == nil && (status.SBAWindows != "" || status.SBAPrimary != "") {
-			existing.SBAWindows = status.SBAWindows
-			existing.SBAPrimary = status.SBAPrimary
-			upserts = append(upserts, existing)
+	} else {
+		const statusV100Digest = "192046e0bec98c6645b80bc22132c9d00bbb0c1e75ecda03ce06566a934eaccc"
+		statusDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(existing.Source)))
+		if existing.Origin == store.OriginBuiltin && statusDigest == statusV100Digest {
+			if status, err := a.builtinBoardStatus(); err == nil {
+				status.Home = existing.Home
+				upserts = append(upserts, status)
+			}
+		} else if existing.SBAPackage != "" && existing.SBAWindows == "" {
+			if status, err := a.builtinBoardStatus(); err == nil && (status.SBAWindows != "" || status.SBAPrimary != "") {
+				existing.SBAWindows = status.SBAWindows
+				existing.SBAPrimary = status.SBAPrimary
+				upserts = append(upserts, existing)
+			}
 		}
 	}
 	// Backfill declared presentation.windows for existing native SBA packages installed before v0.3.14.
@@ -260,9 +381,6 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 	if !a.commitSurfaceSettings(next) {
 		return
 	}
-	if (!pl.Enabled || !pl.Shortcut) && a.barOverlayID == id {
-		a.barOverlayID = ""
-	}
 	if isBar {
 		if !pl.Enabled {
 			a.pauseBar(id)
@@ -270,7 +388,6 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 			delete(a.pausedBarTitles, id)
 		}
 		a.syncBarMenuBarFor(id)
-		a.syncFloatingBar()
 		a.syncDesktopWidgets()
 		a.bumpBarFor(id)
 	} else {
@@ -388,7 +505,7 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 				if !ok || !a.detailAvailable(cur) {
 					return
 				}
-				if a.mainHidden || a.barFlyouts[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id) {
+				if a.mainHidden || a.barFlyouts[id] != nil {
 					a.openTrayDetail(id)
 					return
 				}
@@ -619,15 +736,9 @@ func (a *app) retireBar(id string) {
 	delete(a.barInactiveSince, id)
 	delete(a.barCachedSnaps, id)
 	delete(a.barLastTouched, id)
-	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
-		a.floatingBarFlyout.Close()
-	}
 	if inst, ok := a.barInsts[id]; ok {
 		inst.Close()
 		delete(a.barInsts, id)
-	}
-	if a.barOverlayID == id {
-		a.barOverlayID = ""
 	}
 	a.removeBarTray(id)
 	delete(a.barSpecs, id)
@@ -765,10 +876,7 @@ func (a *app) barPinnedInWarmPool(id string) bool {
 	if id == "" {
 		return false
 	}
-	if a.barFlyouts[id] != nil || a.detailWins[id] != nil || a.homePreviewID == id || a.barOverlayID == id {
-		return true
-	}
-	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID != nil && a.floatingBarFlyoutID.Peek() == id {
+	if a.barFlyouts[id] != nil || a.detailWins[id] != nil || a.homePreviewID == id {
 		return true
 	}
 	if a.router != nil {
@@ -905,9 +1013,6 @@ func (a *app) hibernateIdleBackgroundBars() int {
 		if a.barFlyouts[id] != nil || a.detailWins[id] != nil || a.isDesktopWidgetEnabled(id) {
 			continue
 		}
-		if a.floatingBarFlyout != nil && a.floatingBarFlyoutID != nil && a.floatingBarFlyoutID.Peek() == id {
-			continue
-		}
 		if a.hibernateBar(id) {
 			hibernated++
 		}
@@ -1007,8 +1112,7 @@ func (a *app) hasBackgroundSurface(sc store.Script) bool {
 	}
 	pl := a.placementFor(sc)
 	return pl.Enabled && (pl.MenuBar || a.isDesktopWidgetEnabled(sc.ID) || a.barFlyouts[sc.ID] != nil ||
-		a.detailWins[sc.ID] != nil ||
-		a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == sc.ID)
+		a.detailWins[sc.ID] != nil)
 }
 
 func (a *app) componentActive(sc store.Script) bool {
@@ -1024,9 +1128,6 @@ func (a *app) componentActive(sc store.Script) bool {
 	}
 	if a.isPaused() {
 		return false
-	}
-	if !isMobile() && (pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || pl.Shortcut) {
-		return true
 	}
 	path := a.router.Path()
 	if path == "/full/"+sc.ID || path == "/bar/"+sc.ID || path == "/edit/"+sc.ID ||
@@ -1118,7 +1219,6 @@ func (a *app) closeBarInstances() {
 	a.closeBarDraftInst()
 	a.closeHeadless()
 	a.closeCommunitySandbox()
-	a.closeFloatingBar()
 	a.closeDetailWindows()
 	a.closeDesktopWidgets()
 	for id, f := range a.barFlyouts {

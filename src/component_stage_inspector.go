@@ -191,55 +191,6 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 					save(func(c *store.DesktopWidget) { c.HasXY, c.X, c.Y = false, 0, 0 })
 				})
 			})
-		case "dock":
-			// Existing installations may already use more than one slot. Keep
-			// displaying those slots until the user explicitly chooses a new one.
-			setSlot := func(idx int) {
-				change(func(pl *store.BarPlacement) {
-					pl.LeftSidebar = idx == 1
-					pl.RightSidebar = idx == 2
-					pl.BottomBar = idx == 3
-				})
-			}
-			slotIndex := func() int {
-				pl := read()
-				idx := 0
-				for i, on := range []bool{pl.LeftSidebar, pl.RightSidebar, pl.BottomBar} {
-					if on {
-						if idx != 0 {
-							return 4
-						}
-						idx = i + 1
-					}
-				}
-				return idx
-			}
-			ui.DynamicOn(func() bool { a.trackUI(); return slotIndex() == 4 }, func(multiple bool) {
-				labels := []string{tr("不显示"), tr("左侧栏"), tr("右侧栏"), tr("底部侧栏")}
-				if multiple {
-					labels = append(labels, tr("多个位置"))
-				}
-				choice("dock-slot", tr("停靠位置"), labels, slotIndex, func(i int) {
-					if i < 4 {
-						setSlot(i)
-					}
-				})
-			})
-			if sc.SBAWindows.Allows("panel") {
-				check("shortcut", tr("快捷键"), func() bool { return read().Shortcut }, func(on bool) { change(func(pl *store.BarPlacement) { pl.Shortcut = on }) })
-				slot(func() {
-					v := firstNonEmpty(read().ShortcutKey, "Alt+W")
-					field(tr("快捷键组合"), "", func() {
-						textInput(&v, "Alt+W", func() {
-							nextKey := strings.TrimSpace(v)
-							if nextKey == "" {
-								nextKey = "Alt+W"
-							}
-							change(func(pl *store.BarPlacement) { pl.ShortcutKey = nextKey })
-						}).Key("stage-setting:shortcut-key:" + sc.ID).Label(tr("快捷键") + " · " + tr("快捷键组合"))
-					})
-				})
-			}
 		case "data":
 			if d, _, _ := a.scriptDataCap(sc); d != nil {
 				hint(fmt.Sprintf(tr("%d 个操作"), len(d.Operations)))
@@ -261,7 +212,7 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 			}
 		}
 	}
-	if surface == "home" || surface == "menubar" || surface == "desktop" || surface == "dock" {
+	if surface == "home" || surface == "menubar" || surface == "desktop" {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(14)).Children(render)
 	} else if surface == "panel" || surface == "detail" || !sc.IsTable() {
 		render()
@@ -439,6 +390,9 @@ func (a *app) stageSBAPackageInfo(sc store.Script) {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(5)).Children(func() {
 				ui.Text(tr("已适配展示位置：")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
 				for _, w := range windows {
+					if strings.EqualFold(w, "dock") {
+						continue
+					}
 					lbl := w
 					if out, found := stageOutletFor(strings.ToLower(w)); found {
 						lbl = tr(out.label)

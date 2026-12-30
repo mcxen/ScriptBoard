@@ -13,6 +13,8 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	})
 
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "goldk")
+	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 	setThemeMode(themeDark)
 

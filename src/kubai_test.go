@@ -13,6 +13,7 @@ import (
 
 func TestKubaiVisualPicker(t *testing.T) {
 	host := newTestApp(t)
+	seedOptionalBuiltin(t, host, "weight")
 	tester := ui.NewTester(host.view, 1280, 920)
 	host.router.Push("/edit/weight")
 	settle(tester)

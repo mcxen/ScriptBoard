@@ -54,8 +54,7 @@ func (a *app) contentWidthFor(path string) float32 {
 		w = a.width
 	}
 	if !a.compact {
-		leftDockW, rightDockW, _ := a.dockInsets()
-		w -= a.sidebarW() + leftDockW + rightDockW
+		w -= a.sidebarW()
 	}
 	w -= 2 * pad(a.compact)
 	if limit := pageCap(a.set.ContentWidth, isDataRoute(path)); limit > 0 && w > limit {

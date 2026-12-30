@@ -34,7 +34,7 @@ func TestParseBuiltinWeather(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
 	}
-	if spec.ID != "sb-weather" || spec.Title != "Weather" || spec.Version != "1.0.0" {
+	if spec.ID != "sb-weather" || spec.Title != "Weather" || spec.Version != "1.1.0" {
 		t.Fatalf("unexpected spec header: %+v", spec)
 	}
 	if len(spec.Permissions) != 2 {

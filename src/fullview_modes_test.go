@@ -13,6 +13,7 @@ import (
 // and Raw Data inspection modes, with CSV and JSON copy.
 func TestFullViewDataModes(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	var copied string
 	oldCopy := copyText
 	copyText = func(s string) { copied = s }

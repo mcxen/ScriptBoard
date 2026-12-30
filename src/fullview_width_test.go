@@ -11,6 +11,7 @@ import (
 // width with blank space to the right of the page.
 func TestFullViewUsesTheWholeWindow(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 1700, 1000)
 	a.router.Push("/full/weight")
 	settle(tt)

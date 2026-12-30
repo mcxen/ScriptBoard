@@ -12,6 +12,8 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 		setThemeMode(themeSystem)
 	})
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1320, 1020)
@@ -148,6 +150,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 func TestComponentPagesPreserveScrollOnBump(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
+	seedOptionalBuiltin(t, a, "weight")
 
 	tt := ui.NewTester(a.view, 960, 480)
 	settle(tt)

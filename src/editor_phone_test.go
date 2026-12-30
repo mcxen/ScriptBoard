@@ -19,6 +19,8 @@ func absent(t *testing.T, tt *ui.Tester, texts ...string) {
 // source with its preview a tab away, never the list and the form together.
 func TestPhoneEditorIsListThenThing(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	click(t, tt, "组件")
@@ -93,6 +95,7 @@ func TestPhoneTableEditor(t *testing.T) {
 // the list.
 func TestPhoneNewAndDelete(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	click(t, tt, "组件")

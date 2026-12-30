@@ -55,14 +55,14 @@ func TestSidebarFoldsIntoARail(t *testing.T) {
 // of the weather needs before its place is changed.
 func TestEditorCopiesAScript(t *testing.T) {
 	a := newTestApp(t)
-	a.openEditor("weather")
+	a.openEditor("fx")
 	before := len(a.store.Scripts())
 	src := a.draft.Source
 	a.duplicateDraft()
 	if got := len(a.store.Scripts()); got != before+1 {
 		t.Fatalf("%d scripts after copying, want %d", got, before+1)
 	}
-	if a.draft.Source != src || !a.draft.Home || a.draft.ID == "weather" {
+	if a.draft.Source != src || !a.draft.Home || a.draft.ID == "fx" {
 		t.Errorf("copy %+v", a.draft)
 	}
 	if stored, ok := a.store.Script(a.draft.ID); !ok || stored.Source != src {

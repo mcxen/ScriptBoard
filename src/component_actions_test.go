@@ -129,9 +129,9 @@ func TestComponentInMenuBarAgreesForBothKinds(t *testing.T) {
 	}
 
 	// A script keeps its own list, and the same helper reads it.
-	script, _ := a.store.Script("weather")
+	script, _ := a.store.Script("fx")
 	a.setComponentInMenuBar(script, true)
-	if !a.componentInMenuBar(script) || !a.menuBarOn("weather") {
+	if !a.componentInMenuBar(script) || !a.menuBarOn("fx") {
 		t.Fatalf("script not in the menu bar after switching it on")
 	}
 	a.setComponentInMenuBar(script, false)
@@ -192,15 +192,14 @@ func TestStoppedComponentStillShowsItsPlaces(t *testing.T) {
 	pl := a.barPlacement(sc.ID)
 	pl.Enabled = false
 	pl.MenuBar = true
-	pl.LeftSidebar = true
 	a.setBarPlacement(sc.ID, pl)
-	a.router.Push(componentEditorURL(sc.ID, "dock"))
+	a.router.Push(componentEditorURL(sc.ID, "desktop"))
 
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
 	requireText(t, tt, "已停用")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "左侧栏")
+	requireText(t, tt, "桌面悬浮窗")
 	savePNG(t, tt, "57-stopped-places")
 
 	// Walking down the list with the component stopped still names its places.

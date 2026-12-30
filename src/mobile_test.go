@@ -295,6 +295,7 @@ func TestMobilePerformanceLifecycleAndCache(t *testing.T) {
 	caps.SetPlatform(caps.Mobile)
 
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.now = func() time.Time { return time.Date(2026, 12, 7, 10, 0, 0, 0, time.Local) }
 
 	// 1. Mobile Home (caps.Mobile) renders cleanly without stamping floating hover

@@ -172,6 +172,7 @@ func TestUsageMessagesFollowTheLanguage(t *testing.T) {
 func TestEnglishAcrossAllNewSurfaces(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.set.Lang = langEN
 	setLang(langEN)
 
@@ -219,6 +220,7 @@ func TestEnglishAcrossAllNewSurfaces(t *testing.T) {
 func TestDarkModeVisualAudit(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setSkin(skinDefault) })
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	setThemeMode(themeDark)
 
 	stWin := ui.NewTester(a.settingsView, 780, 640)
@@ -362,6 +364,7 @@ func TestRussianAndJapaneseSurfaces(t *testing.T) {
 
 	// Russian across main pages, settings tabs, full view, and editors.
 	aRU := newTestApp(t)
+	seedOptionalBuiltin(t, aRU, "weight")
 	aRU.set.Lang = langRU
 	setLang(langRU)
 
@@ -405,6 +408,7 @@ func TestRussianAndJapaneseSurfaces(t *testing.T) {
 
 	// Japanese across main pages and settings tabs.
 	aJA := newTestApp(t)
+	seedOptionalBuiltin(t, aJA, "weight")
 	aJA.set.Lang = langJA
 	setLang(langJA)
 

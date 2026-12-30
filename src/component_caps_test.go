@@ -251,12 +251,21 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 		t.Fatalf("overview visibility for %s = %v", cardOnly.ID, got)
 	}
 
-	// Add a custom-detail .bar component onto Home too (sb-rhythm).
-	if rhythm, ok := a.store.Script("sb-rhythm"); ok {
-		a.setComponentHome(rhythm, true)
-		if got := a.componentConfig(rhythm).Home.Visible; !got {
-			t.Fatalf("overview visibility for %s = %v", rhythm.ID, got)
-		}
+	panelOnlySrc := `<bar id="panel-fallback-bar" title="Panel Fallback Bar" version="1.0.0" category="system" icon="activity" surfaces="panel">
+  <script><![CDATA[
+    export default {
+      render() {
+        return {
+          tray: { title: "PF" },
+          panel: h("Column", { padding: [12, 14] }, h("Text", { fontSize: 14 }, "Panel Fallback"))
+        };
+      }
+    };
+  ]]></script>
+</bar>`
+	panelOnly, err := a.importBarSource(panelOnlySrc)
+	if err != nil {
+		t.Fatalf("importBarSource panel-only: %v", err)
 	}
 
 	tt := ui.NewTester(a.view, 1280, 860)
@@ -272,9 +281,9 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 		t.Fatalf("bar topbar detail click -> %q, want /full/sb-rhythm", a.router.Path())
 	}
 
-	// 2. Menu bar manager top bar: panel-fallback .bar (sb-ping) shows "放大面板".
-	a.selectBarComponent("sb-ping")
-	a.router.Push("/bar/sb-ping")
+	// 2. Menu bar manager top bar: panel-fallback .bar shows "放大面板".
+	a.selectBarComponent(panelOnly.ID)
+	a.router.Push("/bar/" + panelOnly.ID)
 	settle(tt)
 	requireText(t, tt, "放大面板")
 
@@ -320,17 +329,16 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 		t.Fatalf("unsaved draft lost after detail roundtrip: got %q", a.draft.Name)
 	}
 
-	// 6. Home cards: show only weight (JS), sb-ping (panel-fallback), and card-only-bar.
+	// 6. Home cards: show only cal (JS), panel-fallback-bar (panel-fallback), and card-only-bar.
 	for _, sc := range a.store.Scripts() {
-		a.setComponentHome(sc, sc.ID == "weight" || sc.ID == "sb-ping" || sc.ID == cardOnly.ID)
+		a.setComponentHome(sc, sc.ID == "cal" || sc.ID == panelOnly.ID || sc.ID == cardOnly.ID)
 	}
 	a.router.Push("/")
 	settle(tt)
 	settle(tt)
 	requireText(t, tt, "详情")
 	requireText(t, tt, "放大面板")
-	// Verify card-only gets no detail button: only 1 "详情" (weight) and 1 "放大面板" (sb-ping).
-	// Each home card button emits one visible text entry.
+	// Verify card-only gets no detail button: only 1 "详情" (cal) and 1 "放大面板" (panelOnly).
 	detailsCount, enlargeCount := 0, 0
 	for _, txt := range tt.Texts() {
 		if txt == "详情" {
@@ -347,25 +355,23 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 		t.Fatalf("expected exactly 1 home card 放大面板 button, got %d", enlargeCount)
 	}
 
-	// Clicking home card's "详情" navigates to /full/weight.
+	// Clicking home card's "详情" navigates to /full/cal.
 	click(t, tt, "详情")
 	settle(tt)
-	if a.router.Path() != "/full/weight" {
-		t.Fatalf("home card 详情 click -> %q, want /full/weight", a.router.Path())
+	if a.router.Path() != "/full/cal" {
+		t.Fatalf("home card 详情 click -> %q, want /full/cal", a.router.Path())
 	}
 
-	// 7. English localization parity across Home and /bar/sb-ping.
+	// 7. English localization parity across Home and /bar/panel-fallback-bar.
 	setLang(langEN)
 	a.set.Lang = langEN
 	a.router.Push("/")
 	settle(tt)
 	requireText(t, tt, "Details")
 	requireText(t, tt, "Enlarge panel")
-	// Home cards render component-authored content (e.g. weight widget labels)
-	// in the component language, so only the entry labels are checked here.
 
-	a.selectBarComponent("sb-ping")
-	a.router.Push("/bar/sb-ping")
+	a.selectBarComponent(panelOnly.ID)
+	a.router.Push("/bar/" + panelOnly.ID)
 	settle(tt)
 	requireText(t, tt, "Enlarge panel")
 	onlyEnglish(t, tt, "bar-detail-en")

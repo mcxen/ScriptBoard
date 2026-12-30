@@ -111,7 +111,6 @@ func (a *app) syncBarMenuBar() {
 			a.removeBarTray(id)
 		}
 	}
-	a.syncFloatingBar()
 }
 
 // syncBarMenuBarFor refreshes the menu bar item of one component after it

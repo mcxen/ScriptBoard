@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -133,6 +134,40 @@ func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		now := time.Now()
+		if b.ID == "weight" {
+			if len(a.store.Series("weight")) == 0 {
+				var weight []engine.Point
+				for i := 0; i < 21; i++ {
+					ts := now.AddDate(0, 0, -2*(20-i)).UnixMilli()
+					weight = append(weight, engine.Point{T: ts, V: 66.4 - 0.07*float64(i) + 0.3*math.Sin(float64(i))})
+				}
+				if err := a.store.SetSeries("weight", weight); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := a.ensureBuiltinTables(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if b.ID == "goldk" && len(a.store.Series("gold")) == 0 {
+			var gold []engine.Point
+			base := 628.0
+			for d := 0; d < 30; d++ {
+				day := now.AddDate(0, 0, -(29 - d))
+				closeOff := 3 * math.Cos(float64(d)*1.7)
+				offs := []float64{-2, 4, -3.5, 1.5, closeOff}
+				for k, hour := range []int{9, 11, 13, 16, 20} {
+					ts := time.Date(day.Year(), day.Month(), day.Day(), hour, 0, 0, 0, day.Location())
+					v := base + 5*math.Sin(float64(d)/3) + offs[k] + 0.3*float64(d)
+					gold = append(gold, engine.Point{T: ts.UnixMilli(), V: v})
+				}
+				base += 0.2
+			}
+			if err := a.store.SetSeries("gold", gold); err != nil {
+				t.Fatal(err)
+			}
+		}
 		// Keep the working layout aware of this just-installed component before
 		// other fixture operations (e.g. SetHomeOrder) assign its placement.
 		a.prepareHomeConfig(&a.set, a.configScript(b.ID))
@@ -206,7 +241,7 @@ func TestHomePage(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "首页")
 	requireTextStart(t, tt, "USD / CNY") // fx script, sample data offline; the title gives way to the buttons on a narrow card
-	requireText(t, tt, "体重 · kg")
+	requireText(t, tt, "日历")
 	savePNG(t, tt, "1-home-medium")
 
 	click(t, tt, "大")
@@ -222,15 +257,15 @@ func TestEditorPage(t *testing.T) {
 	click(t, tt, "组件")
 	requireText(t, tt, "金融行情")
 	requireText(t, tt, "生活与天气")
-	requireText(t, tt, "体重记录")
+	requireText(t, tt, "日历")
 	absent(t, tt, "保存")
 	savePNG(t, tt, "2-editor-list")
 
-	click(t, tt, "体重记录")
-	if a.router.Path() != "/edit/weight" {
-		t.Fatalf("path = %q, want /edit/weight", a.router.Path())
+	click(t, tt, "日历")
+	if a.router.Path() != "/edit/cal" {
+		t.Fatalf("path = %q, want /edit/cal", a.router.Path())
 	}
-	requireText(t, tt, "体重 · kg") // clicking the component opens its detail settings
+	requireText(t, tt, "日历") // clicking the component opens its detail settings
 	savePNG(t, tt, "2-editor")
 
 	// Placement applies immediately: Save belongs to the source draft.

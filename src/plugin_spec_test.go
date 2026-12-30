@@ -13,14 +13,14 @@ import (
 // A script's origin: the app's own, the community's, a plugin's, or the user's.
 func TestOrigins(t *testing.T) {
 	a := newTestApp(t)
-	if sc, _ := a.store.Script("weather"); a.originOf(sc) != store.OriginBuiltin {
-		t.Errorf("weather origin %q", a.originOf(sc))
+	if sc, _ := a.store.Script("fx"); a.originOf(sc) != store.OriginBuiltin {
+		t.Errorf("fx origin %q", a.originOf(sc))
 	}
 	if got := a.originOf(store.Script{ID: "plugin-x"}); got != store.OriginPlugin {
 		t.Errorf("plugin origin %q", got)
 	}
 	// Saved before origins existed: a built-in by its id, the user's otherwise.
-	if got := a.originOf(store.Script{ID: "weather"}); got != store.OriginBuiltin {
+	if got := a.originOf(store.Script{ID: "fx"}); got != store.OriginBuiltin {
 		t.Errorf("legacy builtin origin %q", got)
 	}
 	if got := a.originOf(store.Script{ID: "script-1"}); got != store.OriginUser {
@@ -86,8 +86,8 @@ export function render() { return { title: "Desktop Files", big: "1", sub: "ok",
 		t.Errorf("list note %q", note)
 	}
 	// A script that only needs the network runs on a phone.
-	if weather, _ := a.store.Script("weather"); !a.supported(weather) {
-		t.Errorf("weather is not supported on a phone")
+	if fx, _ := a.store.Script("fx"); !a.supported(fx) {
+		t.Errorf("fx is not supported on a phone")
 	}
 }
 
@@ -95,7 +95,7 @@ export function render() { return { title: "Desktop Files", big: "1", sub: "ok",
 // restored instead, and a built-in one cannot be deleted.
 func TestDeleteAndRestore(t *testing.T) {
 	a := newTestApp(t)
-	a.openEditor("weather")
+	a.openEditor("fx")
 	if a.canDelete(a.draft) {
 		t.Fatalf("a built-in script can be deleted")
 	}
@@ -103,8 +103,8 @@ func TestDeleteAndRestore(t *testing.T) {
 	a.draft.Source = "// changed by the user\n" + shipped
 	a.saveDraft()
 	a.restoreDraft()
-	if got, _ := a.store.Script("weather"); got.Source != shipped {
-		t.Errorf("weather was not restored")
+	if got, _ := a.store.Script("fx"); got.Source != shipped {
+		t.Errorf("fx was not restored")
 	}
 
 	a.newScript()

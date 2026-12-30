@@ -116,6 +116,7 @@ func TestRichTrayActionsSubmenusAndCustomIcons(t *testing.T) {
 	settingsOpened := 0
 	a.openSettingsHook = func() { settingsOpened++ }
 
+	seedOptionalBuiltin(t, a, "weather")
 	sc, ok := a.store.Script("weather")
 	if !ok {
 		t.Fatal("weather builtin missing")

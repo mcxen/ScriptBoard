@@ -29,8 +29,8 @@ func TestBuiltinPingV120AutoUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := a.store.Script("sb-ping")
-	if got.Source != bar.BuiltinPingBar || !strings.Contains(got.Source, `version="1.2.1"`) {
-		t.Fatal("shipped sb-ping v1.2.0 was not auto-upgraded to v1.2.1")
+	if got.Source != bar.BuiltinPingBar || !strings.Contains(got.Source, `version="1.3.0"`) || got.SBAPackage == "" {
+		t.Fatal("shipped sb-ping v1.2.0 was not auto-upgraded to v1.3.0 SBA")
 	}
 
 	// User-edited v1.2.0 copy stays untouched.

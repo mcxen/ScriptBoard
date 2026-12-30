@@ -70,18 +70,6 @@ func (a *app) componentStatus(sc store.Script) (label string, live bool) {
 	if pl.MenuBar {
 		places = append(places, tr("菜单栏"))
 	}
-	if pl.LeftSidebar {
-		places = append(places, tr("左侧栏"))
-	}
-	if pl.RightSidebar {
-		places = append(places, tr("右侧栏"))
-	}
-	if pl.BottomBar {
-		places = append(places, tr("底部侧栏"))
-	}
-	if pl.Shortcut {
-		places = append(places, tr("快捷键"))
-	}
 	if a.isDesktopWidgetEnabled(sc.ID) {
 		places = append(places, tr("桌面悬浮窗"))
 	}

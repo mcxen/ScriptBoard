@@ -66,7 +66,7 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		return tr("此设备不支持")
 	}
 	hasCard, hasPanel := sc.SBAWindows.Allows("home"), sc.SBAWindows.Allows("panel") && !sc.IsTable() && meta.Menubar
-	hasDesktop, hasDock := sc.SBAWindows.Allows("desktop") && hasCard, sc.SBAWindows.Allows("dock") && hasPanel
+	hasDesktop := sc.SBAWindows.Allows("desktop") && hasCard
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		if err != nil {
@@ -75,13 +75,11 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 		hasPanel = sc.SBAWindows.Allows("panel") && (len(sp.Surfaces) == 0 || sp.DeclaresSurface("panel"))
 		hasCard = sc.SBAWindows.Allows("home") && (hasPanel || sp.DeclaresSurface("card"))
 		hasDesktop = sc.SBAWindows.Allows("desktop") && (hasCard || sp.DeclaresSurface("desktop"))
-		hasDock = sc.SBAWindows.Allows("dock") && (hasPanel || sp.DeclaresSurface("dock"))
 		if inst := a.barInsts[sc.ID]; inst != nil {
 			snap := inst.Snapshot()
 			hasPanel = hasPanel || (sc.SBAWindows.Allows("panel") && snap.Panel != nil)
 			hasCard = hasCard || (sc.SBAWindows.Allows("home") && (hasPanel || snap.Card != nil))
 			hasDesktop = hasDesktop || (sc.SBAWindows.Allows("desktop") && snap.WindowNode("desktop") != nil)
-			hasDock = hasDock || (sc.SBAWindows.Allows("dock") && snap.WindowNode("dock") != nil)
 		}
 	}
 	switch surface {
@@ -96,10 +94,6 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 	case "desktop":
 		if !sc.SBAWindows.Allows("desktop") || !a.supportsDesktopWidget(sc) || !hasDesktop {
 			return tr("无桌面视图")
-		}
-	case "dock":
-		if !sc.SBAWindows.Allows("dock") || !resolved.SupportsDock(caps.OS()) || !hasDock {
-			return tr("无停靠面板")
 		}
 	case "panel":
 		if !sc.SBAWindows.Allows("panel") || !hasPanel {
@@ -128,8 +122,6 @@ func (a *app) componentSurfaceOn(sc store.Script, surface string) bool {
 		return cfg.MenuBar.Visible
 	case "desktop":
 		return cfg.Desktop != nil && cfg.Desktop.Visible
-	case "dock":
-		return cfg.Dock.Slot != "" || len(cfg.Dock.AdditionalSlots) != 0
 	}
 	return false
 }
@@ -155,13 +147,6 @@ func (a *app) setComponentSurface(sc store.Script, surface string, on bool) {
 		}
 		w.Enabled = on
 		a.setDesktopWidget(sc.ID, w)
-	case "dock":
-		// Write the stored settings, NOT a capability-filtered live projection.
-		// Preserve shortcut, display, mode, menu choice and master. The switch
-		// defaults to the left edge until the user chooses a specific slot.
-		pl := a.set.Placement(sc.ID, sc.IsBar())
-		pl.LeftSidebar, pl.RightSidebar, pl.BottomBar = on, false, false
-		a.setBarPlacement(sc.ID, pl)
 	default:
 		return
 	}

@@ -75,6 +75,7 @@ func TestMac9Pages(t *testing.T) {
 func TestSwitchSkinOnSettings(t *testing.T) {
 	resetSkin(t)
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 960, 900)
 	click(t, tt, "设置")
 	click(t, tt, "Mac OS 9")

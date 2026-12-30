@@ -162,6 +162,7 @@ func TestBuiltinVariablesAreWellFormed(t *testing.T) {
 // A built-in with a city switch shows the city the user chose.
 func TestWeatherShowsTheChosenCity(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weather")
 	sc, ok := a.store.Script("weather")
 	if !ok {
 		t.Fatal("no weather script")

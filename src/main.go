@@ -76,7 +76,7 @@ func main() {
 		a.openWidgetLink(raw)
 	})
 	if forwardLinks {
-		mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
+		mygo.App.OnSecondInstance(func([]string, string) { a.showWindow() })
 	}
 	mygo.App.WhenReady(func() {
 		if forwardLinks && !mygo.App.IsURLSchemeRegistered("scriptboard") {

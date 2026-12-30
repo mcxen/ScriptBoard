@@ -848,19 +848,33 @@ func (a *app) tableGrid(t *store.Table, bound bool, gridW float32) {
 	})
 }
 
-// builtinTables are the data tables that ship with the app: the records of the
-// two metrics the home cards read, as tables to edit and import into.
-var builtinTables = []struct{ id, name, metric string }{
-	{"weight-data", "体重数据", "weight"},
-	{"gold-data", "金价数据", "gold"},
+// builtinTables are the optional data tables bound to legacy built-in metric
+// scripts. They are only ensured when their companion script is installed.
+var builtinTables = []struct{ id, name, metric, scriptID string }{
+	{"weight-data", "体重数据", "weight", "weight"},
 }
 
-// ensureBuiltinTables adds the built-in tables a data file does not have yet.
-// They are not on the home page: the cards of their metrics already are.
+// ensureBuiltinTables keeps bound tables aligned with installed built-ins and
+// cleans up the retired unmodified gold-data demo table on existing installs.
 func (a *app) ensureBuiltinTables() error {
+	if goldTable, ok := a.store.Script("gold-data"); ok {
+		if _, hasGoldK := a.store.Script("goldk"); !hasGoldK &&
+			(goldTable.Origin == store.OriginBuiltin || goldTable.Origin == "") &&
+			goldTable.IsTable() && goldTable.Table != nil &&
+			goldTable.Table.Metric == "gold" && len(goldTable.Table.Rows) == 0 {
+			if err := a.store.DeleteScript("gold-data"); err != nil {
+				return err
+			}
+		}
+	}
 	for _, b := range builtinTables {
 		if _, ok := a.store.Script(b.id); ok {
 			continue
+		}
+		if b.scriptID != "" {
+			if _, ok := a.store.Script(b.scriptID); !ok {
+				continue
+			}
 		}
 		err := a.store.SaveScript(store.Script{
 			ID: b.id, Name: b.name, Kind: store.KindTable, Origin: store.OriginBuiltin,

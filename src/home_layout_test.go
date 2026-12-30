@@ -14,6 +14,7 @@ import (
 // runs again, and the others keep their runs.
 func TestRecordRefreshesOnlyItsCards(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.runs["weight"] = &runState{}
 	a.runs["fx"] = &runState{}
 	if err := a.recordMetric("weight", 65.2); err != nil {
@@ -31,6 +32,8 @@ func TestRecordRefreshesOnlyItsCards(t *testing.T) {
 // cannot open, so the choice is made directly here.
 func TestRightClickChangesOnlyThatCard(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	a.set.SetHomeOrder([]string{"weight", "fx"})
 	tt := ui.NewTester(a.view, 1100, 760)
 	settle(tt)
 	// The headline: a card has no title row.
@@ -51,6 +54,7 @@ func TestRightClickChangesOnlyThatCard(t *testing.T) {
 // result is kept when the drag ends.
 func TestResizeCorner(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.cols = gridCols
 	a.unit = 60
 	a.rz = &resize{id: "weight", span: 4, height: 208, dx: 200, dy: 40}
@@ -88,6 +92,7 @@ func TestMoveCard(t *testing.T) {
 // user does it: press, move, let go.
 func TestEditModeDragResizesACard(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	a.editing = true
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
@@ -122,6 +127,8 @@ func TestEditModeDragResizesACard(t *testing.T) {
 // horizontally via its corner handle instead of being forced to full row width.
 func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
 	keep := map[string]bool{"weight": true, "fx": true, "weather": true}
 	for _, sc := range a.store.Scripts() {
 		a.setComponentHome(sc, keep[sc.ID])
@@ -174,6 +181,9 @@ func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 // Dragging a card onto another moves it to that card's place.
 func TestEditModeDragMovesACard(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
+	a.set.SetHomeOrder([]string{"weight", "fx", "weather"})
 	a.editing = true
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
@@ -271,6 +281,7 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 // snap to nearby sibling card heights.
 func TestCardsWithInputsAlignAndSnapToSiblings(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	keep := map[string]bool{"weight": true, "fx": true}
 	for _, sc := range a.store.Scripts() {
 		a.setComponentHome(sc, keep[sc.ID])

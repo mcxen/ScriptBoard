@@ -69,7 +69,7 @@ func TestComponentDirectoryActionsAndMixedMenuOrder(t *testing.T) {
 			for _, x := range []struct {
 				key  string
 				want bool
-			}{{"home", true}, {"menubar", false}, {"desktop", true}, {"dock", true}, {"menubar", true}} {
+			}{{"home", true}, {"menubar", false}, {"desktop", true}, {"menubar", true}} {
 				click(t, tt, label(x.key))
 				if got := a.componentSurfaceOn(j, x.key); got != x.want {
 					t.Fatalf("%s saved %v, want %v", x.key, got, x.want)
@@ -82,22 +82,9 @@ func TestComponentDirectoryActionsAndMixedMenuOrder(t *testing.T) {
 				}
 			}
 			cfg := a.store.Settings().Config(j)
-			if cfg.Enabled || !cfg.Home.Visible || !cfg.MenuBar.Visible || cfg.Desktop == nil || !cfg.Desktop.Visible || cfg.Dock.Slot != "left" {
+			if cfg.Enabled || !cfg.Home.Visible || !cfg.MenuBar.Visible || cfg.Desktop == nil || !cfg.Desktop.Visible {
 				t.Fatalf("independently saved %#v", cfg)
 			}
-			// Migrated installations may use several edges and a shortcut.
-			// Dock Off clears just those edges; Dock On picks the documented left edge.
-			pl := a.set.Placement(j.ID, false)
-			pl.RightSidebar, pl.BottomBar, pl.Shortcut = true, true, true
-			a.setBarPlacement(j.ID, pl)
-			a.bump()
-			settle(tt)
-			click(t, tt, label("dock"))
-			pl = a.set.Placement(j.ID, false)
-			if pl.LeftSidebar || pl.RightSidebar || pl.BottomBar || !pl.Shortcut || pl.Enabled {
-				t.Fatalf("Dock off damaged another choice: %+v", pl)
-			}
-			click(t, tt, label("dock"))
 			a.router.Back()
 			settle(tt)
 			click(t, tt, b.Name)
@@ -289,14 +276,12 @@ func TestComponentDirectoryAllKindsAndCapabilityReasons(t *testing.T) {
 		}
 	}
 	for _, sc := range []store.Script{table, card, pure} {
-		for _, col := range []string{"menubar", "dock"} {
-			if reason := a.componentSurfaceReason(sc, col); strings.TrimSpace(reason) == "" {
-				t.Fatalf("missing %s reason for %s", col, sc.ID)
-			}
+		if reason := a.componentSurfaceReason(sc, "menubar"); strings.TrimSpace(reason) == "" {
+			t.Fatalf("missing menubar reason for %s", sc.ID)
 		}
 	}
 	for _, sc := range []store.Script{b, j} {
-		for _, col := range []string{"master", "home", "menubar", "desktop", "dock", "panel", "detail"} {
+		for _, col := range []string{"master", "home", "menubar", "desktop", "panel", "detail"} {
 			if reason := a.componentSurfaceReason(sc, col); reason != "" {
 				t.Fatalf("%s unavailable for %s: %s", col, sc.ID, reason)
 			}

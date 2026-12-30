@@ -16,7 +16,7 @@ var variableBuiltins = map[string]bool{"fx": true, "weather": true, "btc": true,
 // version before takes the new script on start, and an edited copy is kept.
 // Retired built-ins that are unedited are cleaned up, while edited copies are kept.
 func TestUnchangedBuiltinsUpgradeToVariables(t *testing.T) {
-	for _, id := range []string{"fx", "weather", "btc", "hs300", "goldk", "weight"} {
+	for _, id := range []string{"fx", "btc", "hs300", "weight"} {
 		old, err := os.ReadFile("testdata/legacy/" + id + ".js")
 		if err != nil {
 			t.Fatal(err)
@@ -60,7 +60,7 @@ func TestUnchangedBuiltinsUpgradeToVariables(t *testing.T) {
 	}
 
 	// Retired built-ins: unedited copies are removed, edited copies are kept.
-	for _, id := range []string{"aqi", "ai-claude", "ai-deepseek", "ai-openrouter", "gold", "goldacc", "fxcny", "cnwx"} {
+	for _, id := range []string{"aqi", "ai-claude", "ai-deepseek", "ai-openrouter", "gold", "goldacc", "fxcny", "cnwx", "goldk", "weather"} {
 		old, err := os.ReadFile("testdata/legacy/" + id + ".js")
 		if err != nil {
 			t.Fatal(err)

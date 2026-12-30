@@ -258,6 +258,8 @@ func builtinSourceFor(id string) (string, bool) {
 		}
 	}
 	switch id {
+	case "sb-weather":
+		return bar.BuiltinWeatherBar, true
 	case "sb-ping":
 		return bar.BuiltinPingBar, true
 	case "sb-rhythm":

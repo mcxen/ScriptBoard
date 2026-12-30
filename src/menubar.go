@@ -171,7 +171,6 @@ func (a *app) syncMenuBar() {
 			a.removeBarTray(id)
 		}
 	}
-	a.syncFloatingBar()
 }
 
 // showInBar shows a card's icon with its title, tooltip and menu. An icon whose
@@ -748,7 +747,6 @@ func (a *app) menuBarRan(id string) {
 	if a.win != nil && a.menuBarOn(id) {
 		if sc, st, ok := a.menuBarCard(id); ok {
 			a.showInBar(sc, st)
-			a.syncFloatingBar()
 		}
 	}
 }
@@ -761,7 +759,7 @@ func (a *app) refreshMenuBarDue(now time.Time, last map[string]time.Time) bool {
 		}
 		id := sc.ID
 		pl := a.scriptDockPlacement(id)
-		if !pl.MenuBar && !pl.LeftSidebar && !pl.RightSidebar && !pl.BottomBar && !pl.Shortcut && !a.isDesktopWidgetEnabled(id) {
+		if !pl.MenuBar && !a.isDesktopWidgetEnabled(id) {
 			continue
 		}
 		if !a.componentActive(sc) {

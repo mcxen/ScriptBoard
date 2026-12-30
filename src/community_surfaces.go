@@ -35,10 +35,6 @@ func communityBarOutlets(snap bar.Snapshot) []stageOutlet {
 			if snap.Detail == nil {
 				continue
 			}
-		case "dock":
-			if snap.Dock == nil {
-				continue
-			}
 		case "panel":
 			if snap.Panel == nil {
 				continue
@@ -54,7 +50,7 @@ func selectCommunityOutlet(opts []stageOutlet, selected string, detail community
 	if detail.SBA != nil {
 		primary = strings.ToLower(detail.SBA.Listing().PrimaryWindow)
 	}
-	for _, want := range []string{selected, primary, "home", "panel", "detail", "menubar", "desktop", "dock"} {
+	for _, want := range []string{selected, primary, "home", "panel", "detail", "menubar", "desktop"} {
 		for _, o := range opts {
 			if want == o.key {
 				return o.key
@@ -146,11 +142,7 @@ func (a *app) communityBarStage(d community.WidgetDetail, compact bool) {
 				return
 			}
 			ui.ScrollView().TrackScroll(scratch.scrollState(prefix)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				align := s.Center
-				if selected == "dock" {
-					align = s.Start
-				}
-				ui.Column().Style(s.Width(s.Fill), s.MinHeight(h-2), s.Padding(12), s.Gap(10), s.Align(align), s.Justify(s.Center)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinHeight(h-2), s.Padding(12), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					switch selected {
 					case "menubar":
 						t := snap.Tray
@@ -159,11 +151,8 @@ func (a *app) communityBarStage(d community.WidgetDetail, compact bool) {
 						if snap.Panel != nil {
 							draw("panel", min(w, 440), h-72)
 						}
-					case "desktop", "dock":
+					case "desktop":
 						pw := min(w, 338)
-						if selected == "dock" {
-							pw = min(w, 300)
-						}
 						ui.Column().Style(s.Width(pw), s.MinHeight(h-28), s.Background(th.SurfaceCard), s.Radius(radCard), s.BorderWidth(1), s.BorderColor(th.Border), s.Overflow(s.Clip)).Children(func() {
 							draw(selected, pw-2, h-30)
 						})

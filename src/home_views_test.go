@@ -69,6 +69,7 @@ func TestFusedTopBarAndTrafficLightClearance(t *testing.T) {
 func TestNetworkDiagnosticsViewLightAndDark(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setSkin(skinDefault); setLang(langZH) })
 	a := newIPBentoTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 
 	// Seed deterministic offline ping history so sb-ping renders rich RTT stats & sparkline.
 	now := a.now().UnixMilli()
@@ -119,6 +120,8 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1280, 860)
@@ -198,6 +201,7 @@ func TestSubViewSMLSizeMemoryAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1280, 860)
@@ -333,22 +337,12 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 		t.Fatalf("contentW changed after settingsView render: got %v, want %v", got, baseW)
 	}
 
-	// 2. Desktop docked panels deduct dockSideWidth from Home contentW(); mobile ignores desktop docks.
-	pl := a.barPlacement("sb-ping")
-	pl.Enabled = true
-	pl.LeftSidebar = true
-	pl.RightSidebar = true
-	a.setBarPlacement("sb-ping", pl)
-	if got, want := a.contentW(), baseW-2*dockSideWidth; got != want {
-		t.Fatalf("contentW with left+right docks = %v, want %v", got, want)
-	}
+	// 2. Compact mode spans the full viewport without desktop sidebar inset.
 	a.compact = true
 	if got := a.contentW(); got != 1600-2*pad(true) {
-		t.Fatalf("compact contentW = %v, should ignore desktop docks", got)
+		t.Fatalf("compact contentW = %v, want full viewport minus padding", got)
 	}
 	a.compact = false
-	pl.LeftSidebar, pl.RightSidebar = false, false
-	a.setBarPlacement("sb-ping", pl)
 
 	// 3. Layout/view persistence does not invalidate cached script runs.
 	sentinel := &runState{}
@@ -409,6 +403,8 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 
 func TestHomeMasterPreservesOverviewAndCustomMembership(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "weather")
 	weight, _ := a.store.Script("weight")
 	const id = "focus-test"
 	ids := []string{"fx", weight.ID, "weather"}
@@ -474,6 +470,7 @@ func TestHomeMasterPreservesOverviewAndCustomMembership(t *testing.T) {
 
 func TestOverviewPresetMigratedOverrideAndResetIsolation(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	weight, _ := a.store.Script("weight")
 	base := store.CardBox{Span: 6, Height: 208}
 	oldOverride := store.CardBox{Span: 9, Height: 304}

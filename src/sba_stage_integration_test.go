@@ -52,7 +52,7 @@ func TestSBAUpgradeKeepsCanonicalConfigAcrossWindows(t *testing.T) {
 	if after := a.store.Settings().Config(updated); !reflect.DeepEqual(before, after) {
 		t.Fatalf("package update overwrote local settings: %#v", after)
 	}
-	if a.componentActive(updated) || !a.componentSurfaceOn(updated, "menubar") || !a.componentSurfaceOn(updated, "dock") {
+	if a.componentActive(updated) || !a.componentSurfaceOn(updated, "menubar") || !a.componentSurfaceOn(updated, "desktop") {
 		t.Fatal("master/links drifted after import")
 	}
 }

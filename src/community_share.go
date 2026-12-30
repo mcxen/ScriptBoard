@@ -52,7 +52,7 @@ func (a *app) openWidgetLink(raw string) {
 		if a.win.IsMinimized() {
 			a.win.Restore()
 		}
-		a.showMain()
+		a.showWindow()
 	}
 	if !a.canShareWidget(id) {
 		a.pushToast(tr("请先切换到官方社区源"), "", "info", "", nil)

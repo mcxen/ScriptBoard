@@ -1045,9 +1045,6 @@ func (a *app) cleanupDeletedScript(id string) {
 	a.boardStatus.dataMu.Unlock()
 	a.closeDetailWindow(id)
 	a.closeDesktopWidget(id)
-	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
-		a.floatingBarFlyout.Close()
-	}
 	a.cancelComponentParam(id)
 	delete(a.barInputDrafts, id)
 	delete(a.pausedBarTitles, id)
@@ -1072,9 +1069,6 @@ func (a *app) cleanupDeletedScript(id string) {
 	if a.sheetScriptID == id {
 		a.sheetScriptID = ""
 		a.sheetOpen = false
-	}
-	if a.barOverlayID == id {
-		a.barOverlayID = ""
 	}
 	if a.confirmReset == id {
 		a.confirmReset = ""

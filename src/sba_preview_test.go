@@ -33,6 +33,9 @@ func installPreviewExample(t *testing.T, a *app, b community.WidgetBundle) store
 
 func TestSBAExplicitSurfacesPlacementAndPreview(t *testing.T) {
 	for _, key := range sba.WindowOrder {
+		if key == "dock" {
+			continue
+		}
 		t.Run(key, func(t *testing.T) {
 			a := newTestApp(t)
 			b, err := community.ReadSBADir(os.DirFS("../examples/sba/waterlog"))
@@ -46,7 +49,7 @@ func TestSBAExplicitSurfacesPlacementAndPreview(t *testing.T) {
 			if sc.Home != (key == "home") || a.placementFor(sc).MenuBar != (key == "menuBar") {
 				t.Fatalf("wrong defaults: %+v", a.componentConfig(sc))
 			}
-			for _, out := range stageOutlets[:6] {
+			for _, out := range stageOutlets[:5] {
 				matched := sc.SBAWindows.Allows(out.key)
 				if (a.componentSurfaceReason(sc, out.key) == "") != matched {
 					t.Fatalf("%s allowed=%v, reason %q", out.key, matched, a.componentSurfaceReason(sc, out.key))
@@ -55,12 +58,6 @@ func TestSBAExplicitSurfacesPlacementAndPreview(t *testing.T) {
 			a.router.Push(componentEditorURL(sc.ID, ""))
 			if got, _ := a.stageLocation(sc); !sc.SBAWindows.Allows(got) {
 				t.Fatalf("wrong initial preview %s", got)
-			}
-			if key == "dock" {
-				a.setComponentSurface(sc, "dock", true)
-				if !a.placementFor(sc).LeftSidebar || a.supportsDesktopWidget(sc) {
-					t.Fatal("dock-only placement was coupled to desktop")
-				}
 			}
 		})
 	}
@@ -96,7 +93,7 @@ func TestSBACommunitySurfaceSwitching(t *testing.T) {
 			}
 			settle(tt)
 			requireText(t, tt, "Desktop")
-			for _, v := range []struct{ key, text string }{{"home", "Waterlog · Home"}, {"menubar", "750 mL"}, {"panel", "Panel"}, {"desktop", "Desktop"}, {"dock", "Dock: 750 mL"}, {"detail", "Detail"}} {
+			for _, v := range []struct{ key, text string }{{"home", "Waterlog · Home"}, {"menubar", "750 mL"}, {"panel", "Panel"}, {"desktop", "Desktop"}, {"detail", "Detail"}} {
 				stageClick(t, tt, v.key)
 				requireText(t, tt, v.text)
 				if a.comm.sandboxBarInst != inst || a.comm.detailSurface != v.key {

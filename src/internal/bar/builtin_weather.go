@@ -2,9 +2,9 @@ package bar
 
 // BuiltinWeatherBar is ScriptBoard's MIT-licensed built-in Weather .bar
 // component backed by Open-Meteo geocoding and forecast APIs.
-const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weather" title="Weather"
+const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weather" title="Weather"
      category="weather" icon="cloud.sun" description="Current conditions, 12-hour and 6-day forecasts for any city, via Open-Meteo."
-     license="MIT" homepage="https://open-meteo.com/" refresh="15m" material="glass">
+     license="MIT" homepage="https://open-meteo.com/" surfaces="panel,card,detail" refresh="15m" material="glass">
   <permissions>
     <network origin="https://api.open-meteo.com" />
     <network origin="https://geocoding-api.open-meteo.com" />
@@ -459,6 +459,92 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
 
     const divider = () => h("Divider", {});
 
+    function cardView(d, fallbackName, refresh, lang) {
+      if (!d) {
+        if (lastError) {
+          return h("Column", { fill: true, padding: [12, 14], gap: 8, justify: "center" },
+            h("Row", { alignItems: "center", gap: 6 },
+              iconNode(GLYPHS.pin, 13, "textMuted"),
+              h("Text", { fontSize: 13, fontWeight: 600, singleLine: true }, fallbackName || tl(lang, "天气", "Weather", "天気", "Погода"))
+            ),
+            h("Text", { fontSize: 12, textColor: "danger", wrap: true }, lastError),
+            h("Button", { onClick: refresh }, tl(lang, "重试", "Try again", "再試行", "Повторить"))
+          );
+        }
+        return h("Column", { fill: true, padding: [12, 14], gap: 10 },
+          h("Row", { alignItems: "center", gap: 10 },
+            h("Column", { grow: 1, gap: 6 }, skelBox(78, 34), skelBox(110, 12)),
+            skelBox(40, 40, { radius: 20 })
+          ),
+          h("Row", { justify: "spaceBetween", gap: 6 }, [0, 1, 2, 3].map(() => skelBox(44, 42, { radius: 6 })))
+        );
+      }
+      const cond = conditionFor(d.code, d.day, lang);
+      const today = d.days[0];
+      const miniHours = d.hours.filter((_, i) => i % 3 === 0).slice(0, 4);
+      return h("Column", { fill: true, padding: [12, 14], gap: 10 },
+        h("Row", { alignItems: "center", gap: 6 },
+          iconNode(GLYPHS.pin, 12, "textMuted"),
+          h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, shrink: 1, minWidth: 0 }, d.place ? d.place.name : fallbackName || tl(lang, "天气", "Weather", "天気", "Погода")),
+          h("Spacer"),
+          mutedText(cond.label, { fontSize: 12, singleLine: true })
+        ),
+        h("Row", { alignItems: "center", gap: 10 },
+          h("Column", { grow: 1, minWidth: 0, gap: 2 },
+            h("Text", { fontSize: 38, fontWeight: 300, letterSpacing: -1.5, fontFeatures: "tnum", contentTransition: { numeric: true } }, fmtDeg(d.temp)),
+            mutedText(
+              fmtDeg(today.hi) + " / " + fmtDeg(today.lo) + " · " + tl(lang, "体感", "Feels", "体感", "Ощущ.") + " " + fmtDeg(d.feels),
+              { fontSize: 11.5, fontFeatures: "tnum", singleLine: true }
+            )
+          ),
+          iconNode(cond.icon, 40, cond.tint)
+        ),
+        divider(),
+        h("Row", { fillWidth: true, gap: 4 }, miniHours.map((x, i) => {
+          const hc = conditionFor(x.code, x.day, lang);
+          return h("Column", { grow: 1, basis: 0, minWidth: 0, alignItems: "center", gap: 4 },
+            mutedText(i === 0 ? tl(lang, "现在", "Now", "現在", "Сейчас") : hourText(x.t), { fontSize: 10.5, fontFeatures: "tnum", singleLine: true }),
+            iconNode(hc.icon, 16, hc.tint),
+            h("Text", { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", singleLine: true }, fmtDeg(x.temp))
+          );
+        }))
+      );
+    }
+
+    function detailView(d, fallbackName, refresh, lang) {
+      let body;
+      if (d) {
+        body = h("Column", { fillWidth: true, gap: 16 },
+          lastError
+            ? h("Row", { gap: 6, alignItems: "center", padding: [6, 10], radius: 8, background: "surfaceHover" },
+                iconNode(GLYPHS.alert, 12, "danger"),
+                h("Text", { fontSize: 12, textColor: "danger", wrap: true, shrink: 1 }, lastError))
+            : null,
+          h("Row", { fillWidth: true, wrap: true, gap: 20, alignItems: "start" },
+            h("Column", { grow: 1, basis: 0, minWidth: 260, gap: 14 },
+              heroBlock(d, lang),
+              divider(),
+              h("Text", { fontSize: 12, fontWeight: 600, textColor: "textMuted" }, tl(lang, "未来 12 小时", "Next 12 hours", "今後12時間", "Ближайшие 12 ч")),
+              hourlyBlock(d, lang)
+            ),
+            h("Column", { grow: 1, basis: 0, minWidth: 260, gap: 10 },
+              h("Text", { fontSize: 12, fontWeight: 600, textColor: "textMuted" }, tl(lang, "未来 6 日预报", "6-day forecast", "6日間予報", "Прогноз на 6 дней")),
+              dailyBlock(d, lang)
+            )
+          )
+        );
+      } else if (lastError) {
+        body = errorView(lastError, refresh, lang);
+      } else {
+        body = h("Column", { fillWidth: true, gap: 14 }, ...skeletonView());
+      }
+      return h("Column", { fill: true, minHeight: 0, padding: [14, 18, 18, 18], gap: 14, shortcuts: { "CmdOrCtrl+R": refresh } },
+        headerRow(d && d.place, fallbackName, refresh, lang),
+        divider(),
+        h("Scroll", { grow: 1, minHeight: 0, fillWidth: true }, body)
+      );
+    }
+
     export default {
       async scheduled(env) {
         await triggerLoad(env);
@@ -466,6 +552,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
       render(env) {
         const lang = normLang(env);
         const refresh = () => { void triggerLoad(env, true); };
+        const fallbackName = String(((env && env.inputs) || {}).location ?? "").trim();
         const cond = state ? conditionFor(state.code, state.day, lang) : null;
         const tray = {
           title: state ? fmtDeg(state.temp) : "",
@@ -507,9 +594,11 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.0.0" id="sb-weat
               gap: 14,
               shortcuts: { "CmdOrCtrl+R": refresh },
             },
-            headerRow(state && state.place, String(((env && env.inputs) || {}).location ?? "").trim(), refresh, lang),
+            headerRow(state && state.place, fallbackName, refresh, lang),
             h("Scroll", { grow: 1, minHeight: 0, fillWidth: true }, h("Column", { fillWidth: true, gap: 14 }, ...sections))
           ),
+          card: cardView(state, fallbackName, refresh, lang),
+          detail: detailView(state, fallbackName, refresh, lang),
         };
       },
     };

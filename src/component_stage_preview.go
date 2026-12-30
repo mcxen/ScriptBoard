@@ -253,36 +253,6 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 						}
 					})
 				})
-			case "dock":
-				pl := k.placement
-				right := pl.RightSidebar && !pl.LeftSidebar
-				bottom := pl.BottomBar && !pl.LeftSidebar && !pl.RightSidebar
-				pane := func() {
-					pw := w
-					if !bottom {
-						pw = min(w, 300)
-					}
-					ui.Column().Style(s.Width(pw), s.MaxWidth(s.Fill), s.Height(h-24), s.Gap(5), s.Padding(6), s.Background(previewPaper(p, sc, m)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-						where := tr("左侧栏")
-						if right {
-							where = tr("右侧栏")
-						}
-						if bottom {
-							where = tr("底部侧栏")
-						}
-						label(where)
-						scroll(outlet+where, func() { renderContent("dock", pw-12, h-60) })
-					})
-				}
-				if bottom {
-					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(pane)
-				} else {
-					align := s.Start
-					if right {
-						align = s.End
-					}
-					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(align), s.Align(s.Center)).Children(pane)
-				}
 			case "desktop":
 				cfg := k.desktop
 				dw, dh := a.desktopWidgetSize(sc.ID, cfg)

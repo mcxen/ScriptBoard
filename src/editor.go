@@ -689,8 +689,7 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 	hasMenu := a.componentSurfaceReason(sc, "menubar") == ""
 	hasPanel := a.componentSurfaceReason(sc, "panel") == ""
 	hasDesktop := a.componentSurfaceReason(sc, "desktop") == ""
-	hasDock := a.componentSurfaceReason(sc, "dock") == ""
-	if hasHome || hasMenu || hasPanel || hasDesktop || hasDock {
+	if hasHome || hasMenu || hasPanel || hasDesktop {
 		divider()
 	}
 	if hasHome {
@@ -718,15 +717,6 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 		})
 		item(tr("配置桌面悬浮窗"), false, false, func() {
 			a.router.Push(componentEditorURL(sc.ID, "desktop"))
-		})
-	}
-	if hasDock {
-		dockOn := a.componentSurfaceOn(sc, "dock")
-		item(tr("停靠到侧栏"), dockOn, false, func() {
-			a.setComponentSurface(sc, "dock", !dockOn)
-		})
-		item(tr("配置停靠栏"), false, false, func() {
-			a.router.Push(componentEditorURL(sc.ID, "dock"))
 		})
 	}
 

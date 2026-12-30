@@ -221,6 +221,8 @@ export function render(ctx) { return { title: "` + title + `", big: "5", sub: ""
 // the row for typing ends inside it, above the next card, not over it.
 func TestWideCardWithQuickEntryDoesNotOverflow(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
+	seedOptionalBuiltin(t, a, "goldk")
 	for _, sc := range a.store.Scripts() {
 		a.setComponentHome(sc, sc.ID == "weight" || sc.ID == "goldk")
 	}

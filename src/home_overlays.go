@@ -36,8 +36,7 @@ func (a *app) homeEditFloatingBar(compact bool) {
 			}
 			wrapAttrs = append(wrapAttrs, s.Bottom(bottomOffset), s.Padding(0, 12))
 		} else {
-			leftDockW, rightDockW, bottomDockH := a.dockInsets()
-			wrapAttrs = append(wrapAttrs, s.Left(a.sidebarW()+leftDockW), s.Right(rightDockW), s.Bottom(16+bottomDockH))
+			wrapAttrs = append(wrapAttrs, s.Left(a.sidebarW()), s.Right(0), s.Bottom(16))
 		}
 		ui.Column().Style(wrapAttrs...).PassThrough(true).Children(func() {
 			var pill ui.Element

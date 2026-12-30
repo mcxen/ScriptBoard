@@ -3,10 +3,10 @@ package bar
 // BuiltinPingBar is ScriptBoard's built-in desktop network ping monitor backed
 // by the host-managed "net-ping" command, its persistent execution history, and
 // customizable DisplayStyle rendering via $metrix.command.resolve().
-const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" title="Ping Monitor"
+const BuiltinPingBar = `<bar protocol-version="0" version="1.3.0" id="sb-ping" title="Ping Monitor"
      category="system" icon="activity"
      description="Quickly ping hosts from this machine to inspect RTT latency, jitter, packet loss, and history."
-     refresh="60s" material="glass">
+     surfaces="panel,card,detail" refresh="60s" material="glass">
   <permissions>
     <command id="net-ping" />
   </permissions>
@@ -329,7 +329,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
           }
         }
 
-        const recentRows = histRecs.slice(0, 4).map((r, idx) => {
+        const buildHistoryRows = limit => histRecs.slice(0, limit).map((r, idx) => {
           const re = (r && r.extracted) || {};
           const rHost = (r && r.params && r.params.host) || activeHost;
           const rRes = ($metrix.command && typeof $metrix.command.resolve === "function")
@@ -351,6 +351,8 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
             h("Text", { fontSize: 11, fontWeight: 600, fontFeatures: "tnum", textColor: rTone, singleLine: true }, rVal)
           );
         });
+        const recentRows = buildHistoryRows(4);
+        const detailRows = buildHistoryRows(16);
 
         const segValue = PRESETS.some(x => x.value === activeHost) ? activeHost : "";
         const errBanner = lastError ? $ui.staleError(lastError) : (latestRec && !latestRec.ok && latestRec.error ? $ui.staleError(latestRec.error) : null);
@@ -380,6 +382,121 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
             })
           : null;
 
+        const metricItems = [
+          { icon: "arrow-down", value: (trBuiltin(minStyle && minStyle.label, lang) || tl(lang, "最小", "Min", "最小", "Мин")) + " " + minStr, tone: (minStyle && minStyle.color) || undefined, tooltip: "Min RTT (ms)" },
+          { icon: "arrow-up", value: (trBuiltin(maxStyle && maxStyle.label, lang) || tl(lang, "最大", "Max", "最大", "Макс")) + " " + maxStr, tone: (maxStyle && maxStyle.color) || undefined, tooltip: "Max RTT (ms)" },
+          { icon: "activity", value: (trBuiltin(jitStyle && jitStyle.label, lang) || tl(lang, "抖动", "Jitter", "ジッター", "Джиттер")) + " " + jitStr, tone: (jitStyle && jitStyle.color) || undefined, tooltip: "Jitter (ms)" },
+          { icon: "shield-alert", value: (trBuiltin(lossStyle && lossStyle.label, lang) || tl(lang, "丢包", "Loss", "損失", "Потери")) + " " + lossStr, tone: (lossStyle && lossStyle.color) || (ext.lossPct > 0 ? "danger" : "text"), tooltip: "Packet loss" },
+        ];
+
+        const topBarProps = {
+          icon: "activity",
+          iconColor: "accent",
+          title: tl(lang, "网络 Ping", "Ping Monitor", "ネットワーク Ping", "Пинг-монитор"),
+          subtitle: resolvedSub,
+          refreshStatus: pending ? "loading" : refreshStatus,
+          refreshTip: pending ? tl(lang, "正在检测…", "Pinging...", "計測中…", "Проверка…") : (refreshStatus === "ok" ? tl(lang, "检测完成", "Updated", "完了", "Обновлено") : (refreshStatus === "error" ? tl(lang, "检测失败", "Ping failed", "計測失敗", "Ошибка пинга") : tl(lang, "立即检测", "Ping now", "今すぐ計測", "Проверить"))),
+          onRefresh,
+        };
+
+        const heroProps = {
+          value: heroValueStr,
+          unit: heroUnitStr,
+          fontSize: heroValueStr.length > 8 ? 28 : 42,
+          tone: (heroStyle && heroStyle.color) || undefined,
+          dot: heroDotNode,
+          label: (variant === "badge" && heroDotNode) ? "" : heroLabel,
+          secondary: latestRec ? fmtTime(latestRec.t) : tl(lang, "尚未运行", "No runs yet", "未実行", "Нет запусков"),
+          icon: st.icon,
+          iconColor: heroTone,
+          iconSize: 38,
+          metrics: metricItems,
+        };
+
+        const cardNode = h("Column", { fill: true, padding: [12, 14], gap: 8 },
+          h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
+            h("Icon", { name: "activity", fontSize: 13, textColor: "accent" }),
+            h("Text", { fontSize: 13, fontWeight: 600, singleLine: true, shrink: 1, minWidth: 0 }, tl(lang, "网络 Ping", "Ping Monitor", "ネットワーク Ping", "Пинг-монитор")),
+            h("Spacer"),
+            heroDotNode || $ui.dot(heroTone, false, 6),
+            h("Text", { fontSize: 11, textColor: heroTone, singleLine: true }, heroLabel)
+          ),
+          h("Row", { fillWidth: true, alignItems: "baseline", gap: 4 },
+            h("Text", { fontSize: heroValueStr.length > 8 ? 22 : 30, fontWeight: 600, fontFeatures: "tnum", textColor: (heroStyle && heroStyle.color) || undefined, singleLine: true }, heroValueStr),
+            heroUnitStr ? h("Text", { fontSize: 12, textColor: "textMuted", singleLine: true }, heroUnitStr) : null,
+            h("Spacer"),
+            h("Text", { fontSize: 11, textColor: "textMuted", singleLine: true, shrink: 1, minWidth: 0 }, resolvedSub)
+          ),
+          pts.length >= 2 ? h("Chart", {
+            type: "area",
+            height: 36,
+            fillWidth: true,
+            axes: false,
+            grid: false,
+            hover: false,
+            curve: "monotone",
+            strokeWidth: 2,
+            series: [{ name: "RTT", color: "accent", fill: { from: 0.22, to: 0 }, points: pts }],
+          }) : null,
+          h("Row", { fillWidth: true, alignItems: "center", gap: 10 },
+            h("Text", { fontSize: 11, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, tl(lang, "抖动", "Jitter", "ジッター", "Джиттер") + " " + jitStr),
+            h("Text", { fontSize: 11, textColor: ext.lossPct > 0 ? "danger" : "textMuted", fontFeatures: "tnum", singleLine: true }, tl(lang, "丢包", "Loss", "損失", "Потери") + " " + lossStr),
+            h("Spacer"),
+            h("Text", { fontSize: 10.5, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, latestRec ? fmtTime(latestRec.t) : "--")
+          )
+        );
+
+        const detailNode = h("Column", { fill: true, minHeight: 0, padding: [14, 18, 18, 18], gap: 12, shortcuts: { "CmdOrCtrl+R": onRefresh } },
+          $ui.topBar(topBarProps),
+          h("Row", { fillWidth: true, wrap: true, gap: 10, alignItems: "center" },
+            h("Segmented", { value: segValue, options: PRESETS, onChange: onPickPreset }),
+            h("Row", { grow: 1, minWidth: 200, gap: 6, alignItems: "center" },
+              h("Input", {
+                grow: 1,
+                shrink: 1,
+                minWidth: 0,
+                fillWidth: true,
+                value: draftHost,
+                placeholder: tl(lang, "输入主机或 IP…", "Host or IP…", "ホストまたは IP…", "Хост или IP…"),
+                onChange: v => { draftHost = String(v == null ? "" : v); },
+                onSubmit: onSubmitHost,
+              }),
+              h("Button", { variant: "primary", shrink: 0, width: 68, disabled: !!pending, onClick: () => onSubmitHost(draftHost) }, "Ping")
+            )
+          ),
+          errBanner,
+          h("Scroll", { grow: 1, minHeight: 0, fillWidth: true },
+            h("Row", { fillWidth: true, wrap: true, gap: 18, alignItems: "start" },
+              h("Column", { grow: 1, basis: 0, minWidth: 280, gap: 12 },
+                $ui.hero(heroProps),
+                extraVariantBar,
+                pts.length >= 2 ? h("Column", { fillWidth: true, gap: 6 },
+                  $ui.divider(),
+                  h("Text", { fontSize: 12, fontWeight: 600, textColor: "textMuted" }, tl(lang, "延迟趋势 (ms)", "Latency trend (ms)", "遅延推移 (ms)", "График задержки (мс)")),
+                  h("Chart", {
+                    type: "area",
+                    height: 116,
+                    fillWidth: true,
+                    axes: true,
+                    grid: true,
+                    hover: true,
+                    curve: "monotone",
+                    strokeWidth: 2,
+                    series: [{ name: "RTT", color: "accent", fill: { from: 0.22, to: 0 }, points: pts }],
+                  })
+                ) : null
+              ),
+              h("Column", { grow: 1, basis: 0, minWidth: 260, gap: 6 },
+                $ui.section(tl(lang, "最近记录", "Recent runs", "最近の履歴", "Последние запуски"),
+                  detailRows.length > 0
+                    ? detailRows
+                    : h("Text", { fontSize: 12, textColor: "textMuted" }, tl(lang, "点击 Ping 或刷新按钮开始检测本机网络", "Click Ping or refresh to test connectivity", "Ping または更新を押して接続を計測", "Нажмите Ping или «Обновить» для проверки"))
+                )
+              )
+            )
+          )
+        );
+
         return {
           tray: {
             title: st.tray,
@@ -401,15 +518,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
               gap: 10,
               shortcuts: { "CmdOrCtrl+R": onRefresh },
             },
-            $ui.topBar({
-              icon: "activity",
-              iconColor: "accent",
-              title: tl(lang, "网络 Ping", "Ping Monitor", "ネットワーク Ping", "Пинг-монитор"),
-              subtitle: resolvedSub,
-              refreshStatus: pending ? "loading" : refreshStatus,
-              refreshTip: pending ? tl(lang, "正在检测…", "Pinging...", "計測中…", "Проверка…") : (refreshStatus === "ok" ? tl(lang, "检测完成", "Updated", "完了", "Обновлено") : (refreshStatus === "error" ? tl(lang, "检测失败", "Ping failed", "計測失敗", "Ошибка пинга") : tl(lang, "立即检测", "Ping now", "今すぐ計測", "Проверить"))),
-              onRefresh,
-            }),
+            $ui.topBar(topBarProps),
             h("Segmented", {
               value: segValue,
               options: PRESETS,
@@ -435,24 +544,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
               }, "Ping")
             ),
             errBanner,
-            $ui.hero({
-              value: heroValueStr,
-              unit: heroUnitStr,
-              fontSize: heroValueStr.length > 8 ? 28 : 42,
-              tone: (heroStyle && heroStyle.color) || undefined,
-              dot: heroDotNode,
-              label: (variant === "badge" && heroDotNode) ? "" : heroLabel,
-              secondary: latestRec ? fmtTime(latestRec.t) : tl(lang, "尚未运行", "No runs yet", "未実行", "Нет запусков"),
-              icon: st.icon,
-              iconColor: heroTone,
-              iconSize: 38,
-              metrics: [
-                { icon: "arrow-down", value: (trBuiltin(minStyle && minStyle.label, lang) || tl(lang, "最小", "Min", "最小", "Мин")) + " " + minStr, tone: (minStyle && minStyle.color) || undefined, tooltip: "Min RTT (ms)" },
-                { icon: "arrow-up", value: (trBuiltin(maxStyle && maxStyle.label, lang) || tl(lang, "最大", "Max", "最大", "Макс")) + " " + maxStr, tone: (maxStyle && maxStyle.color) || undefined, tooltip: "Max RTT (ms)" },
-                { icon: "activity", value: (trBuiltin(jitStyle && jitStyle.label, lang) || tl(lang, "抖动", "Jitter", "ジッター", "Джиттер")) + " " + jitStr, tone: (jitStyle && jitStyle.color) || undefined, tooltip: "Jitter (ms)" },
-                { icon: "shield-alert", value: (trBuiltin(lossStyle && lossStyle.label, lang) || tl(lang, "丢包", "Loss", "損失", "Потери")) + " " + lossStr, tone: (lossStyle && lossStyle.color) || (ext.lossPct > 0 ? "danger" : "text"), tooltip: "Packet loss" },
-              ],
-            }),
+            $ui.hero(heroProps),
             extraVariantBar,
             pts.length >= 2 ? h("Column", { fillWidth: true, gap: 4 },
               $ui.divider(),
@@ -480,6 +572,8 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.2.1" id="sb-ping" t
                 : h("Text", { fontSize: 12, textColor: "textMuted" }, tl(lang, "点击 Ping 或刷新按钮开始检测本机网络", "Click Ping or refresh to test connectivity", "Ping または更新を押して接続を計測", "Нажмите Ping или «Обновить» для проверки"))
             )
           ),
+          card: cardNode,
+          detail: detailNode,
         };
       },
     };

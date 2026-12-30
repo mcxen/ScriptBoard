@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/community"
+	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
 
@@ -16,20 +18,18 @@ func TestSBADeclaredWindowsRestrictStageAndRefuseForcedDetail(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
 
-	// 1. Bundled sb-status declares presentation.windows = ["menuBar", "panel", "home"].
+	// 1. Bundled sb-status v1.1.0 declares presentation.windows = ["menuBar", "panel", "home", "desktop"].
 	status, ok := a.store.Script(boardStatusID)
 	if !ok {
 		t.Fatal("missing bundled sb-status")
 	}
-	for _, allowed := range []string{"home", "menubar", "panel"} {
+	for _, allowed := range []string{"home", "menubar", "panel", "desktop"} {
 		if reason := a.componentSurfaceReason(status, allowed); reason != "" {
 			t.Fatalf("sb-status should allow %s, got %q", allowed, reason)
 		}
 	}
-	for _, forbidden := range []string{"desktop", "dock", "detail"} {
-		if reason := a.componentSurfaceReason(status, forbidden); reason == "" {
-			t.Fatalf("sb-status should disallow %s, got empty reason", forbidden)
-		}
+	if reason := a.componentSurfaceReason(status, "detail"); reason == "" {
+		t.Fatal("sb-status should disallow detail, got empty reason")
 	}
 	if a.detailAvailable(status) {
 		t.Fatal("sb-status must not advertise detail view")
@@ -42,10 +42,9 @@ func TestSBADeclaredWindowsRestrictStageAndRefuseForcedDetail(t *testing.T) {
 	if got, _ := a.stageLocation(status); got != "panel" {
 		t.Fatalf("sb-status ?surface=detail resolved to %q, want panel", got)
 	}
-	for _, forbidden := range []string{"desktop", "dock", "detail"} {
-		out, _ := stageOutletFor(forbidden)
+	if out, ok := stageOutletFor("detail"); ok {
 		if _, exists := tt.AccessNamed(fmt.Sprintf(tr("预览：%s"), tr(out.label))); exists {
-			t.Fatalf("disallowed SBA surface tab %q appeared on stage", forbidden)
+			t.Fatal("disallowed SBA surface tab detail appeared on stage")
 		}
 	}
 
@@ -69,14 +68,14 @@ func TestSBADeclaredWindowsRestrictStageAndRefuseForcedDetail(t *testing.T) {
 		t.Fatalf("openTrayDetail should route to editor when detail unsupported: hook=%v path=%q", hookCalled, a.router.Path())
 	}
 
-	// 2. Native Rhythm SBA declares ["menuBar", "panel", "detail"] — no home/desktop/dock.
+	// 2. Native Rhythm SBA declares ["menuBar", "panel", "detail"] — no home/desktop.
 	rhythm := installPreviewExample(t, a, rhythmContents(t))
 	for _, allowed := range []string{"menubar", "panel", "detail"} {
 		if reason := a.componentSurfaceReason(rhythm, allowed); reason != "" {
 			t.Fatalf("rhythm SBA should allow %s, got %q", allowed, reason)
 		}
 	}
-	for _, forbidden := range []string{"home", "desktop", "dock"} {
+	for _, forbidden := range []string{"home", "desktop"} {
 		if reason := a.componentSurfaceReason(rhythm, forbidden); reason == "" {
 			t.Fatalf("rhythm SBA should disallow %s, got empty reason", forbidden)
 		}
@@ -86,7 +85,7 @@ func TestSBADeclaredWindowsRestrictStageAndRefuseForcedDetail(t *testing.T) {
 	}
 }
 
-func TestSBADetailCapabilitiesRollbackDesktopAndDockSettings(t *testing.T) {
+func TestSBADetailCapabilitiesRollbackAndDesktopSettings(t *testing.T) {
 	a := newTestApp(t)
 	t.Cleanup(a.closeBarInstances)
 
@@ -151,20 +150,6 @@ func TestSBADetailCapabilitiesRollbackDesktopAndDockSettings(t *testing.T) {
 		t.Fatalf("desktop controls did not persist: %+v", afterDesk)
 	}
 
-	// Dock inspector: editable shortcut key.
-	stageClick(t, tt, "dock")
-	requireText(t, tt, tr("快捷键组合"))
-	if err := tt.Focus(tr("快捷键") + " · " + tr("快捷键组合")); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Frame()
-	tt.Type("Alt+K")
-	settle(tt)
-	if got := a.set.Placement(sc.ID, sc.IsBar()).ShortcutKey; got != "Alt+K" {
-		t.Fatalf("ShortcutKey = %q, want Alt+K", got)
-	}
-
 	// One-click rollback from UI button restores v1.0.0.
 	click(t, tt, tr("数据源与权限"))
 	click(t, tt, tr("回退到上一版"))
@@ -173,22 +158,24 @@ func TestSBADetailCapabilitiesRollbackDesktopAndDockSettings(t *testing.T) {
 		t.Fatalf("rollback failed, version = %q", rolled.CommunityVersion)
 	}
 
-	// Built-in .bar restore works too.
-	ping, ok := a.store.Script("sb-ping")
-	if !ok || !a.canRestoreBuiltin(ping) {
-		t.Fatal("sb-ping should be restorable as a built-in .bar")
-	}
-	origPing := ping.Source
-	ping.Source = strings.Replace(origPing, "Ping Monitor", "Edited Ping", 1)
-	if err := a.store.SaveScript(ping); err != nil {
-		t.Fatal(err)
-	}
-	if !a.restoreComponent(ping) {
-		t.Fatal("restoreComponent failed for sb-ping")
-	}
-	restoredPing, _ := a.store.Script("sb-ping")
-	if restoredPing.Source != origPing {
-		t.Fatalf("sb-ping source was not restored to bundled version (status=%q, orig=%d, got=%d)", a.status, len(origPing), len(restoredPing.Source))
+	// Built-in .bar / SBA restore works for sb-ping and sb-weather.
+	for _, id := range []string{"sb-ping", "sb-weather"} {
+		orig, ok := a.store.Script(id)
+		if !ok || !a.canRestoreBuiltin(orig) || orig.SBAPackage == "" {
+			t.Fatalf("%s should be a restorable built-in SBA", id)
+		}
+		savedSrc := orig.Source
+		orig.Source = strings.Replace(savedSrc, orig.Name, "Edited "+orig.Name, 1)
+		if err := a.store.SaveScript(orig); err != nil {
+			t.Fatal(err)
+		}
+		if !a.restoreComponent(orig) {
+			t.Fatalf("restoreComponent failed for %s", id)
+		}
+		restored, _ := a.store.Script(id)
+		if restored.Source != savedSrc {
+			t.Fatalf("%s source was not restored to bundled version", id)
+		}
 	}
 }
 
@@ -224,9 +211,9 @@ func TestComponentListQuickMenuDeleteAndCompactStageDelete(t *testing.T) {
 	click(t, tt, fmt.Sprintf(tr("更多操作：%s"), sc.Name))
 	requireText(t, tt, tr("启用组件"))
 	requireText(t, tt, tr("固定到桌面"))
-	requireText(t, tt, tr("停靠到侧栏"))
 	requireText(t, tt, tr("清理缓存"))
 	requireText(t, tt, tr("删除组件"))
+	absent(t, tt, tr("停靠到侧栏"))
 
 	// Toggle master enabled right from the list quick menu.
 	click(t, tt, tr("启用组件"))
@@ -245,7 +232,7 @@ func TestComponentListQuickMenuDeleteAndCompactStageDelete(t *testing.T) {
 		t.Fatal("component still exists after confirming delete")
 	}
 
-	// 3. SBA filter in component list isolates SBA packages.
+	// 3. SBA filter in component list isolates SBA packages (sb-weather, sb-ping, sb-status).
 	a.editorSearch = ""
 	a.editorKind = 5
 	filtered := a.filteredComponents()
@@ -258,3 +245,198 @@ func TestComponentListQuickMenuDeleteAndCompactStageDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestUpgradedBuiltinsAndDeadSurfaceRemoval(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	// 1. Fresh install omits retired/optional demo built-ins.
+	for _, removed := range []string{"weight", "weather", "goldk", "weight-data", "gold-data"} {
+		if _, ok := a.store.Script(removed); ok {
+			t.Fatalf("fresh install should not pre-install %q", removed)
+		}
+	}
+
+	// 2. Upgraded built-in SBAs exist with expected versions and declared windows.
+	for _, tc := range []struct {
+		id      string
+		version string
+		home    bool
+		detail  bool
+	}{
+		{"sb-weather", "1.1.0", true, true},
+		{"sb-ping", "1.3.0", true, true},
+		{boardStatusID, "1.1.0", false, false},
+	} {
+		sc, ok := a.store.Script(tc.id)
+		if !ok {
+			t.Fatalf("missing upgraded built-in %q", tc.id)
+		}
+		if sc.SBAPackage == "" {
+			t.Fatalf("%q should be packaged as SBA", tc.id)
+		}
+		def, err := bar.Parse(sc.Source)
+		if err != nil {
+			t.Fatalf("parse %q: %v", tc.id, err)
+		}
+		if def.Version != tc.version {
+			t.Fatalf("%q version = %q, want %q", tc.id, def.Version, tc.version)
+		}
+		if sc.Home != tc.home {
+			t.Fatalf("%q Home = %v, want %v", tc.id, sc.Home, tc.home)
+		}
+		if got := a.detailAvailable(sc); got != tc.detail {
+			t.Fatalf("%q detailAvailable = %v, want %v", tc.id, got, tc.detail)
+		}
+	}
+
+	// 3. Upgraded cal v1.1.0 supports menubar and renders cleanly across all 4 languages.
+	calSc, ok := a.store.Script("cal")
+	if !ok {
+		t.Fatal("missing built-in cal")
+	}
+	for _, lang := range []string{langZH, langEN, langJA, langRU} {
+		setLang(lang)
+		meta, err := a.metaOf(calSc)
+		if err != nil {
+			t.Fatalf("cal meta (%s): %v", lang, err)
+		}
+		if meta.Version != "1.1.0" || !meta.Menubar {
+			t.Fatalf("cal meta (%s) = {Version:%q Menubar:%v}, want 1.1.0 + menubar=true", lang, meta.Version, meta.Menubar)
+		}
+		res, err := a.execute(calSc, nil)
+		if err != nil {
+			t.Fatalf("cal execute (%s): %v", lang, err)
+		}
+		if res.MenuBar == nil || strings.TrimSpace(res.MenuBar.Title) == "" {
+			t.Fatalf("cal (%s) missing menubar title: %+v", lang, res.MenuBar)
+		}
+		if lang == langEN || lang == langRU {
+			if cjk.MatchString(res.MenuBar.Title) || cjk.MatchString(res.Title) {
+				t.Fatalf("cal (%s) leaked CJK text: title=%q menubar=%q", lang, res.Title, res.MenuBar.Title)
+			}
+		}
+	}
+	setLang(langZH)
+
+	// 4. Dead floating bar and sidebar dock UI are completely absent.
+	for _, o := range stageOutlets {
+		if o.key == "dock" {
+			t.Fatal("stageOutlets must not include removed dock outlet")
+		}
+	}
+	stWin := ui.NewTester(a.settingsView, 780, 640)
+	settle(stWin)
+	absent(t, stWin, "桌面悬浮条", "停靠栏")
+
+	a.router.Push(componentEditorURL("sb-weather", "panel"))
+	tt := ui.NewTester(a.view, 1280, 900)
+	settle(tt)
+	absent(t, tt, "停靠栏", "左侧栏", "右侧栏", "底部栏", "桌面悬浮条")
+
+	// 5. Upgrading an existing v1.0.0 sb-weather SBA placeholder refreshes CommunityVersion to 1.1.0 and preserves Home.
+	if err := a.store.DeleteScript("sb-weather"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SaveScript(store.Script{
+		ID:               "sb-weather",
+		Name:             "Weather",
+		Kind:             store.KindBar,
+		Origin:           store.OriginBuiltin,
+		Source:           bar.BuiltinWeatherBar,
+		Home:             false,
+		SBAPackage:       "legacy-v100-sba",
+		CommunityVersion: "1.0.0",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltinBars(); err != nil {
+		t.Fatal(err)
+	}
+	upgradedWeather, ok := a.store.Script("sb-weather")
+	if !ok {
+		t.Fatal("missing upgraded sb-weather")
+	}
+	if upgradedWeather.CommunityVersion != "1.1.0" {
+		t.Fatalf("upgraded sb-weather CommunityVersion = %q, want %q", upgradedWeather.CommunityVersion, "1.1.0")
+	}
+	if upgradedWeather.SBAPackage == "" || upgradedWeather.SBAPackage == "legacy-v100-sba" {
+		t.Fatalf("upgraded sb-weather SBAPackage = %q, expected refreshed SBA package", upgradedWeather.SBAPackage)
+	}
+	if upgradedWeather.Home {
+		t.Fatal("upgraded sb-weather should preserve existing Home=false")
+	}
+}
+
+func TestRetiredBuiltinsAutoCleanupPreservesEdits(t *testing.T) {
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+
+	// Seed unmodified retired scripts (goldk, legacy weather) + empty built-in gold-data table.
+	for _, id := range []string{"goldk", "weather"} {
+		var src string
+		for _, b := range engine.Builtins() {
+			if b.ID == id {
+				src = b.Source
+				break
+			}
+		}
+		if src == "" {
+			t.Fatalf("missing embedded source for %q", id)
+		}
+		if err := a.store.SaveScript(store.Script{
+			ID: id, Name: id, Source: src, Home: true, Origin: store.OriginBuiltin,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.store.SaveScript(store.Script{
+		ID: "gold-data", Name: "金价数据", Kind: store.KindTable, Origin: store.OriginBuiltin,
+		Table: &store.Table{Metric: "gold", Columns: []string{"时间", "价格"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.ensureBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltinTables(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"goldk", "weather", "gold-data"} {
+		if _, ok := a.store.Script(id); ok {
+			t.Fatalf("unmodified retired built-in %q should be auto-cleaned on startup", id)
+		}
+	}
+
+	// User-edited goldk and populated gold-data must be preserved across startup.
+	if err := a.store.SaveScript(store.Script{
+		ID: "goldk", Name: "我的定制金价", Origin: store.OriginBuiltin,
+		Source: `export function meta(){return {name:"我的定制金价",version:"1.1.1"}}; export function render(){return {title:"Gold",big:"700"}}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SetSeries("gold", []engine.Point{{T: 1700000000000, V: 700}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SaveScript(store.Script{
+		ID: "gold-data", Name: "金价数据", Kind: store.KindTable, Origin: store.OriginBuiltin,
+		Table: &store.Table{Metric: "gold", Columns: []string{"时间", "价格"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ensureBuiltinTables(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.store.Script("goldk"); !ok {
+		t.Fatal("user-edited goldk should be preserved")
+	}
+	if _, ok := a.store.Script("gold-data"); !ok {
+		t.Fatal("populated gold-data table should be preserved")
+	}
+}
+

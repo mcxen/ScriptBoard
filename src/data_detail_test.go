@@ -173,6 +173,7 @@ func TestPureDataDetailAndCompact(t *testing.T) {
 	board := newTestApp(t)
 	t.Cleanup(board.closeBarInstances)
 	t.Cleanup(func() { setThemeMode(themeSystem) })
+	seedOptionalBuiltin(t, board, "weight")
 	board.newDataComponent()
 	board.draft.Name = "内网设备"
 	board.saveDraft()

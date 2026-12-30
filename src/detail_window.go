@@ -25,9 +25,6 @@ func (a *app) openTrayDetail(id string) {
 	if f, ok := a.barFlyouts[id]; ok && f != nil {
 		f.Close()
 	}
-	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
-		a.floatingBarFlyout.Close()
-	}
 	if sc, ok := a.store.Script(id); ok && !a.detailAvailable(sc) {
 		a.goTo(componentEditorURL(id, ""))
 		if a.win != nil {

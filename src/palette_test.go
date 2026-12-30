@@ -11,6 +11,7 @@ import (
 // the shipped colors on start; one the user changed is left alone.
 func TestBuiltinColorsAreRefreshedOnlyWhenUnedited(t *testing.T) {
 	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "weight")
 	var shipped string
 	for _, b := range engine.Builtins() {
 		if b.ID == "weight" {
