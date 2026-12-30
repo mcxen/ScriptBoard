@@ -61,6 +61,7 @@ func (a *app) view() {
 	ui.Effect(func() {
 		_ = skinSig.Get()
 		_ = themeModeSig.Get()
+		_ = accentSig.Get()
 		applySkin()
 	})
 	ui.Effect(func() {
@@ -125,6 +126,9 @@ func (a *app) view() {
 			a.credForm.open = false
 			a.credForm.editing = ""
 			a.bump()
+		case a.agentGuideOpen:
+			a.agentGuideOpen = false
+			a.bump()
 		case a.fullSwitcherOpen:
 			a.fullSwitcherOpen = false
 			a.bump()
@@ -162,6 +166,7 @@ func (a *app) view() {
 		ui.Dynamic(func() {
 			_ = skinSig.Get()
 			_ = themeModeSig.Get()
+			_ = accentSig.Get()
 			_ = c.Vibrancy().Get()
 			compact := compactMemo.Get()
 			a.compact = compact
@@ -219,6 +224,9 @@ func (a *app) view() {
 							}
 
 							switch {
+							case r.Match("/welcome"):
+								r.Title(func() string { _ = langSig.Get(); return tr("欢迎使用") })
+								activeRoute(true, func() { a.welcomePage(compact) })
 							case r.Match("/"):
 								r.Title(func() string { _ = langSig.Get(); return tr("首页") })
 								activeRoute(false, func() { a.homeView(c, compact) })
@@ -320,6 +328,9 @@ func (a *app) view() {
 						pages()
 						ui.Dynamic(func() {
 							a.trackUI()
+							if a.router.Path() == "/welcome" {
+								return
+							}
 							a.tabBar(pal(), a.router.Path())
 						})
 					})
@@ -329,6 +340,7 @@ func (a *app) view() {
 						a.componentDeleteDialog(compact)
 						a.communityPermConfirmDialog(compact)
 						a.widgetShareDialog(compact)
+						a.agentGuideDialog(compact)
 					})
 					return
 				}
@@ -336,7 +348,11 @@ func (a *app) view() {
 				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 					ui.Dynamic(func() {
 						a.trackUI()
-						a.sidebar(pal(), a.router.Path())
+						path := a.router.Path()
+						if path == "/welcome" {
+							return
+						}
+						a.sidebar(pal(), path)
 					})
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 						ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(pages)
@@ -348,6 +364,7 @@ func (a *app) view() {
 					a.componentDeleteDialog(compact)
 					a.communityPermConfirmDialog(compact)
 					a.widgetShareDialog(compact)
+					a.agentGuideDialog(compact)
 					if a.router.Path() == "/credentials" {
 						a.credEditFormCard(compact)
 					}

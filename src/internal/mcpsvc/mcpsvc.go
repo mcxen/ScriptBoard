@@ -218,11 +218,29 @@ func (s Server) handleCtx(ctx context.Context, req request) (any, *rpcError) {
 	case "initialize":
 		return map[string]any{
 			"protocolVersion": protocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "scriptboard", "version": "0.1.10"},
+			"capabilities": map[string]any{
+				"tools":   map[string]any{},
+				"prompts": map[string]any{"listChanged": false},
+			},
+			"serverInfo": map[string]any{"name": "scriptboard", "version": "0.1.10"},
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
+	case "prompts/list":
+		return map[string]any{"prompts": AllPrompts()}, nil
+	case "prompts/get":
+		var p struct {
+			Name      string            `json:"name"`
+			Arguments map[string]string `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, &rpcError{-32602, "bad params"}
+		}
+		res, rerr := getPrompt(p.Name, p.Arguments)
+		if rerr != nil {
+			return nil, rerr
+		}
+		return res, nil
 	case "tools/list":
 		return map[string]any{"tools": AllTools()}, nil
 	case "tools/call":

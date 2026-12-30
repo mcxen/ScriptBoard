@@ -127,7 +127,7 @@ func mcpPrompt(m store.MCPSettings) string {
 	for _, t := range mcpsvc.AllTools() {
 		fmt.Fprintf(&b, "- %s：%s\n", t.Name, t.Description)
 	}
-	b.WriteString(tr("\n开发普通脚本卡片请先调 plugin_guide；开发菜单栏悬浮面板 / 带 Cookie 会话与持久化存储的 .bar 组件请先调 bar_guide 与 bar_templates。写好后用 bar_check、bar_run、bar_preview（查看明暗双主题效果图与视觉体检）验证，再保存并配置显示位置。\n"))
+	b.WriteString(tr("\n开发前请先调用 bar_design_brief（或 prompts/get 的 clarify_widget_design），先向我确认核心意图、数据源、展示位置（菜单栏/首页/桌面/宽屏详情）与界面形态（如 glass/paper/split），确认后再调用 plugin_guide 或 bar_guide + bar_templates。写好后用 bar_check、bar_run、bar_preview（查看明暗双主题效果图与视觉体检）验证，再保存并配置显示位置。\n"))
 	if m.ReadOnly {
 		b.WriteString(tr("\n这个服务器是只读的：只有读取类的工具可用。\n"))
 	}

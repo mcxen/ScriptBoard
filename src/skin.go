@@ -143,65 +143,151 @@ func (cfg *skinConfig) theme(dark bool) *ui.Theme {
 // brandDefault is the app's own look: Paper & Ink (Apple / Swiss Editorial)
 // with warm archival daylight paper, neutral charcoal ink in dark mode, and a
 // calm Prussian ink primary accent.
-var brandDefault = func() *skinConfig {
-	light := skinTokens{
-		Dark:            false,
-		BgLayout:        s.Hex("#F5F4F0"),
-		BgContainer:     s.Hex("#FFFFFF"),
-		BgElevated:      s.Hex("#FFFFFF"),
-		BorderSecondary: s.RGBA(28, 25, 23, 0.085),
-		Border:          s.RGBA(28, 25, 23, 0.14),
-		Text:            s.Hex("#181715"),
-		TextSecondary:   s.Hex("#625F59"),
-		TextTertiary:    s.Hex("#8F8B82"),
-		TextQuaternary:  s.RGBA(28, 25, 23, 0.24),
-		TextLightSolid:  s.Hex("#FFFFFF"),
-		Fill:            s.RGBA(28, 25, 23, 0.11),
-		FillSecondary:   s.RGBA(28, 25, 23, 0.08),
-		FillTertiary:    s.RGBA(28, 25, 23, 0.055),
-		FillQuaternary:  s.RGBA(28, 25, 23, 0.042),
-		Primary:         s.Hex("#23537A"),
-		PrimaryHover:    s.Hex("#1B4363"),
-		PrimaryActive:   s.Hex("#15354F"),
-		PrimaryFG:       s.Hex("#FFFFFF"),
-		Success:         s.Hex("#1F7A5A"),
-		Warning:         s.Hex("#B46914"),
-		Error:           s.Hex("#C53D3D"),
-		Info:            s.Hex("#23537A"),
-		Selection:       s.RGBA(35, 83, 122, 0.22),
-		BorderRadius:    radControl,
-		FontSize:        13.5,
+var brandDefaultLight = skinTokens{
+	Dark:            false,
+	BgLayout:        s.Hex("#F5F4F0"),
+	BgContainer:     s.Hex("#FFFFFF"),
+	BgElevated:      s.Hex("#FFFFFF"),
+	BorderSecondary: s.RGBA(28, 25, 23, 0.085),
+	Border:          s.RGBA(28, 25, 23, 0.14),
+	Text:            s.Hex("#181715"),
+	TextSecondary:   s.Hex("#625F59"),
+	TextTertiary:    s.Hex("#8F8B82"),
+	TextQuaternary:  s.RGBA(28, 25, 23, 0.24),
+	TextLightSolid:  s.Hex("#FFFFFF"),
+	Fill:            s.RGBA(28, 25, 23, 0.11),
+	FillSecondary:   s.RGBA(28, 25, 23, 0.08),
+	FillTertiary:    s.RGBA(28, 25, 23, 0.055),
+	FillQuaternary:  s.RGBA(28, 25, 23, 0.042),
+	Primary:         s.Hex("#23537A"),
+	PrimaryHover:    s.Hex("#1B4363"),
+	PrimaryActive:   s.Hex("#15354F"),
+	PrimaryFG:       s.Hex("#FFFFFF"),
+	Success:         s.Hex("#1F7A5A"),
+	Warning:         s.Hex("#B46914"),
+	Error:           s.Hex("#C53D3D"),
+	Info:            s.Hex("#23537A"),
+	Selection:       s.RGBA(35, 83, 122, 0.22),
+	BorderRadius:    radControl,
+	FontSize:        13.5,
+}
+
+var brandDefaultDark = skinTokens{
+	Dark:            true,
+	BgLayout:        s.Hex("#131314"),
+	BgContainer:     s.Hex("#1C1C1F"),
+	BgElevated:      s.Hex("#242428"),
+	BorderSecondary: s.RGBA(255, 255, 255, 0.075),
+	Border:          s.RGBA(255, 255, 255, 0.13),
+	Text:            s.Hex("#F0EFEA"),
+	TextSecondary:   s.Hex("#9D9A93"),
+	TextTertiary:    s.Hex("#6E6B65"),
+	TextQuaternary:  s.RGBA(255, 255, 255, 0.22),
+	TextLightSolid:  s.Hex("#FFFFFF"),
+	Fill:            s.RGBA(255, 255, 255, 0.16),
+	FillSecondary:   s.RGBA(255, 255, 255, 0.11),
+	FillTertiary:    s.RGBA(255, 255, 255, 0.075),
+	FillQuaternary:  s.RGBA(255, 255, 255, 0.048),
+	Primary:         s.Hex("#3F76AD"),
+	PrimaryHover:    s.Hex("#5187BE"),
+	PrimaryActive:   s.Hex("#326394"),
+	PrimaryFG:       s.Hex("#FFFFFF"),
+	Success:         s.Hex("#4AA884"),
+	Warning:         s.Hex("#D99B43"),
+	Error:           s.Hex("#DC6B6B"),
+	Info:            s.Hex("#3F76AD"),
+	Selection:       s.RGBA(63, 118, 173, 0.30),
+	BorderRadius:    radControl,
+	FontSize:        13.5,
+}
+
+var brandDefault = newSkinConfig(brandDefaultLight, brandDefaultDark)
+
+const (
+	accentPrussian = ""
+	accentIndigo   = "indigo"
+	accentEmerald  = "emerald"
+	accentAmber    = "amber"
+	accentCoral    = "coral"
+	accentInk      = "ink"
+)
+
+type accentPreset struct {
+	key         string
+	label       string
+	light       s.Color
+	lightHover  s.Color
+	lightActive s.Color
+	lightFG     s.Color
+	dark        s.Color
+	darkHover   s.Color
+	darkActive  s.Color
+	darkFG      s.Color
+}
+
+var accentPresets = []accentPreset{
+	{
+		key: accentPrussian, label: "普鲁士蓝",
+		light: s.Hex("#23537A"), lightHover: s.Hex("#1B4363"), lightActive: s.Hex("#15354F"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#3F76AD"), darkHover: s.Hex("#5187BE"), darkActive: s.Hex("#326394"), darkFG: s.Hex("#FFFFFF"),
+	},
+	{
+		key: accentIndigo, label: "深靛蓝",
+		light: s.Hex("#3B49B8"), lightHover: s.Hex("#2F3B99"), lightActive: s.Hex("#252F7D"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#6C7CEB"), darkHover: s.Hex("#8290F2"), darkActive: s.Hex("#5968D8"), darkFG: s.Hex("#FFFFFF"),
+	},
+	{
+		key: accentEmerald, label: "松石绿",
+		light: s.Hex("#1F7A5A"), lightHover: s.Hex("#186248"), lightActive: s.Hex("#124C37"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#2E8565"), darkHover: s.Hex("#3A9774"), darkActive: s.Hex("#246D52"), darkFG: s.Hex("#FFFFFF"),
+	},
+	{
+		key: accentAmber, label: "琥珀棕",
+		light: s.Hex("#9C570F"), lightHover: s.Hex("#82470B"), lightActive: s.Hex("#693908"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#D48C32"), darkHover: s.Hex("#E09B45"), darkActive: s.Hex("#BC7822"), darkFG: s.Hex("#181715"),
+	},
+	{
+		key: accentCoral, label: "陶土红",
+		light: s.Hex("#B54332"), lightHover: s.Hex("#973628"), lightActive: s.Hex("#7D2B20"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#CE5E4D"), darkHover: s.Hex("#DC7161"), darkActive: s.Hex("#B84C3C"), darkFG: s.Hex("#FFFFFF"),
+	},
+	{
+		key: accentInk, label: "纯墨黑",
+		light: s.Hex("#181715"), lightHover: s.Hex("#2C2A26"), lightActive: s.Hex("#0E0D0C"), lightFG: s.Hex("#FFFFFF"),
+		dark: s.Hex("#EAE8E3"), darkHover: s.Hex("#F5F4F0"), darkActive: s.Hex("#D5D2CB"), darkFG: s.Hex("#181715"),
+	},
+}
+
+var accentColorVal atomic.Value
+
+func init() { accentColorVal.Store(accentPrussian) }
+
+func normalizeAccentColor(name string) string {
+	for _, ap := range accentPresets {
+		if ap.key == name {
+			return ap.key
+		}
 	}
-	dark := skinTokens{
-		Dark:            true,
-		BgLayout:        s.Hex("#131314"),
-		BgContainer:     s.Hex("#1C1C1F"),
-		BgElevated:      s.Hex("#242428"),
-		BorderSecondary: s.RGBA(255, 255, 255, 0.075),
-		Border:          s.RGBA(255, 255, 255, 0.13),
-		Text:            s.Hex("#F0EFEA"),
-		TextSecondary:   s.Hex("#9D9A93"),
-		TextTertiary:    s.Hex("#6E6B65"),
-		TextQuaternary:  s.RGBA(255, 255, 255, 0.22),
-		TextLightSolid:  s.Hex("#FFFFFF"),
-		Fill:            s.RGBA(255, 255, 255, 0.16),
-		FillSecondary:   s.RGBA(255, 255, 255, 0.11),
-		FillTertiary:    s.RGBA(255, 255, 255, 0.075),
-		FillQuaternary:  s.RGBA(255, 255, 255, 0.048),
-		Primary:         s.Hex("#3F76AD"),
-		PrimaryHover:    s.Hex("#5187BE"),
-		PrimaryActive:   s.Hex("#326394"),
-		PrimaryFG:       s.Hex("#FFFFFF"),
-		Success:         s.Hex("#4AA884"),
-		Warning:         s.Hex("#D99B43"),
-		Error:           s.Hex("#DC6B6B"),
-		Info:            s.Hex("#3F76AD"),
-		Selection:       s.RGBA(63, 118, 173, 0.30),
-		BorderRadius:    radControl,
-		FontSize:        13.5,
+	return accentPrussian
+}
+
+func curAccentColor() string { return accentColorVal.Load().(string) }
+
+func setAccentColor(name string) {
+	resolved := normalizeAccentColor(name)
+	accentColorVal.Store(resolved)
+	accentSig.Set(resolved)
+}
+
+func accentPresetFor(name string) accentPreset {
+	resolved := normalizeAccentColor(name)
+	for _, ap := range accentPresets {
+		if ap.key == resolved {
+			return ap
+		}
 	}
-	return newSkinConfig(light, dark)
-}()
+	return accentPresets[0]
+}
 
 // brandMac9 is the Mac OS 9 look. It is a light look: the dark appearance uses
 // the same colors, so a dark system does not turn the classic Mac dark.
@@ -237,10 +323,38 @@ var brandMac9 = func() *skinConfig {
 	return newSkinConfig(t, t)
 }()
 
-// brandFor is the skin config of a skin name.
+// brandDefaultConfigs holds Paper & Ink skinConfig variants keyed by accent color.
+var brandDefaultConfigs = func() map[string]*skinConfig {
+	out := make(map[string]*skinConfig, len(accentPresets))
+	for _, ap := range accentPresets {
+		light := brandDefaultLight
+		light.Primary = ap.light
+		light.PrimaryHover = ap.lightHover
+		light.PrimaryActive = ap.lightActive
+		light.PrimaryFG = ap.lightFG
+		light.Info = ap.light
+		light.Selection = ap.light.Alpha(0.22)
+
+		dark := brandDefaultDark
+		dark.Primary = ap.dark
+		dark.PrimaryHover = ap.darkHover
+		dark.PrimaryActive = ap.darkActive
+		dark.PrimaryFG = ap.darkFG
+		dark.Info = ap.dark
+		dark.Selection = ap.dark.Alpha(0.30)
+
+		out[ap.key] = newSkinConfig(light, dark)
+	}
+	return out
+}()
+
+// brandFor is the skin config of a skin name and active accent color.
 func brandFor(name string) *skinConfig {
 	if name == skinMac9 {
 		return brandMac9
+	}
+	if cfg, ok := brandDefaultConfigs[curAccentColor()]; ok {
+		return cfg
 	}
 	return brandDefault
 }

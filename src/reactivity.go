@@ -10,6 +10,7 @@ import (
 var (
 	skinSig      = ui.NewSignal(skinDefault)
 	themeModeSig = ui.NewSignal(themeSystem)
+	accentSig    = ui.NewSignal(accentPrussian)
 	langSig      = ui.NewSignal(langZH)
 )
 
@@ -115,6 +116,7 @@ func (a *app) trackUI() {
 	_ = a.ensureRev().Get()
 	_ = skinSig.Get()
 	_ = themeModeSig.Get()
+	_ = accentSig.Get()
 	_ = langSig.Get()
 }
 
@@ -134,6 +136,7 @@ func (a *app) trackBarComponentUI(id string) {
 	_ = a.ensureBarRev().Get()
 	_ = skinSig.Get()
 	_ = themeModeSig.Get()
+	_ = accentSig.Get()
 	_ = langSig.Get()
 }
 

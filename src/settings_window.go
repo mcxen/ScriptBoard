@@ -70,6 +70,7 @@ func (a *app) settingsView() {
 	ui.Effect(func() {
 		_ = skinSig.Get()
 		_ = themeModeSig.Get()
+		_ = accentSig.Get()
 		applySkin()
 	})
 	w := a.settingsWin

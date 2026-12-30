@@ -22,7 +22,11 @@ import (
 func (a *app) phoneList() {
 	p := pal()
 	a.pageTracked("edit:list", true, func() {
-		header(tr("组件"), tr("脚本与数据表"), nil)
+		header(tr("组件"), tr("脚本与数据表"), func() {
+			toolbarIconBtn("edit-mobile-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
+				a.openAgentGuideModal()
+			})
+		})
 		searchSig := ui.NewSignal(a.editorSearch)
 		ui.Watch(func() string {
 			a.trackUI()

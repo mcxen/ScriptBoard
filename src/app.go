@@ -313,6 +313,12 @@ type app struct {
 	desktopWins           map[string]*mygo.Window
 	desktopWinSig         map[string]string
 
+	// First-run onboarding (/welcome) and AI Agent MCP guide overlay.
+	welcomeStep        int
+	welcomeSelected    map[string]bool
+	agentGuideOpen     bool
+	agentGuideScenario int
+
 	// Mobile-specific UI & device state.
 	homeRefresh      *ui.Signal[bool]
 	fullRefresh      *ui.Signal[bool]
@@ -433,6 +439,7 @@ func newApp(dir string, offline bool) (*app, error) {
 	}, a.samples)
 	a.cmdHistory = cmdrun.NewHistoryStore(filepath.Join(a.dataDir, "commands"))
 	a.cmdRunner = cmdrun.NewRunner(a.cmdHistory, a.allowCommandExec)
+	hadExistingStore := st.Seeded()
 	a.initCredentials()
 	if err := a.seed(); err != nil {
 		return nil, err
@@ -450,6 +457,10 @@ func newApp(dir string, offline bool) (*app, error) {
 		return nil, err
 	}
 	a.set = st.Settings()
+	if hadExistingStore && !a.set.Onboarded {
+		a.set.Onboarded = true
+		_ = st.SetSettings(a.set)
+	}
 	a.syncPlugins()
 	a.syncDeclaredCredentials()
 	a.ensureHomeViews()
@@ -477,6 +488,7 @@ func newApp(dir string, offline bool) (*app, error) {
 	setLang(a.set.Lang)
 	setSkin(a.set.Skin)
 	setThemeMode(a.set.ThemeMode)
+	setAccentColor(a.set.AccentColor)
 	a.themeIdx = 0
 	switch a.set.ThemeMode {
 	case themeLight:
@@ -487,6 +499,10 @@ func newApp(dir string, offline bool) (*app, error) {
 	a.skinIdx = 0
 	if curSkin() == skinMac9 {
 		a.skinIdx = 1
+	}
+	if !offline && !a.set.Onboarded {
+		a.router.Replace("/welcome")
+		a.refreshCommunity()
 	}
 	return a, nil
 }

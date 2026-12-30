@@ -176,6 +176,11 @@ type Settings struct {
 	CardScale float64 `json:"cardScale"`
 	// HomeViews holds page descriptors, not component placement lists. ViewLayout
 	// projects current membership, ranks, and preset boxes from Components.
+	// AccentColor picks the Paper & Ink accent palette: "" / "prussian" (default),
+	// "indigo", "emerald", "amber", "coral", or "ink".
+	AccentColor string `json:"accentColor,omitempty"`
+	// Onboarded records whether the user finished or dismissed first-run setup.
+	Onboarded bool `json:"onboarded,omitempty"`
 	HomeViews         []HomeView `json:"homeViews,omitempty"`
 	ActiveHomeView    string     `json:"activeHomeView,omitempty"`
 	NetworkViewSeeded bool       `json:"networkViewSeeded,omitempty"`
@@ -467,6 +472,13 @@ func (s *Store) Reload() error {
 
 // Path is the file the data lives in.
 func (s *Store) Path() string { return s.path }
+
+// Seeded reports whether this store was previously initialized on disk.
+func (s *Store) Seeded() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.f.Seeded
+}
 
 // Seed fills an empty store with the first scripts and sample values. It does
 // nothing once it has run.

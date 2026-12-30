@@ -1108,6 +1108,9 @@ func (a *app) community(compact bool) {
 				btn(tr("刷新")).OnClick(func() {
 					a.refreshCommunity()
 				})
+				toolbarIconBtn("comm-mobile-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
+					a.openAgentGuideModal()
+				})
 			})
 		}
 

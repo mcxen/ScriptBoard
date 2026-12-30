@@ -265,6 +265,9 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.syncAppearance()
 				}, tr("跟随系统"), tr("浅色"), tr("深色"))
 			}},
+			{stack: true, title: tr("强调色"), note: tr("设置默认风格下的品牌强调色与主按钮色调。"), control: func() {
+				a.accentColorRow(false)
+			}},
 			{stack: true, title: tr("语言"), control: func() {
 				pick := choose
 				if compact {
@@ -280,6 +283,11 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.set.ContentWidth = widthModes[idx]
 					a.persistSettings()
 				}, tr("自动"), tr("舒适"), tr("宽"), tr("铺满"))
+			}},
+			{title: tr("引导设置"), note: tr("重新体验主题配色、精选组件与外观配置向导。"), control: func() {
+				btn(tr("打开欢迎引导")).Key("settings-open-welcome").OnClick(func() {
+					a.openWelcomeGuide()
+				})
 			}},
 		}
 		group(singleTitle("外观"), compact, appearRows...)

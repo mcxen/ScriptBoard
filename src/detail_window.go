@@ -163,6 +163,7 @@ func (a *app) detailWindowView(id string) {
 	ui.Effect(func() {
 		_ = skinSig.Get()
 		_ = themeModeSig.Get()
+		_ = accentSig.Get()
 		applySkin()
 	})
 	w := a.detailWins[id]

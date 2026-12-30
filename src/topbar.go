@@ -27,6 +27,11 @@ type topBarScene struct {
 func (a *app) topBarScenes() []topBarScene {
 	return []topBarScene{
 		{
+			name:  "welcome",
+			match: func(path string) bool { return path == "/welcome" },
+			build: (*app).topBarWelcomeScene,
+		},
+		{
 			name:  "home",
 			match: func(path string) bool { return path == "/" },
 			build: (*app).topBarHomeScene,
@@ -600,6 +605,9 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 				}
 			})
 		})
+		toolbarIconBtn("edit-top-agent-guide-compact", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
+			a.openAgentGuideModal()
+		})
 		return
 	}
 	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
@@ -613,6 +621,9 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 			}
 			b.OnClick(func() { a.runDirectoryAction(cmd.key) })
 		}
+		toolbarIconBtn("edit-top-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
+			a.openAgentGuideModal()
+		})
 	})
 }
 
@@ -643,6 +654,16 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 }
 
 // --- Scene 6: Community Market ("/community", "/community/{id}", "/community/publish") ---
+
+func (a *app) topBarWelcomeScene(p palette, _ string) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		brandMark(15, p.accent)
+		ui.Text(appName()).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
+		ui.Text("·").Style(style.FontSize(12), style.TextColor(p.faint), style.NoShrink(true))
+		ui.Text(tr("首次配置向导")).Style(style.FontSize(12), style.TextColor(p.muted), style.NoWrap(true))
+		ui.Spacer()
+	})
+}
 
 func (a *app) topBarCommunityScene(p palette, _ string) {
 	_, updatable := a.communityCounts()
@@ -677,6 +698,9 @@ func (a *app) topBarCommunityScene(p palette, _ string) {
 		})
 		paperToolbarBtn(tr("发布组件"), true).Key("comm-top-publish").OnClick(func() {
 			a.openPublishPage()
+		})
+		toolbarIconBtn("comm-top-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
+			a.openAgentGuideModal()
 		})
 	})
 }
