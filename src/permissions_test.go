@@ -94,7 +94,7 @@ func TestFilesNeedTheUsersPermission(t *testing.T) {
 
 // The app's own scripts are trusted while unchanged; a changed one is not.
 func TestBuiltinsAreTrustedUntilChanged(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	fx, _ := a.store.Script("fx")
 	if !a.trusted(fx) || len(a.missingGrants(fx)) != 0 {
 		t.Fatalf("an unchanged built-in is not trusted")

@@ -3,7 +3,6 @@ package engine
 import (
 	"embed"
 	"slices"
-	"strings"
 	"sync"
 )
 
@@ -20,20 +19,6 @@ type Builtin struct {
 	Optional bool
 }
 
-var optionalBuiltins = map[string]bool{
-	"weight":          true,
-	"weather":         true,
-	"goldk":           true,
-	"world-clock":     true,
-	"year-countdown":  true,
-	"bing":            true,
-	"aqi-neon":        true,
-	"gold-kv":         true,
-	"hs300":           true,
-	"btc":             true,
-	"token-hub-usage": true,
-}
-
 var cachedBuiltins = sync.OnceValue(func() []Builtin {
 	order := []string{
 		"weight", "cal", "world-clock", "year-countdown",
@@ -47,11 +32,10 @@ var cachedBuiltins = sync.OnceValue(func() []Builtin {
 		if err != nil {
 			panic("missing builtin script " + id + ": " + err.Error())
 		}
-		trimmed := strings.TrimSpace(id)
 		out = append(out, Builtin{
-			ID:       trimmed,
+			ID:       id,
 			Source:   string(b),
-			Optional: optionalBuiltins[trimmed],
+			Optional: id != "cal",
 		})
 	}
 	return out

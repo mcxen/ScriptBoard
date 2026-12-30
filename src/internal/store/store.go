@@ -180,7 +180,7 @@ type Settings struct {
 	// "indigo", "emerald", "amber", "coral", or "ink".
 	AccentColor string `json:"accentColor,omitempty"`
 	// Onboarded records whether the user finished or dismissed first-run setup.
-	Onboarded bool `json:"onboarded,omitempty"`
+	Onboarded         bool       `json:"onboarded,omitempty"`
 	HomeViews         []HomeView `json:"homeViews,omitempty"`
 	ActiveHomeView    string     `json:"activeHomeView,omitempty"`
 	NetworkViewSeeded bool       `json:"networkViewSeeded,omitempty"`
@@ -373,12 +373,14 @@ func (f FabricSettings) PortOrDefault() int {
 }
 
 type file struct {
-	Seeded   bool                      `json:"seeded"`
-	Scripts  []Script                  `json:"scripts"`
-	Metrics  map[string][]engine.Point `json:"metrics"`
-	Settings Settings                  `json:"settings"`
-	Feeds    []feed.Source             `json:"feeds"`
-	Commands []cmdrun.Spec             `json:"commands,omitempty"`
+	// Kept outside Settings so an old preferences snapshot cannot re-run setup.
+	CoreBuiltinsReady bool                      `json:"coreBuiltinsReady,omitempty"`
+	Seeded            bool                      `json:"seeded"`
+	Scripts           []Script                  `json:"scripts"`
+	Metrics           map[string][]engine.Point `json:"metrics"`
+	Settings          Settings                  `json:"settings"`
+	Feeds             []feed.Source             `json:"feeds"`
+	Commands          []cmdrun.Spec             `json:"commands,omitempty"`
 }
 
 // Store is the app's data. It is safe for concurrent use.
@@ -480,24 +482,30 @@ func (s *Store) Seeded() bool {
 	return s.f.Seeded
 }
 
-// Seed fills an empty store with the first scripts and sample values. It does
-// nothing once it has run.
-func (s *Store) Seed(scripts []Script, metrics map[string][]engine.Point) error {
+// CoreBuiltinsReady reports whether this library has had its one-time
+// starter set installed or migrated, even if the user has since emptied it.
+func (s *Store) CoreBuiltinsReady() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.f.Seeded {
+	return s.f.CoreBuiltinsReady
+}
+
+// InitializeBuiltins commits starter components, legacy removals and their
+// dashboard changes together. Never replace an existing user component.
+func (s *Store) InitializeBuiltins(settings Settings, remove []string, add []Script) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.f.CoreBuiltinsReady {
 		return nil
 	}
-	s.f.Seeded = true
-	s.f.Scripts = append([]Script(nil), scripts...)
-	for i, sc := range s.f.Scripts {
-		s.f.Settings.ensureConfig(sc)
-		s.f.Scripts[i].Home = false // legacy/import hint; not a second stored switch
-	}
-	for name, pts := range metrics {
-		s.f.Metrics[name] = append([]engine.Point(nil), pts...)
-	}
-	return s.saveLocked()
+	next := s.f
+	next.Settings = settings.mergeComponents(s.f.Settings)
+	next.Seeded, next.CoreBuiltinsReady = true, true
+	add = slices.DeleteFunc(slices.Clone(add), func(sc Script) bool {
+		return slices.ContainsFunc(next.Scripts, func(old Script) bool { return old.ID == sc.ID })
+	})
+	next.applyScriptChanges(remove, add)
+	return s.commitLocked(next)
 }
 
 // Scripts returns every script, in order.
@@ -574,6 +582,11 @@ func (s *Store) ApplyScriptChanges(deleteIDs []string, upsert []Script) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.f
+	next.applyScriptChanges(deleteIDs, upsert)
+	return s.commitLocked(next)
+}
+
+func (next *file) applyScriptChanges(deleteIDs []string, upsert []Script) {
 	next.Scripts = slices.Clone(next.Scripts)
 	if len(deleteIDs) > 0 {
 		delSet := make(map[string]bool, len(deleteIDs))
@@ -599,7 +612,6 @@ func (s *Store) ApplyScriptChanges(deleteIDs []string, upsert []Script) error {
 			next.Scripts = append(next.Scripts, sc)
 		}
 	}
-	return s.commitLocked(next)
 }
 
 // DeleteScript removes the script with id, if there is one.

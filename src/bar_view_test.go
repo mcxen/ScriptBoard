@@ -59,11 +59,6 @@ func testWeatherClient() *http.Client {
 func newWeatherPreviewApp(t *testing.T) *app {
 	t.Helper()
 	a := newTestApp(t)
-	// Home also starts the built-in ping command when online. It bypasses
-	// the test HTTP client and can write command history during cleanup.
-	if ping, ok := a.store.Script("sb-ping"); ok {
-		a.setComponentEnabled(ping, false)
-	}
 	a.client = testWeatherClient()
 	a.set.Offline = false
 	a.persistSettings()
@@ -225,7 +220,7 @@ func TestMenuAndComponentManagementSplitAuthoringFromRuntime(t *testing.T) {
 
 func TestMenuManageRegularScripts(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 	tt := ui.NewTester(a.view, 1280, 820)
 	a.router.Push(componentEditorURL("fx", "menubar"))
@@ -250,7 +245,7 @@ func TestMenuManageRegularScripts(t *testing.T) {
 }
 
 func TestComponentManagerFiltering(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 	seedOptionalBuiltin(t, a, "weight")
 
@@ -270,7 +265,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 
 func TestComponentManagerCategoriesAndCollapse(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
-	a := newTestApp(t)
+	a := newTestApp(t, "fx", "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 
 	tt := ui.NewTester(a.view, 1360, 860)
@@ -605,7 +600,7 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 }
 
 func TestComponentDirectoryNavigationAndStableStageTabs(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx", "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 	tt := ui.NewTester(a.view, 1280, 820)
 	click(t, tt, "组件")

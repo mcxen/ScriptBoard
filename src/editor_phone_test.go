@@ -18,7 +18,7 @@ func absent(t *testing.T, tt *ui.Tester, texts ...string) {
 // On a phone the editor is a list, and the thing you pick from it: a script as
 // source with its preview a tab away, never the list and the form together.
 func TestPhoneEditorIsListThenThing(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	tt := ui.NewTester(a.view, 390, 844)

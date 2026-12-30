@@ -44,12 +44,12 @@ window.SB_I18N = {
     clientClose: "关闭",
     clientAltLight: "ScriptBoard 桌面客户端浅色首页全貌截图",
     clientAltDark: "ScriptBoard 桌面客户端深色首页全貌截图",
-    clientCaption: "首页总览 · 14 个内置组件 · 1340 × 880。点击图片可放大查看完整界面。",
+    clientCaption: "自定义首页示例 · 1340 × 880。点击图片可放大查看完整界面。",
     clientFullLink: "打开原图 ↗",
 
     gsTitle: "开始使用",
     gsIntro:
-      "单文件原生应用，一分钟装好即用。内置汇率、门市金价、世界时钟、IP 网络看板、Ping Monitor、日历、体重与 K 线等开箱即用组件。",
+      "首次安装自带日历、天气、节律和 ScriptBoard 运行状态。你可以删除任意内置组件，再从社区市场添加需要的组件。",
     gsStep1: "<strong>下载对应平台安装包：</strong>提供 macOS（Apple 芯片 / Intel）、Windows（amd64 / arm64）、Linux 与 Android 安装包。",
     gsStep2: "<strong>macOS 首次打开提示：</strong>应用使用临时签名（ad hoc），拖入「应用程序」后如遇拦截，在终端执行一次：",
     gsStep3: "<strong>国内高速镜像：</strong>每个 GitHub Release 页面末尾均附带 <a class=\"inline-link\" href=\"https://github.com/mcxen/ScriptBoard/releases/latest\" target=\"_blank\" rel=\"noopener noreferrer\">tvv.tw 加速镜像</a>，应用内设置也可自动切换更新源，全程 Ed25519 签名校验。",
@@ -224,12 +224,12 @@ window.SB_I18N = {
     clientClose: "Close",
     clientAltLight: "Full ScriptBoard desktop client home screen in light appearance",
     clientAltDark: "Full ScriptBoard desktop client home screen in dark appearance",
-    clientCaption: "Home overview · 14 built-in widgets · 1340 × 880. Click the image to inspect the full interface.",
+    clientCaption: "Custom dashboard · 1340 × 880. Click the image to see the full interface.",
     clientFullLink: "Open original ↗",
 
     gsTitle: "Get started",
     gsIntro:
-      "Install a single native binary in under a minute. Built-in widgets for Live FX, Gold Prices, World Clock, IP & Network Board, Ping Monitor, Calendar, Weight, and K-Line charts work out of the box.",
+      "Start with Calendar, Weather, Rhythm, and ScriptBoard Status. Remove any of them and add more widgets from the Community Market.",
     gsStep1: "<strong>Download for your platform:</strong> native builds for macOS (Universal Apple Silicon & Intel), Windows (amd64 & arm64), Linux, and Android.",
     gsStep2: "<strong>macOS first launch:</strong> builds are ad-hoc signed. After dragging into Applications, clear quarantine once if Gatekeeper prompts:",
     gsStep3: "<strong>Built-in auto-updates:</strong> every release is signed with Ed25519 keys and includes both GitHub and <a class=\"inline-link\" href=\"https://github.com/mcxen/ScriptBoard/releases/latest\" target=\"_blank\" rel=\"noopener noreferrer\">tvv.tw mirror links</a>.",

@@ -76,7 +76,7 @@ func TestCardScaleBounds(t *testing.T) {
 // On a wide window the directory displays multi-row categorized cards and
 // clicking one opens a dedicated split detail settings screen.
 func TestWideWindow(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 1280, 800)
 	settle(tt)

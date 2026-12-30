@@ -31,7 +31,7 @@ func TestRecordRefreshesOnlyItsCards(t *testing.T) {
 // The card's own right-click menu is the system's native menu, which the Tester
 // cannot open, so the choice is made directly here.
 func TestRightClickChangesOnlyThatCard(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	a.set.SetHomeOrder([]string{"weight", "fx"})
 	tt := ui.NewTester(a.view, 1100, 760)
@@ -126,7 +126,7 @@ func TestEditModeDragResizesACard(t *testing.T) {
 // A trailing card on the bottom row keeps its own width and can be resized
 // horizontally via its corner handle instead of being forced to full row width.
 func TestEditModeDragResizesBottomRowCard(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	keep := map[string]bool{"weight": true, "fx": true, "weather": true}
@@ -180,7 +180,7 @@ func TestEditModeDragResizesBottomRowCard(t *testing.T) {
 
 // Dragging a card onto another moves it to that card's place.
 func TestEditModeDragMovesACard(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	a.set.SetHomeOrder([]string{"weight", "fx", "weather"})
@@ -214,7 +214,8 @@ func TestEditModeDragMovesACard(t *testing.T) {
 // height classes (medium -> large and medium -> mini) without hoverBar
 // intercepting the drag or losing handle identity.
 func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
+	a.set.SetHomeOrder([]string{"cal", "fx"})
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
 	click(t, tt, "编辑布局")
@@ -280,7 +281,7 @@ func TestEditModeDragResizesInsideCardAndAcrossSizeClasses(t *testing.T) {
 // height and snap grid as cards without inputs (e.g. fx), and resize drags
 // snap to nearby sibling card heights.
 func TestCardsWithInputsAlignAndSnapToSiblings(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	keep := map[string]bool{"weight": true, "fx": true}
 	for _, sc := range a.store.Scripts() {
@@ -325,6 +326,7 @@ func TestHomeNetProbeDiskCacheAndOfflineSampleFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.closeBarInstances)
+	seedOptionalBuiltin(t, a, "ip-dashboard")
 
 	tt := ui.NewTester(a.view, 1280, 960)
 	settle(tt)

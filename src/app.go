@@ -507,25 +507,6 @@ func newApp(dir string, offline bool) (*app, error) {
 	return a, nil
 }
 
-// seed writes the core built-in scripts and sample values into an empty store.
-func (a *app) seed() error {
-	var scripts []store.Script
-	for _, b := range engine.Builtins() {
-		if b.Optional {
-			continue
-		}
-		s, err := engine.Compile(b.ID+".js", b.Source)
-		if err != nil {
-			return fmt.Errorf("builtin %s: %w", b.ID, err)
-		}
-		scripts = append(scripts, store.Script{
-			ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: true, Origin: store.OriginBuiltin,
-			Size: s.Meta.DefaultSize,
-		})
-	}
-	return a.store.Seed(scripts, nil)
-}
-
 // attach connects the app to its window, so that runs can post results, and
 // starts background maintenance loops appropriate for the platform.
 func (a *app) attach(w *mygo.Window) {
@@ -1526,9 +1507,7 @@ func isRetiredUnmodified(id, source string) bool {
 	return false
 }
 
-// ensureBuiltins adds the built-in scripts a data file from an earlier version
-// does not have yet, refreshes unmodified built-ins to the latest version, and
-// removes unmodified retired built-ins that were replaced by modern ones.
+// Only upgrade installed copies. A missing built-in may have been deleted.
 func (a *app) ensureBuiltins() error {
 	var toDelete []string
 	var toUpsert []store.Script
@@ -1546,10 +1525,10 @@ func (a *app) ensureBuiltins() error {
 			continue
 		}
 		sc, ok := a.store.Script(b.ID)
-		if !ok && b.Optional {
+		if !ok || sc.Kind != "" || (sc.Origin != "" && sc.Origin != store.OriginBuiltin) {
 			continue
 		}
-		if ok && !refreshBuiltin(b.ID, sc.Source) {
+		if !refreshBuiltin(b.ID, sc.Source) {
 			// A script saved before origins existed learns that it is built in.
 			if sc.Origin == "" {
 				sc.Origin = store.OriginBuiltin
@@ -1561,15 +1540,13 @@ func (a *app) ensureBuiltins() error {
 		if err != nil {
 			return fmt.Errorf("builtin %s: %w", b.ID, err)
 		}
-		home := true
-		size := s.Meta.DefaultSize
-		if ok {
-			home = sc.Home
-			if sc.Size != "" {
-				size = sc.Size
-			}
+		sc.Origin = store.OriginBuiltin
+		sc.Source = b.Source
+		sc.Name = s.Meta.Name
+		if sc.Size == "" {
+			sc.Size = s.Meta.DefaultSize
 		}
-		toUpsert = append(toUpsert, store.Script{ID: b.ID, Name: s.Meta.Name, Source: b.Source, Home: home, Origin: store.OriginBuiltin, Size: size})
+		toUpsert = append(toUpsert, sc)
 	}
 	return a.store.ApplyScriptChanges(toDelete, toUpsert)
 }
@@ -1589,9 +1566,7 @@ func refreshBuiltin(id, source string) bool {
 			return true
 		}
 	}
-	if s, err := engine.Compile(id+".js", source); err == nil && s.Meta.Version == "" {
-		return true
-	}
+	// A missing version can also mean a user replaced the source.
 	if fingerprints := previousBuiltins[id]; len(fingerprints) > 0 {
 		sum := sha256.Sum256([]byte(source))
 		for _, f := range fingerprints {
@@ -1754,12 +1729,9 @@ func legacyColors(src string) string {
 
 // builtinIDs are the ids of the scripts that ship with the app.
 func builtinIDs() map[string]bool {
-	ids := map[string]bool{
-		"sb-weather":  true,
-		"sb-ping":     true,
-		"sb-rhythm":   true,
-		"sb-mirror":   true,
-		boardStatusID: true,
+	ids := map[string]bool{boardStatusID: true}
+	for _, d := range builtinBars {
+		ids[d.id] = true
 	}
 	for _, b := range engine.Builtins() {
 		ids[b.ID] = true

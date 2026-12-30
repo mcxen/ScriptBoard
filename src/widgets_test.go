@@ -241,8 +241,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	a := newTestApp(t)
 	wantCore := []string{
-		"cal", "fx", "ip-dashboard",
-		"sb-weather", "sb-ping", "sb-rhythm", "sb-status",
+		"cal", "sb-weather", "sb-rhythm", "sb-status",
 	}
 	for _, id := range wantCore {
 		if _, ok := a.store.Script(id); !ok {
@@ -250,6 +249,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 		}
 	}
 	wantTrimmed := []string{
+		"fx", "ip-dashboard", "sb-ping", "sb-mirror",
 		"weight", "world-clock", "year-countdown", "bing", "aqi-neon", "gold-kv", "hs300", "btc",
 	}
 	for _, id := range wantTrimmed {

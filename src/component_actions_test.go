@@ -102,7 +102,7 @@ func TestDeleteBarComponentTakesItsDataAndPlacement(t *testing.T) {
 // One switch, one meaning: a .bar component is in the menu bar when it is both
 // enabled and placed there, and turning the placement on starts it.
 func TestComponentInMenuBarAgreesForBothKinds(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 	a.set.Offline = true
 	sc, err := a.importBarSource(bar.BuiltinWeatherBar)
@@ -211,7 +211,7 @@ func TestStoppedComponentStillShowsItsPlaces(t *testing.T) {
 // On a phone the header switch has its name in front of it, so it reads as the
 // menu bar switch instead of a bare toggle.
 func TestPhoneHeaderNamesTheMenuBarSwitch(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 	a.selectBarComponent("fx")
 	a.router.Push("/bar/fx")

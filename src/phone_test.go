@@ -11,7 +11,7 @@ import (
 // The phone layout: a 390-point wide window shows a bar of tabs instead of
 // the sidebar, and the pages stack in one column.
 func TestPhoneLayout(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt) // the first frame learns the width

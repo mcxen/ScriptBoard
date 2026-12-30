@@ -15,7 +15,7 @@ func TestBuiltinPingV120AutoUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	v120 := string(v120Bytes)
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	sc, ok := a.store.Script("sb-ping")
 	if !ok {
 		t.Fatal("missing sb-ping")

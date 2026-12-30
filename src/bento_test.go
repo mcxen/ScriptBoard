@@ -122,7 +122,7 @@ func mockIPNetCoffeeReport() map[string]any {
 
 func newIPBentoTestApp(t *testing.T) *app {
 	t.Helper()
-	a := newTestApp(t)
+	a := newTestApp(t, homeViewNetworkID)
 	t.Cleanup(a.closeBarInstances)
 	a.netProbeFn = func(_ context.Context, _ engine.NetProbeConfig, _ bool) map[string]any {
 		return mockIPNetCoffeeReport()
@@ -133,6 +133,7 @@ func newIPBentoTestApp(t *testing.T) *app {
 func TestIPDashboardBentoHomeDarkLightAndMedium(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setSkin(skinDefault); setLang(langZH) })
 	a := newIPBentoTestApp(t)
+	seedOptionalBuiltin(t, a, "fx")
 
 	// Put ip-dashboard first on Home so the wide Bento card is front and center.
 	for _, sc := range a.store.Scripts() {

@@ -18,7 +18,7 @@ func TestDesktopWidgetAgyResetsAndCardVisualQA(t *testing.T) {
 		setLang(langZH)
 	})
 
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 
 	tpl, ok := bar.TemplateByID("agy-resets-desktop")

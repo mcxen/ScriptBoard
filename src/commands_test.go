@@ -178,18 +178,18 @@ export function render(ctx) {
 	}
 }
 
-func TestBuiltinPingCommandAndBarSeeded(t *testing.T) {
+func TestBuiltinPingCommandAndOptionalBar(t *testing.T) {
 	if os.Getenv("CI_SKIP_PING_NET") == "1" {
 		return
 	}
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	a.client = &http.Client{Timeout: time.Second}
 	if _, ok := a.store.Command(cmdrun.BuiltinPingID); !ok {
 		t.Fatal("expected net-ping command seeded by newApp")
 	}
 	sc, ok := a.store.Script("sb-ping")
 	if !ok || !sc.IsBar() {
-		t.Fatalf("expected sb-ping builtin .bar seeded, got %+v ok=%v", sc, ok)
+		t.Fatalf("expected optional sb-ping .bar, got %+v ok=%v", sc, ok)
 	}
 	if sc.Home != !isMobile() {
 		t.Fatalf("sb-ping Home = %v, want %v", sc.Home, !isMobile())

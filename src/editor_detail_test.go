@@ -11,7 +11,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 		setLang(langZH)
 		setThemeMode(themeSystem)
 	})
-	a := newTestApp(t)
+	a := newTestApp(t, "fx", "sb-ping")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	t.Cleanup(a.closeBarInstances)
@@ -98,7 +98,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 		setLang(langZH)
 		setThemeMode(themeSystem)
 	})
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 
 	// Built-in menubar script: secondary controls are collapsed by default;
@@ -148,7 +148,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 }
 
 func TestComponentPagesPreserveScrollOnBump(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 	seedOptionalBuiltin(t, a, "weight")
 

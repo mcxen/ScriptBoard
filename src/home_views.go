@@ -140,20 +140,6 @@ func (a *app) ensureHomeViews() {
 		a.set.SetViewLayout(ov)
 		changed = true
 	}
-	if !a.set.NetworkViewSeeded {
-		hasNet := false
-		for _, v := range a.set.HomeViews {
-			if v.ID == homeViewNetworkID {
-				hasNet = true
-				break
-			}
-		}
-		if !hasNet {
-			a.set.SetViewLayout(defaultNetworkView())
-		}
-		a.set.NetworkViewSeeded = true
-		changed = true
-	}
 	idx := a.homeViewIndexByID(a.set.ActiveHomeView)
 	if idx < 0 {
 		idx = 0

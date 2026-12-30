@@ -135,13 +135,14 @@ func TestMirrorControlsAndLifetime(t *testing.T) {
 
 func TestMirrorBuiltin(t *testing.T) {
 	host := newTestApp(t)
-	script, ok := host.store.Script("sb-mirror")
+	if _, ok := host.store.Script("sb-mirror"); ok {
+		t.Fatal("native mirror should be optional")
+	}
 	if runtime.GOOS != "darwin" {
-		if ok {
-			t.Fatal("native mirror installed on unsupported platform")
-		}
 		return
 	}
+	seedOptionalBuiltin(t, host, "sb-mirror")
+	script, ok := host.store.Script("sb-mirror")
 	if !ok || !isBuiltinMirror(script) || script.Home || !host.barPlacement(script.ID).MenuBar {
 		t.Fatal("mirror should be available from the menu bar only by default")
 	}

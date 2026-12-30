@@ -243,12 +243,10 @@ func (a *app) specInfo(sc store.Script) {
 	a.specInfoAlerts(sc)
 }
 
-// canDelete reports whether a script can be removed from the editor: the
-// user's own and the community's. A built-in script is restored instead, and a
-// plugin lives in its folder.
+// Local plugins are owned by the plugin directory and synced from disk.
 func (a *app) canDelete(sc store.Script) bool {
 	o := a.originOf(sc)
-	return o == store.OriginUser || o == store.OriginCommunity
+	return sc.ID != "" && (o == store.OriginBuiltin || o == store.OriginUser || o == store.OriginCommunity)
 }
 
 func builtinSourceFor(id string) (string, bool) {
@@ -257,16 +255,12 @@ func builtinSourceFor(id string) (string, bool) {
 			return b.Source, true
 		}
 	}
-	switch id {
-	case "sb-weather":
-		return bar.BuiltinWeatherBar, true
-	case "sb-ping":
-		return bar.BuiltinPingBar, true
-	case "sb-rhythm":
-		return bar.BuiltinRhythmBar, true
-	case "sb-mirror":
-		return bar.BuiltinMirrorBar, true
-	case boardStatusID:
+	for _, d := range builtinBars {
+		if d.id == id {
+			return d.src, true
+		}
+	}
+	if id == boardStatusID {
 		if src := statusSource(); src != "" {
 			return src, true
 		}
@@ -305,8 +299,8 @@ func (a *app) restoreComponent(sc store.Script) bool {
 		return false
 	}
 	cur, exists := a.store.Script(sc.ID)
-	if !exists {
-		cur = sc
+	if !exists || !a.canRestoreBuiltin(cur) {
+		return false
 	}
 	cur.Source = src
 	var err error

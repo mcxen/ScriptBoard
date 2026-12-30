@@ -54,7 +54,7 @@ func TestSidebarFoldsIntoARail(t *testing.T) {
 // A script is copied from the editor as a new home card, which is what a copy
 // of the weather needs before its place is changed.
 func TestEditorCopiesAScript(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	a.openEditor("fx")
 	before := len(a.store.Scripts())
 	src := a.draft.Source

@@ -440,12 +440,7 @@ func (a *app) stageManageSection(sc store.Script, compact bool) {
 			})
 		}
 	})
-	if !a.canDelete(sc) {
-		switch a.originOf(sc) {
-		case store.OriginBuiltin:
-			hint(tr("内置组件不可删除，可停用或还原。"))
-		case store.OriginPlugin:
-			hint(tr("本地插件请在插件文件夹中移除。"))
-		}
+	if a.originOf(sc) == store.OriginPlugin {
+		hint(tr("本地插件请在插件文件夹中移除。"))
 	}
 }

@@ -113,7 +113,7 @@ func TestRetroChartStyles(t *testing.T) {
 	}
 	// Also capture compact card (spark) grid line charts for sparse & dense series.
 	setSkin(skinDefault)
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	a.styles["weight"] = "grid"
 	a.styles["fx"] = "grid"
 	a.styles["weather"] = "grid"

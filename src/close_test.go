@@ -15,7 +15,7 @@ import (
 // tray icon + accessory Dock policy on macOS); once the app is quitting, the
 // window actually closes.
 func TestClosingTheMainWindowHidesToMinimalTray(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	var policies []mygo.ActivationPolicy
 	oldPolicy := setActivationPolicy
 	setActivationPolicy = func(p mygo.ActivationPolicy) { policies = append(policies, p) }
@@ -83,7 +83,7 @@ func TestClosingTheMainWindowHidesToMinimalTray(t *testing.T) {
 // Viewing component details from a menubar item opens a standalone detail view
 // without waking up the hidden main window.
 func TestMenubarDetailDoesNotOpenMainWindow(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx", "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 	oldPolicy := setActivationPolicy
 	setActivationPolicy = func(mygo.ActivationPolicy) {}

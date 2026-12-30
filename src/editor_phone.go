@@ -71,6 +71,10 @@ func (a *app) phoneList() {
 			a.barImportBox(p)
 			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
 
+			if a.store.ScriptCount() == 0 {
+				a.emptyComponentLibrary()
+				return
+			}
 			filtered := a.filteredComponents()
 			if len(filtered) == 0 {
 				card().Children(func() {

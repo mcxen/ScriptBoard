@@ -234,7 +234,7 @@ func TestEditorCardContextMenuEditSource(t *testing.T) {
 
 func TestDetailEntryButtonsVisibleAcrossTopBarsAndHomeCards(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	t.Cleanup(a.closeBarInstances)
 
 	// Add a card-only .bar component to verify it gets no detail entry anywhere.

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -80,170 +79,98 @@ func (a *app) ensureBuiltinBars() error {
 			upserts = append(upserts, script)
 		}
 	}
-	type builtinDef struct {
-		src     string
-		home    bool
-		packSBA bool
-		windows []string
-		primary string
-	}
-	defs := []builtinDef{
-		{
-			src:     bar.BuiltinWeatherBar,
-			home:    true,
-			packSBA: true,
-			windows: []string{"menuBar", "panel", "home", "desktop", "detail"},
-			primary: "panel",
-		},
-		{
-			src:     bar.BuiltinPingBar,
-			home:    !isMobile(),
-			packSBA: true,
-			windows: []string{"menuBar", "panel", "home", "desktop", "detail"},
-			primary: "panel",
-		},
-		{
-			src:     bar.BuiltinRhythmBar,
-			home:    false,
-			windows: []string{"menuBar", "panel", "detail"},
-			primary: "panel",
-		},
-	}
-	if runtime.GOOS == "darwin" {
-		defs = append(defs, builtinDef{
-			src:     bar.BuiltinMirrorBar,
-			home:    false,
-			windows: []string{"menuBar", "panel"},
-			primary: "panel",
-		})
-	}
-	for _, d := range defs {
+	for _, d := range builtinBars {
+		sc, ok := a.store.Script(d.id)
+		if !ok || !sc.IsBar() || (sc.Origin != "" && sc.Origin != store.OriginBuiltin) {
+			continue
+		}
 		spec, err := bar.Parse(d.src)
 		if err != nil {
 			return fmt.Errorf("builtin bar: %w", err)
 		}
-		sc, ok := a.store.Script(spec.ID)
-		if ok {
-			changed := false
-			if !sc.IsBar() {
-				continue
-			}
-			if sc.Origin == "" {
-				sc.Origin = store.OriginBuiltin
-				changed = true
-			}
-			digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
-			if sc.ID == "sb-weather" && sc.Origin == store.OriginBuiltin {
-				const weatherV100Digest = "2f761d14f9d162b2ea11daa5d2e971c06e2aab1ec5fe3dfd6fdab0ea48f7773c"
-				if digest == weatherV100Digest {
-					sc.Source = d.src
-					sc.Name = spec.Title
-					changed = true
-				}
-			}
-			// Auto-upgrade unmodified shipped sb-ping to the bundled version; keep user-edited copies.
-			const (
-				pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
-				pingV120Digest    = "ca74b1f4d5e2caf9c51778cacb2e3c944b130747e379b9ade096e5e490f149a7"
-				pingV121Digest    = "0f78f2421d5202af339ded3d2254ad1deafa6d6950a335c6e43d6ad0999244f2"
-			)
-			if sc.ID == "sb-ping" && sc.Origin == store.OriginBuiltin &&
-				((!strings.Contains(sc.Source, "$metrix.command.resolve") && strings.Contains(sc.Source, `const CMD_ID = "net-ping";`)) || digest == pingPreI18nDigest || digest == pingV120Digest || digest == pingV121Digest) {
+		changed := false
+		if sc.Origin == "" {
+			sc.Origin = store.OriginBuiltin
+			changed = true
+		}
+		digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sc.Source)))
+		if sc.ID == "sb-weather" {
+			const weatherV100Digest = "2f761d14f9d162b2ea11daa5d2e971c06e2aab1ec5fe3dfd6fdab0ea48f7773c"
+			if digest == weatherV100Digest {
 				sc.Source = d.src
 				sc.Name = spec.Title
 				changed = true
 			}
-			if sc.ID == "sb-rhythm" && sc.Origin == store.OriginBuiltin {
-				const (
-					rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
-					rhythm111Digest = "6e091f957338b1e0d4518644a25ff4775010b4134242a3ee7fddb22bd0a2c415"
-					rhythm112Digest = "24008d1558c1eca68c2872abff2d56116b495caa26e05a5c19b7f4bf8987b123"
-					rhythm113Digest = "60e6c569a2973d6244092e283ff427fa8b45cba5b3a84b8a9e3d8eb98208d16d"
-				)
-				switch {
-				case strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`):
-					sc.Source = d.src
-					sc.Name = spec.Title
-					changed = true
-				case digest == rhythm110Digest || digest == rhythm111Digest || digest == rhythm112Digest || digest == rhythm113Digest:
-					sc.Source = d.src
-					changed = true
-				case strings.Contains(sc.Source, `version="1.1.0"`) &&
-					strings.Contains(sc.Source, `tl("今日节律", "Daily rhythm")`) &&
-					!strings.Contains(sc.Source, `preferredHeight: 387`) &&
-					!strings.Contains(sc.Source, `My rhythm`):
-					sc.Source = d.src
+		}
+		// Auto-upgrade unmodified shipped sb-ping to the bundled version; keep user-edited copies.
+		const (
+			pingPreI18nDigest = "ad463fd37209d3368ffe61a3a9ac98bf9d9579fb7f3bf489566e0f5bb0c8cd5c"
+			pingV120Digest    = "ca74b1f4d5e2caf9c51778cacb2e3c944b130747e379b9ade096e5e490f149a7"
+			pingV121Digest    = "0f78f2421d5202af339ded3d2254ad1deafa6d6950a335c6e43d6ad0999244f2"
+		)
+		if sc.ID == "sb-ping" && (digest == pingPreI18nDigest || digest == pingV120Digest || digest == pingV121Digest) {
+			sc.Source = d.src
+			sc.Name = spec.Title
+			changed = true
+		}
+		if sc.ID == "sb-rhythm" {
+			const (
+				rhythm110Digest = "b247bf259029cd0d3d1e0adc21b1345bcec0a91ca115ab1bcec617683ac3c448"
+				rhythm111Digest = "6e091f957338b1e0d4518644a25ff4775010b4134242a3ee7fddb22bd0a2c415"
+				rhythm112Digest = "24008d1558c1eca68c2872abff2d56116b495caa26e05a5c19b7f4bf8987b123"
+				rhythm113Digest = "60e6c569a2973d6244092e283ff427fa8b45cba5b3a84b8a9e3d8eb98208d16d"
+			)
+			switch {
+			case strings.Contains(sc.Source, `version="1.0.0"`) && strings.Contains(sc.Source, `function protocolSummary(`) && !strings.Contains(sc.Source, `hudBackdropGradient`):
+				sc.Source = d.src
+				sc.Name = spec.Title
+				changed = true
+			case digest == rhythm110Digest || digest == rhythm111Digest || digest == rhythm112Digest || digest == rhythm113Digest:
+				sc.Source = d.src
+				changed = true
+			case strings.Contains(sc.Source, `version="1.1.0"`) &&
+				strings.Contains(sc.Source, `tl("今日节律", "Daily rhythm")`) &&
+				!strings.Contains(sc.Source, `preferredHeight: 387`) &&
+				!strings.Contains(sc.Source, `My rhythm`):
+				sc.Source = d.src
+				changed = true
+			}
+		}
+		if sc.Source == d.src {
+			if d.packSBA && (sc.SBAPackage == "" || sc.CommunityVersion != firstNonEmpty(spec.Version, "1.0.0")) {
+				if packed, err := a.builtinBarSBA(d.src, sc.Home, d.windows, d.primary); err == nil {
+					sc.SBAPackage = packed.SBAPackage
+					sc.SBAWindows = packed.SBAWindows
+					sc.SBAPrimary = packed.SBAPrimary
+					sc.CommunityVersion = packed.CommunityVersion
 					changed = true
 				}
-			}
-			if sc.Origin == store.OriginBuiltin && sc.Source == d.src {
-				if d.packSBA && (sc.SBAPackage == "" || sc.CommunityVersion != firstNonEmpty(spec.Version, "1.0.0")) {
-					if packed, err := a.builtinBarSBA(d.src, sc.Home, d.windows, d.primary); err == nil {
-						sc.SBAPackage = packed.SBAPackage
-						sc.SBAWindows = packed.SBAWindows
-						sc.SBAPrimary = packed.SBAPrimary
-						sc.CommunityVersion = packed.CommunityVersion
-						changed = true
-					}
-				} else if len(d.windows) > 0 && sc.SBAWindows == "" {
-					sc.SBAWindows = sba.WindowSet(strings.Join(d.windows, " "))
-					if sc.SBAPrimary == "" {
-						sc.SBAPrimary = d.primary
-					}
-					changed = true
+			} else if len(d.windows) > 0 && sc.SBAWindows == "" {
+				sc.SBAWindows = sba.WindowSet(strings.Join(d.windows, " "))
+				if sc.SBAPrimary == "" {
+					sc.SBAPrimary = d.primary
 				}
+				changed = true
 			}
-			if changed {
-				upserts = append(upserts, sc)
-			}
-			continue
 		}
-		if d.packSBA {
-			packed, err := a.builtinBarSBA(d.src, d.home, d.windows, d.primary)
-			if err != nil {
-				return err
-			}
-			upserts = append(upserts, packed)
-			continue
+		if changed {
+			upserts = append(upserts, sc)
 		}
-		sc = store.Script{
-			ID:         spec.ID,
-			Name:       spec.Title,
-			Source:     d.src,
-			Home:       d.home,
-			Origin:     store.OriginBuiltin,
-			Kind:       store.KindBar,
-			SBAWindows: sba.WindowSet(strings.Join(d.windows, " ")),
-			SBAPrimary: d.primary,
-		}
-		upserts = append(upserts, sc)
 	}
-	if existing, ok := a.store.Script(boardStatusID); !ok {
-		status, err := a.builtinBoardStatus()
-		if err != nil {
-			return err
-		}
-		upserts = append(upserts, status)
-	} else {
+	if existing, ok := a.store.Script(boardStatusID); ok && existing.IsBar() && existing.Origin == store.OriginBuiltin {
 		const statusV100Digest = "192046e0bec98c6645b80bc22132c9d00bbb0c1e75ecda03ce06566a934eaccc"
 		const statusV110Digest = "c5982f0aaa00cad82b9b79dcaa539af7692c4f2cc1bdd833c9e663b92eb73f51"
 		statusDigest := fmt.Sprintf("%x", sha256.Sum256([]byte(existing.Source)))
-		if existing.Origin == store.OriginBuiltin && (statusDigest == statusV100Digest || statusDigest == statusV110Digest) {
+		if statusDigest == statusV100Digest || statusDigest == statusV110Digest {
 			if status, err := a.builtinBoardStatus(); err == nil {
 				status.Home = existing.Home
 				upserts = append(upserts, status)
-			}
-		} else if existing.SBAPackage != "" && existing.SBAWindows == "" {
-			if status, err := a.builtinBoardStatus(); err == nil && (status.SBAWindows != "" || status.SBAPrimary != "") {
-				existing.SBAWindows = status.SBAWindows
-				existing.SBAPrimary = status.SBAPrimary
-				upserts = append(upserts, existing)
 			}
 		}
 	}
 	// Backfill declared presentation.windows for existing native SBA packages installed before v0.3.14.
 	for _, sc := range a.store.Scripts() {
-		if sc.SBAPackage == "" || sc.SBAWindows != "" || sc.ID == boardStatusID {
+		if sc.SBAPackage == "" || sc.SBAWindows != "" || slices.ContainsFunc(upserts, func(updated store.Script) bool { return updated.ID == sc.ID }) {
 			continue
 		}
 		if content, ok := a.installedSBAMetadata(sc.SBAPackage); ok {
@@ -662,7 +589,9 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 	sc.ID, sc.Name, sc.Kind = sp.ID, sp.Title, store.KindBar
 	matched := false
 	if existing, exists := a.store.Script(sp.ID); exists {
-		if existing.IsBar() && a.canDelete(existing) && existing.CommunityID == sc.CommunityID {
+		// Importing a matching ID must never replace a bundled component.
+		origin := a.originOf(existing)
+		if existing.IsBar() && (origin == store.OriginUser || origin == store.OriginCommunity) && existing.CommunityID == sc.CommunityID {
 			sc = existing
 			matched = true
 			if old, err := bar.Parse(existing.Source); sc.Name == "" || err == nil && sc.Name == old.Title {

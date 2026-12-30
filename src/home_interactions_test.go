@@ -83,7 +83,7 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 
 func TestHomeCenteredPreviewModalAndDualNavigation(t *testing.T) {
 	t.Cleanup(func() { setThemeMode(themeSystem); setLang(langZH) })
-	a := newTestApp(t)
+	a := newTestApp(t, homeViewNetworkID)
 	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 

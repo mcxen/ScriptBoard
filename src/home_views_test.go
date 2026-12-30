@@ -15,7 +15,7 @@ import (
 func TestFusedTopBarAndTrafficLightClearance(t *testing.T) {
 	for _, width := range []int{1280, 960} {
 		t.Run(fmt.Sprintf("w%d", width), func(t *testing.T) {
-			a := newTestApp(t)
+			a := newTestApp(t, homeViewNetworkID)
 			tt := ui.NewTester(a.view, float32(width), 760)
 			settle(tt)
 			settle(tt)
@@ -120,6 +120,8 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOptionalBuiltin(t, a, homeViewNetworkID)
+	seedOptionalBuiltin(t, a, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	t.Cleanup(a.closeBarInstances)
@@ -201,6 +203,7 @@ func TestSubViewSMLSizeMemoryAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOptionalBuiltin(t, a, homeViewNetworkID)
 	seedOptionalBuiltin(t, a, "weight")
 	t.Cleanup(a.closeBarInstances)
 
@@ -325,7 +328,7 @@ func TestHomeViewsEnglishParity(t *testing.T) {
 }
 
 func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, homeViewNetworkID)
 	a.width = 1600
 	a.height = 900
 
@@ -402,7 +405,7 @@ func TestHomeStructuralIsolationsAndLifecycle(t *testing.T) {
 }
 
 func TestHomeMasterPreservesOverviewAndCustomMembership(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "weather")
 	weight, _ := a.store.Script("weight")

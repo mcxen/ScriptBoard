@@ -101,7 +101,7 @@ func drainActiveHeadless() {
 
 // newTestApp opens a fresh store in a temporary folder, offline, so the pages
 // show their sample data without any network request.
-func newTestApp(t *testing.T) *app {
+func newTestApp(t *testing.T, optional ...string) *app {
 	t.Helper()
 	a, err := newApp(t.TempDir(), true)
 	if err != nil {
@@ -113,6 +113,9 @@ func newTestApp(t *testing.T) *app {
 		a.closeHeadless()
 		a.closeBarInstances()
 	})
+	for _, id := range optional {
+		seedOptionalBuiltin(t, a, id)
+	}
 	return a
 }
 
@@ -120,6 +123,29 @@ func newTestApp(t *testing.T) *app {
 // for widget/surface tests that specifically exercise that component.
 func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 	t.Helper()
+	if id == homeViewNetworkID {
+		seedOptionalBuiltin(t, a, "ip-dashboard")
+		seedOptionalBuiltin(t, a, "sb-ping")
+		a.set.SetViewLayout(defaultNetworkView())
+		if !a.commitSurfaceSettings(a.set) {
+			t.Fatal("save network layout")
+		}
+		return
+	}
+	for _, d := range builtinBars {
+		if d.id != id {
+			continue
+		}
+		sc, err := a.newBuiltinBar(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.store.SaveScript(sc); err != nil {
+			t.Fatal(err)
+		}
+		a.prepareHomeConfig(&a.set, sc)
+		return
+	}
 	for _, b := range engine.Builtins() {
 		if b.ID != id {
 			continue
@@ -146,7 +172,7 @@ func seedOptionalBuiltin(t *testing.T, a *app, id string) {
 					t.Fatal(err)
 				}
 			}
-			if err := a.ensureBuiltinTables(); err != nil {
+			if err := a.store.SaveScript(weightDataTable()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -240,7 +266,7 @@ func TestHomePage(t *testing.T) {
 	tt := ui.NewTester(a.view, 960, 640)
 	settle(tt)
 	requireText(t, tt, "首页")
-	requireTextStart(t, tt, "USD / CNY") // fx script, sample data offline; the title gives way to the buttons on a narrow card
+	absent(t, tt, "实时汇率", "网络排查")
 	requireText(t, tt, "日历")
 	savePNG(t, tt, "1-home-medium")
 
@@ -255,7 +281,7 @@ func TestEditorPage(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 960, 900)
 	click(t, tt, "组件")
-	requireText(t, tt, "金融行情")
+	absent(t, tt, "金融行情")
 	requireText(t, tt, "生活与天气")
 	requireText(t, tt, "日历")
 	absent(t, tt, "保存")

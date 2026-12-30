@@ -39,7 +39,8 @@ func TestMobileCardLongPressActionSheet(t *testing.T) {
 	t.Cleanup(func() { caps.SetPlatform("") })
 	caps.SetPlatform(caps.Mobile)
 
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
+	a.set.SetHomeOrder([]string{"cal", "fx"})
 	var shared []mygo.ShareOptions
 	a.shareFn = func(opts mygo.ShareOptions) error {
 		shared = append(shared, opts)
@@ -161,7 +162,7 @@ export function render(ctx) { return { title: "必应壁纸", big: "2", sub: "",
 	requireText(t, tt, "Share")
 	onlyEnglish(t, tt, "mobile:gallery")
 
-	aEn := newTestApp(t)
+	aEn := newTestApp(t, "fx")
 	aEn.set.Lang = langEN
 	setLang(langEN)
 	ttEn := ui.NewTester(aEn.view, 390, 844)
@@ -247,7 +248,7 @@ func TestMobilePlatformAndSystemBarsAndState(t *testing.T) {
 }
 
 func TestPullToRefreshStateLifecycle(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	scripts := a.homeScripts()
 	if len(scripts) == 0 {
 		t.Fatal("expected built-in home scripts")

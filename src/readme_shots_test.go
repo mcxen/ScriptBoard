@@ -28,6 +28,8 @@ func TestGenerateLiveReadmeScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.closeBarInstances)
+	seedOptionalBuiltin(t, a, homeViewNetworkID)
+	seedOptionalBuiltin(t, a, "fx")
 	// Ensure online mode so all built-in widgets fetch real live data.
 	a.set.Offline = false
 	_ = a.store.SetSettings(a.set)

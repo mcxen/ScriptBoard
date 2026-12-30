@@ -86,7 +86,7 @@ func TestSBADeclaredWindowsRestrictStageAndRefuseForcedDetail(t *testing.T) {
 }
 
 func TestSBADetailCapabilitiesRollbackAndDesktopSettings(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 
 	b, err := community.ReadSBADir(os.DirFS("../examples/sba/waterlog"))
@@ -232,7 +232,7 @@ func TestComponentListQuickMenuDeleteAndCompactStageDelete(t *testing.T) {
 		t.Fatal("component still exists after confirming delete")
 	}
 
-	// 3. SBA filter in component list isolates SBA packages (sb-weather, sb-ping, sb-status).
+	// 3. SBA filter in component list isolates SBA packages (sb-weather, sb-status).
 	a.editorSearch = ""
 	a.editorKind = 5
 	filtered := a.filteredComponents()
@@ -258,7 +258,8 @@ func TestUpgradedBuiltinsAndDeadSurfaceRemoval(t *testing.T) {
 		}
 	}
 
-	// 2. Upgraded built-in SBAs exist with expected versions and declared windows.
+	// 2. Check both default SBAs and the optional Ping Monitor.
+	seedOptionalBuiltin(t, a, "sb-ping")
 	for _, tc := range []struct {
 		id      string
 		version string
@@ -484,10 +485,10 @@ func TestComponentManagerUIAndContextMenuPolish(t *testing.T) {
 
 	click(t, tt, tr("全部收起"))
 	requireText(t, tt, tr("全部展开"))
-	absent(t, tt, trMeta("Ping Monitor"))
+	absent(t, tt, weatherName)
 	click(t, tt, tr("全部展开"))
 	requireText(t, tt, tr("全部收起"))
-	requireText(t, tt, trMeta("Ping Monitor"))
+	requireText(t, tt, weatherName)
 
 	a.editorSearch = "no-such-component-xyz"
 	a.bump()

@@ -171,7 +171,7 @@ func (a *app) deleteComponent(id string) error {
 		return fmt.Errorf("%s", tr("找不到组件"))
 	}
 	if !a.canDelete(sc) {
-		return fmt.Errorf("%s", tr("内置组件不能删除，可以还原它"))
+		return fmt.Errorf("%s", tr("本地插件请在插件文件夹中移除。"))
 	}
 	if sc.IsBar() {
 		if err := a.deleteBarComponent(id); err != nil {
@@ -224,6 +224,9 @@ func (a *app) confirmDeleteComponent() {
 // afterComponentDeleted leaves any page that was showing the component, and
 // forgets it in the editor.
 func (a *app) afterComponentDeleted(sc store.Script) {
+	if a.store.ScriptCount() == 0 {
+		a.editorSearch, a.editorKind = "", 0
+	}
 	if a.draft.ID == sc.ID {
 		a.draft = store.Script{}
 		a.editorBase = store.Script{}
@@ -243,7 +246,7 @@ func (a *app) afterComponentDeleted(sc store.Script) {
 	switch {
 	case path == "/edit/"+sc.ID, path == "/bar/"+sc.ID:
 		a.router.Replace("/edit")
-	case strings.HasPrefix(path, "/full/"+sc.ID):
+	case path == "/full/"+sc.ID, strings.HasPrefix(path, "/full/"+sc.ID+"/"):
 		a.router.Replace("/")
 	}
 }
@@ -276,7 +279,14 @@ func (a *app) componentDeleteDialog(compact bool) {
 				ui.Text(fmt.Sprintf(tr("确定删除「%s」？"), name)).
 					Style(s.FontSize(fsBody), s.FontWeight(600), s.TextColor(p.text), s.Grow(1), s.MinWidth(0), s.Wrap(true))
 			})
-			ui.Text(tr("删除组件后，它的菜单栏图标、桌面悬浮窗、首页卡片与本地数据会一并移除，无法恢复。")).
+			message := tr("删除组件后，它的菜单栏图标、桌面悬浮窗、首页卡片与本地数据会一并移除，无法恢复。")
+			if a.originOf(sc) == store.OriginBuiltin {
+				message = tr("将从所有位置移除这个内置组件，并永久删除它的设置和本地数据。重启或升级后不会自动重新安装。")
+				if sc.IsTable() && sc.Table != nil && sc.Table.Metric != "" {
+					message = tr("将移除这张内置数据表，保留关联的记录。重启或升级后不会自动重新安装。")
+				}
+			}
+			ui.Text(message).
 				Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true), s.LineHeight(1.5))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(8)).Children(func() {
 				btn(tr("取消")).OnClick(func() {

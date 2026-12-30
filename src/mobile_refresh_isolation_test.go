@@ -320,7 +320,7 @@ func TestMobileLegacyMenuWorkspaceHidesTrayToggle(t *testing.T) {
 	caps.SetPlatform(caps.Mobile)
 	t.Cleanup(func() { caps.SetPlatform(""); setLang(langZH) })
 	setLang(langZH)
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	a.set.Offline = true
 	other, err := a.importBarSource(`<bar id="legacy-other" title="Other"><script><![CDATA[
       export default {render(){return {panel:h("Text",{},"Other")}}}

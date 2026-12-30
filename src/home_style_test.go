@@ -13,7 +13,7 @@ import (
 // a style there changes the card too. Offline cache holds a real daily FX payload
 // (USD offline never fabricates a sample curve).
 func TestHomeCardFollowsChosenStyle(t *testing.T) {
-	a := newTestApp(t)
+	a := newTestApp(t, "fx")
 	ts := make([]int64, 40)
 	closes := make([]float64, 40)
 	base := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).Unix()

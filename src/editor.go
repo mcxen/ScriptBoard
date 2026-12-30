@@ -480,13 +480,13 @@ func (a *app) componentListPage(compact bool) {
 						a.width, a.height = sz.Width, sz.Height
 					}
 				}
-				filtered := a.filteredComponents()
 				a.transferPanel()
 				a.barImportBox(p)
-				groups := a.categorizeScripts(filtered)
-				marketByID := a.communityWidgetMap()
-				installedByComm := a.installedCommunityMap()
-
+				if a.store.ScriptCount() == 0 {
+					a.emptyComponentLibrary()
+					return
+				}
+				groups := a.categorizeScripts(a.filteredComponents())
 				if len(groups) == 0 {
 					card().Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(14)).Children(func() {
@@ -502,6 +502,8 @@ func (a *app) componentListPage(compact bool) {
 					return
 				}
 
+				marketByID := a.communityWidgetMap()
+				installedByComm := a.installedCommunityMap()
 				avail := a.width - a.sidebarW() - padPage*2
 				cols := 3
 				if avail < 960 {
@@ -602,6 +604,18 @@ func (a *app) componentListPage(compact bool) {
 						})
 					}
 				})
+			})
+		})
+	})
+}
+
+func (a *app) emptyComponentLibrary() {
+	card().Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(14)).Children(func() {
+			empty("layout-grid", tr("还没有组件"), "")
+			ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+				primaryBtn(tr("新建脚本组件")).OnClick(func() { a.runDirectoryAction("new-script") })
+				btn(tr("去社区市场")).OnClick(func() { a.router.Push("/community") })
 			})
 		})
 	})

@@ -17,6 +17,8 @@
 
 ScriptBoard (**盯盯板**) is a cross-platform native app built with **Go**, **MyGo**, and the embedded **moejs** JavaScript runtime. Write a small ES module or a declarative `.bar` XML widget once, and render it simultaneously as a **Home dashboard card**, a **Menu Bar panel / dropdown**, or an **always-on-top Floating Status Bar** — with a built-in **MCP server** so AI coding agents can create, test, and visually inspect widgets for you.
 
+New installations include **Calendar, Weather, Rhythm, and ScriptBoard Status**. To remove one, open its **More actions** menu in **Components**, select **Delete widget**, and confirm. Restarting or updating the app won’t reinstall it. The screenshots show a customized dashboard with additional widgets.
+
 > Interactive showcase: [scriptboard.pages.dev](https://scriptboard.pages.dev)
 
 ![Home Light](docs/images/readme-home-light.png)

@@ -24,7 +24,6 @@ var enText = map[string]string{
 	"试试其他名称或筛选条件": "Try a different name or filter.",
 	"上移菜单项：%s":    "Move up: %s",
 	"下移菜单项：%s":    "Move down: %s",
-	"在「组件」里新建脚本，或到「社区」下载别人写好的。": "Create a script in Components or get one from Community.",
 	"已从首页移除，在「组件」里可以再显示":        "Removed from Home. You can show it again in Components.",
 	// SBA package lifecycle
 	"导入组件包 (.sba / .zip)":    "Import component package (.sba / .zip)",
@@ -220,7 +219,6 @@ var enText = map[string]string{
 	"不在菜单栏":     "Not in the menu bar",
 	"确定删除「%s」？": "Delete “%s”?",
 	"删除组件后，它的菜单栏图标、桌面悬浮窗、首页卡片与本地数据会一并移除，无法恢复。": "Deleting a widget also removes its menu bar icon, its desktop widget, its Home card and its local data. This cannot be undone.",
-	"内置组件不能删除，可以还原它": "A built-in widget cannot be deleted; restore it instead",
 	"导出组件源码":         "Export widget source",
 	"导出失败：":          "Export failed: ",
 	"已复制到剪贴板":        "Copied to the clipboard",

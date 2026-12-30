@@ -558,7 +558,7 @@ func checkBarSnapshotNoCJK(t *testing.T, label string, snap bar.Snapshot) {
 
 func TestRuntimeLanguageSwitchClearsStaleChinese(t *testing.T) {
 	t.Cleanup(func() { setLang(langZH) })
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	t.Cleanup(a.closeBarInstances)
 	a.set.Lang = langZH
 	setLang(langZH)
@@ -734,15 +734,14 @@ func TestPreI18nBuiltinsAutoUpgrade(t *testing.T) {
 		t.Errorf("refreshBuiltin returned true for user-edited script")
 	}
 
-	// ensureBuiltinBars upgrades legacy sb-ping without $metrix.command.resolve
+	// ensureBuiltinBars upgrades the shipped legacy sb-ping
 	// and leaves a customized sb-ping untouched.
-	a := newTestApp(t)
+	a := newTestApp(t, "sb-ping")
 	sc, ok := a.store.Script("sb-ping")
 	if !ok {
 		t.Fatal("missing sb-ping")
 	}
-	legacyPing := strings.ReplaceAll(bar.BuiltinPingBar, "$metrix.command.resolve", "null")
-	sc.Source = legacyPing
+	sc.Source = string(mustRead(t, "testdata/legacy/sb-ping-1.2.0.bar"))
 	if err := a.store.SaveScript(sc); err != nil {
 		t.Fatal(err)
 	}
@@ -754,7 +753,7 @@ func TestPreI18nBuiltinsAutoUpgrade(t *testing.T) {
 		t.Errorf("legacy sb-ping was not auto-upgraded")
 	}
 
-	customPing := strings.Replace(bar.BuiltinPingBar, "Ping Monitor", "My Ping", 1)
+	customPing := strings.ReplaceAll(bar.BuiltinPingBar, "$metrix.command.resolve", "null")
 	sc.Source = customPing
 	if err := a.store.SaveScript(sc); err != nil {
 		t.Fatal(err)

@@ -257,21 +257,21 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 		if emptyNow {
 			ui.Dynamic(func() {
 				a.trackUI()
+				if a.store.ScriptCount() == 0 {
+					a.emptyComponentLibrary()
+					return
+				}
 				activeView := a.activeHomeView()
-				viewIsAll := activeView == nil || activeView.All
 				card().Children(func() {
-					if !viewIsAll {
-						ui.Column().Style(style.Align(style.Center), style.Gap(12), style.Padding(28)).Children(func() {
-							empty(homeViewIcon(*activeView), tr("当前视图还没有组件"), tr("点击「选择组件」挑选要在此视图中显示的脚本、菜单组件或数据表。"))
-							btn(tr("选择组件")).OnClick(func() {
-								if activeView != nil {
-									a.openEditHomeViewEditor(activeView.ID)
-								}
-							})
-						})
-					} else {
-						empty("layout-grid", tr("还没有组件"), tr("在「组件」里新建脚本，或到「社区」下载别人写好的。"))
-					}
+					ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(28)).Children(func() {
+						if activeView == nil || activeView.All {
+							empty("layout-grid", tr("当前视图还没有组件"), "")
+							btn(tr("管理组件")).OnClick(func() { a.router.Push("/edit") })
+							return
+						}
+						empty(homeViewIcon(*activeView), tr("当前视图还没有组件"), tr("点击「选择组件」挑选要在此视图中显示的脚本、菜单组件或数据表。"))
+						btn(tr("选择组件")).OnClick(func() { a.openEditHomeViewEditor(activeView.ID) })
+					})
 				})
 			})
 			return
