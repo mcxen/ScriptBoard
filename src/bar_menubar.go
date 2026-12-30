@@ -160,6 +160,12 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 	if mode == "" {
 		mode = "panel"
 	}
+	if mode == "open" && !a.detailAvailable(sc) {
+		mode = "panel"
+	}
+	if mode == "panel" && !sc.SBAWindows.Allows("panel") {
+		mode = "menu"
+	}
 
 	title := ""
 	tip := sp.Title
@@ -304,12 +310,16 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 				a.refreshBar(id)
 			},
 		},
-		&mygo.MenuItem{
+	)
+	if a.detailAvailable(sc) {
+		items = append(items, &mygo.MenuItem{
 			Label: tr("打开组件详情"),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.openTrayDetail(id)
 			},
-		},
+		})
+	}
+	items = append(items,
 		&mygo.MenuItem{
 			Label: tr("配置菜单栏"),
 			Click: func(*mygo.MenuItem, *mygo.Window) {

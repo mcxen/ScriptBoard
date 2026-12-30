@@ -28,6 +28,13 @@ func (a *app) openTrayDetail(id string) {
 	if a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id {
 		a.floatingBarFlyout.Close()
 	}
+	if sc, ok := a.store.Script(id); ok && !a.detailAvailable(sc) {
+		a.goTo(componentEditorURL(id, ""))
+		if a.win != nil {
+			a.showWindow()
+		}
+		return
+	}
 	if a.openDetailHook != nil {
 		a.openDetailHook(id)
 		return
@@ -100,7 +107,7 @@ func (a *app) openDetailWindow(id string) {
 		return
 	}
 	sc, ok := a.store.Script(id)
-	if !ok {
+	if !ok || !a.detailAvailable(sc) {
 		return
 	}
 	winW, winH := a.detailWindowDimensions(sc)

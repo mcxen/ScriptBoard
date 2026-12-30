@@ -292,6 +292,7 @@ func TestSBAWorkspaceResponsivePreviewAndSettings(t *testing.T) {
 	}
 	requireText(t, tt, tr("导出安装时的原包 (.sba)"))
 	tt.Resize(960, 720)
+	a.scrollState("stage:"+sc.ID+":false").ScrollTo(0, 0)
 	settle(tt)
 	medium, form := bounds("组件预览窗口"), bounds("显示位置设置")
 	if medium.W < 300 || form.X < medium.X+medium.W || form.X+form.W > 960 {

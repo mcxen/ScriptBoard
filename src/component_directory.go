@@ -65,48 +65,48 @@ func (a *app) componentSurfaceReason(sc store.Script, surface string) string {
 	if !resolved.SupportsOS(caps.OS()) {
 		return tr("此设备不支持")
 	}
-	hasCard, hasPanel := true, !sc.IsTable() && meta.Menubar
-	hasDesktop, hasDock := hasCard, hasPanel
+	hasCard, hasPanel := sc.SBAWindows.Allows("home"), sc.SBAWindows.Allows("panel") && !sc.IsTable() && meta.Menubar
+	hasDesktop, hasDock := sc.SBAWindows.Allows("desktop") && hasCard, sc.SBAWindows.Allows("dock") && hasPanel
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		if err != nil {
 			return tr("无法读取组件声明")
 		}
 		hasPanel = sc.SBAWindows.Allows("panel") && (len(sp.Surfaces) == 0 || sp.DeclaresSurface("panel"))
-		hasCard = hasPanel || sp.DeclaresSurface("card")
-		hasDesktop = hasCard || sp.DeclaresSurface("desktop")
-		hasDock = hasPanel || sp.DeclaresSurface("dock")
+		hasCard = sc.SBAWindows.Allows("home") && (hasPanel || sp.DeclaresSurface("card"))
+		hasDesktop = sc.SBAWindows.Allows("desktop") && (hasCard || sp.DeclaresSurface("desktop"))
+		hasDock = sc.SBAWindows.Allows("dock") && (hasPanel || sp.DeclaresSurface("dock"))
 		if inst := a.barInsts[sc.ID]; inst != nil {
 			snap := inst.Snapshot()
-			hasPanel = hasPanel || snap.Panel != nil
-			hasCard = hasCard || hasPanel || snap.Card != nil
-			hasDesktop = hasDesktop || snap.WindowNode("desktop") != nil
-			hasDock = hasDock || snap.WindowNode("dock") != nil
+			hasPanel = hasPanel || (sc.SBAWindows.Allows("panel") && snap.Panel != nil)
+			hasCard = hasCard || (sc.SBAWindows.Allows("home") && (hasPanel || snap.Card != nil))
+			hasDesktop = hasDesktop || (sc.SBAWindows.Allows("desktop") && snap.WindowNode("desktop") != nil)
+			hasDock = hasDock || (sc.SBAWindows.Allows("dock") && snap.WindowNode("dock") != nil)
 		}
 	}
 	switch surface {
 	case "home":
-		if !a.supportsCard(sc) || !hasCard {
+		if !sc.SBAWindows.Allows("home") || !a.supportsCard(sc) || !hasCard {
 			return tr("无首页卡片")
 		}
 	case "menubar":
-		if !resolved.SupportsTray(caps.OS()) {
+		if !sc.SBAWindows.Allows("menubar") || !resolved.SupportsTray(caps.OS()) {
 			return tr("无菜单栏入口")
 		}
 	case "desktop":
-		if !a.supportsDesktopWidget(sc) || !hasDesktop {
+		if !sc.SBAWindows.Allows("desktop") || !a.supportsDesktopWidget(sc) || !hasDesktop {
 			return tr("无桌面视图")
 		}
 	case "dock":
-		if !resolved.SupportsDock(caps.OS()) || !hasDock {
+		if !sc.SBAWindows.Allows("dock") || !resolved.SupportsDock(caps.OS()) || !hasDock {
 			return tr("无停靠面板")
 		}
 	case "panel":
-		if !hasPanel || !sc.SBAWindows.Allows("panel") {
+		if !sc.SBAWindows.Allows("panel") || !hasPanel {
 			return tr("无应用内面板")
 		}
 	case "detail":
-		if ok, _, _, _, _ := a.detailEntryMeta(sc); !ok {
+		if !sc.SBAWindows.Allows("detail") || !a.detailAvailable(sc) {
 			return tr("无详情视图")
 		}
 	default:

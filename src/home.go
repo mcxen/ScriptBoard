@@ -988,6 +988,12 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		}
 	}
 	paperMenuDivider(p)
+	if a.canDelete(sc) {
+		paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
+			closeMenu()
+			a.askDelete(sc)
+		})
+	}
 	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
 		closeMenu()
 		a.removeFromHome(sc)
@@ -1264,10 +1270,12 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		closeMenu()
 		a.openHomePreview(sc.ID)
 	})
-	paperMenuRow("", lucideExternalLink(), tr("配置面板"), false, false).OnClick(func() {
-		closeMenu()
-		a.router.Push(componentEditorURL(sc.ID, "panel"))
-	})
+	if a.componentSurfaceReason(sc, "panel") == "" {
+		paperMenuRow("", lucideExternalLink(), tr("配置面板"), false, false).OnClick(func() {
+			closeMenu()
+			a.router.Push(componentEditorURL(sc.ID, "panel"))
+		})
+	}
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/edit/" + sc.ID)
@@ -1285,27 +1293,33 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 			closeMenu()
 		})
 	}
-	// A .bar card is the one people see most, so the menu bar switch has to be
-	// here too, with the same wording as everywhere else.
-	if !isMobile() {
+	// A .bar card is the one people see most, so surface switches live here too,
+	// gated by the same surface capability contract as the directory and stage.
+	hasMenuSurface := a.componentSurfaceReason(sc, "menubar") == ""
+	hasDesktopSurface := a.componentSurfaceReason(sc, "desktop") == ""
+	if !isMobile() && (hasMenuSurface || hasDesktopSurface) {
 		paperMenuDivider(p)
-		inBar := a.componentInMenuBar(sc)
-		barLbl := tr("在菜单栏显示")
-		if inBar {
-			barLbl = tr("从菜单栏移除")
+		if hasMenuSurface {
+			inBar := a.componentInMenuBar(sc)
+			barLbl := tr("在菜单栏显示")
+			if inBar {
+				barLbl = tr("从菜单栏移除")
+			}
+			paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
+				closeMenu()
+				a.setComponentInMenuBar(sc, !inBar)
+			})
 		}
-		paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
-			closeMenu()
-			a.setComponentInMenuBar(sc, !inBar)
-		})
-		deskLbl := tr("固定到桌面")
-		if a.isDesktopWidgetEnabled(sc.ID) {
-			deskLbl = tr("取消桌面固定")
+		if hasDesktopSurface {
+			deskLbl := tr("固定到桌面")
+			if a.isDesktopWidgetEnabled(sc.ID) {
+				deskLbl = tr("取消桌面固定")
+			}
+			paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
+				a.toggleDesktopWidget(sc.ID)
+				closeMenu()
+			})
 		}
-		paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
-			a.toggleDesktopWidget(sc.ID)
-			closeMenu()
-		})
 	}
 	paperMenuDivider(p)
 	exportLbl := tr("导出 .bar 源码")

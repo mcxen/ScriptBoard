@@ -239,7 +239,10 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 									}
 								}
 								if len(entries) == 0 {
-									entries = []engine.MenuEntry{{Label: tr("立即刷新")}, {Label: tr("打开组件详情")}}
+									entries = []engine.MenuEntry{{Label: tr("立即刷新")}}
+									if a.detailAvailable(sc) {
+										entries = append(entries, engine.MenuEntry{Label: tr("打开组件详情")})
+									}
 								}
 								renderMenuEntriesPreview(p, entries)
 							} else {

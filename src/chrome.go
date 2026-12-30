@@ -250,6 +250,15 @@ func (a *app) editorTopBarActions(p palette) {
 				}
 				a.bump()
 			})
+			if a.canRestoreBuiltin(a.draft) {
+				toolbarIconBtn("tb-bar-restore:"+a.draft.ID, "rotate-ccw", tr("还原"), false, false).OnClick(func() {
+					a.restoreDraft()
+					if a.status == tr("已还原") || a.status == tr("已还原为内置版本") {
+						c.Toast(tr("已还原"))
+					}
+					a.bump()
+				})
+			}
 			a.editorTopBarDeleteBtn(p)
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
 			save(a.saveDraft)

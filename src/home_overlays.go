@@ -170,46 +170,48 @@ func (a *app) homePreviewModal(compact bool) {
 							})
 						}
 					}
-					if !compact {
-						openBtn := ui.ButtonBase().Key("modal-open-page:" + sc.ID).
-							Tooltip(tr("新页面打开")).Label(tr("新页面打开"))
-						if isMac() {
-							openBtn = macBevel(openBtn.Style(
-								s.Height(26), s.Padding(0, 10), s.Radius(0), s.Gap(5),
-								s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-								s.Background(macFace),
-							), false)
-						} else {
-							openBtn = openBtn.Style(
-								s.Height(28), s.Padding(0, 10), s.Radius(radControl), s.Gap(5),
-								s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-								s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border),
-								s.Hover(s.Background(p.hover)),
-							)
-						}
-						openBtn.Children(func() {
-							ui.Icon(lucideExternalLink()).Style(s.FontSize(13), s.TextColor(p.text))
-							ui.Text(tr("新页面打开")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
-						}).OnClick(func() {
-							a.homePreviewID = ""
-							a.bump()
-							a.router.Push("/full/" + sc.ID)
-						})
-					} else {
-						ui.ButtonBase().Key("modal-open-page:"+sc.ID).
-							Style(
-								s.Width(28), s.Height(28), s.Radius(radControl),
-								s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-								s.Hover(s.Background(p.hover)),
-							).
-							Tooltip(tr("新页面打开")).Label(tr("新页面打开")).
-							Children(func() {
-								ui.Icon(lucideExternalLink()).Style(s.FontSize(14), s.TextColor(p.muted))
+					if a.detailAvailable(sc) {
+						if !compact {
+							openBtn := ui.ButtonBase().Key("modal-open-page:" + sc.ID).
+								Tooltip(tr("新页面打开")).Label(tr("新页面打开"))
+							if isMac() {
+								openBtn = macBevel(openBtn.Style(
+									s.Height(26), s.Padding(0, 10), s.Radius(0), s.Gap(5),
+									s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+									s.Background(macFace),
+								), false)
+							} else {
+								openBtn = openBtn.Style(
+									s.Height(28), s.Padding(0, 10), s.Radius(radControl), s.Gap(5),
+									s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+									s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border),
+									s.Hover(s.Background(p.hover)),
+								)
+							}
+							openBtn.Children(func() {
+								ui.Icon(lucideExternalLink()).Style(s.FontSize(13), s.TextColor(p.text))
+								ui.Text(tr("新页面打开")).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.text), s.NoWrap(true))
 							}).OnClick(func() {
-							a.homePreviewID = ""
-							a.bump()
-							a.router.Push("/full/" + sc.ID)
-						})
+								a.homePreviewID = ""
+								a.bump()
+								a.router.Push("/full/" + sc.ID)
+							})
+						} else {
+							ui.ButtonBase().Key("modal-open-page:"+sc.ID).
+								Style(
+									s.Width(28), s.Height(28), s.Radius(radControl),
+									s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+									s.Hover(s.Background(p.hover)),
+								).
+								Tooltip(tr("新页面打开")).Label(tr("新页面打开")).
+								Children(func() {
+									ui.Icon(lucideExternalLink()).Style(s.FontSize(14), s.TextColor(p.muted))
+								}).OnClick(func() {
+								a.homePreviewID = ""
+								a.bump()
+								a.router.Push("/full/" + sc.ID)
+							})
+						}
 					}
 					toolbarIconBtn("modal-edit:"+sc.ID, "pencil-line", tr("编辑"), false, false).OnClick(func() {
 						a.homePreviewID = ""
@@ -278,7 +280,7 @@ func (a *app) barPreviewModal(p palette, open *bool, closeModal func(), sc store
 							})
 						}
 					}
-					if !compact {
+					if !compact && a.componentSurfaceReason(sc, "panel") == "" {
 						openBtn := ui.ButtonBase().Key("modal-bar-page:" + sc.ID).
 							Tooltip(tr("配置面板")).Label(tr("配置面板"))
 						if isMac() {

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/spec"
@@ -250,18 +251,88 @@ func (a *app) canDelete(sc store.Script) bool {
 	return o == store.OriginUser || o == store.OriginCommunity
 }
 
-// restoreDraft puts a built-in script back to the source that shipped with the
-// app, after the user changed it.
-func (a *app) restoreDraft() {
+func builtinSourceFor(id string) (string, bool) {
 	for _, b := range engine.Builtins() {
-		if b.ID != a.draft.ID {
-			continue
+		if b.ID == id {
+			return b.Source, true
 		}
-		a.draft.Source = b.Source
-		a.saveDraft()
-		a.status = tr("已还原为内置版本")
+	}
+	switch id {
+	case "sb-ping":
+		return bar.BuiltinPingBar, true
+	case "sb-rhythm":
+		return bar.BuiltinRhythmBar, true
+	case "sb-mirror":
+		return bar.BuiltinMirrorBar, true
+	case boardStatusID:
+		if src := statusSource(); src != "" {
+			return src, true
+		}
+	}
+	return "", false
+}
+
+func (a *app) canRestoreBuiltin(sc store.Script) bool {
+	if a.originOf(sc) != store.OriginBuiltin || sc.IsTable() {
+		return false
+	}
+	_, ok := builtinSourceFor(sc.ID)
+	return ok
+}
+
+// restoreDraft puts a built-in script or .bar component back to the source
+// that shipped with the app, after the user changed it.
+func (a *app) restoreDraft() {
+	src, ok := builtinSourceFor(a.draft.ID)
+	if !ok {
 		return
 	}
+	a.draft.Source = src
+	a.saveDraft()
+	if a.status == tr("已保存") {
+		a.status = tr("已还原为内置版本")
+	}
+}
+
+func (a *app) restoreComponent(sc store.Script) bool {
+	if !a.canRestoreBuiltin(sc) {
+		return false
+	}
+	src, ok := builtinSourceFor(sc.ID)
+	if !ok {
+		return false
+	}
+	cur, exists := a.store.Script(sc.ID)
+	if !exists {
+		cur = sc
+	}
+	cur.Source = src
+	var err error
+	if cur.IsBar() {
+		var sp bar.Spec
+		if sp, _, err = bar.CompileCheck(cur.Source); err == nil {
+			err = a.saveBarScript(cur, sp)
+		}
+	} else {
+		err = a.store.SaveScript(cur)
+	}
+	if err != nil {
+		a.status = tr("保存失败：") + err.Error()
+		return false
+	}
+	a.invalidate(cur.ID)
+	if a.draft.ID == cur.ID {
+		a.resetEditorBaseline(cur)
+		a.closeBarDraftInst()
+		a.invalidate(draftKey)
+	}
+	if cur.IsBar() {
+		a.syncBarMenuBar()
+	}
+	a.syncDesktopWidgets()
+	a.status = tr("已还原为内置版本")
+	a.bump()
+	return true
 }
 
 // grantRows lists the sensitive features a script that is not built in uses

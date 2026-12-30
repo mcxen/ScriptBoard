@@ -1161,9 +1161,11 @@ func (a *app) renderDockedBarPanel(sc store.Script, p palette, onClose func()) {
 		ui.Row().Style(s.Width(300), s.Align(s.Center), s.Gap(6)).Children(func() {
 			widgetIcon(iconName, 13, p.muted).Style(s.NoShrink(true))
 			ui.Text(title).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(1), s.MinWidth(0))
-			ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
-				a.router.Push("/full/" + sc.ID)
-			})
+			if a.detailAvailable(sc) {
+				ghostIconBtn(icon("maximize-2"), tr("打开组件详情"), false).OnClick(func() {
+					a.router.Push("/full/" + sc.ID)
+				})
+			}
 			ghostIconBtn(icon("x"), tr("关闭"), false).OnClick(func() {
 				onClose()
 			})
@@ -1217,11 +1219,13 @@ func (a *app) barShortcutOverlay(p palette) {
 		backdrop.Style(s.Padding(24), s.Background(s.Hex("#000000").Alpha(0.38)))
 		panel.Style(s.Gap(8), s.Align(s.End)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(4, 6), s.Radius(10), s.Background(p.card.Alpha(0.92)), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-				btn(tr("打开组件详情")).OnClick(func() {
-					a.barOverlayID = ""
-					a.router.Push("/full/" + sc.ID)
-					a.bump()
-				})
+				if a.detailAvailable(sc) {
+					btn(tr("打开组件详情")).OnClick(func() {
+						a.barOverlayID = ""
+						a.router.Push("/full/" + sc.ID)
+						a.bump()
+					})
+				}
 				btn(tr("关闭")).OnClick(func() {
 					a.barOverlayID = ""
 					a.bump()

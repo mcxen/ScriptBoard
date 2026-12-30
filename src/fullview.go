@@ -31,6 +31,7 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 		missing  bool
 		pure     bool
 		bar      bool
+		noDetail bool
 	}
 	ui.DynamicOn(func() fullShellKey {
 		a.trackUI()
@@ -42,9 +43,11 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 		sc, ok := a.store.Script(id)
 		fm := 0
 		pure := false
+		noDetail := false
 		if ok {
 			fm = a.fullModeOf(sc.ID)
 			_, _, pure = a.scriptDataCap(sc)
+			noDetail = !pure && !a.detailAvailable(sc)
 		}
 		return fullShellKey{
 			skin:     skinSig.Get(),
@@ -56,6 +59,7 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 			missing:  !ok,
 			pure:     pure,
 			bar:      sc.IsBar(),
+			noDetail: noDetail,
 		}
 	}, func(k fullShellKey) {
 		if k.missing {
@@ -69,6 +73,26 @@ func (a *app) fullViewWithContext(c *ui.Context, id string, compact bool) {
 		}
 		if k.pure {
 			a.dataDetailPage(id, k.compact)
+			return
+		}
+		if k.noDetail {
+			a.pageTracked("full:nodetail:"+id, k.compact, func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					sc, _ := a.store.Script(id)
+					if k.compact {
+						subheader(a, a.scriptDisplayName(sc), tr("无详情视图"), nil)
+					}
+					card().Style(mygostyle.Padding(20), mygostyle.Gap(12)).Children(func() {
+						empty("layout-grid", tr("此组件未适配详情视图"), tr("该组件未声明详情窗口，请在组件配置页查看已适配的展示位置。"))
+						ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+							primaryBtn(tr("前往组件设置")).OnClick(func() {
+								a.router.Replace(componentEditorURL(id, ""))
+							})
+						})
+					})
+				})
+			})
 			return
 		}
 		if k.bar {

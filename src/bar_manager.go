@@ -18,6 +18,7 @@ import (
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/monitor"
 	"scriptboard/src/internal/notify"
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
 )
@@ -105,12 +106,34 @@ func (a *app) ensureBuiltinBars() error {
 			Kind:   store.KindBar,
 		})
 	}
-	if _, ok := a.store.Script(boardStatusID); !ok {
+	if existing, ok := a.store.Script(boardStatusID); !ok {
 		status, err := a.builtinBoardStatus()
 		if err != nil {
 			return err
 		}
 		upserts = append(upserts, status)
+	} else if existing.SBAPackage != "" && existing.SBAWindows == "" {
+		if status, err := a.builtinBoardStatus(); err == nil && (status.SBAWindows != "" || status.SBAPrimary != "") {
+			existing.SBAWindows = status.SBAWindows
+			existing.SBAPrimary = status.SBAPrimary
+			upserts = append(upserts, existing)
+		}
+	}
+	// Backfill declared presentation.windows for existing native SBA packages installed before v0.3.14.
+	for _, sc := range a.store.Scripts() {
+		if sc.SBAPackage == "" || sc.SBAWindows != "" || sc.ID == boardStatusID {
+			continue
+		}
+		if content, ok := a.installedSBAMetadata(sc.SBAPackage); ok {
+			listing := content.Listing()
+			if len(listing.Windows) > 0 {
+				sc.SBAWindows = sba.WindowSet(strings.Join(listing.Windows, " "))
+				if sc.SBAPrimary == "" {
+					sc.SBAPrimary = listing.PrimaryWindow
+				}
+				upserts = append(upserts, sc)
+			}
+		}
 	}
 	if len(upserts) > 0 {
 		if err := a.store.ApplyScriptChanges(nil, upserts); err != nil {
@@ -361,7 +384,8 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 				return linked
 			}
 			a.post(func() {
-				if _, ok := a.store.Script(id); !ok {
+				cur, ok := a.store.Script(id)
+				if !ok || !a.detailAvailable(cur) {
 					return
 				}
 				if a.mainHidden || a.barFlyouts[id] != nil || (a.floatingBarFlyout != nil && a.floatingBarFlyoutID.Peek() == id) {

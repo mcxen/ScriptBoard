@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/store"
 	"scriptboard/src/internal/table"
 )
@@ -41,14 +42,16 @@ func (a *app) phoneList() {
 			})
 			a.transferPanel()
 			a.barImportBox(p)
-			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
+			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
 
 			filtered := a.filteredComponents()
+			marketByID := a.communityWidgetMap()
+			installedByComm := a.installedCommunityMap()
 			for _, g := range a.categorizeScripts(filtered) {
 				label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
 				card().Style(s.Padding(4, 0)).Children(func() {
 					for i, sc := range g.scripts {
-						a.phoneRow(p, sc, i < len(g.scripts)-1)
+						a.phoneRow(p, sc, i < len(g.scripts)-1, marketByID, installedByComm)
 					}
 				})
 			}
@@ -57,35 +60,64 @@ func (a *app) phoneList() {
 }
 
 // phoneRow is one line of the list: its icon, name and where it is from.
-func (a *app) phoneRow(p palette, sc store.Script, line bool) {
+func (a *app) phoneRow(p palette, sc store.Script, line bool, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
 	meta, _ := a.metaOf(sc)
-	rowAttrs := []s.Attr{s.Align(s.Center), s.Gap(12), s.Padding(11, 14), s.Cursor(s.CursorPointer)}
+	wrapAttrs := []s.Attr{s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 8, 0, 0)}
 	if line {
-		rowAttrs = append(rowAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
+		wrapAttrs = append(wrapAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
-	row := ui.ButtonBase().Key("ecard:" + sc.ID).Style(rowAttrs...).Label(a.scriptDisplayName(sc))
-	row.Children(func() {
-		ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent), s.NoShrink(true))
-		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(a.scriptDisplayName(sc)).Style(s.FontSize(fsBody), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-				if a.componentSurfaceOn(sc, "home") && a.componentSurfaceReason(sc, "home") == "" {
-					chip(tr("首页"), p.down, p.down.Alpha(0.11))
+	moreOpen := a.cardMenuOpen("edit-phone-more:" + sc.ID)
+	moreSig := bindBoolSig(moreOpen, func() { a.bump() })
+	ui.Row().Style(wrapAttrs...).Children(func() {
+		row := ui.ButtonBase().Key("ecard:" + sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(11, 8, 11, 14), s.Cursor(s.CursorPointer)).Label(a.scriptDisplayName(sc))
+		row.Children(func() {
+			ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent), s.NoShrink(true))
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Text(a.scriptDisplayName(sc)).Style(s.FontSize(fsBody), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+					if sc.SBAPackage != "" {
+						chip("SBA", p.accent, p.accentSoft)
+					}
+					if !a.componentSurfaceOn(sc, "master") {
+						chip(tr("已停用"), p.muted, p.chip)
+					}
+					if a.componentSurfaceOn(sc, "home") && a.componentSurfaceReason(sc, "home") == "" {
+						chip(tr("首页"), p.down, p.down.Alpha(0.11))
+					}
+					if a.componentSurfaceOn(sc, "menubar") && a.componentSurfaceReason(sc, "menubar") == "" {
+						chip(tr("菜单栏"), p.accent, p.accentSoft)
+					}
+				})
+				noteColor := p.muted
+				if !a.supported(sc) {
+					noteColor = p.warn
 				}
-				if a.componentSurfaceOn(sc, "menubar") && a.componentSurfaceReason(sc, "menubar") == "" {
-					chip(tr("菜单栏"), p.accent, p.accentSoft)
-				}
+				ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(noteColor), s.NoWrap(true))
 			})
-			noteColor := p.muted
-			if !a.supported(sc) {
-				noteColor = p.warn
-			}
-			ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(noteColor), s.NoWrap(true))
 		})
-		ui.Icon(icon("chevron-right")).Style(s.FontSize(16), s.TextColor(p.faint))
-	})
-	row.OnClick(func() {
-		a.router.Push(componentEditorURL(sc.ID, ""))
+		row.OnClick(func() {
+			a.router.Push(componentEditorURL(sc.ID, ""))
+		})
+		moreTip := fmt.Sprintf(tr("更多操作：%s"), a.scriptDisplayName(sc))
+		moreBtn := ui.ButtonBase().Key("ecard-more:" + sc.ID).Label(moreTip).Tooltip(moreTip).Style(
+			s.Width(30), s.Height(30), s.Radius(radControl), s.NoShrink(true),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
+		)
+		moreBtn.Children(func() {
+			ui.Icon(barMoreSVG).Style(s.FontSize(15), s.TextColor(p.muted))
+		}).OnClick(func() {
+			*moreOpen = !*moreOpen
+			moreSig.Set(*moreOpen)
+			a.bump()
+		})
+		ui.PopoverBase(moreBtn, moreSig, func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 200).Children(func() {
+				a.renderEditorCardMenuItems(p, sc, marketByID, installedByComm, func() {
+					*moreOpen = false
+					moreSig.Set(false)
+				})
+			})
+		})
 	})
 }
 

@@ -52,10 +52,15 @@ func stageCanShow(key string) bool {
 func (a *app) stageLocation(sc store.Script) (surface string, source bool) {
 	query := a.router.Query("surface")
 	if outlet, ok := stageOutletFor(strings.ToLower(query)); ok {
-		return outlet.key, false
+		if outlet.key == "data" || sc.SBAWindows == "" || sc.SBAWindows.Allows(outlet.key) {
+			return outlet.key, false
+		}
 	}
 	if query == "source" && sc.ID == a.stage.id {
 		surface = a.stage.lastSurface
+		if surface != "" && surface != "data" && sc.SBAWindows != "" && !sc.SBAWindows.Allows(surface) {
+			surface = ""
+		}
 	}
 	if surface == "" {
 		switch {
@@ -170,10 +175,10 @@ func (a *app) componentDetailPage(compact bool) {
 					if k.saved && !k.source {
 						a.detailEntryButton("stage-open-full", sc)
 					}
+					if k.saved && a.canDelete(sc) {
+						toolbarIconBtn("stage-delete:"+sc.ID, "trash-2", tr("删除"), true, false).OnClick(func() { a.askDelete(sc) })
+					}
 					if k.source {
-						if a.canDelete(sc) {
-							toolbarIconBtn("stage-delete:"+sc.ID, "trash-2", tr("删除"), true, false).OnClick(func() { a.askDelete(sc) })
-						}
 						primaryBtn(tr("保存")).Key("stage-save:" + k.id).OnClick(func() {
 							if sc.IsTable() {
 								a.saveTable()
@@ -240,7 +245,7 @@ func (a *app) componentDetailPage(compact bool) {
 						if d, _, _ := a.scriptDataCap(sc); d == nil && k.surface != out.key {
 							continue
 						}
-					} else if hidden(out.key) && k.surface != out.key {
+					} else if hidden(out.key) && (sc.SBAWindows != "" || k.surface != out.key) {
 						continue
 					}
 					reason := a.stageSurfaceReason(sc, out.key)
@@ -284,7 +289,7 @@ func (a *app) componentDetailPage(compact bool) {
 						}
 					})
 					// The preview already shows a disabled surface's reason.
-					if a.stageSurfaceReason(sc, k.surface) == "" && (stageCanShow(k.surface) || k.surface == "data") {
+					if a.stageSurfaceReason(sc, k.surface) == "" && a.hasStageInspector(sc, k.surface) {
 						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
 						a.stageInspector(sc, k.surface, k.saved, k.split)
 					}
@@ -297,8 +302,15 @@ func (a *app) componentDetailPage(compact bool) {
 				access = card().Key("stage-access:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
 				access.Children(func() {
 					a.stageAccess(sc)
-					if !isMobile() && sc.SBAPackage != "" {
-						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
+					if sc.SBAPackage != "" {
+						a.stageSBAPackageInfo(sc)
+						if !isMobile() || sc.SBAPrevious != "" {
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
+						}
+					}
+					if k.saved {
+						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+						a.stageManageSection(sc)
 					}
 				})
 			}
@@ -450,7 +462,6 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 					btn(tr("分享")).OnClick(func() { a.shareScript(a.draft) })
 				}
 				btn(tr("复制")).OnClick(func() { a.duplicateDraft(); a.bump() })
-				a.deleteButton()
 			})
 		}
 	}

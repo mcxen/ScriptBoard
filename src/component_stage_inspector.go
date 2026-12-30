@@ -3,14 +3,34 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
+
+func (a *app) hasStageInspector(sc store.Script, surface string) bool {
+	if stageCanShow(surface) || surface == "data" || surface == "detail" {
+		return true
+	}
+	if surface != "panel" {
+		return false
+	}
+	if sc.IsBar() {
+		if sp, err := a.barSpecOf(sc); err == nil && strings.TrimSpace(sp.Material) != "" {
+			return true
+		}
+	}
+	if a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar") {
+		return true
+	}
+	return a.detailAvailable(sc)
+}
 
 func (a *app) stageInspector(sc store.Script, surface string, saved, split bool) {
 	if !saved {
@@ -71,27 +91,74 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 			if view := a.activeHomeView(); view != nil {
 				hint(homeViewTitle(*view) + " · " + fmt.Sprintf(tr("尺寸预设：%s"), sizePresetLabel(a.cardSize)))
 			}
+			ui.DynamicOn(func() [2]bool {
+				a.trackUI()
+				return [2]bool{a.componentConfig(sc).Home.Style != "", a.componentSurfaceOn(sc, "home")}
+			}, func(st [2]bool) {
+				if !st[0] && !st[1] {
+					return
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+					if st[0] {
+						btn(tr("重置卡片样式")).OnClick(func() { a.setCardStyle(sc.ID, "") })
+					}
+					if st[1] {
+						btn(tr("在首页查看")).OnClick(func() { a.router.Push("/") })
+					}
+				})
+			})
 		case "menubar":
 			if !isBuiltinMirror(sc) {
 				var modes, labels []string
 				for _, m := range []struct{ mode, window, label string }{{"panel", "panel", "浮动面板"}, {"menu", "menuBar", "下拉菜单"}, {"open", "detail", "打开详情"}} {
-					if sc.SBAWindows.Allows(m.window) {
+					if sc.SBAWindows.Allows(m.window) && (m.mode != "open" || a.detailAvailable(sc)) {
 						modes = append(modes, m.mode)
 						labels = append(labels, tr(m.label))
 					}
 				}
-				choice("click", tr("点击菜单栏图标"), labels, func() int {
-					mode := a.placementFor(sc).MenuBarMode
-					if mode == "" && !sc.IsBar() {
-						_, st := a.stageScriptResult(sc, false)
-						mode, _ = a.scriptMenuBarKind(sc, st.res)
-					}
-					return max(0, slices.Index(modes, mode))
-				}, func(i int) { change(func(pl *store.BarPlacement) { pl.MenuBarMode = modes[i] }) })
+				if len(modes) > 0 {
+					choice("click", tr("点击菜单栏图标"), labels, func() int {
+						mode := a.placementFor(sc).MenuBarMode
+						if mode == "" && !sc.IsBar() {
+							_, st := a.stageScriptResult(sc, false)
+							mode, _ = a.scriptMenuBarKind(sc, st.res)
+						}
+						return max(0, slices.Index(modes, mode))
+					}, func(i int) { change(func(pl *store.BarPlacement) { pl.MenuBarMode = modes[i] }) })
+				}
 			}
 			slot(func() { field(tr("显示器"), "", func() { a.barDisplaySelect(sc.ID, read) }) })
 			a.barDisplayNote(p)
 			a.stageMenuOrder(sc)
+		case "panel":
+			if sc.IsBar() {
+				if sp, err := a.barSpecOf(sc); err == nil && strings.TrimSpace(sp.Material) != "" {
+					hint(fmt.Sprintf(tr("面板材质：%s"), sp.Material))
+				}
+			}
+			ui.DynamicOn(func() [2]bool {
+				a.trackUI()
+				return [2]bool{a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar"), a.detailAvailable(sc)}
+			}, func(st [2]bool) {
+				if !st[0] && !st[1] {
+					return
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+					if st[0] {
+						btn(tr("在菜单栏显示")).OnClick(func() { a.setComponentSurface(sc, "menubar", true) })
+					}
+					if st[1] {
+						btn(tr("打开详情页")).OnClick(func() { a.router.Push("/full/" + sc.ID) })
+					}
+				})
+			})
+		case "detail":
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+				btn(tr("打开全屏详情")).OnClick(func() { a.router.Push("/full/" + sc.ID) })
+				if !isMobile() && a.win != nil {
+					btn(tr("独立窗口打开")).OnClick(func() { a.openDetailWindow(sc.ID) })
+				}
+			})
 		case "desktop":
 			get := func() store.DesktopWidget { return a.desktopWidgetOf(sc.ID) }
 			save := func(edit func(*store.DesktopWidget)) { cfg := get(); edit(&cfg); a.setDesktopWidget(sc.ID, cfg) }
@@ -112,8 +179,18 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 			displays := []string{"", "internal", "external"}
 			choice("desktop-display", tr("显示器"), []string{tr("主显示器"), tr("内接显示器"), tr("外接显示器")}, func() int { return max(0, slices.Index(displays, get().Display)) }, func(i int) { save(func(c *store.DesktopWidget) { c.Display = displays[i] }) })
 			check("on-top", tr("置顶显示"), func() bool { return get().AlwaysOnTop }, func(on bool) { save(func(c *store.DesktopWidget) { c.AlwaysOnTop = on }) })
+			check("panel-mode", tr("浮动面板模式"), func() bool { return get().Panel }, func(on bool) { save(func(c *store.DesktopWidget) { c.Panel = on }) })
 			check("all-workspaces", tr("跨桌面跟随"), func() bool { return get().AllWorkspaces }, func(on bool) { save(func(c *store.DesktopWidget) { c.AllWorkspaces = on }) })
+			check("click-through", tr("鼠标穿透"), func() bool { return get().ClickThrough }, func(on bool) { save(func(c *store.DesktopWidget) { c.ClickThrough = on }) })
 			check("locked", tr("锁定位置"), func() bool { return get().Locked }, func(on bool) { save(func(c *store.DesktopWidget) { c.Locked = on }) })
+			ui.DynamicOn(func() bool { a.trackUI(); return get().HasXY }, func(hasXY bool) {
+				if !hasXY {
+					return
+				}
+				btn(tr("重置窗口位置")).OnClick(func() {
+					save(func(c *store.DesktopWidget) { c.HasXY, c.X, c.Y = false, 0, 0 })
+				})
+			})
 		case "dock":
 			// Existing installations may already use more than one slot. Keep
 			// displaying those slots until the user explicitly chooses a new one.
@@ -150,7 +227,18 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 			})
 			if sc.SBAWindows.Allows("panel") {
 				check("shortcut", tr("快捷键"), func() bool { return read().Shortcut }, func(on bool) { change(func(pl *store.BarPlacement) { pl.Shortcut = on }) })
-				hint(firstNonEmpty(read().ShortcutKey, "Alt+W"))
+				slot(func() {
+					v := firstNonEmpty(read().ShortcutKey, "Alt+W")
+					field(tr("快捷键组合"), "", func() {
+						textInput(&v, "Alt+W", func() {
+							nextKey := strings.TrimSpace(v)
+							if nextKey == "" {
+								nextKey = "Alt+W"
+							}
+							change(func(pl *store.BarPlacement) { pl.ShortcutKey = nextKey })
+						}).Key("stage-setting:shortcut-key:" + sc.ID).Label(tr("快捷键") + " · " + tr("快捷键组合"))
+					})
+				})
 			}
 		case "data":
 			if d, _, _ := a.scriptDataCap(sc); d != nil {
@@ -175,7 +263,7 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 	}
 	if surface == "home" || surface == "menubar" || surface == "desktop" || surface == "dock" {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(14)).Children(render)
-	} else if !sc.IsTable() {
+	} else if surface == "panel" || surface == "detail" || !sc.IsTable() {
 		render()
 	}
 }
@@ -308,5 +396,106 @@ func (a *app) stageAccess(sc store.Script) {
 			_, st := a.stageScriptResult(sc, false)
 			a.scriptDebugSection(pal(), sc, st)
 		})
+	}
+}
+
+// stageSBAPackageInfo summarizes an installed SBA bundle's adapter, declared
+// window set, model-to-view bindings, and optional SQLite storage footprint
+// without executing its provider.
+func (a *app) stageSBAPackageInfo(sc store.Script) {
+	if sc.SBAPackage == "" {
+		return
+	}
+	p := pal()
+	content, ok := a.installedSBAMetadata(sc.SBAPackage)
+	ui.Column().Key("stage-sba-info:"+sc.ID).Style(s.Width(s.Fill), s.Gap(6), s.Padding(8, 10), s.Radius(radControl), s.Background(p.chip.Alpha(0.55))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(6)).Children(func() {
+			ui.Text(tr("SBA 组件包")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.text))
+			if ok {
+				chip(content.Definition.Provider.Adapter, p.accent, p.accentSoft)
+				if ver := strings.TrimSpace(content.Manifest.Version); ver != "" {
+					chip("v"+ver, p.muted, p.chip)
+				}
+			} else if sc.CommunityVersion != "" {
+				chip("v"+sc.CommunityVersion, p.muted, p.chip)
+			}
+			if sc.SBASQLite || (ok && content.Definition.Storage == sba.SQLiteKV) {
+				dbLabel := "SQLite KV"
+				if sc.CommunityID != "" {
+					if fi, err := os.Stat(a.componentSQLitePath(sc.CommunityID)); err == nil {
+						dbLabel = fmt.Sprintf("SQLite · %s", formatBytes(fi.Size()))
+					}
+				}
+				chip(dbLabel, p.down, p.down.Alpha(0.14))
+			}
+		})
+		var windows []string
+		if ok {
+			windows = content.Listing().Windows
+		} else if sc.SBAWindows != "" {
+			windows = strings.Fields(string(sc.SBAWindows))
+		}
+		if len(windows) > 0 {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(5)).Children(func() {
+				ui.Text(tr("已适配展示位置：")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+				for _, w := range windows {
+					lbl := w
+					if out, found := stageOutletFor(strings.ToLower(w)); found {
+						lbl = tr(out.label)
+					}
+					if ok && content.Definition.Provider.Adapter == "model-js" {
+						if bind, hasBind := content.Definition.Windows[w]; hasBind && bind.View != "" {
+							lbl += " → " + bind.View
+						}
+					}
+					if strings.EqualFold(w, sc.SBAPrimary) {
+						chip(lbl, p.accent, p.accentSoft)
+					} else {
+						chip(lbl, p.muted, p.chip)
+					}
+				}
+			})
+		}
+		if sc.SBAPrevious != "" {
+			if prev, okPrev := a.installedSBAMetadata(sc.SBAPrevious); okPrev && prev.Manifest.Version != "" {
+				hint(fmt.Sprintf(tr("保留上一版本：v%s"), prev.Manifest.Version))
+			}
+		}
+	})
+}
+
+func (a *app) stageManageSection(sc store.Script) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+		btn(tr("复制组件")).Key("stage-manage-dup:" + sc.ID).OnClick(func() {
+			a.openEditor(sc.ID)
+			a.duplicateDraft()
+			a.pushToast(tr("已复制"), "", "success", "", nil)
+			a.bump()
+		})
+		if !isMobile() {
+			btn(tr("导出源码")).Key("stage-manage-exp:" + sc.ID).OnClick(func() {
+				a.exportComponent(sc)
+			})
+		}
+		if a.canRestoreBuiltin(sc) {
+			btn(tr("还原内置版本")).Key("stage-manage-restore:" + sc.ID).OnClick(func() {
+				if a.restoreComponent(sc) {
+					a.pushToast(tr("已还原为内置版本"), "", "success", "", nil)
+				}
+			})
+		}
+		if a.canDelete(sc) {
+			dangerBtn(tr("删除组件")).Key("stage-manage-delete:" + sc.ID).OnClick(func() {
+				a.askDelete(sc)
+			})
+		}
+	})
+	if !a.canDelete(sc) {
+		switch a.originOf(sc) {
+		case store.OriginBuiltin:
+			hint(tr("内置组件不可删除，可停用或还原。"))
+		case store.OriginPlugin:
+			hint(tr("本地插件请在插件文件夹中移除。"))
+		}
 	}
 }

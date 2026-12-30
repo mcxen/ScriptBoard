@@ -580,7 +580,7 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 		ui.Text(fmt.Sprintf(tr("%d 个组件"), len(filtered))).Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		if width >= 1120 {
 			topBarDivider(p)
-			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
+			paperSegmented(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
 		}
 		ui.Spacer()
 	})

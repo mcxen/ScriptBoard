@@ -71,9 +71,57 @@ func (a *app) stageSBA(raw []byte) (string, error) {
 func applySBAViews(sc *store.Script, d community.WidgetDetail) {
 	sc.SBAWindows, sc.SBAPrimary = "", ""
 	if d.SBA != nil {
-		sc.SBAWindows = d.SBA.Definition.WindowSet()
-		sc.SBAPrimary = d.SBA.Listing().PrimaryWindow
+		listing := d.SBA.Listing()
+		if len(listing.Windows) > 0 {
+			sc.SBAWindows = sba.WindowSet(strings.Join(listing.Windows, " "))
+		}
+		sc.SBAPrimary = listing.PrimaryWindow
 	}
+}
+
+func (a *app) installedSBAMetadata(ref string) (community.SBAContent, bool) {
+	if ref == "" {
+		return community.SBAContent{}, false
+	}
+	if a.sbaMetaCache != nil {
+		if cached, ok := a.sbaMetaCache[ref]; ok {
+			return cached, true
+		}
+	}
+	raw, err := a.sbaArchive(ref)
+	if err != nil {
+		return community.SBAContent{}, false
+	}
+	bundle, err := community.ReadPackagePresentation(raw, false)
+	if err != nil || bundle.Detail.SBA == nil {
+		return community.SBAContent{}, false
+	}
+	if a.sbaMetaCache == nil {
+		a.sbaMetaCache = map[string]community.SBAContent{}
+	}
+	a.sbaMetaCache[ref] = *bundle.Detail.SBA
+	return *bundle.Detail.SBA, true
+}
+
+func (a *app) rollbackInstalledSBA(sc store.Script) error {
+	if sc.SBAPrevious == "" {
+		return errors.New(tr("没有可回退的上一版原包"))
+	}
+	raw, err := a.sbaArchive(sc.SBAPrevious)
+	if err != nil {
+		return err
+	}
+	if err := a.importWidgetZipBytes(raw); err != nil {
+		return err
+	}
+	if updated, ok := a.store.Script(sc.ID); ok {
+		if a.draft.ID == sc.ID && !a.draftHasLocalEdits() {
+			a.resetEditorBaseline(updated)
+			a.closeBarDraftInst()
+		}
+	}
+	a.bump()
+	return nil
 }
 
 func advanceSBAArchive(sc *store.Script, ref string) {
@@ -101,6 +149,7 @@ func (a *app) dropUnreferencedSBA(refs ...string) {
 			}
 		}
 		if !used {
+			delete(a.sbaMetaCache, r)
 			if p, e := a.sbaArchivePath(r); e == nil {
 				_ = os.Remove(p)
 			}
@@ -131,11 +180,20 @@ func (a *app) checkInstalledSBASource(sc store.Script) error {
 }
 
 func (a *app) installedSBAExportButtons(sc store.Script) {
-	if sc.SBAPackage != "" {
+	if !isMobile() && sc.SBAPackage != "" {
 		btn(tr("导出安装时的原包 (.sba)")).OnClick(func() { a.exportInstalledSBA(sc, false) })
 	}
 	if sc.SBAPrevious != "" {
-		btn(tr("导出上一版原包 (.sba)")).OnClick(func() { a.exportInstalledSBA(sc, true) })
+		if !isMobile() {
+			btn(tr("导出上一版原包 (.sba)")).OnClick(func() { a.exportInstalledSBA(sc, true) })
+		}
+		btn(tr("回退到上一版")).Key("sba-rollback:" + sc.ID).OnClick(func() {
+			if err := a.rollbackInstalledSBA(sc); err != nil {
+				a.pushToast(tr("回退失败：")+err.Error(), "", "error", "", nil)
+				return
+			}
+			a.pushToast(tr("已回退到上一版"), a.scriptDisplayName(sc), "success", "", nil)
+		})
 	}
 }
 

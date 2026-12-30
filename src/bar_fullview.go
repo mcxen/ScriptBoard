@@ -89,6 +89,23 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 			if host.showSubhead {
 				subheader(a, a.scriptDisplayName(sc), tr("组件详情"), func() { a.dataDetailButton(sc) })
 			}
+			if !a.detailAvailable(sc) {
+				card().Style(style.Padding(20), style.Gap(12)).Children(func() {
+					empty("layout-grid", tr("此组件未适配详情视图"), tr("该组件未声明详情窗口，请在组件配置页查看已适配的展示位置。"))
+					ui.Row().Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						primaryBtn(tr("前往组件设置")).OnClick(func() {
+							if host.scope == "win" {
+								a.closeDetailWindow(id)
+								a.goTo(componentEditorURL(id, ""))
+								a.showWindow()
+							} else {
+								a.router.Replace(componentEditorURL(id, ""))
+							}
+						})
+					})
+				})
+				return
+			}
 			if !a.barPlacement(id).Enabled {
 				a.pausedBarView(sc)
 				return

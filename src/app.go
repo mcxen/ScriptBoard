@@ -31,6 +31,7 @@ import (
 	"scriptboard/src/internal/cache"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/cmdrun"
+	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/cred"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/fabric"
@@ -126,11 +127,12 @@ type app struct {
 	editorRouteID     string
 	editorLastRoute   string
 	editorSearch      string
-	editorKind        int // 0: all, 1: script, 2: table, 3: .bar
+	editorKind        int // 0: all, 1: script, 2: table, 3: .bar, 4: data, 5: SBA
 	editorCatOpen     map[string]*bool
 	editorRailWidth   float32
 	editorFormPercent float32
 	editorMoreOpen    bool
+	sbaMetaCache      map[string]community.SBAContent
 	draft             store.Script
 	editorBase        store.Script
 	tablePage         int    // the page of rows the table editor shows

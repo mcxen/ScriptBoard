@@ -86,11 +86,11 @@ func (a *app) barDetailInfo(sc store.Script) (hasDetail bool, mode, layout strin
 	if _, hasUI, isDataOnly := a.scriptDataCap(sc); isDataOnly && !hasUI {
 		return false, "data-only", ""
 	}
-	if !sc.IsBar() {
-		return true, "custom", "full"
-	}
 	if !sc.SBAWindows.Allows("detail") {
 		return false, "card-only", ""
+	}
+	if !sc.IsBar() {
+		return true, "custom", "full"
 	}
 	sp, err := a.barSpecOf(sc)
 	if err == nil {
@@ -133,6 +133,13 @@ func (a *app) barDetailInfo(sc store.Script) (hasDetail bool, mode, layout strin
 		return false, "card-only", ""
 	}
 	return false, "panel-fallback", ""
+}
+
+// detailAvailable reports whether sc supports opening a full detail page or
+// standalone detail window.
+func (a *app) detailAvailable(sc store.Script) bool {
+	ok, _, _, _, _ := a.detailEntryMeta(sc)
+	return ok
 }
 
 // detailEntryMeta resolves the unified detail-page entry metadata for sc.
