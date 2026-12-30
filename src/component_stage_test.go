@@ -52,8 +52,8 @@ func TestUnifiedStageLiveOutputsAndVisibility(t *testing.T) {
 	first.WaitIdle(time.Second)
 	view, ok := tt.AccessNamed(tr("组件预览窗口"))
 	ins, ok2 := tt.AccessNamed(tr("显示位置设置"))
-	if !ok || !ok2 || view.Bounds.W < 600 || ins.Bounds.Y < view.Bounds.Y+view.Bounds.H-1 {
-		t.Fatalf("wide inspector must sit below a full-width viewport: preview=%v inspector=%v", view.Bounds, ins.Bounds)
+	if !ok || !ok2 || view.Bounds.W < 400 || ins.Bounds.W < 300 || ins.Bounds.X < view.Bounds.X+view.Bounds.W || ins.Bounds.Y > view.Bounds.Y {
+		t.Fatalf("wide inspector must sit to the right of the live preview: preview=%v inspector=%v", view.Bounds, ins.Bounds)
 	}
 	target := fmt.Sprintf(tr("预览：%s"), tr("详情"))
 	if err := tt.Focus(target); err != nil {
@@ -232,5 +232,68 @@ func TestUnifiedStageHomeCardFollowsHostGrid(t *testing.T) {
 			}
 			requireText(t, tt, "Home sample 0")
 		})
+	}
+}
+
+func TestSBAWorkspaceResponsivePreviewAndSettings(t *testing.T) {
+	a := newTestApp(t)
+	sc, ok := a.store.Script(boardStatusID)
+	if !ok || sc.SBAPackage == "" {
+		t.Fatal("missing bundled SBA")
+	}
+	a.router.Push(componentEditorURL(sc.ID, "panel"))
+	tt := ui.NewTester(a.view, 1280, 900)
+	settle(tt)
+	if inst := a.barInsts[sc.ID]; inst == nil || !inst.WaitIdle(2*time.Second) {
+		t.Fatal("status panel did not start")
+	}
+	settle(tt)
+	bounds := func(name string) ui.Rect {
+		t.Helper()
+		node, ok := tt.AccessNamed(tr(name))
+		if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
+			t.Fatalf("missing or clipped %s: %+v", name, node.Bounds)
+		}
+		return node.Bounds
+	}
+	checkSplit := func() {
+		t.Helper()
+		preview, settings := bounds("组件预览窗口"), bounds("显示位置设置")
+		if preview.W < 350 || preview.H < 300 || settings.X < preview.X+preview.W || settings.Y > preview.Y || settings.X+settings.W > 1280 {
+			t.Fatalf("split preview %v settings %v", preview, settings)
+		}
+	}
+	checkSplit()
+	savePNG(t, tt, "sba-workspace")
+	// Ensure a scrollable form even with a short list of declared permissions.
+	tt.Resize(1280, 620)
+	settle(tt)
+	checkSplit()
+	first := a.barInsts[sc.ID]
+	frame := bounds("组件预览窗口")
+	click(t, tt, tr("数据源与权限"))
+	if got := bounds("组件预览窗口"); got != frame || a.scrollState("stage:"+sc.ID+":false").Y() <= 0 {
+		t.Fatalf("expected only the settings to scroll: %v -> %v, offset=%v", frame, got, a.scrollState("stage:"+sc.ID+":false").Y())
+	}
+	requireText(t, tt, tr("导出安装时的原包 (.sba)"))
+	tt.Resize(960, 720)
+	settle(tt)
+	medium, form := bounds("组件预览窗口"), bounds("显示位置设置")
+	if medium.W < 300 || form.X < medium.X+medium.W || form.X+form.W > 960 {
+		t.Fatalf("medium preview %v settings %v", medium, form)
+	}
+	tt.Resize(700, 800)
+	settle(tt)
+	a.scrollState("stage:"+sc.ID+":false").ScrollTo(0, 0)
+	settle(tt)
+	preview, settings := bounds("组件预览窗口"), bounds("显示位置设置")
+	if settings.Y < preview.Y+preview.H-1 || preview.X+preview.W > 700 {
+		t.Fatalf("narrow preview %v settings %v", preview, settings)
+	}
+	tt.Resize(1280, 800)
+	settle(tt)
+	checkSplit()
+	if a.barInsts[sc.ID] != first || a.barDraftInst != nil {
+		t.Fatal("resizing forked the active preview")
 	}
 }

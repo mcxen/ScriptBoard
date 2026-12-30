@@ -258,7 +258,7 @@ func (a *app) view() {
 									a.router.Replace(componentEditorURL(id, surface))
 								})
 							case r.Match("/bar"):
-								activeRoute(false, func() { a.router.Replace(componentMatrixURL) })
+								activeRoute(false, func() { a.router.Replace("/edit") })
 							case r.Match("/devices"):
 								r.Title(func() string { _ = langSig.Get(); return tr("设备") })
 								activeRoute(false, func() { a.devicesPage(compact) })
@@ -282,6 +282,10 @@ func (a *app) view() {
 								r.Title(func() string { _ = langSig.Get(); return tr("组件") })
 								activeRoute(false, func() {
 									a.editorRouteID = ""
+									// Drop the retired directory mode even for same-path navigation.
+									if a.router.Query("view") == "matrix" {
+										a.router.Replace("/edit")
+									}
 									a.componentListPage(compact)
 								})
 							case r.Match("/full/{id}/data"):

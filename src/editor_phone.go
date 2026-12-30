@@ -22,7 +22,6 @@ func (a *app) phoneList() {
 	p := pal()
 	a.pageTracked("edit:list", true, func() {
 		header(tr("组件"), tr("脚本与数据表"), nil)
-		a.componentDirectoryTabs()
 		// Keep the input mounted on search/filter and background updates.
 		textInput(&a.editorSearch, tr("搜索组件…"), a.bump).Style(s.Width(s.Fill))
 		ui.Dynamic(func() {
@@ -45,10 +44,6 @@ func (a *app) phoneList() {
 			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"))
 
 			filtered := a.filteredComponents()
-			if a.router.Query("view") == "matrix" {
-				a.placementMatrix(filtered, true)
-				return
-			}
 			for _, g := range a.categorizeScripts(filtered) {
 				label(fmt.Sprintf("%s · %d", tr(g.label), len(g.scripts)))
 				card().Style(s.Padding(4, 0)).Children(func() {

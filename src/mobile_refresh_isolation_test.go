@@ -373,7 +373,7 @@ func TestMobileMenuSearchKeepsFocusAcrossRefreshAndTyping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.router.Push(componentMatrixURL)
+	a.router.Push("/edit")
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	if err := tt.Focus("搜索组件…"); err != nil {

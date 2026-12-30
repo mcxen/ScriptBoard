@@ -253,10 +253,8 @@ func (a *app) afterComponentDeleted(sc store.Script) {
 	}
 	path := a.router.Path()
 	switch {
-	case strings.HasPrefix(path, "/edit/"+sc.ID):
+	case path == "/edit/"+sc.ID, path == "/bar/"+sc.ID:
 		a.router.Replace("/edit")
-	case strings.HasPrefix(path, "/bar/"+sc.ID):
-		a.router.Replace(componentMatrixURL)
 	case strings.HasPrefix(path, "/full/"+sc.ID):
 		a.router.Replace("/")
 	}

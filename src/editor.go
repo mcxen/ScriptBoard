@@ -398,17 +398,12 @@ func (a *app) componentListPage(compact bool) {
 		}
 		p := pal()
 		a.pageFullTracked("edit:list", false, func() {
-			a.componentDirectoryTabs()
 			// On desktop, the fused traffic-light top control bar owns the page title,
 			// component count, + Script / + Table / + .bar / Import actions, and (on
 			// wide windows) kind filter tabs.
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
-				ui.DynamicOn(func() bool { return a.router.Query("view") != "matrix" }, func(cards bool) {
-					if cards {
-						ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
-					}
-				})
+				ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
 				ui.Spacer()
 				ui.Dynamic(func() {
 					a.trackUI()
@@ -433,11 +428,6 @@ func (a *app) componentListPage(compact bool) {
 				filtered := a.filteredComponents()
 				a.transferPanel()
 				a.barImportBox(p)
-				if a.router.Query("view") == "matrix" {
-					left, right, _ := a.dockInsets()
-					a.placementMatrix(filtered, a.width-a.sidebarW()-left-right-padPage*2 < 690)
-					return
-				}
 				groups := a.categorizeScripts(filtered)
 				marketByID := a.communityWidgetMap()
 				installedByComm := a.installedCommunityMap()
@@ -540,7 +530,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 	} else {
 		cardAttrs = append(cardAttrs, s.Hover(s.Background(p.hover), s.BorderColor(p.border)))
 	}
-	b := ui.ButtonBase().Key("ecard:" + sc.ID).Style(cardAttrs...)
+	b := ui.ButtonBase().Key("ecard:" + sc.ID).Label(a.scriptDisplayName(sc)).Style(cardAttrs...)
 	if isMac() {
 		b = macBevel(b, false)
 	}
@@ -571,8 +561,8 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 				if isDataOnly {
 					chip(tr("纯数据"), p.accent, p.accentSoft)
 				} else {
-					for _, outlet := range placementColumns[1:] {
-						if a.componentSurfaceOn(sc, outlet.surface) && a.componentSurfaceReason(sc, outlet.surface) == "" {
+					for _, outlet := range stageOutlets {
+						if stageCanShow(outlet.key) && a.componentSurfaceOn(sc, outlet.key) && a.componentSurfaceReason(sc, outlet.key) == "" {
 							chip(tr(outlet.label), p.down, p.down.Alpha(0.11))
 						}
 					}

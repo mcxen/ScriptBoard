@@ -86,7 +86,8 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 		t.Fatalf("expected Back in EN to return to /edit, got %q", a.router.Path())
 	}
 	requireText(t, tt, tr("组件"))
-	requireText(t, tt, tr("投放矩阵"))
+	requireText(t, tt, tr("点击任意组件打开组件设置"))
+	absent(t, tt, "Placement matrix")
 	onlyEnglish(t, tt, "component-directory")
 }
 
@@ -169,7 +170,7 @@ func TestComponentPagesPreserveScrollOnBump(t *testing.T) {
 		t.Fatalf("/edit scroll jumped after bump: got Y=%v, want %v", got, listY)
 	}
 
-	// Inputs and access graph nodes scroll the single shared settings page. A
+	// Parameters and access shortcuts scroll the current settings pane. A
 	// regular bump must not reset the user's position, including from a legacy link.
 	for _, loc := range []string{"/edit/sb-ping", "/bar/sb-ping"} {
 		a.router.Push(loc)

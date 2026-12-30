@@ -121,7 +121,7 @@ func (a *app) stageComponent() (store.Script, bool) {
 func (a *app) componentDetailPage(compact bool) {
 	type shell struct {
 		id, surface, skin, mode, lang, schema, archive string
-		compact, source, saved                         bool
+		compact, source, saved, split                  bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() shell {
@@ -138,6 +138,8 @@ func (a *app) componentDetailPage(compact bool) {
 			skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get()}
 		if !source {
 			key.schema, key.archive = sc.Source, sc.SBAPackage
+			// Leave room for a panel and a usable form after the sidebar and docks.
+			key.split = !compact && a.contentW() >= 670 && a.height >= 440
 		} // saved definition replaces only this component; not on source keystrokes
 		return key
 	}, func(k shell) {
@@ -184,7 +186,8 @@ func (a *app) componentDetailPage(compact bool) {
 				})
 			})
 		}
-		a.pageFullTracked(fmt.Sprintf("stage:%s:%t", k.id, k.source), compact, func() {
+		scrollKey := fmt.Sprintf("stage:%s:%t", k.id, k.source)
+		build := func() {
 			var params, access ui.Element
 			shortcuts := func() {
 				paperToolbarIconBtn("stage-node:parameters", "settings", tr("组件参数"), tr("组件参数")).OnClick(func() { params.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start}) })
@@ -209,38 +212,33 @@ func (a *app) componentDetailPage(compact bool) {
 				}
 				segmented(&idx, func() { a.selectStageMode(idx == 1) }, tr("配置"), author).Key("stage-mode:" + sc.ID)
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(4)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 					heading()
 					ui.Spacer()
 					if !k.source && !compact {
 						shortcuts()
-
 					}
 					mode()
 				})
 				helper()
 			})
-			ui.Dynamic(func() { a.trackUI(); a.transferPanel() })
+
+			transfer := func() { ui.Dynamic(func() { a.trackUI(); a.transferPanel() }) }
 			if k.source {
+				transfer()
 				a.stageSource(sc, compact)
 				return
 			}
 
-			if compact {
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(shortcuts)
-			}
-			if !a.trusted(sc) {
-				ui.Dynamic(func() { a.trackUI(); a.grantRows(sc) })
-			}
 			menuOnly := a.specOf(sc).MenuOnly
 			_, _, pure := a.scriptDataCap(sc)
 			hidden := func(key string) bool {
 				return !sc.SBAWindows.Allows(key) || pure || (menuOnly && (key == "home" || key == "desktop" || key == "dock"))
 			}
-			// Preview tabs never write placement. Group the actual switches
-			// together, below the live viewport and above its inspector.
-			ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9)).Children(func() {
+
+			// Selecting a preview never changes the saved display locations.
+			preview := func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(5)).Children(func() {
 					for _, out := range stageOutlets {
 						if out.key == "data" {
@@ -259,37 +257,83 @@ func (a *app) componentDetailPage(compact bool) {
 						b.OnClick(func() { a.showStageSurface(out.key) })
 					}
 				})
-				a.stagePreview(sc, k.surface, compact)
-			})
-			card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-					sectionTitle(tr("显示位置"))
-					ui.Spacer()
-					label(tr("启用组件"))
-					a.stageVisibility(sc, "master", tr("切换组件启用状态"), k.saved)
-				})
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(14), s.Wrap(true)).Children(func() {
-					for _, out := range stageOutlets {
-						if !stageCanShow(out.key) || hidden(out.key) {
-							continue
+
+				a.stagePreview(sc, k.surface, compact, k.split)
+			}
+			settings := func() {
+				transfer()
+				if !a.trusted(sc) {
+					ui.Dynamic(func() { a.trackUI(); a.grantRows(sc) })
+				}
+				card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+						sectionTitle(tr("显示位置"))
+						ui.Spacer()
+						label(tr("启用组件"))
+						a.stageVisibility(sc, "master", tr("切换组件启用状态"), k.saved)
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+						for _, out := range stageOutlets {
+							if !stageCanShow(out.key) || hidden(out.key) {
+								continue
+							}
+							reason := a.stageSurfaceReason(sc, out.key)
+							item := ui.Row().Style(s.Align(s.Center), s.Gap(7))
+							if k.split {
+								item.Style(s.Width(s.Percent(47)), s.Justify(s.SpaceBetween))
+							}
+							item.Children(func() {
+								label(tr(out.label)).Style(s.MinWidth(0), s.Shrink(1), s.Wrap(true)).Tooltip(reason)
+								a.stageVisibility(sc, out.key, fmt.Sprintf(tr("显示位置：%s"), tr(out.label)), k.saved && reason == "")
+							})
 						}
-						reason := a.stageSurfaceReason(sc, out.key)
-						ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-							label(tr(out.label)).Tooltip(reason)
-							a.stageVisibility(sc, out.key, fmt.Sprintf(tr("显示位置：%s"), tr(out.label)), k.saved && reason == "")
-						})
+					})
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+					a.stageInspector(sc, k.surface, k.saved, k.split)
+				})
+
+				params = card().Key("stage-parameters:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
+				params.Children(func() { a.stageParameters(sc, k.saved) })
+				access = card().Key("stage-access:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
+				access.Children(func() {
+					a.stageAccess(sc)
+					if !isMobile() && sc.SBAPackage != "" {
+						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
 					}
 				})
-				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
-				a.stageInspector(sc, k.surface, k.saved)
-			})
-			if !isMobile() && sc.SBAPackage != "" {
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
 			}
-			params = card().Key("stage-parameters:"+k.id).Style(s.Padding(14), s.Gap(9))
-			params.Children(func() { a.stageParameters(sc, k.saved) })
-			access = card().Key("stage-access:"+k.id).Style(s.Padding(14), s.Gap(9))
-			access.Children(func() { a.stageAccess(sc) })
+			viewport := func() ui.Element {
+				return ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9))
+			}
+			if !k.split {
+				if compact {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(shortcuts)
+				}
+				viewport().Children(preview)
+				settings()
+				return
+			}
+			// Keep the preview in place while the user scrolls to permissions,
+			// session controls, storage or logs in the inspector.
+			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch), s.Gap(18)).Children(func() {
+				viewport().Style(s.Grow(3), s.Basis(0), s.MinHeight(0)).Children(preview)
+				ui.ScrollView().TrackScroll(a.scrollState(scrollKey)).
+					Style(s.Grow(2), s.Basis(0), s.MinWidth(336), s.MaxWidth(460), s.MinHeight(0)).
+					Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Padding(1, 3, 6, 1), s.Gap(12)).Children(settings)
+					})
+			})
+		}
+		if !k.split {
+			a.pageFullTracked(scrollKey, compact, build)
+			return
+		}
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(padPage), s.Align(s.Center)).Children(func() {
+			page := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(16))
+			if limit := pageCap(widthMode.Load().(string), true); limit > 0 {
+				page.Style(s.MaxWidth(limit))
+			}
+			page.Children(build)
 		})
 	})
 }
@@ -320,15 +364,26 @@ func (a *app) stageSurfaceReason(sc store.Script, key string) string {
 	return a.componentSurfaceReason(sc, key)
 }
 func (a *app) stageVisibility(sc store.Script, key, title string, available bool) {
-	b := a.boundSwitch("stage-visible:"+key, func() bool { a.trackUI(); current, _ := a.stageComponent(); return a.componentSurfaceOn(current, key) }, func(on bool) {
-		if !available {
-			return
+	read := func() bool {
+		a.trackUI()
+		current, _ := a.stageComponent()
+		return a.componentSurfaceOn(current, key)
+	}
+	write := func(on bool) {
+		if available {
+			a.setComponentSurface(sc, key, on)
 		}
-		if current, ok := a.store.Script(sc.ID); ok {
-			a.setComponentSurface(current, key, on)
-		}
-	})
-	b.Key("stage-visible:" + key).Label(title).Tooltip(title).Disabled(!available)
+	}
+	id := "stage-visible:" + key
+	decorate := func(b ui.Element) { b.Key(id).Label(title).Tooltip(title).Disabled(!available) }
+	if isMac() {
+		// Attach the accessible name and disabled state to the checkbox itself.
+		ui.DynamicOn(read, func(on bool) {
+			decorate(macCheck(&on, func() { write(on) }).Role(ui.RoleCheckBox).Checked(on))
+		})
+		return
+	}
+	decorate(a.boundSwitch(id, read, write))
 }
 
 func (a *app) stageSource(sc store.Script, compact bool) {

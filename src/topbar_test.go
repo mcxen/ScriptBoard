@@ -84,7 +84,8 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	// 3. A previous menu manager bookmark lands in the shared directory.
 	a.router.Push("/bar")
 	settle(tt)
-	requireTexts("投放矩阵", "总开关", "桌面", "停靠区")
+	requireTexts("组件", "点击任意组件打开组件设置")
+	absent(t, tt, "投放矩阵")
 	savePNG(t, tt, "39-topbar-bar")
 
 	// 4. Data Sources (/feeds): top bar opens Add Data Source form.
@@ -171,13 +172,13 @@ func TestTopBarNoDuplicateElements(t *testing.T) {
 		}
 	}
 
-	// 2. /bar aliases the matrix; creation actions are not duplicated in the body.
+	// 2. /bar aliases the component directory; creation actions are not duplicated in the body.
 	a.router.Push("/bar")
 	settle(tt)
 	assertOnlyInTopBar("+ 脚本")
-	requireText(t, tt, "投放矩阵")
-	absent(t, tt, "菜单管理")
-	savePNG(t, tt, "39-topbar-matrix-clean")
+	requireText(t, tt, "点击任意组件打开组件设置")
+	absent(t, tt, "菜单管理", "投放矩阵")
+	savePNG(t, tt, "39-topbar-directory-clean")
 
 	// 3. /commands: no duplicate AllowExec card or duplicate bottom + 新建命令 button on desktop.
 	a.router.Push("/commands")

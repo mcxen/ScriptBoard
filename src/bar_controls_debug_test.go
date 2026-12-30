@@ -92,8 +92,12 @@ func TestBarMenuDropdownsAndSwitchesClickable(t *testing.T) {
 		}
 	}
 
-	// 5. Verify secondary placement collapsible & Display dropdown remain clickable.
-	tt.Scroll(ui.Point{X: 640, Y: 420}, 0, -1400)
+	// 5. Scroll the settings pane back up to the display selector.
+	pane, ok := tt.AccessNamed(tr("显示位置设置"))
+	if !ok {
+		t.Fatal("missing display settings")
+	}
+	tt.Scroll(ui.Point{X: pane.Bounds.X + pane.Bounds.W/2, Y: 420}, 0, -1400)
 	settle(tt)
 	click(t, tt, "跟随点击")
 	settle(tt)

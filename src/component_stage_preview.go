@@ -42,10 +42,10 @@ func (a *app) stageScriptResult(sc store.Script, draft bool) (engine.Meta, *runS
 	return m.Meta, m.Run
 }
 
-func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
+func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) {
 	p := pal()
 	out, _ := stageOutletFor(outlet)
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 		label(fmt.Sprintf(tr("实时预览：%s"), tr(out.label)))
 		ui.Spacer()
 		ui.DynamicOn(func() refreshState {
@@ -79,25 +79,41 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 		card().Style(s.Padding(20)).Children(func() { empty("layout-grid", tr("此位置不可用"), reason) })
 		return
 	}
-	h := float32(332)
-	if outlet == "detail" {
-		h = 440
-	} else if sc.IsBar() && (outlet == "panel" || outlet == "menubar") {
-		h = max(300, min(504, a.height-390))
-	} else if compact {
-		h = 276
-	}
 	if outlet == "data" {
 		if d, _, _ := a.scriptDataCap(sc); d != nil {
-			ui.Dynamic(func() { a.trackUI(); a.fabricDataStage(p, sc, d, compact) })
+			data := func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					a.fabricDataStage(p, sc, d, compact)
+				})
+			}
+			if split {
+				ui.ScrollView().TrackScroll(a.scrollState("stage:preview:"+sc.ID+":data")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(data)
+			} else {
+				data()
+			}
 		}
 		return
 	}
-	frame := ui.Column().Key("stage-frame:"+outlet).Label(tr("组件预览窗口")).Style(s.Width(s.Fill), s.Height(h), s.MinWidth(0), s.Overflow(s.Clip), s.Radius(radControl+3), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline))
+	frame := ui.Column().Key("stage-frame:"+outlet).Label(tr("组件预览窗口")).Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Radius(radControl+3), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline))
+	if split {
+		frame.Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+	} else {
+		h := float32(332)
+		switch {
+		case outlet == "detail":
+			h = 440
+		case sc.IsBar() && (outlet == "panel" || outlet == "menubar"):
+			h = max(300, min(504, a.height-390))
+		case compact:
+			h = 276
+		}
+		frame.Style(s.Height(h))
+	}
 	size := frame.Size()
 	frame.Children(func() {
 		type paintKey struct {
-			width                                      float32
+			width, height                              float32
 			theme                                      int
 			enabled, dirty, offline, loading, updating bool
 			item, global, draftItem                    uint64
@@ -119,7 +135,8 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 		ui.DynamicOn(func() paintKey {
 			a.trackUI()
 			script, dirty := previewScript()
-			k := paintKey{width: size.Get().Width, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.placementFor(sc), desktop: a.desktopWidgetOf(sc.ID)}
+			bounds := size.Get()
+			k := paintKey{width: bounds.Width, height: bounds.Height, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.placementFor(sc), desktop: a.desktopWidgetOf(sc.ID)}
 			if !k.enabled || k.width <= 0 {
 				return k
 			}
@@ -141,7 +158,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 			}
 			return k
 		}, func(k paintKey) {
-			if k.width <= 0 {
+			if k.width <= 0 || k.height <= 0 {
 				return
 			}
 			if !k.enabled {
@@ -157,6 +174,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 			// Match each native host's card/panel/detail selection. The test
 			// renderer sizes this very box, not the application's outer window.
 			w := max(float32(96), k.width-20)
+			h := k.height
 			if sc.IsBar() && m.BarSnapshot.Error != "" {
 				ui.Column().Style(s.Padding(12), s.Width(s.Fill)).Children(func() { notice(m.BarSnapshot.Error, alertWarning) })
 				return
@@ -280,7 +298,12 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact bool) {
 				scroll(outlet, func() { renderContent("detail", k.width, h) })
 			case "home", "panel":
 				scroll(outlet, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center)).Children(func() {
+					canvas := ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center))
+					if split {
+						// Center short previews but let a taller native panel scroll from its top.
+						canvas.Style(s.MinHeight(h-2), s.Justify(s.Center))
+					}
+					canvas.Children(func() {
 						if outlet != "home" {
 							renderContent(outlet, min(w, 440), h-16)
 							return

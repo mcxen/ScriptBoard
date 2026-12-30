@@ -4,10 +4,9 @@ package main
 // Fragments that are joined to a value ("已登录：" + name) are listed as they
 // appear in the source.
 var enText = map[string]string{
-	// Unified directory and Placement Matrix.
+	// Component directory and menu order.
 	"新建或导入组件":     "New or import",
 	"卡片":          "Cards",
-	"投放矩阵":        "Placement matrix",
 	"总开关":         "Enabled",
 	"桌面":          "Desktop",
 	"停靠区":         "Dock",
@@ -23,11 +22,8 @@ var enText = map[string]string{
 	"无详情视图":       "No detail view",
 	"不支持此视图":      "View not supported",
 	"试试其他名称或筛选条件": "Try a different name or filter.",
-	"手机上可设置总开关和首页；菜单栏、桌面悬浮窗和停靠区仅限电脑。":       "On mobile, configure Enabled and Home. The system menu bar, desktop windows and docks are computer-only.",
-	"菜单栏组件按实际顺序排在前面。用箭头排序，点组件名或位置旁的箭头打开配置。": "Menu bar items come first, in menu order. Use the arrows to reorder; select a name or the arrow next to a placement to configure it.",
-	"配置%s：%s":  "Configure %s: %s",
-	"上移菜单项：%s": "Move up: %s",
-	"下移菜单项：%s": "Move down: %s",
+	"上移菜单项：%s":    "Move up: %s",
+	"下移菜单项：%s":    "Move down: %s",
 	"在「组件」里新建脚本，或到「社区」下载别人写好的。": "Create a script in Components or get one from Community.",
 	"已从首页移除，在「组件」里可以再显示":        "Removed from Home. You can show it again in Components.",
 	// SBA package lifecycle

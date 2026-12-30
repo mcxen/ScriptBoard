@@ -4,15 +4,9 @@ import (
 	"net/url"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/store"
 )
-
-// These URLs are also accepted on cold start, in bookmarks and in mobile
-// state restoration. MyGo's Router.Path deliberately excludes the query.
-const componentMatrixURL = "/edit?view=matrix"
 
 func componentEditorURL(id, surface string) string {
 	path := "/edit/" + url.PathEscape(id)
@@ -44,26 +38,6 @@ func (a *app) prepareComponentEditor(id string) bool {
 	a.openEditor(id)
 	a.editorRouteID = id
 	return a.draft.ID == id
-}
-
-func (a *app) componentDirectoryTabs() {
-	ui.DynamicOn(func() bool { return a.router.Query("view") == "matrix" }, func(matrix bool) {
-		idx := 0
-		if matrix {
-			idx = 1
-		}
-		// On a desktop the segmented control should hug its two labels,
-		// rather than drawing an empty track across the full directory.
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-			choose(&idx, func() {
-				if idx == 1 {
-					a.router.Replace(componentMatrixURL)
-				} else {
-					a.router.Replace("/edit")
-				}
-			}, tr("卡片"), tr("投放矩阵"))
-		})
-	})
 }
 
 // One contract for the directory, stage and context menus. Reading
@@ -183,8 +157,8 @@ func (a *app) setComponentSurface(sc store.Script, surface string, on bool) {
 		a.setDesktopWidget(sc.ID, w)
 	case "dock":
 		// Write the stored settings, NOT a capability-filtered live projection.
-		// Preserve shortcut, display, mode, menu choice and master. The matrix
-		// uses left on first enable; explicit edges are chosen in the stage.
+		// Preserve shortcut, display, mode, menu choice and master. The switch
+		// defaults to the left edge until the user chooses a specific slot.
 		pl := a.set.Placement(sc.ID, sc.IsBar())
 		pl.LeftSidebar, pl.RightSidebar, pl.BottomBar = on, false, false
 		a.setBarPlacement(sc.ID, pl)

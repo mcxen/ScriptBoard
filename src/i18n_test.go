@@ -50,8 +50,7 @@ func TestEnglish(t *testing.T) {
 	onlyEnglish(t, tt, "edit")
 	savePNG(t, tt, "14-en-edit")
 
-	click(t, tt, "Placement matrix")
-	onlyEnglish(t, tt, "menubar")
+	absent(t, tt, "Placement matrix")
 
 	click(t, tt, "Community")
 	onlyEnglish(t, tt, "community")

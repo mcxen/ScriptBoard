@@ -12,7 +12,7 @@ import (
 	"scriptboard/src/internal/store"
 )
 
-func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
+func (a *app) stageInspector(sc store.Script, surface string, saved, split bool) {
 	out, _ := stageOutletFor(surface)
 	sectionTitle(tr(out.label))
 	if why := a.stageSurfaceReason(sc, surface); why != "" {
@@ -31,7 +31,13 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 		a.setBarPlacement(sc.ID, next)
 		a.bump()
 	}
-	slot := func(render func()) { ui.Column().Style(s.Width(214), s.MaxWidth(s.Fill), s.Gap(5)).Children(render) }
+	slot := func(render func()) {
+		col := ui.Column().Style(s.Width(s.Fill), s.Gap(5))
+		if !split {
+			col.Style(s.MaxWidth(214))
+		}
+		col.Children(render)
+	}
 	choice := func(key, title string, labels []string, get func() int, set func(int)) {
 		slot(func() {
 			field(title, "", func() {
@@ -91,6 +97,7 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 			}
 			slot(func() { field(tr("显示器"), "", func() { a.barDisplaySelect(sc.ID, read) }) })
 			a.barDisplayNote(p)
+			a.stageMenuOrder(sc)
 		case "desktop":
 			get := func() store.DesktopWidget { return a.desktopWidgetOf(sc.ID) }
 			save := func(edit func(*store.DesktopWidget)) { cfg := get(); edit(&cfg); a.setDesktopWidget(sc.ID, cfg) }
@@ -188,6 +195,30 @@ func (a *app) stageInspector(sc store.Script, surface string, saved bool) {
 	} else if !sc.IsTable() {
 		render()
 	}
+}
+
+// Order is shared by native BAR and JS entries. Keep it editable in the
+// menu bar inspector even while the component is paused.
+func (a *app) stageMenuOrder(sc store.Script) {
+	ui.DynamicOn(func() [2]int {
+		a.trackUI()
+		all := a.orderedMenuComponents()
+		index := slices.IndexFunc(all, func(c store.Script) bool { return c.ID == sc.ID })
+		return [2]int{index, len(all)}
+	}, func(order [2]int) {
+		i, n := order[0], order[1]
+		if i < 0 || n < 2 {
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			label(tr("菜单栏顺序"))
+			ui.Spacer()
+			ui.Textf("%d / %d", i+1, n).Style(s.FontSize(fsSmall), s.FontFeatures("tnum"), s.TextColor(pal().muted))
+			name := a.scriptDisplayName(sc)
+			actionIcon(icon("chevron-up"), fmt.Sprintf(tr("上移菜单项：%s"), name), false).Disabled(i == 0).OnClick(func() { a.moveMenuComponent(sc.ID, -1) })
+			actionIcon(icon("chevron-down"), fmt.Sprintf(tr("下移菜单项：%s"), name), false).Disabled(i == n-1).OnClick(func() { a.moveMenuComponent(sc.ID, 1) })
+		})
+	})
 }
 
 func (a *app) stageParameters(sc store.Script, saved bool) {
