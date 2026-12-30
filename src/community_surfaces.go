@@ -139,7 +139,10 @@ func (a *app) communityBarStage(d community.WidgetDetail, compact bool) {
 				scratch.renderBarProjection(m, key, prefix, w, h, min(238, h), inst.ActionsFor(snap))
 			}
 			if selected == "detail" {
-				draw("detail", width-2, h-2)
+				ds := barui.DetailSizing(snap, sp)
+				scratch.detailPreview(width-2, h-2, ds.Width, ds.Height, func(w, h float32) {
+					draw("detail", w, h)
+				})
 				return
 			}
 			ui.ScrollView().TrackScroll(scratch.scrollState(prefix)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {

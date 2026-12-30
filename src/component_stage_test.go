@@ -303,3 +303,88 @@ func TestSBAWorkspaceResponsivePreviewAndSettings(t *testing.T) {
 		t.Fatal("resizing forked the active preview")
 	}
 }
+
+func TestSBADetailFitZoomAndResize(t *testing.T) {
+	absf := func(v float32) float32 { return max(v, -v) }
+	a := newTestApp(t)
+	sc := installPreviewExample(t, a, rhythmContents(t))
+	before := a.componentConfig(sc)
+	tt := ui.NewTester(a.view, 1280, 900)
+	a.router.Push(componentEditorURL(sc.ID, "detail"))
+	settle(tt)
+	inst := a.barInsts[sc.ID]
+	if inst == nil || !inst.WaitIdle(2*time.Second) {
+		t.Fatal("missing rhythm instance")
+	}
+	settle(tt)
+	bounds := func(label string) ui.Rect {
+		t.Helper()
+		n, ok := tt.AccessNamed(tr(label))
+		if !ok || n.Bounds.W <= 0 || n.Bounds.H <= 0 {
+			t.Fatalf("missing %q", label)
+		}
+		return n.Bounds
+	}
+	checkFit := func() ui.Rect {
+		t.Helper()
+		frame, page := bounds("组件预览窗口"), bounds("详情预览")
+		if page.W > frame.W || page.H > frame.H || absf(page.W/page.H-1120.0/760) > .01 ||
+			absf(page.Center().X-frame.Center().X) > 1 || absf(page.Center().Y-(frame.Center().Y-18)) > 1 {
+			t.Fatalf("expected centered, proportional detail: frame %v page %v", frame, page)
+		}
+		if a.stage.detailPan.MaxX() > 1 || a.stage.detailPan.MaxY() > 1 {
+			t.Fatal("fitted detail overflows its preview")
+		}
+		requireText(t, tt, "数据概览")
+		requireText(t, tt, "节律统计")
+		return page
+	}
+	first := checkFit()
+	// Hit test an actual tab inside the scaled, interactive component.
+	click(t, tt, "月历")
+	waitForText(t, tt, "本月节律")
+	frame := bounds("组件预览窗口")
+	grip := ui.Point{X: frame.X + frame.W + 9, Y: frame.Center().Y}
+	to := ui.Point{X: grip.X + 66, Y: grip.Y}
+	tt.Press(grip, 0)
+	tt.MoveTo(to)
+	tt.Release(to)
+	settle(tt)
+	if page := checkFit(); page.W < first.W+60 {
+		t.Fatalf("divider didn't widen the preview: %v -> %v", first, page)
+	}
+	click(t, tt, tr("缩小预览"))
+	if bounds("详情预览").W >= first.W {
+		t.Fatal("zoom out didn't reduce the page")
+	}
+	click(t, tt, tr("放大预览"))
+	click(t, tt, tr("实际大小"))
+	requireText(t, tt, "100%")
+	tt.Scroll(frame.Center(), 120, 0)
+	settle(tt)
+	if a.stage.detailPan.X() <= 0 || a.stage.detailPan.MaxY() <= 0 {
+		t.Fatalf("native detail cannot pan inside the frame: x=%.1f, range=(%.1f, %.1f)", a.stage.detailPan.X(), a.stage.detailPan.MaxX(), a.stage.detailPan.MaxY())
+	}
+	click(t, tt, tr("按预览框宽度重新布局"))
+	requireText(t, tt, "目录")
+	if stretched := bounds("详情预览"); stretched.H < frame.H-65 || a.stage.detailPan.X() > 1 {
+		t.Fatalf("detail did not reflow to fit the frame: %v", stretched)
+	}
+	click(t, tt, tr("完整显示详情页"))
+	tt.ClickAt(to)
+	tt.ClickCount(to, 2)
+	settle(tt)
+	if page := checkFit(); absf(page.W-first.W) > 1 {
+		t.Fatalf("double click didn't restore original fit: %v -> %v", first, page)
+	}
+	tt.Resize(1440, 620)
+	settle(tt)
+	checkFit()
+	tt.Resize(390, 844)
+	settle(tt)
+	checkFit()
+	requireText(t, tt, "本月节律")
+	if a.barInsts[sc.ID] != inst || a.barDraftInst != nil || !reflect.DeepEqual(a.componentConfig(sc), before) {
+		t.Fatal("preview resized the host or replaced the live instance")
+	}
+}

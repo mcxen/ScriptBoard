@@ -16,6 +16,9 @@ import (
 type componentEditorStage struct {
 	id, lastSurface, pendingFocus string
 	visual                        bool
+	previewPercent                *ui.Signal[float32]
+	detailZoom                    *ui.Signal[float32]
+	detailPan                     *ui.ScrollState
 }
 
 type stageOutlet struct{ key, label, icon string }
@@ -315,13 +318,25 @@ func (a *app) componentDetailPage(compact bool) {
 			}
 			// Keep the preview in place while the user scrolls to permissions,
 			// session controls, storage or logs in the inspector.
-			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch), s.Gap(18)).Children(func() {
-				viewport().Style(s.Grow(3), s.Basis(0), s.MinHeight(0)).Children(preview)
+			const initialShare, gap = 60, 18
+			if a.stage.previewPercent == nil {
+				a.stage.previewPercent = ui.NewSignal[float32](initialShare)
+			}
+			var left ui.Element
+			panes := ui.SplitPercent(a.stage.previewPercent, func() {
+				left = viewport().Style(s.Height(s.Fill)).Children(preview)
+			}, func() {
 				ui.ScrollView().TrackScroll(a.scrollState(scrollKey)).
-					Style(s.Grow(2), s.Basis(0), s.MinWidth(336), s.MaxWidth(460), s.MinHeight(0)).
+					Style(s.Width(s.Fill), s.Height(s.Fill)).
 					Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(1, 3, 6, 1), s.Gap(12)).Children(settings)
 					})
+			}).Gap(gap).Reset(initialShare).Limits(ui.SplitLimits{FirstMin: 310, SecondMin: 300, SecondMax: 540})
+			panes.Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0))
+			panes.Draw(func(canvas *ui.Painter, r ui.Rect) {
+				// Keep a grip visible between the panes even before hover.
+				x := r.X + left.Bounds().W + gap/2
+				canvas.Fill(ui.Rect{X: x - 1.5, Y: r.Y + r.H/2 - 16, W: 3, H: 32}, p.muted.Alpha(.45), 1.5)
 			})
 		}
 		if !k.split {

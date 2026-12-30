@@ -164,6 +164,14 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 				hint(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。"))
 			} else if layout != "" {
 				label(tr("详情布局"))
+				switch layout {
+				case "split":
+					layout = tr("左右分栏")
+				case "centered":
+					layout = tr("居中显示")
+				case "full":
+					layout = tr("铺满窗口")
+				}
 				hint(layout)
 			}
 			a.detailEntryButton("stage-open-full", sc)

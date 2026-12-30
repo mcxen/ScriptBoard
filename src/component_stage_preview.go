@@ -186,7 +186,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 				}
 				switch target {
 				case "detail":
-					a.fullViewBodySized(script, m.Meta, m.Run, max(100, width-24), height, 145, true, false)
+					a.fullViewBodySized(script, m.Meta, m.Run, max(100, width-24), height, 145, width < compactWidth, false)
 				case "home", "desktop":
 					b := k.box
 					if target == "desktop" {
@@ -295,7 +295,25 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 					})
 				})
 			case "detail":
-				scroll(outlet, func() { renderContent("detail", k.width, h) })
+				if sc.IsBar() {
+					if m.BarSnapshot.Detail == nil {
+						scroll(outlet, func() { renderContent("detail", w, h) })
+						return
+					}
+					ds := barui.DetailSizing(m.BarSnapshot, m.BarSpec)
+					a.detailPreview(k.width-2, h-2, ds.Width, ds.Height, func(dw, dh float32) {
+						renderContent("detail", dw, dh)
+					})
+					return
+				}
+				dw, dh := a.detailWindowDimensions(script)
+				a.detailPreview(k.width-2, h-2, float32(dw), float32(dh), func(width, height float32) {
+					scroll(outlet, func() {
+						ui.Column().Style(s.Width(s.Fill), s.MinHeight(height), s.Padding(12), s.Gap(gapSection), s.Background(p.canvas)).Children(func() {
+							renderContent("detail", width, height)
+						})
+					})
+				})
 			case "home", "panel":
 				scroll(outlet, func() {
 					canvas := ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center))
