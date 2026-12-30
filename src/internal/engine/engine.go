@@ -659,7 +659,8 @@ type Layout struct {
 	// of their own at its top. Hidden, the card is its content, and its name
 	// shows over it, with the buttons, while the pointer is on the card.
 	Title string `json:"title,omitempty"`
-	// Image is "cover" (the default) or "inline": a card with pictures is the
+	// Image is "cover" (default), "wallpaper" (photo with a byline) or
+	// "inline". A card with pictures is the
 	// picture, edge to edge, with its text and buttons over it while the pointer
 	// is on it; or the picture is a block among the card's other contents.
 	Image string `json:"image,omitempty"`
@@ -674,6 +675,11 @@ type Layout struct {
 type Image struct {
 	URL     string `json:"url"`
 	Caption string `json:"caption,omitempty"`
+	// Optional per-photo metadata follows the cached image during local paging.
+	Title    string `json:"title,omitempty"`
+	Date     string `json:"date,omitempty"`
+	Location string `json:"location,omitempty"`
+	Credit   string `json:"credit,omitempty"`
 	// Source is the page the picture comes from, opened by its action.
 	Source string `json:"source,omitempty"`
 	Local  string `json:"local,omitempty"`

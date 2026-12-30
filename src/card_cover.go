@@ -135,6 +135,13 @@ func (a *app) coverCard(sc store.Script, deck *imageDeck, res engine.Result, lay
 			})
 		})
 	}
+	if layoutOf(res).Image == "wallpaper" {
+		if density != coverCompact || len(deck.shown) == 1 {
+			over.Children(toolbar)
+		}
+		a.wallpaperCaption(sc, deck, stage, layout, density, func() { a.cardMoreButton(sc, true, more) })
+		return
+	}
 	over.Children(func() {
 		if density != coverCompact || len(deck.shown) == 1 {
 			toolbar()

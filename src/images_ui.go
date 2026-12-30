@@ -305,7 +305,19 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 		stageH = clampF(contentW*9/16, 220, 320)
 	}
 
-	card().Style(s.Padding(0), s.Gap(0)).Children(func() {
+	wallpaper := layoutOf(res).Image == "wallpaper"
+	if wallpaper {
+		stageH = min(contentW*9/16, max(300, hostH-260))
+		if compact || contentW < 540 {
+			stageH = contentW * 9 / 16
+		}
+	}
+	container := card().Style(s.Padding(0), s.Gap(0))
+	if wallpaper && contentW > stageH*16/9+1 {
+		contentW = stageH * 16 / 9
+		container.Style(s.Width(contentW), s.AlignSelf(s.Center))
+	}
+	container.Children(func() {
 		// 1. Hero image stage (dark cinema backdrop, Contain fit so 16:9 or
 		// portrait wallpapers are never cropped).
 		stage := ui.Box().Style(s.Height(stageH), s.Background(s.Hex("#0B0F19")), s.Overflow(s.Clip), s.Radius(radCard, radCard, 0, 0))
@@ -328,13 +340,18 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 					} else {
 						attrs = append(attrs, s.Left(14))
 					}
-					ui.ButtonBase().Style(attrs...).Disabled(func() bool {
+					label, arrow := photoDirection(delta)
+					ui.ButtonBase().Style(attrs...).Label(label).Tooltip(label).Disabled(func() bool {
 						index := photo.frame.Get().index
 						return !deck.wrap && (index+delta < 0 || index+delta >= len(shown))
 					}).OnClick(func() {
 						deck.turn(delta)
 					}).Children(func() {
-						ui.Text(symbol).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
+						if wallpaper {
+							ui.Icon(icon(arrow)).Style(s.FontSize(18), s.TextColor(s.Hex("#FFFFFF")))
+						} else {
+							ui.Text(symbol).Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.Hex("#FFFFFF")), s.NoWrap(true))
+						}
 					})
 				}
 				navBtn("‹", -1, false)
@@ -370,6 +387,10 @@ func (a *app) imageGalleryFullIn(sc store.Script, res engine.Result, availW, ava
 		}
 		ui.Dynamic(func() {
 			index := photo.frame.Get().index
+			if wallpaper {
+				a.wallpaperInfo(sc, shown[index], compact || contentW < 680, barPadX)
+				return
+			}
 			a.galleryInfo(sc, res, shown[index], barPadX, barPadY)
 		})
 		if len(shown) > 1 {

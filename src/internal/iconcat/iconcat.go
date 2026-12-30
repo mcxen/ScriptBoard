@@ -109,6 +109,10 @@ var Categories = []Group{
 		{"zap", "速度", "Speed", "速度", "Скорость"},
 	}},
 	{Key: "data", Zh: "数据与网络", En: "Data and network", Ja: "データと通信", Ru: "Данные и сеть", Items: []Item{
+		{"image", "图片", "Image", "画像", "Изображение"},
+		{"camera", "相机", "Camera", "カメラ", "Камера"},
+		{"map-pin", "地点", "Location", "場所", "Место"},
+		{"link", "链接", "Link", "リンク", "Ссылка"},
 		{"globe", "网络", "Web", "ネットワーク", "Сеть"},
 		{"download", "下载", "Download", "ダウンロード", "Скачать"},
 		{"upload", "上传", "Upload", "アップロード", "Загрузить"},
