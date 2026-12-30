@@ -4,14 +4,49 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"scriptboard/src/internal/community"
 )
 
+// Preserve the exact archives a fresh install already ships, then check the
+// full directory for missing or orphaned files after each package change.
+func trackSBAArchives(t *testing.T, a *app) func(...string) {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(a.store.Path()), "sba-packages")
+	names := func() []string {
+		t.Helper()
+		files, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range files {
+			out = append(out, f.Name())
+		}
+		return out
+	}
+	initial := names()
+	return func(refs ...string) {
+		t.Helper()
+		want := slices.Clone(initial)
+		for _, ref := range refs {
+			if ref != "" {
+				want = append(want, ref+".sba")
+			}
+		}
+		slices.Sort(want)
+		if got := names(); !slices.Equal(got, want) {
+			t.Fatalf("SBA archives: got %v, want %v", got, want)
+		}
+	}
+}
+
 func TestSBALocalHistoryAndEditedSource(t *testing.T) {
 	a := newTestApp(t)
+	checkArchives := trackSBAArchives(t, a)
 	b, e := community.ReadSBADir(os.DirFS("../examples/sba/waterlog"))
 	if e != nil {
 		t.Fatal(e)
@@ -59,13 +94,7 @@ func TestSBALocalHistoryAndEditedSource(t *testing.T) {
 				t.Fatalf("installed source bytes changed: %v", e)
 			}
 		}
-	}
-	diskCount := func(n int) {
-		t.Helper()
-		ls, e := os.ReadDir(filepath.Join(filepath.Dir(a.store.Path()), "sba-packages"))
-		if e != nil || len(ls) != n {
-			t.Fatalf("wanted %d archives, found %d (%v)", n, len(ls), e)
-		}
+		checkArchives(sc.SBAPackage, sc.SBAPrevious)
 	}
 	importOK(v1)
 	check(v1, nil)
@@ -77,7 +106,6 @@ func TestSBALocalHistoryAndEditedSource(t *testing.T) {
 		t.Fatal("unrenderable upgrade accepted")
 	}
 	check(v2, v1)
-	diskCount(2)
 	sc, _ := a.installedCommunityScript(id)
 	sc.Source += "\n<!-- local edit -->"
 	if e := a.store.SaveScript(sc); e != nil {
@@ -91,7 +119,6 @@ func TestSBALocalHistoryAndEditedSource(t *testing.T) {
 		t.Fatal("edit lost")
 	}
 	check(v2, v1)
-	diskCount(2)
 	sc.Source = strings.TrimSuffix(sc.Source, "\n<!-- local edit -->")
 	if e := a.store.SaveScript(sc); e != nil {
 		t.Fatal(e)
@@ -106,9 +133,8 @@ func TestSBALocalHistoryAndEditedSource(t *testing.T) {
 	check(v1, v2)
 	importOK(v3)
 	check(v3, v1)
-	diskCount(2)
 	if e := a.deleteComponent(sc.ID); e != nil {
 		t.Fatal(e)
 	}
-	diskCount(0)
+	checkArchives()
 }

@@ -12,6 +12,7 @@ import (
 
 func TestSBANativeWindowFileDropInstallsOnlyPackages(t *testing.T) {
 	a := newTestApp(t)
+	checkArchives := trackSBAArchives(t, a)
 	root := ui.NewTester(func() {
 		el := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 		a.bindSBADrop(el)
@@ -44,17 +45,15 @@ func TestSBANativeWindowFileDropInstallsOnlyPackages(t *testing.T) {
 	}
 	settle(root)
 	got, ok := a.installedCommunityScript("drop-data")
-	if !ok || got.CommunityVersion != "1.1.0" || got.SBAPrevious == "" || got.Table == nil {
+	if !ok || got.CommunityVersion != "1.1.0" || got.SBAPackage == "" || got.SBAPrevious == "" || got.Table == nil {
 		t.Fatalf("drop did not use regular install/update lifecycle: %+v", got)
 	}
-	all, _ := os.ReadDir(filepath.Join(filepath.Dir(a.store.Path()), "sba-packages"))
-	if len(all) != 2 {
-		t.Fatal("expected two retained package versions", len(all))
-	}
+	checkArchives(got.SBAPackage, got.SBAPrevious)
 	root.DropFiles(ui.Point{X: 100, Y: 100}, plain, broken)
 	settle(root)
 	again, _ := a.installedCommunityScript("drop-data")
 	if again.SBAPackage != got.SBAPackage {
 		t.Fatal("unsupported/broken drop changed current package")
 	}
+	checkArchives(got.SBAPackage, got.SBAPrevious)
 }

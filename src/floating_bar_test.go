@@ -172,10 +172,8 @@ func TestFloatingBarViewAndSettingsToggleEnglish(t *testing.T) {
 	}
 
 	// Empty state (turn off the default menu bar components).
-	for _, id := range []string{"sb-ping", "sb-rhythm"} {
-		pl := a.barPlacement(id)
-		pl.MenuBar = false
-		a.setBarPlacement(id, pl)
+	for _, sc := range a.menuManageScripts() {
+		a.setComponentInMenuBar(sc, false)
 	}
 	tt := ui.NewTester(a.floatingBarView, 240, floatingBarHeight)
 	settle(tt)

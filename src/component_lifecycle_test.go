@@ -109,6 +109,10 @@ func TestSharedBarSurfacesAndPause(t *testing.T) {
 
 func TestComponentRefreshPlacementPolicy(t *testing.T) {
 	host := newTestApp(t)
+	// Keep the first tick's finite wake budget available to the card under test.
+	for _, sc := range host.barScripts() {
+		host.setComponentEnabled(sc, false)
+	}
 	script, err := host.importBarSource(lifecycleSource)
 	if err != nil {
 		t.Fatal(err)
