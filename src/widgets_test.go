@@ -203,7 +203,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 
 	// Switch to raw source mode and back.
 	click(t, tt, "代码")
-	requireText(t, tt, "ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
+	requireText(t, tt, "组件源码")
 	click(t, tt, "可视化")
 	requireText(t, tt, "进度条目")
 
