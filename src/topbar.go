@@ -624,10 +624,8 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 	}
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.BackButton(a.router)
-		ui.Text(tr("组件设置")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
-		if a.draft.Name != "" {
-			ui.Text("· "+a.scriptDisplayName(a.draft)).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
-		}
+		title := firstNonEmpty(a.scriptDisplayName(a.draft), tr("组件设置"))
+		ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"))
 		if a.draftDirty() {
 			chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
 		}

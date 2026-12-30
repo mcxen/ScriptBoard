@@ -794,7 +794,7 @@ func TestCredEditFormExtendedFieldsAndDetailChromeUI(t *testing.T) {
 	requireText(t, tt, "Chrome Auth")
 	click(t, tt, "数据源与权限")
 	settle(tt)
-	click(t, tt, "管理此组件的会话")
+	click(t, tt, "管理会话")
 	settle(tt)
 	requireText(t, tt, "Ego/CDP 同步")
 

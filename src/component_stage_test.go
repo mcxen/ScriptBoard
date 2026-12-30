@@ -23,6 +23,15 @@ export default {render(){return {
 }}}
 ]]></script></bar>`
 
+func requireStageSelection(t *testing.T, tt *ui.Tester, key string) {
+	t.Helper()
+	o, _ := stageOutletFor(key)
+	name := fmt.Sprintf(tr("预览：%s"), tr(o.label))
+	if tab, ok := tt.AccessNamed(name); !ok || !tab.Checked || tab.Offscreen {
+		t.Fatalf("expected selected preview %q, got %+v", name, tab)
+	}
+}
+
 func stageClick(t *testing.T, tt *ui.Tester, key string) {
 	t.Helper()
 	o, _ := stageOutletFor(key)
@@ -181,8 +190,8 @@ func TestUnifiedStageCompactTableAndSkinLanguageParity(t *testing.T) {
 			tt := ui.NewTester(a.view, float32(scn.width), 820)
 			a.router.Push(componentEditorURL("stage-table", "home"))
 			settle(tt)
-			requireText(t, tt, tr("组件工作台"))
-			requireText(t, tt, tr("组件参数"))
+			requireStageSelection(t, tt, "home")
+			absent(t, tt, tr("组件参数"))
 			requireText(t, tt, tr("数据源与权限"))
 			absent(t, tt, tr("窗口材质"))
 			if scn.lang == langEN {
@@ -340,6 +349,8 @@ func TestSBADetailFitZoomAndResize(t *testing.T) {
 		return page
 	}
 	first := checkFit()
+	absent(t, tt, "组件工作台", "实时预览：详情", "详情布局", "没有声明额外的数据源或权限。")
+	requireStageSelection(t, tt, "detail")
 	// Hit test an actual tab inside the scaled, interactive component.
 	click(t, tt, "月历")
 	waitForText(t, tt, "本月节律")

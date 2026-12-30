@@ -234,7 +234,7 @@ func communityPlacementLabel(detail community.WidgetDetail) string {
 		if windows.Allows("home") {
 			return tr("首页卡片看板")
 		}
-		return tr("组件工作台")
+		return tr("组件")
 	}
 	if m.Kind == "bar" || bar.IsBarSource(detail.Source) || m.MenuOnly {
 		if isMobile() {

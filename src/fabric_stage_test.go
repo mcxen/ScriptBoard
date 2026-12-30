@@ -75,7 +75,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	//    - Runs operation, caches items, filters locally, switches Table/JSON views
 	a.router.Push(componentEditorURL(pureID, "data"))
 	settle(tt)
-	requireText(t, tt, "实时预览：数据工厂")
+	requireStageSelection(t, tt, "data")
 	requireText(t, tt, "1 个操作")
 	requireText(t, tt, "尚无缓存数据")
 	requireText(t, tt, "数据详情")
@@ -133,7 +133,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	a.openEditor(pureID)
 	a.router.Push(componentEditorURL(pureID, "data"))
 	settle(tt)
-	requireText(t, tt, "Live preview: Data Fabric")
+	requireStageSelection(t, tt, "data")
 	requireText(t, tt, "Data details")
 	requireText(t, tt, "Data exposure")
 	requireText(t, tt, "Recent traces")
@@ -190,7 +190,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	// Default mode is Visual Preview, with [ 预览 | 数据 ] toggle in the top bar.
 	a.router.Push(componentEditorURL(scBar.ID, "panel"))
 	settle(tt)
-	requireText(t, tt, "实时预览：应用内面板")
+	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "数据工厂")
 
 	// Flip to Data Fabric using the outlet in the graph.
@@ -234,7 +234,7 @@ func TestDataFabricStagePureDataAndDualMode(t *testing.T) {
 	// Verify /edit/{id} for pure-data component opens cleanly with Data Fabric preview.
 	a.router.Push(componentEditorURL(pureID, "data"))
 	settle(tt)
-	requireText(t, tt, "实时预览：数据工厂")
+	requireStageSelection(t, tt, "data")
 	requireText(t, tt, "Edge Gateway")
 	if a.stageSurfaceReason(pureScript, "home") == "" {
 		t.Fatal("pure data accepted a Home outlet")

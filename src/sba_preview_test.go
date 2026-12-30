@@ -129,7 +129,7 @@ func TestSBARhythmCommunityPreview(t *testing.T) {
 	tt := ui.NewTester(a.view, 1440, 945)
 	a.router.Push(componentEditorURL(sc.ID, ""))
 	settle(tt)
-	requireText(t, tt, tr("实时预览：应用内面板"))
+	requireStageSelection(t, tt, "panel")
 	savePNG(t, tt, "rhythm-workspace")
 	a.openCommunityDetailPage(sc.CommunityID)
 	settle(tt)

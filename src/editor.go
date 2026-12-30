@@ -22,8 +22,8 @@ func (a *app) componentStorageAndCommunityRow(sc store.Script) {
 	cacheBytes := a.componentCacheSize(sc)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 10), s.Radius(radControl), s.Background(p.chip.Alpha(0.55))).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("组件缓存：%s"), formatBytes(cacheBytes))).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
-			btn(tr("清理组件缓存")).OnClick(func() {
+			ui.Text(fmt.Sprintf(tr("缓存 %s"), formatBytes(cacheBytes))).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
+			btn(tr("清理缓存")).OnClick(func() {
 				if err := a.clearComponentCache(sc); err != nil {
 					a.pushToast(tr("清除失败：")+err.Error(), "", "error", "", nil)
 				} else {
@@ -36,12 +36,7 @@ func (a *app) componentStorageAndCommunityRow(sc store.Script) {
 			marketByID := a.communityWidgetMap()
 			installedByComm := a.installedCommunityMap()
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				ver := a.localCommunityVersion(sc)
-				lbl := tr("来自社区")
-				if ver != "" {
-					lbl = fmt.Sprintf(tr("来自社区 · v%s"), ver)
-				}
-				ui.Text(lbl).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
+				ui.Spacer()
 				if w, ok := marketByID[sc.CommunityID]; ok {
 					st, _, _ := a.communityWidgetState(w, installedByComm)
 					switch st {
@@ -403,7 +398,6 @@ func (a *app) componentListPage(compact bool) {
 			// wide windows) kind filter tabs.
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
-				ui.Text(tr("点击任意组件打开组件设置")).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true))
 				ui.Spacer()
 				ui.Dynamic(func() {
 					a.trackUI()
@@ -434,7 +428,7 @@ func (a *app) componentListPage(compact bool) {
 
 				if len(groups) == 0 {
 					card().Children(func() {
-						empty("search", tr("没有匹配的组件"), tr("点击任意组件打开组件设置"))
+						empty("search", tr("没有匹配的组件"), "")
 					})
 					return
 				}

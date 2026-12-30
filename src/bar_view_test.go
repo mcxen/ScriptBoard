@@ -95,7 +95,7 @@ func TestBarStudioViewAndEnglish(t *testing.T) {
 	settle(tt)
 
 	requireText(t, tt, "Weather")
-	requireText(t, tt, "实时预览：应用内面板")
+	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "输入参数")
 	requireText(t, tt, "数据源与权限")
@@ -230,7 +230,7 @@ func TestMenuAndComponentManagementSplitAuthoringFromRuntime(t *testing.T) {
 	absent(t, tt, "显示位置", "Runtime output")
 	click(t, tt, "配置")
 	requireText(t, tt, "Runtime output")
-	requireText(t, tt, "实时预览：应用内面板")
+	requireStageSelection(t, tt, "panel")
 }
 
 func TestMenuManageRegularScripts(t *testing.T) {
@@ -242,7 +242,7 @@ func TestMenuManageRegularScripts(t *testing.T) {
 	settle(tt)
 	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "实时预览：菜单栏")
+	requireStageSelection(t, tt, "menubar")
 	requireText(t, tt, "数据源与权限")
 	click(t, tt, "源码")
 	if a.router.Query("surface") != "source" {

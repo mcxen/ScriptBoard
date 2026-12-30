@@ -42,7 +42,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	if a.router.Path() != "/edit/sb-ping" {
 		t.Fatalf("path after clicking Ping Monitor = %q, want /edit/sb-ping", a.router.Path())
 	}
-	requireText(t, tt, "组件设置")
+	requireText(t, tt, trMeta("Ping Monitor"))
 	requireText(t, tt, "配置")
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "启用组件")
@@ -52,7 +52,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 
 	// Switch to 源码 tab inside /edit/sb-ping cleanly.
 	click(t, tt, "源码")
-	requireText(t, tt, ".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本")
+	requireText(t, tt, "组件源码")
 
 	// 3. Navigate back to /edit and click a menubar JS script -> opens /edit/fx
 	// with BOTH script editing AND menu bar / dock placement + Menu panel preview.
@@ -65,7 +65,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	if a.router.Path() != "/edit/fx" {
 		t.Fatalf("path after clicking 实时汇率 = %q, want /edit/fx", a.router.Path())
 	}
-	requireText(t, tt, "组件工作台")
+	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
 	requireText(t, tt, "应用内面板")
 	stageClick(t, tt, "panel")
@@ -75,7 +75,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	setLang(langEN)
 	a.invalidateAll()
 	settle(tt)
-	requireText(t, tt, "Widget settings")
+	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "Display locations")
 	requireText(t, tt, tr("应用内面板"))
 	onlyEnglish(t, tt, "component-detail:menubar-script")
@@ -86,7 +86,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 		t.Fatalf("expected Back in EN to return to /edit, got %q", a.router.Path())
 	}
 	requireText(t, tt, tr("组件"))
-	requireText(t, tt, tr("点击任意组件打开组件设置"))
+	requireText(t, tt, tr("Finance & markets"))
 	absent(t, tt, "Placement matrix")
 	onlyEnglish(t, tt, "component-directory")
 }
@@ -119,7 +119,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 
 	// Switching from the visual author to the code editor hides unrelated settings.
 	click(t, tt, "代码")
-	requireText(t, tt, "ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
+	requireText(t, tt, "组件源码")
 	absent(t, tt, "显示在总览", "卡片显示", "显示位置", "适用平台")
 	savePNG(t, tt, "36-component-detail-source")
 

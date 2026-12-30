@@ -156,7 +156,7 @@ func (a *app) detailEntryButton(keyPrefix string, sc store.Script) {
 	if !ok {
 		return
 	}
-	paperToolbarIconBtn(keyPrefix+":"+sc.ID, iconName, label, tip).OnClick(func() {
+	toolbarIconBtn(keyPrefix+":"+sc.ID, iconName, tip, false, false).Label(label).OnClick(func() {
 		a.router.Push("/full/" + sc.ID)
 	})
 }

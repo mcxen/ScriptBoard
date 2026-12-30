@@ -47,7 +47,7 @@ func TestCookieManagerVisibility(t *testing.T) {
 			if tester.HasText("管理 Cookie") || tester.HasText("Cookie 会话") {
 				t.Fatalf("cookie controls appeared before opening session management: %v", tester.Texts())
 			}
-			click(t, tester, "管理此组件的会话")
+			click(t, tester, "管理会话")
 			settle(tester)
 			if tester.HasText("管理 Cookie") != test.visible || tester.HasText("Cookie 会话") != test.visible {
 				t.Fatalf("unexpected cookie controls after opening session management: %v", tester.Texts())
@@ -145,20 +145,19 @@ func TestEditorDualPreviewForGoldAndEnglish(t *testing.T) {
 	// The existing card and menu capabilities now have independent live
 	// viewports rather than a two-up rendering in a second editor.
 	stageClick(t, tt, "home")
-	requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr("首页卡片")))
+	requireStageSelection(t, tt, "home")
 	absent(t, tt, tr("菜单栏预览"))
 	stageClick(t, tt, "menubar")
 	requireText(t, tt, tr("菜单栏预览"))
 	requireText(t, tt, tr("下拉菜单项"))
 	stageClick(t, tt, "panel")
-	requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr("应用内面板")))
+	requireStageSelection(t, tt, "panel")
 	absent(t, tt, tr("菜单栏预览"))
 	setLang(langEN)
 	settle(tt)
 	for _, key := range []string{"home", "menubar", "panel"} {
 		stageClick(t, tt, key)
-		o, _ := stageOutletFor(key)
-		requireText(t, tt, fmt.Sprintf(tr("实时预览：%s"), tr(o.label)))
+		requireStageSelection(t, tt, key)
 	}
 	stageClick(t, tt, "menubar")
 	requireText(t, tt, tr("菜单栏预览"))
@@ -207,7 +206,7 @@ export function render(ctx) {
 	settle(tt)
 	click(t, tt, "数据源与权限")
 	settle(tt)
-	click(t, tt, "管理此组件的会话")
+	click(t, tt, "管理会话")
 	settle(tt)
 	requireText(t, tt, "Cookie 会话")
 	requireText(t, tt, "已保存 2 条 Cookie")
@@ -262,7 +261,7 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 
 	tt := ui.NewTester(a.view, 1280, 860)
 
-	// 1. Menu bar manager top bar: custom detail (.bar) shows visible "详情" text button.
+	// 1. Menu bar manager top bar: custom detail (.bar) offers an open-detail action.
 	a.selectBarComponent("sb-rhythm")
 	a.router.Push("/bar/sb-rhythm")
 	settle(tt)

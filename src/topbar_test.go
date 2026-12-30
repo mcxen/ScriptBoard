@@ -84,7 +84,7 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	// 3. A previous menu manager bookmark lands in the shared directory.
 	a.router.Push("/bar")
 	settle(tt)
-	requireTexts("组件", "点击任意组件打开组件设置")
+	requireTexts("组件", "+ 脚本")
 	absent(t, tt, "投放矩阵")
 	savePNG(t, tt, "39-topbar-bar")
 
@@ -176,7 +176,7 @@ func TestTopBarNoDuplicateElements(t *testing.T) {
 	a.router.Push("/bar")
 	settle(tt)
 	assertOnlyInTopBar("+ 脚本")
-	requireText(t, tt, "点击任意组件打开组件设置")
+	absent(t, tt, "点击任意组件打开组件设置")
 	absent(t, tt, "菜单管理", "投放矩阵")
 	savePNG(t, tt, "39-topbar-directory-clean")
 

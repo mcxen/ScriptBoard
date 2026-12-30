@@ -13,12 +13,6 @@ import (
 )
 
 func (a *app) stageInspector(sc store.Script, surface string, saved, split bool) {
-	out, _ := stageOutletFor(surface)
-	sectionTitle(tr(out.label))
-	if why := a.stageSurfaceReason(sc, surface); why != "" {
-		hint(why)
-		return
-	}
 	if !saved {
 		hint(tr("先保存组件，再设置显示位置。"))
 		return
@@ -158,25 +152,6 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 				check("shortcut", tr("快捷键"), func() bool { return read().Shortcut }, func(on bool) { change(func(pl *store.BarPlacement) { pl.Shortcut = on }) })
 				hint(firstNonEmpty(read().ShortcutKey, "Alt+W"))
 			}
-		case "detail":
-			_, mode, layout := a.barDetailInfo(sc)
-			if mode == "panel-fallback" {
-				hint(tr("该组件未提供自定义详情页，当前显示菜单栏面板的放大视图。"))
-			} else if layout != "" {
-				label(tr("详情布局"))
-				switch layout {
-				case "split":
-					layout = tr("左右分栏")
-				case "centered":
-					layout = tr("居中显示")
-				case "full":
-					layout = tr("铺满窗口")
-				}
-				hint(layout)
-			}
-			a.detailEntryButton("stage-open-full", sc)
-		case "panel":
-			hint(tr("应用内预览不会在系统菜单栏添加图标。"))
 		case "data":
 			if d, _, _ := a.scriptDataCap(sc); d != nil {
 				hint(fmt.Sprintf(tr("%d 个操作"), len(d.Operations)))
@@ -229,12 +204,17 @@ func (a *app) stageMenuOrder(sc store.Script) {
 	})
 }
 
-func (a *app) stageParameters(sc store.Script, saved bool) {
-	sectionTitle(tr("组件参数"))
-	if !saved {
-		hint(tr("先保存组件，再设置输入参数。"))
-		return
+func (a *app) hasStageParameters(sc store.Script) bool {
+	if sc.IsBar() {
+		sp, err := a.barSpecOf(sc)
+		return err == nil && len(sp.Inputs) > 0
 	}
+	meta, err := a.metaOf(sc)
+	return err == nil && len(meta.Vars)+len(meta.Dims) > 0
+}
+
+func (a *app) stageParameters(sc store.Script) {
+	sectionTitle(tr("组件参数"))
 	if sc.IsBar() {
 		sp, err := a.barSpecOf(sc)
 		if err != nil {
@@ -257,11 +237,7 @@ func (a *app) stageParameters(sc store.Script, saved bool) {
 		if len(meta.Dims) > 0 {
 			ui.Dynamic(func() { a.trackUI(); idx, _ := a.viewOf(sc.ID, meta.Dims); a.dimRow(idx, meta.Dims) })
 		}
-		if len(meta.Vars)+len(meta.Dims) > 0 {
-			return
-		}
 	}
-	hint(tr("此组件没有可配置参数。"))
 }
 
 func (a *app) stageAccess(sc store.Script) {
@@ -303,7 +279,7 @@ func (a *app) stageAccess(sc store.Script) {
 	// explicit user action. Merely mounting the graph does not read sessions.
 	if !sc.IsTable() {
 		open := ui.NewSignal(false)
-		btn(tr("管理此组件的会话")).OnClick(func() { open.Set(!open.Peek()) })
+		btn(tr("管理会话")).OnClick(func() { open.Set(!open.Peek()) })
 		ui.Show(open.Get, func() {
 			if sc.IsBar() {
 				if sp, e := a.barSpecOf(sc); e == nil {
@@ -317,11 +293,10 @@ func (a *app) stageAccess(sc store.Script) {
 				target, needed := scriptCookieTarget(meta)
 				a.componentCookiesSection(pal(), sc.ID, target, needed)
 			}
-			btn(tr("凭据管理")).OnClick(func() { a.router.Push("/credentials") })
+			if len(providers) == 0 {
+				btn(tr("凭据管理")).OnClick(func() { a.router.Push("/credentials") })
+			}
 		})
-	}
-	if len(sources)+len(providers)+len(domains) == 0 && len(a.specOf(sc).Needs) == 0 {
-		hint(tr("没有声明额外的数据源或权限。"))
 	}
 	ui.Dynamic(func() { a.trackUI(); a.componentWarnings(sc) })
 	a.componentStorageAndCommunityRow(sc)

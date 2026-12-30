@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -42,12 +41,9 @@ func (a *app) stageScriptResult(sc store.Script, draft bool) (engine.Meta, *runS
 	return m.Meta, m.Run
 }
 
-func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) {
-	p := pal()
-	out, _ := stageOutletFor(outlet)
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-		label(fmt.Sprintf(tr("实时预览：%s"), tr(out.label)))
-		ui.Spacer()
+func (a *app) stagePreviewTools(sc store.Script, outlet string, compact bool) {
+	// On desktop the title bar already refreshes saved BAR components.
+	if compact || !sc.IsBar() {
 		ui.DynamicOn(func() refreshState {
 			if sc.IsBar() {
 				a.trackBarComponentUI(sc.ID)
@@ -57,7 +53,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 			return a.refreshStateOf(sc.ID)
 		}, func(st refreshState) {
 			if st.phase != refreshIdle {
-				ui.Text(refreshButtonLabel(st)).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
+				ui.Text(refreshButtonLabel(st)).Style(s.FontSize(fsTiny), s.TextColor(pal().muted))
 			}
 			a.refreshGhostButton("stage-refresh:"+sc.ID, sc.ID, func() {
 				cur, ok := a.store.Script(sc.ID)
@@ -71,10 +67,14 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 				}
 			})
 		})
-		if sc.IsBar() && outlet != "data" {
-			ui.Dynamic(func() { a.trackUI(); a.barThemeSwitcher(p) })
-		}
-	})
+	}
+	if sc.IsBar() && outlet != "data" {
+		ui.Dynamic(func() { a.trackUI(); a.barThemeSwitcher(pal()) })
+	}
+}
+
+func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) {
+	p := pal()
 	if reason := a.stageSurfaceReason(sc, outlet); reason != "" {
 		card().Style(s.Padding(20)).Children(func() { empty("layout-grid", tr("此位置不可用"), reason) })
 		return
