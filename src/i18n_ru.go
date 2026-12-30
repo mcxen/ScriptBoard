@@ -1826,6 +1826,8 @@ var ruText = map[string]string{
 	"开启 MCP 并复制提示词":                   "Включить MCP и скопировать",
 	"复制 MCP JSON":                     "Копировать MCP JSON",
 	"复制 Claude 命令":                    "Копировать команду Claude",
+	"千问办公":                            "Qwen Work",
+	"豆包工作":                            "Doubao Work",
 	"已开启 MCP 服务并复制提示词，快去粘贴给 AI Agent 吧": "MCP включён, промпт скопирован — вставьте его в AI Agent",
 	"已复制提示词，粘贴到任意 AI Agent 即可开始": "Промпт скопирован — вставьте его в любой AI Agent",
 	"已复制 MCP HTTP 配置 JSON":           "HTTP-конфигурация MCP JSON скопирована",

@@ -1826,6 +1826,8 @@ var jaText = map[string]string{
 	"开启 MCP 并复制提示词":                   "MCP を有効化してコピー",
 	"复制 MCP JSON":                     "MCP JSON をコピー",
 	"复制 Claude 命令":                    "Claude コマンドをコピー",
+	"千问办公":                            "Qwen Work",
+	"豆包工作":                            "Doubao Work",
 	"已开启 MCP 服务并复制提示词，快去粘贴给 AI Agent 吧": "MCP を有効化しプロンプトをコピーしました",
 	"已复制提示词，粘贴到任意 AI Agent 即可开始": "プロンプトをコピーしました。AI Agent に貼り付けてください",
 	"已复制 MCP HTTP 配置 JSON":           "MCP HTTP 設定 JSON をコピーしました",

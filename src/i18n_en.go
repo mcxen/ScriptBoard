@@ -1809,6 +1809,8 @@ var enText = map[string]string{
 	"开启 MCP 并复制提示词":                   "Enable MCP & copy prompt",
 	"复制 MCP JSON":                     "Copy MCP JSON",
 	"复制 Claude 命令":                    "Copy Claude CLI",
+	"千问办公":                            "Qwen Work",
+	"豆包工作":                            "Doubao Work",
 	"已开启 MCP 服务并复制提示词，快去粘贴给 AI Agent 吧": "MCP enabled and prompt copied—paste it into your AI Agent.",
 	"已复制提示词，粘贴到任意 AI Agent 即可开始": "Prompt copied—paste it into any AI Agent to begin.",
 	"已复制 MCP HTTP 配置 JSON":           "Copied MCP HTTP config JSON",

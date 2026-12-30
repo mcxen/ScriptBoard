@@ -158,7 +158,7 @@ func TestCommunityAndEditAgentGuideModal(t *testing.T) {
 	click(t, tt, "想要更多组件？查看 AI Agent 生成指南")
 
 	requireText(t, tt, "想要更多组件吗？")
-	for _, brand := range []string{"Claude Code", "Cursor", "Codex", "Gemini", "Antigravity", "Windsurf", "Copilot"} {
+	for _, brand := range []string{"Claude Code", "Cursor", "Codex", "Gemini", "Antigravity", "Windsurf", "Copilot", "WorkBuddy", "千问办公", "豆包工作"} {
 		requireText(t, tt, brand)
 	}
 	writeQAShot(t, tt, "agent_guide_modal_light.png")
