@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"scriptboard/src/internal/sba"
 )
 
 // DefaultBaseURL is the official ScriptBoard open community market gateway.
@@ -187,16 +189,91 @@ func (c *Client) decorateGitHubWidget(w *Widget, repo string) {
 	}
 }
 
+func populateIndexSBAListing(raw json.RawMessage, w *Widget) {
+	var env struct {
+		Format        string           `json:"format"`
+		FormatVersion int              `json:"formatVersion"`
+		Entry         string           `json:"entry"`
+		HostAPI       *RuntimeAPI      `json:"hostApi"`
+		Presentation  *SBAPresentation `json:"presentation"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return
+	}
+	if env.Format != sba.Format || env.FormatVersion != sba.Version || env.Entry != sba.ModelFile {
+		return
+	}
+	hostAPI := RuntimeAPI{Min: 1}
+	if env.HostAPI != nil && env.HostAPI.Min > 0 {
+		hostAPI = *env.HostAPI
+	}
+	file := w.File
+	if file == "" {
+		if w.Kind == "bar" {
+			file = "widget.bar"
+		} else {
+			file = "widget.js"
+		}
+	}
+	c := SBAContent{
+		Manifest: SBAManifest{
+			Widget:        *w,
+			Presentation:  env.Presentation,
+			Format:        env.Format,
+			FormatVersion: env.FormatVersion,
+			Entry:         env.Entry,
+			HostAPI:       hostAPI,
+		},
+		Definition: sba.Native(w.Kind, file),
+	}
+	if err := c.validateMetadata(); err != nil {
+		return
+	}
+	listing := c.Listing()
+	w.SBAListing = &listing
+}
+
+func decodeIndexJSON(data []byte) (IndexResponse, error) {
+	var raw struct {
+		Version   int               `json:"version"`
+		Repo      string            `json:"repo"`
+		Branch    string            `json:"branch,omitempty"`
+		UpdatedAt int64             `json:"updated_at"`
+		FetchedAt int64             `json:"fetched_at,omitempty"`
+		Widgets   []json.RawMessage `json:"widgets"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return IndexResponse{}, err
+	}
+	out := IndexResponse{
+		Version:   raw.Version,
+		Repo:      raw.Repo,
+		Branch:    raw.Branch,
+		UpdatedAt: raw.UpdatedAt,
+		FetchedAt: raw.FetchedAt,
+		Widgets:   make([]Widget, 0, len(raw.Widgets)),
+	}
+	for _, item := range raw.Widgets {
+		var w Widget
+		if err := json.Unmarshal(item, &w); err != nil {
+			return IndexResponse{}, err
+		}
+		populateIndexSBAListing(item, &w)
+		out.Widgets = append(out.Widgets, w)
+	}
+	return out, nil
+}
+
 // List fetches the market catalog index.
 func (c *Client) List(ctx context.Context) (IndexResponse, error) {
-	var out IndexResponse
 	if repo, ok := c.readRepo(); ok {
 		rawURL := c.rawHost() + "/" + repo + "/main/index.json"
 		data, err := c.fetchURL(ctx, http.MethodGet, rawURL, nil, "application/json")
 		if err != nil {
-			return out, err
+			return IndexResponse{}, err
 		}
-		if err := json.Unmarshal(data, &out); err != nil {
+		out, err := decodeIndexJSON(data)
+		if err != nil {
 			return out, err
 		}
 		if out.Repo == "" {
@@ -207,10 +284,11 @@ func (c *Client) List(ctx context.Context) (IndexResponse, error) {
 		}
 		return out, nil
 	}
-	if err := c.do(ctx, http.MethodGet, "/api/market/index", nil, &out); err != nil {
-		return out, err
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/api/market/index", nil, &raw); err != nil {
+		return IndexResponse{}, err
 	}
-	return out, nil
+	return decodeIndexJSON(raw)
 }
 
 // Get fetches a widget's manifest, full source code (.js or .bar), and optional
@@ -240,6 +318,12 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 		if err := json.Unmarshal(mData, &out.Manifest); err != nil {
 			return out, err
 		}
+		var sbaMeta SBAManifest
+		isSBA := strictJSON(mData, &sbaMeta) == nil &&
+			sbaMeta.Format == sba.Format &&
+			sbaMeta.FormatVersion == sba.Version &&
+			sbaMeta.Entry == sba.ModelFile
+
 		file := out.Manifest.File
 		if file == "" {
 			if out.Manifest.Kind == "bar" {
@@ -249,11 +333,13 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 			}
 		}
 
-		// Stage 2: fetch source and optional auxiliary files concurrently.
+		// Stage 2: fetch source, SBA IR (when SBA package), and optional auxiliary files concurrently.
 		var (
 			wg      sync.WaitGroup
 			srcData []byte
 			srcErr  error
+			irData  []byte
+			irErr   error
 			rmData  []byte
 			clData  []byte
 			mkData  []byte
@@ -263,6 +349,13 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 			defer wg.Done()
 			srcData, srcErr = c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(file), nil, "text/plain, */*")
 		}()
+		if isSBA {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				irData, irErr = c.fetchURL(ctx, http.MethodGet, base+"/"+url.PathEscape(sba.ModelFile), nil, "application/json, */*")
+			}()
+		}
 		if includeDocs {
 			wg.Add(3)
 			go func() {
@@ -289,6 +382,29 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 			return out, srcErr
 		}
 		out.Source = string(srcData)
+		if isSBA && irErr == nil && len(irData) > 0 {
+			var def sba.Definition
+			if err := strictJSON(irData, &def); err != nil {
+				return out, fmt.Errorf("%s: %w", sba.ModelFile, err)
+			}
+			sbaContent := SBAContent{
+				Manifest:       sbaMeta,
+				Definition:     def,
+				ProviderSource: string(srcData),
+			}
+			if err := sbaContent.validate(); err != nil {
+				return out, err
+			}
+			kind, runtimeSrc, err := sbaContent.runtimeSource()
+			if err != nil {
+				return out, err
+			}
+			out.Source = runtimeSrc
+			out.Manifest.Kind = kind
+			out.SBA = &sbaContent
+			listing := sbaContent.Listing()
+			out.Manifest.SBAListing = &listing
+		}
 		if len(rmData) > 0 {
 			out.Readme = string(rmData)
 		}

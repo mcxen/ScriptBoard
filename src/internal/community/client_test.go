@@ -181,6 +181,77 @@ func TestClientGetParallelRawFetch(t *testing.T) {
 	}
 }
 
+func TestClientListAndGetSBAWidgets(t *testing.T) {
+	manifestJSON := `{
+		"format": "scriptboard.package",
+		"formatVersion": 1,
+		"entry": "component.ir.json",
+		"hostApi": {"min": 1},
+		"id": "demo-bar",
+		"kind": "bar",
+		"name": "Demo SBA",
+		"version": "1.1.0",
+		"author": "ScriptBoard",
+		"category": "life",
+		"icon": "sun",
+		"description": "Demo SBA widget",
+		"file": "widget.bar",
+		"presentation": {
+			"windows": ["menuBar", "panel", "detail"],
+			"primaryWindow": "panel",
+			"detailLayout": "split"
+		}
+	}`
+	irJSON := `{"irVersion":1,"provider":{"adapter":"bar","entry":"widget.bar"}}`
+	barSrc := `<bar id="demo-bar" title="Demo SBA" version="1.1.0"><script><![CDATA[export default { render(){ return { panel: h("Text", {}, "ok") }; } };]]></script></bar>`
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/mcxen/ScriptBoard-Market/main/index.json":
+			_, _ = w.Write([]byte(`{"version":1,"repo":"mcxen/ScriptBoard-Market","widgets":[` + manifestJSON + `]}`))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo-bar/manifest.json":
+			_, _ = w.Write([]byte(manifestJSON))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo-bar/component.ir.json":
+			_, _ = w.Write([]byte(irJSON))
+		case "/mcxen/ScriptBoard-Market/main/widgets/demo-bar/widget.bar":
+			_, _ = w.Write([]byte(barSrc))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cl := New(DefaultBaseURL)
+	cl.RawBaseURL = srv.URL
+
+	idx, err := cl.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(idx.Widgets) != 1 || idx.Widgets[0].SBAListing == nil {
+		t.Fatalf("expected SBA listing on index widget, got %+v", idx.Widgets)
+	}
+	if idx.Widgets[0].SBAListing.PrimaryWindow != "panel" || idx.Widgets[0].SBAListing.DetailLayout != "split" {
+		t.Fatalf("unexpected SBAListing: %+v", idx.Widgets[0].SBAListing)
+	}
+
+	detail, err := cl.GetForInstall(context.Background(), "demo-bar")
+	if err != nil {
+		t.Fatalf("GetForInstall: %v", err)
+	}
+	if detail.SBA == nil || detail.Manifest.SBAListing == nil {
+		t.Fatalf("expected populated detail.SBA and SBAListing, got %+v", detail)
+	}
+	raw, err := PackSBA(WidgetBundle{Detail: detail})
+	if err != nil {
+		t.Fatalf("PackSBA: %v", err)
+	}
+	opened, err := OpenComponentPackage(raw)
+	if err != nil || opened.Detail.SBA == nil || opened.Detail.Manifest.ID != "demo-bar" {
+		t.Fatalf("OpenComponentPackage: %v %+v", err, opened)
+	}
+}
+
 // TestLiveMarket checks a live market gateway when SB_COMMUNITY_URL is set.
 func TestLiveMarket(t *testing.T) {
 	base := os.Getenv("SB_COMMUNITY_URL")
