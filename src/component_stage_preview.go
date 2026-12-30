@@ -308,9 +308,13 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 							renderContent(outlet, min(w, 440), h-16)
 							return
 						}
-						// Match Home's active card span and breakpoints at the
-						// viewport's width, not a hard-coded preview width.
-						cw := stageHomeCardWidth(w, k.box.Span, compact, a.gridGap())
+						// The inspector does not occupy space on Home. Apply the
+						// actual grid breakpoint before fitting the card into this pane.
+						gridWidth := w
+						if split {
+							gridWidth = a.contentWidthFor("/")
+						}
+						cw := min(w, stageHomeCardWidth(gridWidth, k.box.Span, compact, a.gridGap()))
 						ui.Column().Key("stage-home-card:"+sc.ID).Label(tr("首页卡片预览")).Style(s.Width(cw), s.MaxWidth(s.Fill)).Children(func() { renderContent("home", cw, h-16) })
 					})
 				})

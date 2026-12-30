@@ -225,6 +225,12 @@ func TestUnifiedStageHomeCardFollowsHostGrid(t *testing.T) {
 			}
 			click(t, tt, tr("小"))
 			small := box()
+			if width == 1280 {
+				want := stageHomeCardWidth(a.contentWidthFor("/"), a.boxOf(sc.ID).Span, false, a.gridGap())
+				if small < want-1 || small > want+1 {
+					t.Fatalf("split preview changed the Home column width: got %.1f, want %.1f", small, want)
+				}
+			}
 			click(t, tt, tr("宽"))
 			wide := box()
 			if wide <= small*1.8 || a.boxOf(sc.ID).Span != gridCols {

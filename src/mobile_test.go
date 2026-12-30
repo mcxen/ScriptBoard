@@ -202,7 +202,11 @@ func TestMobilePlatformAndSystemBarsAndState(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	a.router.Push("/bar")
 	settle(tt)
-	requireText(t, tt, "手机上可设置总开关和首页；菜单栏、桌面悬浮窗和停靠区仅限电脑。")
+	if got := a.router.Location(); got != "/edit" {
+		t.Fatalf("mobile component directory alias = %q", got)
+	}
+	requireText(t, tt, tr("脚本与数据表"))
+	absent(t, tt, "投放矩阵")
 
 	// SystemBars style mapping across modes & skins.
 	cases := []struct {

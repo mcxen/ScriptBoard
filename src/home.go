@@ -38,6 +38,17 @@ func (a *app) scale() float32 {
 
 // contentW is the width a page has for its content.
 func (a *app) contentW() float32 {
+	// Match pageIn's width cap using the main window's active route rather than shared cross-window globals.
+	path := "/"
+	if a.router != nil {
+		path = a.router.Path()
+	}
+	return a.contentWidthFor(path)
+}
+
+// The split editor can project a Home card at its native grid width even
+// though its own route and available preview area differ from Home.
+func (a *app) contentWidthFor(path string) float32 {
 	w := float32(960)
 	if a.width > 0 {
 		w = a.width
@@ -47,11 +58,6 @@ func (a *app) contentW() float32 {
 		w -= a.sidebarW() + leftDockW + rightDockW
 	}
 	w -= 2 * pad(a.compact)
-	// Match pageIn's width cap using the main window's active route rather than shared cross-window globals.
-	path := "/"
-	if a.router != nil {
-		path = a.router.Path()
-	}
 	if limit := pageCap(a.set.ContentWidth, isDataRoute(path)); limit > 0 && w > limit {
 		w = limit
 	}
