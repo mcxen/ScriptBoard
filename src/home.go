@@ -957,11 +957,8 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 		})
 	}
 	if hasDesktop {
-		deskLbl := tr("固定到桌面")
-		if a.isDesktopWidgetEnabled(sc.ID) {
-			deskLbl = tr("取消桌面固定")
-		}
-		paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
+		deskOn := a.isDesktopWidgetEnabled(sc.ID)
+		paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
 			a.toggleDesktopWidget(sc.ID)
 			closeMenu()
 		})
@@ -1300,21 +1297,14 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		paperMenuDivider(p)
 		if hasMenuSurface {
 			inBar := a.componentInMenuBar(sc)
-			barLbl := tr("在菜单栏显示")
-			if inBar {
-				barLbl = tr("从菜单栏移除")
-			}
-			paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
+			paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
 				closeMenu()
 				a.setComponentInMenuBar(sc, !inBar)
 			})
 		}
 		if hasDesktopSurface {
-			deskLbl := tr("固定到桌面")
-			if a.isDesktopWidgetEnabled(sc.ID) {
-				deskLbl = tr("取消桌面固定")
-			}
-			paperMenuRow("", desktopPinSVG, deskLbl, a.isDesktopWidgetEnabled(sc.ID), false).OnClick(func() {
+			deskOn := a.isDesktopWidgetEnabled(sc.ID)
+			paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
 				a.toggleDesktopWidget(sc.ID)
 				closeMenu()
 			})

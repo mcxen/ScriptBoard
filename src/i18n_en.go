@@ -219,7 +219,7 @@ var enText = map[string]string{
 	"导入后会立即出现在菜单栏，可在「显示位置」里改。": "An imported widget appears in the menu bar right away; change that under Places.",
 	"不在菜单栏":     "Not in the menu bar",
 	"确定删除「%s」？": "Delete “%s”?",
-	"删除组件后，它的菜单栏图标、侧栏位置、首页卡片与本地数据会一并移除，无法恢复。": "Deleting a widget also removes its menu bar icon, its places in the panels, its Home card and its local data. This cannot be undone.",
+	"删除组件后，它的菜单栏图标、桌面悬浮窗、首页卡片与本地数据会一并移除，无法恢复。": "Deleting a widget also removes its menu bar icon, its desktop widget, its Home card and its local data. This cannot be undone.",
 	"内置组件不能删除，可以还原它": "A built-in widget cannot be deleted; restore it instead",
 	"导出组件源码":         "Export widget source",
 	"导出失败：":          "Export failed: ",

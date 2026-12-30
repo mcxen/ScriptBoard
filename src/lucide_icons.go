@@ -122,6 +122,26 @@ func lucideShieldAlert() *ui.SVG {
 	return loadLucide("shield-alert", `<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/>`)
 }
 
+func lucideCode2() *ui.SVG {
+	return loadLucide("code-2", `<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>`)
+}
+
+func lucidePower() *ui.SVG {
+	return loadLucide("power", `<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>`)
+}
+
+func lucideArrowUpCircle() *ui.SVG {
+	return loadLucide("arrow-up-circle", `<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>`)
+}
+
+func lucideChevronsUpDown() *ui.SVG {
+	return loadLucide("chevrons-up-down", `<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>`)
+}
+
+func lucideChevronsDownUp() *ui.SVG {
+	return loadLucide("chevrons-down-up", `<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>`)
+}
+
 // lucideByName returns a built-in local Lucide SVG by icon name, or nil if unknown.
 func lucideByName(name string) *ui.SVG {
 	switch name {
@@ -131,6 +151,10 @@ func lucideByName(name string) *ui.SVG {
 		return lucideChevronUp()
 	case "chevron-left":
 		return lucideChevronLeft()
+	case "chevrons-up-down":
+		return lucideChevronsUpDown()
+	case "chevrons-down-up":
+		return lucideChevronsDownUp()
 	case "check":
 		return lucideCheck()
 	case "circle-alert":
@@ -139,6 +163,12 @@ func lucideByName(name string) *ui.SVG {
 		return lucideSearch()
 	case "shield-alert":
 		return lucideShieldAlert()
+	case "code-2":
+		return lucideCode2()
+	case "power":
+		return lucidePower()
+	case "arrow-up-circle":
+		return lucideArrowUpCircle()
 	case "wifi":
 		return lucideWifi()
 	case "wifi-off":

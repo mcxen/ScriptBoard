@@ -440,3 +440,107 @@ func TestRetiredBuiltinsAutoCleanupPreservesEdits(t *testing.T) {
 	}
 }
 
+func TestComponentManagerUIAndContextMenuPolish(t *testing.T) {
+	t.Cleanup(func() {
+		setLang(langZH)
+		setThemeMode(themeSystem)
+	})
+	a := newTestApp(t)
+	t.Cleanup(a.closeBarInstances)
+	setThemeMode(themeLight)
+
+	weatherSc, ok := a.store.Script("sb-weather")
+	if !ok {
+		t.Fatal("missing bundled sb-weather")
+	}
+	weatherName := a.scriptDisplayName(weatherSc)
+
+	tt := ui.NewTester(a.view, 1280, 900)
+	settle(tt)
+
+	// 1. /edit/{id} detail page deduplication: panel and detail surfaces omit
+	// redundant inspector detail/duplicate/export buttons while keeping top-bar "详情".
+	a.router.Push(componentEditorURL("sb-weather", "panel"))
+	settle(tt)
+	if _, ok := tt.AccessNamed(tr("详情")); !ok {
+		t.Fatalf("expected top-bar %q button on /edit/sb-weather", tr("详情"))
+	}
+	absent(t, tt, tr("打开详情页"), tr("打开全屏详情"), tr("复制组件"), tr("导出源码"))
+	requireText(t, tt, tr("还原内置版本"))
+	savePNG(t, tt, "polish-edit-detail-weather")
+
+	a.router.Push(componentEditorURL("sb-weather", "detail"))
+	settle(tt)
+	if _, ok := tt.AccessNamed(tr("详情")); !ok {
+		t.Fatalf("expected top-bar %q button on /edit/sb-weather?surface=detail", tr("详情"))
+	}
+	absent(t, tt, tr("打开详情页"), tr("打开全屏详情"), tr("复制组件"), tr("导出源码"))
+
+	// 2. /edit directory polish: expand/collapse all, search clear, empty reset,
+	// and streamlined icon context menu on ecard-more:sb-weather.
+	a.router.Push("/edit")
+	settle(tt)
+	savePNG(t, tt, "polish-edit-list-light")
+
+	click(t, tt, tr("全部收起"))
+	requireText(t, tt, tr("全部展开"))
+	absent(t, tt, trMeta("Ping Monitor"))
+	click(t, tt, tr("全部展开"))
+	requireText(t, tt, tr("全部收起"))
+	requireText(t, tt, trMeta("Ping Monitor"))
+
+	a.editorSearch = "no-such-component-xyz"
+	a.bump()
+	settle(tt)
+	requireText(t, tt, tr("没有匹配的组件"))
+	if _, ok := tt.AccessNamed(tr("清除搜索")); !ok {
+		t.Fatalf("expected search clear button %q when search is non-empty", tr("清除搜索"))
+	}
+	click(t, tt, tr("重置筛选"))
+	if a.editorSearch != "" || a.editorKind != 0 {
+		t.Fatalf("reset filter failed: search=%q kind=%d", a.editorSearch, a.editorKind)
+	}
+	absent(t, tt, tr("没有匹配的组件"))
+
+	a.editorSearch = "Weather"
+	a.bump()
+	settle(tt)
+	click(t, tt, tr("清除搜索"))
+	if a.editorSearch != "" {
+		t.Fatalf("clear search failed: search=%q", a.editorSearch)
+	}
+	if _, ok := tt.AccessNamed(tr("清除搜索")); ok {
+		t.Fatalf("search clear button should hide once search is cleared")
+	}
+
+	click(t, tt, fmt.Sprintf(tr("更多操作：%s"), weatherName))
+	requireText(t, tt, tr("编辑"))
+	requireText(t, tt, tr("编辑源码"))
+	requireText(t, tt, tr("启用组件"))
+	requireText(t, tt, tr("显示在总览"))
+	requireText(t, tt, tr("固定到桌面"))
+	requireText(t, tt, tr("导出安装时的原包 (.sba)"))
+	requireText(t, tt, tr("清理缓存"))
+	requireText(t, tt, tr("复制"))
+	requireText(t, tt, tr("还原"))
+	absent(t, tt, tr("配置菜单栏"), tr("配置桌面悬浮窗"))
+	if _, dupExport := tt.AccessNamed(tr("导出")); dupExport {
+		t.Fatalf("unexpected duplicate %q menu item alongside .sba export", tr("导出"))
+	}
+	savePNG(t, tt, "polish-edit-card-menu")
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+
+	// 3. Home "/" with sb-weather context menu open: fixed checkmark labels.
+	a.router.Push("/")
+	settle(tt)
+	if err := tt.RightClick(weatherName); err != nil {
+		t.Fatalf("right click %q on Home: %v", weatherName, err)
+	}
+	settle(tt)
+	requireText(t, tt, tr("固定到桌面"))
+	absent(t, tt, tr("取消桌面固定"), tr("从菜单栏移除"))
+	savePNG(t, tt, "polish-home-bar-menu")
+}
+
+

@@ -15,8 +15,11 @@ import (
 )
 
 func (a *app) hasStageInspector(sc store.Script, surface string) bool {
-	if stageCanShow(surface) || surface == "data" || surface == "detail" {
+	if stageCanShow(surface) || surface == "data" {
 		return true
+	}
+	if surface == "detail" {
+		return !isMobile() && a.win != nil
 	}
 	if surface != "panel" {
 		return false
@@ -26,10 +29,7 @@ func (a *app) hasStageInspector(sc store.Script, surface string) bool {
 			return true
 		}
 	}
-	if a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar") {
-		return true
-	}
-	return a.detailAvailable(sc)
+	return a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar")
 }
 
 func (a *app) stageInspector(sc store.Script, surface string, saved, split bool) {
@@ -136,29 +136,23 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 					hint(fmt.Sprintf(tr("面板材质：%s"), sp.Material))
 				}
 			}
-			ui.DynamicOn(func() [2]bool {
+			ui.DynamicOn(func() bool {
 				a.trackUI()
-				return [2]bool{a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar"), a.detailAvailable(sc)}
-			}, func(st [2]bool) {
-				if !st[0] && !st[1] {
+				return a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar")
+			}, func(showMenubar bool) {
+				if !showMenubar {
 					return
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
-					if st[0] {
-						btn(tr("在菜单栏显示")).OnClick(func() { a.setComponentSurface(sc, "menubar", true) })
-					}
-					if st[1] {
-						btn(tr("打开详情页")).OnClick(func() { a.router.Push("/full/" + sc.ID) })
-					}
+					btn(tr("在菜单栏显示")).OnClick(func() { a.setComponentSurface(sc, "menubar", true) })
 				})
 			})
 		case "detail":
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
-				btn(tr("打开全屏详情")).OnClick(func() { a.router.Push("/full/" + sc.ID) })
-				if !isMobile() && a.win != nil {
+			if !isMobile() && a.win != nil {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
 					btn(tr("独立窗口打开")).OnClick(func() { a.openDetailWindow(sc.ID) })
-				}
-			})
+				})
+			}
 		case "desktop":
 			get := func() store.DesktopWidget { return a.desktopWidgetOf(sc.ID) }
 			save := func(edit func(*store.DesktopWidget)) { cfg := get(); edit(&cfg); a.setDesktopWidget(sc.ID, cfg) }
@@ -418,18 +412,20 @@ func (a *app) stageSBAPackageInfo(sc store.Script) {
 	})
 }
 
-func (a *app) stageManageSection(sc store.Script) {
+func (a *app) stageManageSection(sc store.Script, compact bool) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
-		btn(tr("复制组件")).Key("stage-manage-dup:" + sc.ID).OnClick(func() {
-			a.openEditor(sc.ID)
-			a.duplicateDraft()
-			a.pushToast(tr("已复制"), "", "success", "", nil)
-			a.bump()
-		})
-		if !isMobile() {
-			btn(tr("导出源码")).Key("stage-manage-exp:" + sc.ID).OnClick(func() {
-				a.exportComponent(sc)
+		if compact || isMobile() {
+			btn(tr("复制组件")).Key("stage-manage-dup:" + sc.ID).OnClick(func() {
+				a.openEditor(sc.ID)
+				a.duplicateDraft()
+				a.pushToast(tr("已复制"), "", "success", "", nil)
+				a.bump()
 			})
+			if !isMobile() {
+				btn(tr("导出源码")).Key("stage-manage-exp:" + sc.ID).OnClick(func() {
+					a.exportComponent(sc)
+				})
+			}
 		}
 		if a.canRestoreBuiltin(sc) {
 			btn(tr("还原内置版本")).Key("stage-manage-restore:" + sc.ID).OnClick(func() {

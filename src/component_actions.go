@@ -276,7 +276,7 @@ func (a *app) componentDeleteDialog(compact bool) {
 				ui.Text(fmt.Sprintf(tr("确定删除「%s」？"), name)).
 					Style(s.FontSize(fsBody), s.FontWeight(600), s.TextColor(p.text), s.Grow(1), s.MinWidth(0), s.Wrap(true))
 			})
-			ui.Text(tr("删除组件后，它的菜单栏图标、侧栏位置、首页卡片与本地数据会一并移除，无法恢复。")).
+			ui.Text(tr("删除组件后，它的菜单栏图标、桌面悬浮窗、首页卡片与本地数据会一并移除，无法恢复。")).
 				Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true), s.LineHeight(1.5))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(8)).Children(func() {
 				btn(tr("取消")).OnClick(func() {

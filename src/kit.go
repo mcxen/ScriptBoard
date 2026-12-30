@@ -288,14 +288,17 @@ func slider(v *float64, lo, hi float64, onChange ...func()) ui.Element {
 }
 
 func textInput(v *string, placeholder string, onChange ...func()) *ui.TextInputElement {
-	if isMac() {
-		return macTextInput(v, placeholder, onChange...)
-	}
 	initVal := ""
 	if v != nil {
 		initVal = *v
 	}
-	sig := ui.NewSignal(initVal)
+	return textInputWithSignal(ui.NewSignal(initVal), v, placeholder, onChange...)
+}
+
+func textInputWithSignal(sig *ui.Signal[string], v *string, placeholder string, onChange ...func()) *ui.TextInputElement {
+	if isMac() {
+		return macTextInputWithSignal(sig, v, placeholder, onChange...)
+	}
 	inp := ui.TextInput(sig).Placeholder(placeholder).OnChange(func() {
 		if v != nil {
 			*v = sig.Peek()

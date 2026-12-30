@@ -309,7 +309,7 @@ func (a *app) componentDetailPage(compact bool) {
 					}
 					if k.saved {
 						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
-						a.stageManageSection(sc)
+						a.stageManageSection(sc, compact)
 					}
 				})
 			}

@@ -366,6 +366,25 @@ func (a *app) filteredComponents() []store.Script {
 	return filtered
 }
 
+func (a *app) allEditorGroupsExpanded(groups []scriptGroup) bool {
+	if len(groups) == 0 {
+		return false
+	}
+	for _, g := range groups {
+		if !*catOpenPtr(&a.editorCatOpen, g.key, true) {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *app) setAllEditorGroupsExpanded(groups []scriptGroup, open bool) {
+	for _, g := range groups {
+		*catOpenPtr(&a.editorCatOpen, g.key, true) = open
+	}
+	a.bump()
+}
+
 // componentListPage is /edit: a dedicated multi-row, multi-section directory of
 // every script, data table, and .bar widget. Clicking any item opens its
 // dedicated detail settings screen (/edit/{id}).
@@ -396,12 +415,37 @@ func (a *app) componentListPage(compact bool) {
 			return
 		}
 		p := pal()
-		a.pageFullTracked("edit:list", false, func() {
+		searchSig := ui.NewSignal(a.editorSearch)
+		ui.Watch(func() string {
+			a.trackUI()
+			return a.editorSearch
+		}, func(cur, _ string) {
+			if searchSig.Peek() != cur {
+				searchSig.Set(cur)
+			}
+		})
+		dirMenuOpen := a.cardMenuOpen("edit:canvas")
+		dirMenuSig := bindBoolSig(dirMenuOpen, func() { a.bump() })
+		scrollEl := a.pageFullTracked("edit:list", false, func() {
 			// On desktop, the fused traffic-light top control bar owns the page title,
 			// component count, + Script / + Table / + .bar / Import actions, and (on
 			// wide windows) kind filter tabs.
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-				textInput(&a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					textInputWithSignal(searchSig, &a.editorSearch, tr("搜索组件…"), func() { a.bump() }).Style(s.Width(280))
+					ui.DynamicOn(func() bool {
+						a.trackUI()
+						return strings.TrimSpace(a.editorSearch) != ""
+					}, func(hasQuery bool) {
+						if hasQuery {
+							toolbarIconBtn("edit-search-clear", "x", tr("清除搜索"), false, false).OnClick(func() {
+								a.editorSearch = ""
+								searchSig.Set("")
+								a.bump()
+							})
+						}
+					})
+				})
 				ui.Spacer()
 				ui.Dynamic(func() {
 					a.trackUI()
@@ -412,6 +456,19 @@ func (a *app) componentListPage(compact bool) {
 					}
 					if a.width < 1120 {
 						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
+					}
+					if strings.TrimSpace(a.editorSearch) == "" {
+						groups := a.categorizeScripts(a.filteredComponents())
+						if len(groups) > 0 {
+							allOpen := a.allEditorGroupsExpanded(groups)
+							lbl, ic := tr("全部展开"), "chevrons-up-down"
+							if allOpen {
+								lbl, ic = tr("全部收起"), "chevrons-down-up"
+							}
+							paperToolbarIconBtn("edit-toggle-groups", ic, lbl, lbl).OnClick(func() {
+								a.setAllEditorGroupsExpanded(groups, !allOpen)
+							})
+						}
 					}
 				})
 			})
@@ -432,7 +489,15 @@ func (a *app) componentListPage(compact bool) {
 
 				if len(groups) == 0 {
 					card().Children(func() {
-						empty("search", tr("没有匹配的组件"), "")
+						ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(14)).Children(func() {
+							empty("search", tr("没有匹配的组件"), "")
+							btn(tr("重置筛选")).Key("edit-reset-filter").OnClick(func() {
+								a.editorSearch = ""
+								searchSig.Set("")
+								a.editorKind = 0
+								a.bump()
+							})
+						})
 					})
 					return
 				}
@@ -491,6 +556,54 @@ func (a *app) componentListPage(compact bool) {
 				})
 			})
 		})
+		ui.ContextMenuBase(scrollEl, dirMenuSig).Popup(func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 204).Children(func() {
+				closeDirMenu := func() {
+					*dirMenuOpen = false
+					dirMenuSig.Set(false)
+				}
+				ui.Dynamic(func() {
+					a.trackUI()
+					paperMenuRow("", lucideFilePlus2(), tr("新建脚本组件"), false, false).OnClick(func() {
+						closeDirMenu()
+						a.runDirectoryAction("new-script")
+					})
+					paperMenuRow("file-spreadsheet", nil, tr("新建数据表"), false, false).OnClick(func() {
+						closeDirMenu()
+						a.runDirectoryAction("new-table")
+					})
+					paperMenuRow("upload", nil, tr("导入脚本 / .bar"), false, false).OnClick(func() {
+						closeDirMenu()
+						a.homeImportErr = ""
+						a.homeImportOpen = true
+						a.bump()
+					})
+					groups := a.categorizeScripts(a.filteredComponents())
+					if len(groups) > 0 && strings.TrimSpace(a.editorSearch) == "" {
+						paperMenuDivider(p)
+						allOpen := a.allEditorGroupsExpanded(groups)
+						lbl, ic := tr("全部展开"), "chevrons-up-down"
+						if allOpen {
+							lbl, ic = tr("全部收起"), "chevrons-down-up"
+						}
+						paperMenuRow(ic, nil, lbl, false, false).OnClick(func() {
+							closeDirMenu()
+							a.setAllEditorGroupsExpanded(groups, !allOpen)
+						})
+					}
+					if strings.TrimSpace(a.editorSearch) != "" || a.editorKind != 0 {
+						paperMenuDivider(p)
+						paperMenuRow("rotate-ccw", nil, tr("重置筛选"), false, false).OnClick(func() {
+							closeDirMenu()
+							a.editorSearch = ""
+							searchSig.Set("")
+							a.editorKind = 0
+							a.bump()
+						})
+					}
+				})
+			})
+		})
 	})
 }
 
@@ -528,6 +641,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 	} else {
 		cardAttrs = append(cardAttrs, s.Hover(s.Background(p.hover), s.BorderColor(p.border)))
 	}
+	active := a.componentSurfaceOn(sc, "master")
 	moreOpen := a.cardMenuOpen("edit-more:" + sc.ID)
 	moreSig := bindBoolSig(moreOpen, func() { a.bump() })
 	wrap := ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Position(s.Relative))
@@ -540,12 +654,22 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			a.router.Push(componentEditorURL(sc.ID, ""))
 		})
 		b.Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			colAttrs := []s.Attr{s.Width(s.Fill), s.Gap(6)}
+			if !active {
+				colAttrs = append(colAttrs, s.Opacity(0.72))
+			}
+			ui.Column().Style(colAttrs...).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 26, 0, 0)).Children(func() {
-					widgetIcon(iconName, 16, p.accent).Style(s.NoShrink(true))
+					iconColor := p.accent
+					if !active {
+						iconColor = p.muted
+					}
+					widgetIcon(iconName, 16, iconColor).Style(s.NoShrink(true))
 					titleAttrs := []s.Attr{s.FontSize(fsBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)}
 					if !a.supported(sc) {
 						titleAttrs = append(titleAttrs, s.TextColor(p.warn))
+					} else if !active {
+						titleAttrs = append(titleAttrs, s.TextColor(p.muted))
 					}
 					ui.Text(a.scriptDisplayName(sc)).Style(titleAttrs...)
 				})
@@ -556,7 +680,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 					if sc.SBAPackage != "" {
 						chip("SBA · v"+sc.CommunityVersion, p.accent, p.accentSoft)
 					}
-					if !a.componentSurfaceOn(sc, "master") {
+					if !active {
 						chip(tr("已停用"), p.muted, p.chip)
 					}
 					if isDataOnly {
@@ -619,7 +743,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			a.bump()
 		})
 		ui.PopoverBase(moreBtn, moreSig, func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 200).Children(func() {
+			paperPopoverPanel(p, panel, 216).Children(func() {
 				a.renderEditorCardMenuItems(p, sc, marketByID, installedByComm, func() {
 					*moreOpen = false
 					moreSig.Set(false)
@@ -632,51 +756,47 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 
 func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID map[string]community.Widget, installedByComm map[string]store.Script, closeMenu func()) {
 	c := ui.Current()
-	item := func(label string, checked, danger bool, onClick func()) {
-		var row ui.Element
-		if isMac() {
-			row = btn(label)
-		} else {
-			row = popoverMenuRow(label, checked, danger)
-		}
-		row.OnClick(func() {
+	item := func(iconName string, svg *ui.SVG, label string, checked, danger bool, onClick func()) {
+		paperMenuRow(iconName, svg, label, checked, danger).OnClick(func() {
 			closeMenu()
 			onClick()
 			a.bump()
 		})
 	}
 	divider := func() {
-		ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
+		paperMenuDivider(p)
 	}
 
-	item(tr("编辑"), false, false, func() {
+	// Group 1: Open & Edit
+	item("pencil-line", nil, tr("编辑"), false, false, func() {
 		a.openEditor(sc.ID)
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
 	})
 	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
-		item(menuLabel, false, false, func() {
+		item("", lucideExternalLink(), menuLabel, false, false, func() {
 			a.router.Push("/full/" + sc.ID)
 		})
 	}
 	if !sc.IsTable() {
-		item(tr("编辑源码"), false, false, func() {
+		item("code-2", nil, tr("编辑源码"), false, false, func() {
 			a.router.Push(componentEditorURL(sc.ID, "source"))
 		})
 	}
 	if decl, _, _ := a.scriptDataCap(sc); decl != nil {
-		item(tr("在数据工厂中打开"), false, false, func() {
+		item("", lucideDatabase(), tr("在数据工厂中打开"), false, false, func() {
 			a.router.Push(componentEditorURL(sc.ID, "data"))
 		})
 	}
 
+	// Group 2: Runtime
 	divider()
 	enabled := a.componentSurfaceOn(sc, "master")
-	item(tr("启用组件"), enabled, false, func() {
+	item("power", nil, tr("启用组件"), enabled, false, func() {
 		a.setComponentSurface(sc, "master", !enabled)
 	})
 	if !sc.IsTable() && enabled {
-		item(tr("立即刷新"), false, false, func() {
+		item("refresh-cw", nil, tr("立即刷新"), false, false, func() {
 			if sc.IsBar() {
 				a.refreshBar(sc.ID)
 			} else {
@@ -685,63 +805,46 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 		})
 	}
 
+	// Group 3: Placements
 	hasHome := a.componentSurfaceReason(sc, "home") == ""
 	hasMenu := a.componentSurfaceReason(sc, "menubar") == ""
-	hasPanel := a.componentSurfaceReason(sc, "panel") == ""
 	hasDesktop := a.componentSurfaceReason(sc, "desktop") == ""
-	if hasHome || hasMenu || hasPanel || hasDesktop {
+	if hasHome || hasMenu || hasDesktop {
 		divider()
 	}
 	if hasHome {
 		on := a.componentSurfaceOn(sc, "home")
-		item(tr("显示在总览"), on, false, func() { a.setComponentSurface(sc, "home", !on) })
+		item("layout-grid", nil, tr("显示在总览"), on, false, func() { a.setComponentSurface(sc, "home", !on) })
 	}
 	if hasMenu {
 		inBar := a.componentSurfaceOn(sc, "menubar")
-		item(tr("在菜单栏显示"), inBar, false, func() {
+		item("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false, func() {
 			a.setComponentSurface(sc, "menubar", !inBar)
-		})
-		item(tr("配置菜单栏"), false, false, func() {
-			a.router.Push(componentEditorURL(sc.ID, "menubar"))
-		})
-	}
-	if hasPanel {
-		item(tr("配置面板"), false, false, func() {
-			a.router.Push(componentEditorURL(sc.ID, "panel"))
 		})
 	}
 	if hasDesktop {
 		deskOn := a.componentSurfaceOn(sc, "desktop")
-		item(tr("固定到桌面"), deskOn, false, func() {
+		item("", desktopPinSVG, tr("固定到桌面"), deskOn, false, func() {
 			a.setComponentSurface(sc, "desktop", !deskOn)
-		})
-		item(tr("配置桌面悬浮窗"), false, false, func() {
-			a.router.Push(componentEditorURL(sc.ID, "desktop"))
 		})
 	}
 
-	if sc.CommunityID != "" || sc.SBAPackage != "" {
-		divider()
-	}
+	// Group 4: Community / SBA & Export (deduplicated)
+	divider()
 	if sc.CommunityID != "" {
 		if w, ok := marketByID[sc.CommunityID]; ok {
 			if st, _, _ := a.communityWidgetState(w, installedByComm); st == commStatusUpdateAvailable {
-				item(tr("立即更新"), false, false, func() {
+				item("arrow-up-circle", nil, tr("立即更新"), false, false, func() {
 					a.installCommunityWidget(w)
 				})
 			}
 		}
-		item(tr("在社区中查看"), false, false, func() {
+		item("users", nil, tr("在社区中查看"), false, false, func() {
 			a.openCommunityDetailPage(sc.CommunityID)
 		})
 	}
-	if sc.SBAPackage != "" && !isMobile() {
-		item(tr("导出安装时的原包 (.sba)"), false, false, func() {
-			a.exportInstalledSBA(sc, false)
-		})
-	}
 	if sc.SBAPrevious != "" {
-		item(tr("回退到上一版"), false, false, func() {
+		item("rotate-ccw", nil, tr("回退到上一版"), false, false, func() {
 			if err := a.rollbackInstalledSBA(sc); err != nil {
 				a.pushToast(tr("回退失败：")+err.Error(), "", "error", "", nil)
 				return
@@ -749,32 +852,39 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 			a.pushToast(tr("已回退到上一版"), a.scriptDisplayName(sc), "success", "", nil)
 		})
 	}
+	if sc.SBAPackage != "" && !isMobile() {
+		item("download", nil, tr("导出安装时的原包 (.sba)"), false, false, func() {
+			a.exportInstalledSBA(sc, false)
+		})
+	} else {
+		item("download", nil, tr("导出"), false, false, func() {
+			a.exportComponent(sc)
+		})
+	}
 
+	// Group 5: Maintenance & Danger
 	divider()
-	item(tr("清理缓存"), false, false, func() {
+	item("eraser", nil, tr("清理缓存"), false, false, func() {
 		if err := a.clearComponentCache(sc); err != nil {
 			a.pushToast(tr("清除失败：")+err.Error(), "", "error", "", nil)
 		} else {
 			a.pushToast(tr("已清理组件缓存"), "", "success", "", nil)
 		}
 	})
-	item(tr("复制"), false, false, func() {
+	item("copy", nil, tr("复制"), false, false, func() {
 		a.openEditor(sc.ID)
 		a.duplicateDraft()
 		c.Toast(tr("已复制"))
 	})
-	item(tr("导出"), false, false, func() {
-		a.exportComponent(sc)
-	})
 	if a.canRestoreBuiltin(sc) {
-		item(tr("还原"), false, false, func() {
+		item("rotate-ccw", nil, tr("还原"), false, false, func() {
 			if a.restoreComponent(sc) {
 				c.Toast(tr("已还原"))
 			}
 		})
 	}
 	if a.canDelete(sc) {
-		item(tr("删除组件"), false, true, func() {
+		item("trash-2", nil, tr("删除组件"), false, true, func() {
 			// Through the same confirmation as every other delete: the
 			// old one deleted at once and left the menu bar, the home
 			// views and the caches pointing at a script that was gone.
@@ -788,7 +898,7 @@ func (a *app) editorCardContextMenu(sc store.Script, el ui.Element, marketByID m
 	open := a.cardMenuOpen("edit:" + sc.ID)
 	openSig := bindBoolSig(open, func() { a.bump() })
 	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		pop := paperPopoverPanel(p, panel, 200)
+		pop := paperPopoverPanel(p, panel, 216)
 		pop.Children(func() {
 			a.renderEditorCardMenuItems(p, sc, marketByID, installedByComm, func() {
 				*open = false

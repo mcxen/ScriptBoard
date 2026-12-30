@@ -138,7 +138,10 @@ func macTextInput(v *string, placeholder string, onChange ...func()) *ui.TextInp
 	if v != nil {
 		initVal = *v
 	}
-	sig := ui.NewSignal(initVal)
+	return macTextInputWithSignal(ui.NewSignal(initVal), v, placeholder, onChange...)
+}
+
+func macTextInputWithSignal(sig *ui.Signal[string], v *string, placeholder string, onChange ...func()) *ui.TextInputElement {
 	var inp *ui.TextInputElement
 	macBevel(ui.Row().Style(s.Background(macWhite), s.Padding(0, 4), s.Height(26), s.Align(s.Center)), true).Children(func() {
 		inp = ui.TextInputBase(sig).Placeholder(placeholder).OnChange(func() {

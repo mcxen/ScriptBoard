@@ -23,8 +23,31 @@ func (a *app) phoneList() {
 	p := pal()
 	a.pageTracked("edit:list", true, func() {
 		header(tr("组件"), tr("脚本与数据表"), nil)
+		searchSig := ui.NewSignal(a.editorSearch)
+		ui.Watch(func() string {
+			a.trackUI()
+			return a.editorSearch
+		}, func(cur, _ string) {
+			if searchSig.Peek() != cur {
+				searchSig.Set(cur)
+			}
+		})
 		// Keep the input mounted on search/filter and background updates.
-		textInput(&a.editorSearch, tr("搜索组件…"), a.bump).Style(s.Width(s.Fill))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			textInputWithSignal(searchSig, &a.editorSearch, tr("搜索组件…"), a.bump).Style(s.Grow(1), s.MinWidth(0))
+			ui.DynamicOn(func() bool {
+				a.trackUI()
+				return strings.TrimSpace(a.editorSearch) != ""
+			}, func(hasQuery bool) {
+				if hasQuery {
+					toolbarIconBtn("edit-phone-search-clear", "x", tr("清除搜索"), false, false).OnClick(func() {
+						a.editorSearch = ""
+						searchSig.Set("")
+						a.bump()
+					})
+				}
+			})
+		})
 		ui.Dynamic(func() {
 			a.trackUI()
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
@@ -45,6 +68,20 @@ func (a *app) phoneList() {
 			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
 
 			filtered := a.filteredComponents()
+			if len(filtered) == 0 {
+				card().Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(12)).Children(func() {
+						empty("search", tr("没有匹配的组件"), "")
+						btn(tr("重置筛选")).Key("edit-phone-reset-filter").OnClick(func() {
+							a.editorSearch = ""
+							searchSig.Set("")
+							a.editorKind = 0
+							a.bump()
+						})
+					})
+				})
+				return
+			}
 			marketByID := a.communityWidgetMap()
 			installedByComm := a.installedCommunityMap()
 			for _, g := range a.categorizeScripts(filtered) {
@@ -62,24 +99,46 @@ func (a *app) phoneList() {
 // phoneRow is one line of the list: its icon, name and where it is from.
 func (a *app) phoneRow(p palette, sc store.Script, line bool, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
 	meta, _ := a.metaOf(sc)
+	iconName := meta.Icon
+	if iconName == "" {
+		iconName = "puzzle"
+	}
+	if sc.IsBar() {
+		if sp, err := a.barSpecOf(sc); err == nil {
+			iconName = barIconName(sp.Icon)
+		}
+	}
 	wrapAttrs := []s.Attr{s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 8, 0, 0)}
 	if line {
 		wrapAttrs = append(wrapAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
 	}
+	active := a.componentSurfaceOn(sc, "master")
+	_, _, isDataOnly := a.scriptDataCap(sc)
 	moreOpen := a.cardMenuOpen("edit-phone-more:" + sc.ID)
 	moreSig := bindBoolSig(moreOpen, func() { a.bump() })
 	ui.Row().Style(wrapAttrs...).Children(func() {
 		row := ui.ButtonBase().Key("ecard:" + sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(11, 8, 11, 14), s.Cursor(s.CursorPointer)).Label(a.scriptDisplayName(sc))
 		row.Children(func() {
-			ui.Icon(icon(meta.Icon)).Style(s.FontSize(18), s.TextColor(p.accent), s.NoShrink(true))
+			iconColor := p.accent
+			if !active {
+				iconColor = p.muted
+			}
+			widgetIcon(iconName, 18, iconColor).Style(s.NoShrink(true))
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 				ui.Row().Style(s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Text(a.scriptDisplayName(sc)).Style(s.FontSize(fsBody), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+					titleAttrs := []s.Attr{s.FontSize(fsBody), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)}
+					if !active {
+						titleAttrs = append(titleAttrs, s.TextColor(p.muted))
+					}
+					ui.Text(a.scriptDisplayName(sc)).Style(titleAttrs...)
 					if sc.SBAPackage != "" {
 						chip("SBA", p.accent, p.accentSoft)
 					}
-					if !a.componentSurfaceOn(sc, "master") {
+					if !active {
 						chip(tr("已停用"), p.muted, p.chip)
+					}
+					if isDataOnly {
+						chip(tr("纯数据"), p.accent, p.accentSoft)
 					}
 					if a.componentSurfaceOn(sc, "home") && a.componentSurfaceReason(sc, "home") == "" {
 						chip(tr("首页"), p.down, p.down.Alpha(0.11))
@@ -111,7 +170,7 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool, marketByID map[str
 			a.bump()
 		})
 		ui.PopoverBase(moreBtn, moreSig, func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 200).Children(func() {
+			paperPopoverPanel(p, panel, 216).Children(func() {
 				a.renderEditorCardMenuItems(p, sc, marketByID, installedByComm, func() {
 					*moreOpen = false
 					moreSig.Set(false)

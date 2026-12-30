@@ -496,37 +496,51 @@ func (a *app) desktopWidgetView(id string) {
 
 		// Native right-click context menu for fast desktop pin management.
 		root.ContextMenu(func(m *ui.Menu) {
+			checkedLbl := func(active bool, text string) string {
+				if active {
+					return "✓ " + text
+				}
+				return text
+			}
+			mat := cfg.Material
+			if mat != "glass" && mat != "vibrancy" {
+				mat = "paper"
+			}
 			m.Item(tr("刷新数据")).OnClick(func() {
-				a.refreshScript(sc)
+				if sc.IsBar() {
+					a.refreshBar(sc.ID)
+				} else {
+					a.refreshScript(sc)
+				}
 			})
 			m.Separator()
-			m.Item(tr("紧凑尺寸 (300×220)")).OnClick(func() {
+			m.Item(checkedLbl(dw == 300 && dh == 220, tr("紧凑尺寸 (300×220)"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Width, next.Height = 300, 220
 				a.setDesktopWidget(id, next)
 			})
-			m.Item(tr("标准尺寸 (344×396)")).OnClick(func() {
+			m.Item(checkedLbl(dw == 344 && dh == 396, tr("标准尺寸 (344×396)"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Width, next.Height = 344, 396
 				a.setDesktopWidget(id, next)
 			})
-			m.Item(tr("宽屏尺寸 (460×300)")).OnClick(func() {
+			m.Item(checkedLbl(dw == 460 && dh == 300, tr("宽屏尺寸 (460×300)"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Width, next.Height = 460, 300
 				a.setDesktopWidget(id, next)
 			})
 			m.Separator()
-			m.Item(tr("材质：纸墨卡片")).OnClick(func() {
+			m.Item(checkedLbl(mat == "paper", tr("材质：纸墨卡片"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Material = "paper"
 				a.setDesktopWidget(id, next)
 			})
-			m.Item(tr("材质：毛玻璃")).OnClick(func() {
+			m.Item(checkedLbl(mat == "vibrancy", tr("材质：毛玻璃"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Material = "vibrancy"
 				a.setDesktopWidget(id, next)
 			})
-			m.Item(tr("材质：液态玻璃")).OnClick(func() {
+			m.Item(checkedLbl(mat == "glass", tr("材质：液态玻璃"))).OnClick(func() {
 				next := a.desktopWidgetOf(id)
 				next.Material = "glass"
 				a.setDesktopWidget(id, next)
@@ -563,8 +577,17 @@ func (a *app) desktopWidgetView(id string) {
 			m.Item(tr("重置位置")).OnClick(func() {
 				a.resetDesktopWidgetPosition(id)
 			})
-			m.Item(tr("在主窗口打开")).OnClick(func() {
-				a.openCard(sc.ID)
+			openLbl := tr("在主窗口打开")
+			if !a.detailAvailable(sc) {
+				openLbl = tr("组件设置")
+			}
+			m.Item(openLbl).OnClick(func() {
+				if a.detailAvailable(sc) {
+					a.openCard(sc.ID)
+				} else {
+					a.router.Push(componentEditorURL(sc.ID, ""))
+					a.showWindow()
+				}
 			})
 			m.Item(tr("关闭桌面组件")).OnClick(func() {
 				next := a.desktopWidgetOf(id)
