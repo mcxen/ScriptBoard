@@ -196,10 +196,15 @@ Chart(c, ChartProps{
 
 应用内提供 HTTP MCP 服务器（设置 → MCP 服务器，默认关闭，开启后使用 `Authorization: Bearer <密钥>`，支持局域网、只读模式与一键复制客户端配置），同时支持 `--mcp-stdio` 或独立二进制 `src/cmd/sbmcp`。
 
+新建组件统一使用 `sba_create`。JS、BAR、表格和 model-js 都是包内的数据提供者。把多个展示位置写进同一份清单，详见 [SBA MCP 接口](sba-mcp.md)。`bar_save` 和 `plugin_save` 仅用于维护已有散件。
+
 下表按功能归类。当前构建的完整输入结构可通过 [`tools/list`](capabilities.md#扩展-mcp) 获取。工具出现在清单中时，调用仍受只读设置、权限和宿主能力限制。
 
 | 工具 | 作用 |
 | --- | --- |
+| `sba_create` | 从清单、源码和可选的组件定义生成一个 `.sba`。连接可写客户端时可传 `install: true` 直接安装或更新 |
+| `sba_inspect` / `sba_install` | 检查或安装已有组件包 |
+| `sba_list` / `sba_export` | 列出已安装的包，导出当前版或上一版 |
 | `plugin_list` / `plugin_get` | 列出或读取本地插件清单与源码 |
 | `plugin_save` / `plugin_delete` | 编译校验后保存插件（支持 `menubar`、`position`、`size`）或删除插件 |
 | `plugin_guide` / `script_check` | 输出最新插件开发规范，或静态校验脚本元信息、图标与菜单栏配置 |

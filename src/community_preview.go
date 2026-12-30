@@ -1359,6 +1359,10 @@ func (a *app) loadCommPreview(ctx context.Context, cl *community.Client, offline
 				dBytes = d2
 			}
 		}
+		if w.SBAListing != nil {
+			// These are authored resources used again at install/export.
+			return lBytes, dBytes, true
+		}
 		if len(dBytes) == 0 {
 			dBytes = lBytes
 		}

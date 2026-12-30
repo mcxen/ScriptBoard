@@ -319,10 +319,25 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 			return out, err
 		}
 		var sbaMeta SBAManifest
-		isSBA := strictJSON(mData, &sbaMeta) == nil &&
-			sbaMeta.Format == sba.Format &&
-			sbaMeta.FormatVersion == sba.Version &&
-			sbaMeta.Entry == sba.ModelFile
+		// An SBA release must never fall back to importing a bare provider.
+		// Old market manifests have no package header.
+		var header struct {
+			Format        string
+			FormatVersion int
+			Entry         string
+		}
+		if err := json.Unmarshal(mData, &header); err != nil {
+			return out, err
+		}
+		isSBA := header.Format == sba.Format || header.Entry == sba.ModelFile
+		if isSBA {
+			if err := strictJSON(mData, &sbaMeta); err != nil {
+				return out, fmt.Errorf("manifest.json: %w", err)
+			}
+			if header.Format != sba.Format || header.FormatVersion != sba.Version || header.Entry != sba.ModelFile {
+				return out, errors.New("unsupported SBA format, version or entry")
+			}
+		}
 
 		file := out.Manifest.File
 		if file == "" {
@@ -382,7 +397,10 @@ func (c *Client) getWidget(ctx context.Context, id string, includeDocs bool) (Wi
 			return out, srcErr
 		}
 		out.Source = string(srcData)
-		if isSBA && irErr == nil && len(irData) > 0 {
+		if isSBA {
+			if irErr != nil {
+				return out, fmt.Errorf("%s: %w", sba.ModelFile, irErr)
+			}
 			var def sba.Definition
 			if err := strictJSON(irData, &def); err != nil {
 				return out, fmt.Errorf("%s: %w", sba.ModelFile, err)

@@ -1,21 +1,64 @@
 # SBA component packages through MCP
 
-SBA v1 tools complement the existing widget, bar and table developer tools.
-They use data attached as standard padded base64; no file paths, URLs or
-transport changes are needed. Attachments are limited to 5 MiB of archive
-bytes to fit the existing JSON message envelope.
+Use `sba_create` to deliver one `.sba` file per component. The archive contains
+a manifest, `component.ir.json`, one provider, and optional documentation,
+mock data and previews. Declare all target windows in the same component.
+Provider checks and previews remain available before packaging.
+
+## Create a package
+
+Example arguments for `sba_create`
+
+```json
+{
+  "manifest": {
+    "id": "photo-count",
+    "name": "Photo count",
+    "version": "1.0.0",
+    "kind": "js",
+    "presentation": {
+      "windows": ["home", "desktop", "detail"],
+      "primaryWindow": "home",
+      "detailLayout": "full"
+    }
+  },
+  "source": "export function meta(){return {name:'Photo count',version:'1.0.0'}} export function render(){return {title:'Photos',big:'8'}}"
+}
+```
+
+For `js`, `bar` and `table` the service derives the native definition and file
+name. A bar's XML ID must equal the package ID. Table source is a JSON string
+with a `columns` array. For `model-js` provide the full `definition` object,
+including the views and windows. Use `readme`, `changelog`, `mock`,
+`previewBase64` and `previewDarkBase64` for optional authored resources.
+
+By default decode `packageBase64` into `filename`. To install directly, first
+check `app_info.componentPackage.canInstall` and set `install: true`. This
+returns `installed` with the package ID and local component ID. Use the local
+ID for placement and the stable package ID for export. For an update, reuse
+the package ID, increment the version and supply the complete component,
+including all resources. Use `sba_export` to retrieve the installed archive.
+
+Both the running app and the standalone servers reserve `bar_save` and
+`plugin_save` for existing legacy components. Use `sba_create` for new work.
+Attachments
+use standard padded base64 and have a 5 MiB archive limit. The complete
+JSON message, including uncompressed sources and previews, must fit 8 MiB.
+
+## Tool reference
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
+| `sba_create` | `manifest`, `source`, optional `definition`, resources and `install` | Inspection metadata and filename with either `packageBase64` or `installed`. |
 | `sba_inspect` | `packageBase64` | Offline archive validation, publication listing, window names, provider adapter, host API minimum, format version, archive byte count and SHA-256. Does not run provider or return its source. |
 | `sba_install` | `packageBase64` | Install/update via the running app's standard component-package importer. Result contains stable package ID, local component ID, version, and previous-archive availability. |
 | `sba_list` | none | List installed SBA artifact IDs, local component IDs, versions and previous-archive availability. |
 | `sba_export` | `id`, optional `previous` boolean (default false) | Inspection metadata plus `packageBase64` containing exact original authored archive bytes. |
 
-Standalone MCP supports offline `sba_inspect`. The other three tools require
-the running ScriptBoard app and report an unavailable host otherwise.
-Read-only MCP blocks installation/update; inspection, listing and original
-artifact export remain read tools. Legacy ZIP remains supported by the
+Standalone MCP supports `sba_create` without installation and `sba_inspect`.
+Installation, listing and export require the running ScriptBoard app.
+Read-only MCP allows packaging, inspection, listing and export. It blocks
+both `sba_install` and `sba_create` with `install: true`. Legacy ZIP remains supported by the
 normal file importer but these methods intentionally accept SBA v1 only.
 
 The app's importer decides provider/platform compatibility, protects locally

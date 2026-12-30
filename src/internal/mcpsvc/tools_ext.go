@@ -117,7 +117,7 @@ func extraTools() []Tool {
 		},
 		{
 			Name:        "bar_save",
-			Description: "Validate, compile-check, and save a .bar XML component bundle, and optionally configure its menu bar display and dock locations.",
+			Description: "Legacy loose .bar maintenance. Use sba_create for new components and SBA updates. Use tray_set for placement.",
 			InputSchema: obj(map[string]any{
 				"id":            str("optional widget id (defaults to <bar id=\"...\">)"),
 				"source":        str("the .bar XML document"),
@@ -141,7 +141,6 @@ func extraTools() []Tool {
 		},
 	}
 	base = append(base, designBriefTool())
-	base = append(base, sbaTools()...)
 	base = append(base, barTools()...)
 	base = append(base, monitorTools()...)
 	base = append(base, desktopTools()...)
@@ -778,6 +777,12 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			return "", true, err
 		}
 		sc, exists := st.Script(id)
+		if !exists && s.RequireSBA {
+			return "", true, fmt.Errorf("bar_save only edits existing loose components. Use sba_create with manifest.kind=bar, id=%q and source. Set install=true only on a writable app host", sp.ID)
+		}
+		if exists && sc.SBAPackage != "" {
+			return "", true, fmt.Errorf("use sba_create to update packaged component %q", id)
+		}
 		if exists && (!sc.IsBar() || sc.Origin == store.OriginBuiltin || sc.Origin == store.OriginPlugin) {
 			return "", true, fmt.Errorf("不能覆盖已有组件 %q，请指定其他 id", id)
 		}
@@ -883,6 +888,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		payload := map[string]any{
 			"name":                     "ScriptBoard",
 			"protocolVersion":          protocolVersion,
+			"componentPackage":         map[string]any{"format": "scriptboard.package", "formatVersion": 1, "create": "sba_create", "adapters": []string{"js", "bar", "table", "model-js"}, "canInstall": s.SBAHost != nil && !s.readOnly()},
 			"readOnly":                 s.readOnly(),
 			"allowExec":                allowExec,
 			"platform":                 map[string]string{"os": caps.OS(), "kind": caps.Platform()},

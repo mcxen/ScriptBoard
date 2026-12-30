@@ -28,7 +28,7 @@ func main() {
 	// --mcp-stdio: serve MCP over stdio for a client that starts a program.
 	// No window opens; the data folder is read and written directly.
 	if len(os.Args) > 1 && os.Args[1] == "--mcp-stdio" {
-		srv := mcpsvc.Server{DataDir: dir, ReadOnly: func() bool {
+		srv := mcpsvc.Server{RequireSBA: true, DataDir: dir, ReadOnly: func() bool {
 			st, err := store.Open(dir)
 			return err == nil && st.Settings().MCP.ReadOnly
 		}}

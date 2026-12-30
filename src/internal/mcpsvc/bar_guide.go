@@ -22,8 +22,8 @@ A §.bar§ component is an XML bundle containing permissions, user-configurable 
 2. **Validate structure & compilation**: call §bar_check§ before saving; it also reports §trayIcon§ kind/validity (including custom SVG and §iconTemplate§).
 3. **Test data, Cookies & interactions in sandbox**: call §bar_run§ (with §mockFetch§, §curl§/§cookieHeader§, §useSavedState§, §actionID§ + §actionArg§ for switches/tabs).
 4. **Render Light & Dark PNG previews + Visual Audit**: call §bar_preview§ to render real headless screenshots (§lightPath§ / §darkPath§, plus the rasterized menubar glyph at §trayIconPath§) and receive automatic contrast/overflow/layout audit warnings.
-5. **Save & hot-reload live**: call §bar_save§. Edits preserve existing placement, custom name and overview membership when omitted. Choose a different id for a new component if an existing script, table or built-in occupies it.
-6. **Control placement**: §enabled§ on §bar_save§ and §tray_set§ controls the menu bar icon only. Set §paused:true§ to stop a .bar instance, its task watcher and its desktop and dock displays while retaining settings. Use §paused:false§ to resume. Explicitly enabling a menu or dock position also resumes the component unless §paused:true§ is supplied. §home§ selects Overview independently of custom views.
+5. **Package** — Use §sba_create§ with §manifest: {id, name, version, kind: "bar", presentation: {windows: ["menuBar", "panel", "detail"], primaryWindow: "panel"}}§ and §source§. Match the actual surfaces and XML id. For a requested installation set §install: true§ on a writable app host. Offline decode §packageBase64§ into §filename§. Keep §bar_save§ for existing loose components only.
+6. **Control placement**: §enabled§ on §tray_set§ controls the menu bar icon only. Set §paused:true§ to stop a .bar instance, its task watcher and its desktop and dock displays while retaining settings. Use §paused:false§ to resume. Explicitly enabling a menu or dock position also resumes the component unless §paused:true§ is supplied. §home§ selects Overview independently of custom views.
 
 ---
 
@@ -417,7 +417,7 @@ Use §menu-only="true"§ on the §<bar>§ root for a desktop tray utility that s
 Compatible cards can be pinned directly onto the desktop as a frameless, rounded, draggable floating window (powered by MyGo 1.0):
 
 - **Reference Template**: Call §bar_template_get(id: "agy-resets-desktop")§ to inspect the flagship **AgyResets** desktop widget showcase (344×396, §material="glass"§, Paper & Ink Archival Data Palette, live API + offline sample fallback, interactive §12W/26W§ heatmap, and §$ui.navStack§ timeline drill-down).
-- **One-step Save & Pin**: Pass §desktopWidget: true§ or §desktopWidget: { enabled: true, width: 344, height: 396, material: "glass", alwaysOnTop: true, allWorkspaces: true, panel: false }§ directly to §bar_save§.
+- **Desktop placement** — After installing the SBA, call §desktop_widget_set§ with the returned local component ID.
 - **Inspect & Manage Live Windows**:
   - §desktop_widget_list(onlyPinned?, id?)§ — list desktop pin states, geometry, materials (§"paper"§, §"vibrancy"§, §"glass"§), and live window bounds.
   - §desktop_widget_set(id, enabled?, width?, height?, x?, y?, resetPosition?, alwaysOnTop?, panel?, allWorkspaces?, clickThrough?, material?, opacity?, locked?, display?)§ — pin, unpin, resize, reposition, switch material/opacity, toggle click-through HUD or non-activating panel mode in real time.

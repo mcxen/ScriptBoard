@@ -417,12 +417,12 @@ func (a *app) updateAllCommunityWidgets() {
 				var detail community.WidgetDetail
 				var fetchErr error
 				digest := commSourceDigest(w)
-				if cached, ok := a.readCommCacheDetail(w.ID, digest); ok && commSourceDigest(cached.Manifest) == digest {
+				if cached, ok := a.readCommCacheDetail(w.ID, digest); ok && a.communityInstallReady(w, cached) {
 					detail = cached
 				} else {
 					ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 					defer cancel()
-					detail, fetchErr = cl.GetForInstall(ctx, w.ID)
+					detail, fetchErr = a.fetchInstallDetail(ctx, cl, w)
 				}
 				apply := func() {
 					a.setCommWidgetBusy(w.ID, false)

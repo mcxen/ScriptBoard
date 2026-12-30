@@ -442,6 +442,57 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 	go run()
 }
 
+func (a *app) communityInstallReady(w community.Widget, d community.WidgetDetail) bool {
+	m := d.Manifest
+	if m.ID != w.ID || strings.TrimSpace(d.Source) == "" || commSourceDigest(m) != commSourceDigest(w) {
+		return false
+	}
+	if d.SBA == nil {
+		return w.SBAListing == nil
+	}
+	if w.Version != "" && m.Version != w.Version {
+		return false
+	}
+	digest := commSourceDigest(m)
+	return (m.Preview == "" || len(a.readCommPreviewMode(m.ID, digest, false)) > 0) &&
+		(m.PreviewDark == "" || len(a.readCommPreviewMode(m.ID, digest, true)) > 0)
+}
+
+// Direct and batch installs can run before the catalog has loaded either
+// preview. Fetch declared package resources on the install worker.
+func (a *app) fetchInstallDetail(ctx context.Context, cl *community.Client, w community.Widget) (community.WidgetDetail, error) {
+	d, err := cl.GetForInstall(ctx, w.ID)
+	if err != nil {
+		return d, err
+	}
+	if d.SBA == nil {
+		if w.SBAListing != nil {
+			return d, fmt.Errorf("expected SBA release for %q", w.ID)
+		}
+		return d, nil
+	}
+	m := d.Manifest
+	if m.ID != w.ID {
+		return d, fmt.Errorf("unexpected SBA component %q", m.ID)
+	}
+	digest := commSourceDigest(m)
+	var light, dark []byte
+	if m.Preview != "" {
+		if light, err = cl.FetchBytes(ctx, m.PreviewURL); err != nil {
+			return d, fmt.Errorf("%s: %w", m.Preview, err)
+		}
+	}
+	if m.PreviewDark != "" {
+		if dark, err = cl.FetchBytes(ctx, m.PreviewDarkURL); err != nil {
+			return d, fmt.Errorf("%s: %w", m.PreviewDark, err)
+		}
+	}
+	if len(light)+len(dark) > 0 {
+		a.writeCommCachePreviewPNGs(m.ID, digest, light, dark)
+	}
+	return d, nil
+}
+
 // installCommunityWidget installs or updates a widget with per-item busy state
 // and feedback so concurrent clicks on different widgets never silently drop.
 func (a *app) installCommunityWidget(w community.Widget) {
@@ -459,15 +510,12 @@ func (a *app) installCommunityWidget(w community.Widget) {
 	a.setCommItemFeedback(w.ID, "", "")
 	a.bump()
 
-	wantDigest := commSourceDigest(w)
-	// Reuse already-loaded detail or disk cache ONLY when its digest matches w.
-	if a.comm.detail != nil && a.comm.detail.Manifest.ID == w.ID &&
-		strings.TrimSpace(a.comm.detail.Source) != "" &&
-		commSourceDigest(a.comm.detail.Manifest) == wantDigest {
-		a.finishCommunityInstall(w, *a.comm.detail, false)
+	// A cached provider alone is insufficient for an SBA installation.
+	if d := a.comm.detail; d != nil && a.communityInstallReady(w, *d) {
+		a.finishCommunityInstall(w, *d, false)
 		return
 	}
-	if cached, ok := a.readCommCacheDetail(w.ID, wantDigest); ok && commSourceDigest(cached.Manifest) == wantDigest {
+	if cached, ok := a.readCommCacheDetail(w.ID, commSourceDigest(w)); ok && a.communityInstallReady(w, cached) {
 		a.finishCommunityInstall(w, cached, false)
 		return
 	}
@@ -484,7 +532,7 @@ func (a *app) installCommunityWidget(w community.Widget) {
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		detail, err := cl.GetForInstall(ctx, w.ID)
+		detail, err := a.fetchInstallDetail(ctx, cl, w)
 		a.post(func() {
 			if err != nil {
 				a.setCommWidgetBusy(w.ID, false)

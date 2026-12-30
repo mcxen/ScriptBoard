@@ -119,7 +119,7 @@ func lanAddress() string {
 // key and the tools. It is copied from the settings page.
 func mcpPrompt(m store.MCPSettings) string {
 	var b strings.Builder
-	b.WriteString(tr("你可以通过「盯盯板」（ScriptBoard）的 MCP 服务器，帮我开发本地插件、菜单栏 .bar 组件、数据源和图标。\n\n"))
+	b.WriteString(tr("帮我创建一个符合我个人工作流的 ScriptBoard 新组件。") + "\n\n")
 	fmt.Fprintf(&b, tr("服务器地址：%s\n"), connectURL(m))
 	b.WriteString(tr("传输方式：HTTP，每次请求 POST 一条 JSON-RPC 消息\n"))
 	fmt.Fprintf(&b, tr("认证：每次请求都带上这个请求头：\n  Authorization: Bearer %s\n\n"), m.Key)
@@ -127,7 +127,8 @@ func mcpPrompt(m store.MCPSettings) string {
 	for _, t := range mcpsvc.AllTools() {
 		fmt.Fprintf(&b, "- %s：%s\n", t.Name, t.Description)
 	}
-	b.WriteString(tr("\n开发前请先调用 bar_design_brief（或 prompts/get 的 clarify_widget_design），先向我确认核心意图、数据源、展示位置（菜单栏/首页/桌面/宽屏详情）与界面形态（如 glass/paper/split），确认后再调用 plugin_guide 或 bar_guide + bar_templates。写好后用 bar_check、bar_run、bar_preview（查看明暗双主题效果图与视觉体检）验证，再保存并配置显示位置。\n"))
+	b.WriteString(tr("\n先用 bar_design_brief 确认用途、数据源和展示位置。JS 组件请参考 plugin_guide，用 script_check 和 script_run 验证。BAR 组件请参考 bar_guide 和 bar_templates，用 bar_check、bar_run 和 bar_preview 检查明暗主题。\n"))
+	b.WriteString(sbaAuthoringHint() + "\n")
 	if m.ReadOnly {
 		b.WriteString(tr("\n这个服务器是只读的：只有读取类的工具可用。\n"))
 	}

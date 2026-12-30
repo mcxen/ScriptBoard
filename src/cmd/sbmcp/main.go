@@ -1,7 +1,6 @@
 // sbmcp is ScriptBoard's MCP server over stdio, for a client that starts a
-// program. It works on the data folder directly, so it needs no running app:
-// the app picks up the plugins and icons it writes within a second. The app
-// itself offers the same thing, with a key, over HTTP (Settings › MCP).
+// program. It can build and inspect SBA files offline. Installation uses
+// the running app over HTTP (Settings › MCP).
 //
 //	go build -o sbmcp ./cmd/sbmcp
 //	{ "mcpServers": { "scriptboard": { "command": "/path/to/sbmcp" } } }
@@ -20,7 +19,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := (mcpsvc.Server{DataDir: dir}).Serve(os.Stdin, os.Stdout); err != nil {
+	if err := (mcpsvc.Server{RequireSBA: true, DataDir: dir}).Serve(os.Stdin, os.Stdout); err != nil {
 		log.Fatal(err)
 	}
 }

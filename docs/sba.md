@@ -136,7 +136,9 @@ SBA 使用原有 Data Center，不是新增服务。原生 JS、原生 .bar 或 
 
 ## MCP 客户端
 
-使用 [SBA MCP 接口](sba-mcp.md) 的 `sba_inspect`、`sba_install`、`sba_list`、`sba_export`；提交/返回附件字节，无需向应用提供文件路径或网络链接。安装使用相同宿主流程；5 MiB 附件上限、独立 stdio 和运行中宿主的差别详见接口说明。
+使用 [SBA MCP 接口](sba-mcp.md) 的 `sba_create` 创建组件。传入 `manifest`、`source` 和可选的 `definition`，一次生成一个 `.sba`。离线时把 `packageBase64` 解码后按 `filename` 保存。连接可写客户端时，传入 `install: true` 可以直接安装或更新。
+
+已有包可用 `sba_inspect` 检查，用 `sba_install` 安装。`sba_list` 用于查看已安装组件，`sba_export` 可取回当前或上一个版本的原始包。附件上限为 5 MiB。
 
 ## 使用者：安装和保留上一版
 

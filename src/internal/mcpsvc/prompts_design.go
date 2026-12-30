@@ -34,7 +34,7 @@ func AllPrompts() []Prompt {
 		},
 		{
 			Name:        "create_widget",
-			Description: "End-to-end workflow to design, check, run, preview (light + dark), and install a new ScriptBoard SBA or .bar component.",
+			Description: "End-to-end workflow to design, check, run, preview (light + dark), and install a single ScriptBoard SBA v1 component.",
 			Arguments: []PromptArgument{
 				{Name: "idea", Description: "Widget purpose or API/data source", Required: false},
 				{Name: "surface", Description: "Preferred surface: menuBar, home, desktop, or detail", Required: false},
@@ -69,7 +69,7 @@ func getPrompt(name string, args map[string]string) (map[string]any, *rpcError) 
 		b.WriteString("  1. Purpose & Data Source: public JSON API (`sources`), authenticated session (`CookieJar`/credentials), local CLI command (`cmd_save`), or interactive local state (`$metrix.storage`)?\n")
 		b.WriteString("  2. Target Surfaces: Menu bar floating panel (`menuBar`), Home Bento card (`home`), Floating desktop widget (`desktop`), and/or Dedicated wide detail page (`detail`)?\n")
 		b.WriteString("  3. UI Layout & Visual Style: Minimal hero single-metric, Bento multi-tile grid, Split master-detail (`detail-layout=\"split\"`), and Material (`glass` vs `paper` Paper & Ink vs `hud`)?\n")
-		b.WriteString("Step 3 — Once the user confirms, inspect `bar_guide` + `bar_templates` (`bar_template_get`), validate with `bar_check` + `bar_run`, visually inspect Light & Dark screenshots with `bar_preview`, and install via `bar_save` or `sba_install`.")
+		b.WriteString("Step 3 — Choose one provider. For JS use `plugin_guide`, `script_check` and `script_run`. For bar use `bar_guide`, `bar_templates`, `bar_template_get`, `bar_check`, `bar_run` and `bar_preview` in Light and Dark. Build one .sba with `sba_create`. For a requested app installation set install=true. Use `sba_install` for existing archives.")
 		return map[string]any{
 			"description": "Ask concise intent and UI layout questions before building a ScriptBoard component",
 			"messages": []map[string]any{
@@ -82,9 +82,9 @@ func getPrompt(name string, args map[string]string) (map[string]any, *rpcError) 
 			"Build a ScriptBoard component (idea=%q, surface=%q, uiMode=%q).\n"+
 				"1. Call `bar_design_brief` to inspect matching templates, existing IDs, and clarifying questions.\n"+
 				"2. If `surface`, `uiMode`, or data source is ambiguous, briefly ask the user before coding.\n"+
-				"3. Read `bar_guide` (and `bar_detail_schema` if building a `detail` / `split` surface).\n"+
-				"4. Test with `bar_check`, `bar_run`, and `bar_preview` (verify zero contrast/overflow issues in Light & Dark).\n"+
-				"5. Save via `bar_save` (or `sba_install` / `plugin_save`) and pin placement via `tray_set` if requested.",
+				"3. Select one provider. Read `plugin_guide` for JS or `bar_guide` for bar, plus `bar_detail_schema` for bar detail/split views.\n"+
+				"4. Check JS with `script_check` and `script_run`, or bar with `bar_check`, `bar_run` and `bar_preview` (Light and Dark).\n"+
+				"5. Deliver one .sba via `sba_create` with manifest {id,name,version,kind,presentation:{windows,primaryWindow}}, and source. Set install=true for a requested app install. Offline, decode packageBase64 into filename. Use `tray_set` for placement if requested.",
 			idea, surface, uiMode,
 		)
 		return map[string]any{
@@ -102,7 +102,7 @@ func getPrompt(name string, args map[string]string) (map[string]any, *rpcError) 
 			"Upgrade existing component %q to provide a rich wide-screen split detail experience:\n"+
 				"1. Call `bar_get` (id=%q) and `bar_detail_schema` to inspect current UI and declared windows.\n"+
 				"2. Add `detail-layout=\"split\"` (master list / category sidebar on left + inspector / chart / actions on right) while preserving compact `panel` rendering.\n"+
-				"3. Validate with `bar_detail_validate`, `bar_run`, and `bar_preview`, then update with `bar_save`.",
+				"3. Validate with `bar_detail_validate`, `bar_run`, and `bar_preview`, then update via `sba_create` using the same package ID, a new version, and presentation.detailLayout=split. Preserve existing IR, resources and storage. Use `bar_save` only for legacy loose files.",
 			id, id,
 		)
 		return map[string]any{
@@ -122,7 +122,7 @@ func designBriefTool() Tool {
 		Name: "bar_design_brief",
 		Description: "Call this FIRST before creating a new ScriptBoard component. Returns structured clarifying questions " +
 			"(goal/data source, target window surfaces, UI layout/material modes), best matching built-in templates, " +
-			"recommended packaging (.bar vs SBA v1 vs JS plugin), and currently used IDs to avoid collisions.",
+			"SBA v1 packaging and provider guidance, and currently used IDs to avoid collisions.",
 		InputSchema: obj(map[string]any{
 			"idea":        str("optional short user goal or component description"),
 			"surface":     str("optional known target surface: menuBar, home, desktop, detail, multi"),
@@ -148,6 +148,9 @@ func (s Server) designBrief(a map[string]any) (string, error) {
 	if st, err := store.Open(s.DataDir); err == nil {
 		for _, sc := range st.Scripts() {
 			existingIDs = append(existingIDs, sc.ID)
+			if sc.SBAPackage != "" && sc.CommunityID != "" && sc.CommunityID != sc.ID {
+				existingIDs = append(existingIDs, sc.CommunityID)
+			}
 		}
 	}
 
@@ -204,10 +207,7 @@ func (s Server) designBrief(a map[string]any) (string, error) {
 		templates = []string{"native-glass", "bento-glass", "quota-ring"}
 	}
 
-	packaging := "bar (.bar XML bundle with live VDOM panel, CookieJar, persistent storage, and optional split detail)"
-	if uiMode == "split" || strings.Contains(lowerIdea, "sba") || strings.Contains(lowerIdea, "multi") {
-		packaging = "SBA v1 archive (sba_install) or .bar with detail-layout=\"split\" for multi-window menus + detail screens"
-	}
+	packaging := "One SBA v1 package (.sba) via sba_create. Choose one provider: bar for interactive XML, js for script cards, table for a template, or model-js for IR projections."
 
 	payload := map[string]any{
 		"knownContext": map[string]any{
@@ -226,7 +226,7 @@ func (s Server) designBrief(a map[string]any) (string, error) {
 			"Ask the user unanswered clarifying questions concisely BEFORE generating final code unless the user already gave full requirements.",
 			"Use `bar_template_get` on one of recommendedTemplates for layout & spacing fidelity.",
 			"Use `$ui.topBar`, `$ui.hero`, `$ui.divider()`, and `material=\"glass\"` instead of nested cards-within-cards.",
-			"Always run `bar_check`, `bar_run`, and `bar_preview` (inspect lightPath & darkPath) before saving via `bar_save` or `sba_install`.",
+			"Check the provider with bar_check/bar_run/bar_preview or script_check/script_run. Call sba_create with manifest, source and optional definition. Use install=true for a requested app installation. Otherwise deliver the decoded .sba archive.",
 		},
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")

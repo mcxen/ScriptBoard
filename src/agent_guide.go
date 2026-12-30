@@ -154,7 +154,7 @@ func (a *app) agentGuidePromptText(m store.MCPSettings) string {
 	var goal string
 	switch a.agentGuideScenario {
 	case 1:
-		goal = tr("帮我创建一个 ScriptBoard 菜单栏悬浮面板组件（SBA / .bar）。")
+		goal = tr("帮我创建一个 ScriptBoard 菜单栏悬浮面板组件（SBA）。")
 	case 2:
 		goal = tr("帮我创建一个 ScriptBoard 桌面 Bento 看板组件（支持首页与桌面小组件）。")
 	case 3:
@@ -170,12 +170,16 @@ func (a *app) agentGuidePromptText(m store.MCPSettings) string {
 	b.WriteString("\n")
 	b.WriteString(tr("1. 核心用途与数据源（公开 API、Cookie 会话、本地命令或静态展示）；\n2. 目标展示位置（菜单栏 panel、首页卡片、桌面组件、还是宽屏详情）；\n3. 期望界面模式（极简单值、Bento 多格、分栏详情 split，以及 glass / paper 材质）。"))
 	b.WriteString("\n\n")
-	b.WriteString(tr("确认我的意图后，先用 `bar_templates` / `bar_guide` 参考设计规范，完成编码并用 `bar_check`、`bar_run`、`bar_preview`（检查明暗双主题与视觉审核）验证通过，再调用 `bar_save` 或 `sba_install` 直接装进我的 ScriptBoard。"))
+	b.WriteString(sbaAuthoringHint())
 	if m.Enabled && m.Key != "" {
 		b.WriteString("\n\n---\n")
 		b.WriteString(fmt.Sprintf(tr("ScriptBoard MCP 地址：%s\nAuthorization: Bearer %s"), connectURL(m), m.Key))
 	}
 	return b.String()
+}
+
+func sbaAuthoringHint() string {
+	return tr("完成设计后，检查对应的提供者源码，再调用 `sba_create`，把清单、窗口声明和源码打成一个 .sba 包。连接到可写的客户端时传入 install=true 安装，否则交付 .sba 文件。")
 }
 
 func (a *app) agentGuideDialog(compact bool) {

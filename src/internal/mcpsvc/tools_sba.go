@@ -35,6 +35,7 @@ func sbaTools() []Tool {
 		return obj(map[string]any{"packageBase64": str("Base64-encoded SBA v1 archive, at most 5 MiB before encoding")}, "packageBase64")
 	}
 	return []Tool{
+		sbaCreateTool(),
 		{Name: "sba_inspect", Description: "Validate and inspect an attached SBA v1 archive offline without executing its provider. Returns publication metadata, window names, adapter, archive size and digest.", InputSchema: attachment()},
 		{Name: "sba_install", Description: "Install or update an attached SBA v1 archive through the running app's normal import lifecycle. Requires a writable app host; preserves compatible local data and placement.", InputSchema: attachment()},
 		{Name: "sba_list", Description: "List installed SBA packages and whether a previous authored archive exists. Requires the running app host.", InputSchema: obj(map[string]any{})},

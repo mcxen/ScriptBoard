@@ -1,6 +1,6 @@
 // Package mcpsvc is ScriptBoard's Model Context Protocol server. It lets an
-// assistant create and change local plugins and icons, which the app loads
-// from the data folder. It speaks JSON-RPC two ways: over stdio (one message
+// assistant build SBA packages and maintain legacy plugins and icons.
+// It speaks JSON-RPC two ways: over stdio (one message
 // per line), and over HTTP at /mcp for the server the app runs, guarded by a
 // bearer key. Local use needs no login and no review.
 package mcpsvc
@@ -76,7 +76,10 @@ type DisplayInfo struct {
 type Server struct {
 	// SBAHost uses the app’s own component package import and archive lifecycle.
 	SBAHost SBAHost
-	DataDir string
+	// RequireSBA reserves the old save tools for existing files. The app and
+	// both stdio entry points enable it, including when no installer is present.
+	RequireSBA bool
+	DataDir    string
 	// ReadOnly, when set and true, refuses the tools that change anything:
 	// the read tools still work.
 	ReadOnly func() bool
@@ -222,7 +225,8 @@ func (s Server) handleCtx(ctx context.Context, req request) (any, *rpcError) {
 				"tools":   map[string]any{},
 				"prompts": map[string]any{"listChanged": false},
 			},
-			"serverInfo": map[string]any{"name": "scriptboard", "version": "0.1.10"},
+			"serverInfo":   map[string]any{"name": "scriptboard", "version": "0.1.11"},
+			"instructions": "Use sba_create to build and update components as one .sba package. Choose one provider (js, bar, table or model-js) and declare the target windows. Set install=true only for a requested installation when app_info.componentPackage.canInstall is true. Offline, deliver the decoded packageBase64 as filename. Reserve plugin_save and bar_save for legacy maintenance.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -291,12 +295,16 @@ func numProp(desc string) map[string]any {
 }
 
 func obj(props map[string]any, required ...string) map[string]any {
-	return map[string]any{"type": "object", "properties": props, "required": required}
+	schema := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
 }
 
 // Tools lists the tools the server offers.
 func Tools() []Tool {
-	return []Tool{
+	return append(sbaTools(), []Tool{
 		{
 			Name:        "plugin_list",
 			Description: "List the local plugins in the ScriptBoard data folder, and any that are broken.",
@@ -309,7 +317,7 @@ func Tools() []Tool {
 		},
 		{
 			Name: "plugin_save",
-			Description: "Create or update a local plugin. The script must be an ES module that exports " +
+			Description: "Legacy loose folder plugin maintenance. Use sba_create for new components. The script must be an ES module that exports " +
 				"meta() and render(ctx); it is compiled before anything is written. The app picks the " +
 				"change up within a second. No login or review is needed for local plugins.",
 			InputSchema: obj(map[string]any{
@@ -384,7 +392,7 @@ func Tools() []Tool {
 				"size":    map[string]any{"type": "integer", "minimum": 16, "maximum": 128},
 			}, "icon"),
 		},
-	}
+	}...)
 }
 
 // call runs one tool and returns its text reply.
@@ -393,6 +401,10 @@ func (s Server) call(name string, raw json.RawMessage) (string, error) {
 }
 
 func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (string, error) {
+	if name == "sba_create" {
+		// Decode the typed request directly to preserve mock data and IR numbers.
+		return s.createSBA(ctx, raw)
+	}
 	dataDir := s.DataDir
 	switch name {
 	case "plugin_save", "plugin_delete", "icon_add", "table_save", "table_append", "tray_set",
@@ -462,6 +474,9 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		}
 		return "", fmt.Errorf("没有插件 %q", str("id"))
 	case "plugin_save":
+		if s.RequireSBA && !plugins.Exists(dataDir, str("id")) {
+			return "", fmt.Errorf("plugin_save only edits existing folder plugins. Use sba_create with manifest.kind=js and source. Set install=true only on a writable app host")
+		}
 		home, _ := a["home"].(bool)
 		position, _ := a["position"].(float64)
 		menubar, _ := a["menubar"].(bool)

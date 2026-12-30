@@ -78,6 +78,7 @@ func (a *app) newMCPHTTPHandler(key string) http.Handler {
 	return mcpsvc.Server{
 		DataDir:             a.dataDir,
 		SBAHost:             appSBAHost{a},
+		RequireSBA:          true,
 		ReadOnly:            func() bool { return a.store.Settings().MCP.ReadOnly },
 		Displays:            a.mcpDisplays,
 		MenuBarSnapshot:     a.mcpMenuBarSnapshot,

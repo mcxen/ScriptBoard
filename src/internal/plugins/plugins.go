@@ -88,6 +88,15 @@ func CheckSource(name, source string) (engine.Meta, error) {
 	return s.Meta, nil
 }
 
+// Exists also recognizes a damaged legacy plugin so it can be repaired.
+func Exists(dataDir, id string) bool {
+	if !idPattern.MatchString(id) {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(PluginDir(dataDir), id, "plugin.json"))
+	return err == nil && info.Mode().IsRegular()
+}
+
 // Save writes a plugin, creating or replacing it. The script must pass
 // CheckSource. The write goes through a temporary file, so a crash never
 // leaves a half-written plugin.json.

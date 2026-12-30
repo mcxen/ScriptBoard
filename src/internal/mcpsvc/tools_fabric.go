@@ -215,7 +215,7 @@ Rules & Best Practices:
 ## 2. MCP Workflow to Data-Fabric-ify a Component
 
 1. **Validate & dry-run**: call §fabric_check({ source, testOperation, input, mockFetch })§ (or §bar_check§ / §script_check§, which automatically include §dataFabric§ checks).
-2. **Save component**: call §bar_save§ or §plugin_save§.
+2. **Save component**: use §sba_create§ with one provider, manifest and source. Use §install: true§ for a requested app install.
 3. **One-step expose & bridge**: call §fabric_component_expose({ component, operation, transform?, privacyFields?, protocol: "http-json", prefix: "/v1/endpoints/...", network: "lan"|"loopback", auth: "none"|"key", mode: "poll-sse", pollIntervalMs: 5000, enableGateway: true })§.
 4. **Fine-tune gateway & scoped keys**: use §fabric_config_get§ / §fabric_config_set§ (for port, LAN, scoped keys with §allowOps§) and §fabric_adapter_save§ (e.g. §stream-proxy§ for authenticated MJPEG/HLS video streams).
 5. **Inspect & verify**: call §fabric_catalog§, §fabric_invoke§, §pipeline_run§, and §fabric_traces§.
