@@ -4,6 +4,34 @@ package main
 // Fragments that are joined to a value ("已登录：" + name) are listed as they
 // appear in the source.
 var enText = map[string]string{
+	// New component panel templates.
+	"Apple 原生玻璃": "Apple Native Glass",
+	"半透明极简":      "Translucent minimal",
+	"以大号读数、小时曲线和区间条呈现状态。": "Show a large reading, hourly trend and range bars.",
+	"Bento 玻璃面板": "Bento Glass Dashboard",
+	"无边框 Bento":  "Frameless Glass Bento",
+	"用时段切换、趋势线和四格指标展示读数。": "Explore readings with a range switcher, trend and four metrics.",
+	"会话配额环": "Cookie Quota Ring",
+	"无边框环形": "Frameless Session Ring",
+	"用渐变环和明细展示配额与已用量。":     "Display quota and usage with a gradient ring and a breakdown.",
+	"实用工具控制台":              "Utility Switchboard",
+	"无边框控制中心":              "Frameless Control Center",
+	"把开关、分段标签和快捷操作排在同一面板。": "Place switches, tabs and quick actions in one panel.",
+	"运维状态列表":               "Ops Status Feed",
+	"轻量玻璃事件列表":             "Calm Glass Incident List",
+	"按严重程度筛选事件，并显示状态和延迟。":  "Filter incidents by severity and see status and latency.",
+	"极简 LED 点阵":            "Matrix LED Minimal",
+	"深色 HUD 与 LED 点阵":      "Obsidian HUD & LED Matrix",
+	"用发光环、进度条和微型曲线显示读数。":   "Show readings with a glowing ring, progress bars and a sparkline.",
+	"世界时钟 · 地图详情":          "World Clock · Map Drill-down",
+	"玻璃面板与昼夜地图":            "Glass panel and day/night map",
+	"从城市列表进入当地时间与昼夜分布。":    "Open a city to see its local time and the day/night map.",
+	"护照印章与二维码":             "Passport stamp and QR",
+	"用黑白印章版式展示网络信息与离线二维码。": "Show Wi-Fi details and an offline QR code in a monochrome stamp layout.",
+	"AI 开支趋势":              "AI Spend Trend",
+	"Paper & Ink 交互趋势":     "Paper & Ink interactive trend",
+	"按时段比较各来源开支，点击图例切换曲线。": "Compare spending sources by period and toggle series in the legend.",
+
 	// Component directory and menu order.
 	"新建或导入组件":     "New or import",
 	"卡片":          "Cards",

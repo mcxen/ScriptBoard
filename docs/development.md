@@ -180,15 +180,15 @@ Chart(c, ChartProps{
 
 - **普通 JS 脚本**：在 `meta()` 中声明 `menubar: true`，返回 `menubar: { title, tooltip, mono, click }` 与 `menu: [...]`，支持浮动面板（`panel`）、原生下拉菜单（`menu`）和打开详情（`open`）。
 - **声明式 `.bar` XML 组件**：支持权限声明、输入参数（`select` / `boolean` / `text` / `password`）、凭据提供器、持久化存储、Cookie 会话、`$ui.navStack` 多级导航栈与 `$ui.worldMap` 离线矢量地图，详见 [`.bar` 菜单栏组件设计指南](bar-design-guide.md)。
-- **桌面悬浮条**：跨平台置顶精简胶囊条（Windows 默认开启，macOS / Linux 可在「设置 → 外观」启用），点击胶囊项弹出交互浮层。
+- **桌面悬浮窗**：在桌面端按组件开启的独立窗口。它不是旧的全局悬浮条，也不使用侧栏停靠。
 
 ### 展示位置与启停
 
-- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。首页、桌面窗与停靠面板的详情入口都打开全屏页，`.bar` 优先显示 `detail`，没有声明时显示 `panel`。配置入口仍在菜单管理中。
+- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。首页和桌面悬浮窗支持打开组件详情；SBA 以作者声明为准。未声明独立详情的旧 `.bar` 可在宿主允许时放大 `panel`。在「组件」工作台可查看可用预览并修改投放设置。
 - `bar_save` 和 `tray_set` 的 `enabled` 仅控制菜单栏固定状态。移除图标保留其他位置和点击模式。新建 `.bar` 默认固定，更新时省略的位置、总览状态和用户自定义名称都会保留。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
-- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。首页保留可重新启用的占位卡。恢复使用 `paused: false`，或直接开启菜单栏、侧栏、底栏或快捷键。两者同时指定时 `paused` 优先。外部 Python 进程独立运行，恢复后从文件读取当前状态。
-- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。定时刷新考虑当前视图、详情、停靠位置、菜单栏和桌面窗。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
-- `bar_save` 在校验源码、组件类型、输入和位置配置后一次写入。删除组件会同步清理总览、自定义视图、桌面窗、停靠、菜单栏、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
+- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。首页保留可重新启用的占位卡。恢复使用 `paused: false`，或在工作台重新启用组件。两者同时指定时 `paused` 优先。外部 Python 进程独立运行，恢复后从文件读取当前状态。
+- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。定时刷新考虑当前视图、详情、菜单栏和桌面窗。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
+- `bar_save` 在校验源码、组件类型、输入和位置配置后一次写入。删除组件会同步清理总览、自定义视图、桌面窗、菜单栏、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
 
 ---
 
@@ -196,13 +196,13 @@ Chart(c, ChartProps{
 
 应用内提供 HTTP MCP 服务器（设置 → MCP 服务器，默认关闭，开启后使用 `Authorization: Bearer <密钥>`，支持局域网、只读模式与一键复制客户端配置），同时支持 `--mcp-stdio` 或独立二进制 `src/cmd/sbmcp`。
 
-新建组件统一使用 `sba_create`。JS、BAR、表格和 model-js 都是包内的数据提供者。把多个展示位置写进同一份清单，详见 [SBA MCP 接口](sba-mcp.md)。`bar_save` 和 `plugin_save` 仅用于维护已有散件。
+新建组件优先分发为 `.sba`。JS、BAR、表格和 model-js 都是包内的数据提供者。若连接的 MCP 在 `tools/list` 中提供 `sba_create`，可直接打包；v0.3.15 先使用本地 SBA CLI，再导入或调用 `sba_install`。详见 [SBA MCP 接口与版本说明](sba-mcp.md#version-compatibility)。
 
 下表按功能归类。当前构建的完整输入结构可通过 [`tools/list`](capabilities.md#扩展-mcp) 获取。工具出现在清单中时，调用仍受只读设置、权限和宿主能力限制。
 
 | 工具 | 作用 |
 | --- | --- |
-| `sba_create` | 从清单、源码和可选的组件定义生成一个 `.sba`。连接可写客户端时可传 `install: true` 直接安装或更新 |
+| `sba_create`（v0.3.15 之后的主分支） | 从清单、源码和可选的组件定义生成一个 `.sba`。连接可写客户端时可传 `install: true` 直接安装或更新 |
 | `sba_inspect` / `sba_install` | 检查或安装已有组件包 |
 | `sba_list` / `sba_export` | 列出已安装的包，导出当前版或上一版 |
 | `plugin_list` / `plugin_get` | 列出或读取本地插件清单与源码 |
@@ -212,7 +212,7 @@ Chart(c, ChartProps{
 | `kubai_preview` | 通过图标名称生成悬停动画 GIF，支持 `size` 和 `dark` |
 | `bar_guide` / `bar_templates` | 获取 `.bar` XML 开发规范与内置模板 |
 | `bar_check` / `bar_run` / `bar_preview` | 校验并预览组件。后两者支持 `steps` 连续操作和 `notifications` 模拟通知记录 |
-| `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置停靠与多屏位置或导入 Cookie 会话 |
+| `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置菜单栏与桌面显示位置或导入 Cookie 会话 |
 | `bar_inputs_set` | 按清单更新指定配置字段，保留其他值并隐藏返回结果中的密码 |
 | `menubar_show` / `menubar_action` | 获取可用事件，再按 `key` 与 `event` 操作运行中的 `.bar` 面板 |
 | `component_notify` | 通过桌面应用为已授权的组件发送系统通知 |

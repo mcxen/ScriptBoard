@@ -1,9 +1,16 @@
 # SBA component packages through MCP
 
-Use `sba_create` to deliver one `.sba` file per component. The archive contains
-a manifest, `component.ir.json`, one provider, and optional documentation,
-mock data and previews. Declare all target windows in the same component.
-Provider checks and previews remain available before packaging.
+An `.sba` contains a manifest, `component.ir.json`, one provider, and optional
+resources. Declare the component's supported windows in one package.
+
+## Version compatibility
+
+`sba_create` was added on `main` in `b2f7d90`, after v0.3.15. Check the
+connected server's `tools/list` before using it. On v0.3.15, build the archive
+with the [local SBA CLI](sba.md#作者打包提取展示比较版本), then use
+`sba_install` with a writable running app or import the `.sba` through the app.
+The v0.3.15 app already provides `sba_inspect`, `sba_install`, `sba_list` and
+`sba_export`; it does not provide `sba_create`.
 
 ## Create a package
 
@@ -39,11 +46,10 @@ ID for placement and the stable package ID for export. For an update, reuse
 the package ID, increment the version and supply the complete component,
 including all resources. Use `sba_export` to retrieve the installed archive.
 
-Both the running app and the standalone servers reserve `bar_save` and
-`plugin_save` for existing legacy components. Use `sba_create` for new work.
-Attachments
-use standard padded base64 and have a 5 MiB archive limit. The complete
-JSON message, including uncompressed sources and previews, must fit 8 MiB.
+On builds that provide `sba_create`, use it for new work; `bar_save` and
+`plugin_save` maintain existing legacy components. Attachments use standard
+padded base64 and have a 5 MiB archive limit. The complete JSON message,
+including uncompressed sources and previews, must fit 8 MiB.
 
 ## Tool reference
 
@@ -55,7 +61,8 @@ JSON message, including uncompressed sources and previews, must fit 8 MiB.
 | `sba_list` | none | List installed SBA artifact IDs, local component IDs, versions and previous-archive availability. |
 | `sba_export` | `id`, optional `previous` boolean (default false) | Inspection metadata plus `packageBase64` containing exact original authored archive bytes. |
 
-Standalone MCP supports `sba_create` without installation and `sba_inspect`.
+Standalone MCP supports `sba_inspect` and, on builds that expose it,
+`sba_create` without installation.
 Installation, listing and export require the running ScriptBoard app.
 Read-only MCP allows packaging, inspection, listing and export. It blocks
 both `sba_install` and `sba_create` with `install: true`. Legacy ZIP remains supported by the

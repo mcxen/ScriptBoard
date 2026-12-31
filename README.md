@@ -15,7 +15,7 @@
 
 ---
 
-ScriptBoard (**盯盯板**) is a cross-platform native app built with **Go**, **MyGo**, and the embedded **moejs** JavaScript runtime. Write a small ES module or a declarative `.bar` XML widget once, and render it simultaneously as a **Home dashboard card**, a **Menu Bar panel / dropdown**, or an **always-on-top Floating Status Bar** — with a built-in **MCP server** so AI coding agents can create, test, and visually inspect widgets for you.
+ScriptBoard (**盯盯板**) is a cross-platform native app built with **Go**, **MyGo**, and the embedded **moejs** JavaScript runtime. Write a small ES module or a declarative `.bar` XML widget once, and render it simultaneously as a **Home dashboard card**, a **Menu Bar panel / dropdown**, or an **floating desktop widget** — with a built-in **MCP server** so AI coding agents can create, test, and visually inspect widgets for you.
 
 New installations include **Calendar, Weather, Rhythm, and ScriptBoard Status**. To remove one, open its **More actions** menu in **Components**, select **Delete widget**, and confirm. Restarting or updating the app won’t reinstall it. The screenshots show a customized dashboard with additional widgets.
 
@@ -39,7 +39,7 @@ New installations include **Calendar, Weather, Rhythm, and ScriptBoard Status**.
 
 - **Zero-Electron Native Core**: Powered by Go + MyGo v1.0 retained UI and `moejs` — low memory, fast cold start, and smooth background polling.
 - **18+ Built-in Charts & Widgets**: Line, Area, Candlestick (auto-aggregated OHLC), Gauge, Heatmap, Multi-Panel, Progress Bar (including neon & LED matrix), Progress Ring, Donut, Checklist, KV Panel, Countdown, World/Analog Clock, Contribution Grid, Interactive Table, Network Bento, and Lunar/Solar Calendar.
-- **Unified Menu Bar, `.bar` XML & Floating Bar**: Combine standard JS scripts and declarative `.bar` widgets with multi-display anchoring, Cookie sessions, sidebar docks, and a cross-platform desktop Floating Status Bar.
+- **Menu Bar, `.bar` XML & Desktop Widgets**: Combine standard JS scripts and declarative `.bar` widgets with multi-display anchoring, Cookie sessions, and independent desktop widget windows.
 - **Makeup Mirror on macOS** opens the local camera when you click the mirror in the menu bar. Choose a mirror size in the widget’s settings. Drag the image or tap the inner ring to pan, press the center to recenter, and turn the outer ring, scroll or pinch to zoom continuously from 1× to 4×. Closing the panel stops the camera. The mirror never captures audio, saves frames or shares video.
 - **Visual + Code Editor & Native Data Tables**: 10 ready-to-use visual templates with lossless in-place component swapping, side-by-side live preview, and no-code Excel/CSV data tables.
 - **Built-in MCP Server for AI Agents**: Enable HTTP MCP in *Settings → MCP Server* or run `sbmcp` over stdio so Claude Code, Cursor, or Codex can author, check, execute, and visually preview widgets (`bar_preview` light/dark screenshots).
