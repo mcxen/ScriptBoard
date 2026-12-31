@@ -18,6 +18,11 @@ var panelTemplateLabels = map[string]panelTemplateLabel{
 	"world-clock-map":     {"世界时钟 · 地图详情", "玻璃面板与昼夜地图", "从城市列表进入当地时间与昼夜分布。"},
 	"wifi-permit":         {"Wi-Fi 通行证", "护照印章与二维码", "用黑白印章版式展示网络信息与离线二维码。"},
 	"usage-trend":         {"AI 开支趋势", "Paper & Ink 交互趋势", "按时段比较各来源开支，点击图例切换曲线。"},
+	"agy-resets-desktop":  {"AgyResets 桌面组件", "Paper & Ink 桌面玻璃", "显示配额刷新时间、历史热力图和时间线。"},
+	"douban-daily-poster": {"豆瓣每日海报", "Paper & Ink 玻璃海报卡", "浏览电影海报、评分与简介，切换分类和推荐。"},
+	"focus-plan":          {"专注计划", "交互式玻璃面板", "选择专注时段、编辑计划并设置可选提醒。"},
+	"sb-rhythm":           {"Rhythm · 饮水与站立", "Paper & Ink 日常节律", "记录饮水与站立，查看统计与习惯详情。"},
+	"task-board":          {"任务进度面板", "实时进度", "跟踪本地任务进度，在检查点编辑参数后继续。"},
 }
 
 func panelTemplateText(tpl bar.Template) panelTemplateLabel {
