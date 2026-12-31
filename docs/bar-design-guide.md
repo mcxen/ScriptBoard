@@ -134,7 +134,7 @@ ScriptBoard 菜单栏浮窗最耐看的形态，是以内置 `sb-weather`（Weat
 
 ### 2.3 面板高度与图片过渡
 
-普通菜单只需声明内容和宽度，例如 `panel: h("Column", { preferredWidth: 332, padding: 12 }, ...rows)`。菜单栏和悬浮栏弹窗会在内容更新或换页后重新测量，默认最多显示 512 DIP，超出部分在面板内滚动。屏幕可用空间更小时，以可用空间为准。
+普通菜单只需声明内容和宽度，例如 `panel: h("Column", { preferredWidth: 332, padding: 12 }, ...rows)`。菜单栏弹窗会在内容更新或换页后重新测量，默认最多显示 512 DIP，超出部分在面板内滚动。屏幕可用空间更小时，以可用空间为准。
 
 根节点使用 `fill`、`fillHeight`、正数 `grow` 或面板内含 `Scroll` 时，宿主保留原有布局策略。需要由宿主测量这类面板时，可显式设置 `dynamicHeight: true`。希望沿用宿主原有默认高度时，可设 `dynamicHeight: false`。
 
@@ -192,7 +192,7 @@ return {
 ```
 
 - 首页和编辑器优先显示 `card`，未提供时使用 `panel`。首页保留用户设置的网格尺寸，内容超出时可以滚动。
-- 菜单栏浮窗、停靠面板和桌面悬浮窗使用 `panel`。仅提供 `card` 时桌面悬浮窗可显示卡片。弹窗尺寸由 `panel` 根节点控制。详情页优先使用 `detail`，其次使用 `panel`，仅提供卡片时显示 `card`。
+- 菜单栏浮窗使用 `panel`，弹窗尺寸由 `panel` 根节点控制。桌面悬浮窗优先使用 `desktop`，缺省时依次尝试 `panel` 和 `card`。
 - `bar_preview({surface:"card"})` 预览首页卡片，默认预览 `panel`。为不同位置的可交互控件设置唯一的 `key`，便于 MCP 操作。
 
 需要提前告诉宿主组件提供哪些页面时，可在 `<bar>` 根节点声明：
@@ -206,18 +206,18 @@ return {
 - `panel` 是菜单栏等位置的快速操作面，`detail` 是完整内容页；同一次 `render()` 返回的两棵树共享状态、独立布局。
 - `detail-layout` 支持 `centered`、`split`、`full`。列表与内容型详情优先用 `$ui.masterDetail()` 或 `Split`，窄屏会折叠为列表、内容和返回。
 - 详情富内容可组合 `Markdown` / `RichText`、`Image` / `Gallery` 与 `Video`。`Video` 使用 MyGo 自带原生视频解码；组件没有真实视频时不要为了展示能力硬塞视频。
-- 组件管理只在组件提供 `detail` 时显示“打开详情页”；没有 `detail` 时明确显示“放大面板（未提供自定义详情页）”，避免用户误以为面板就是独立详情。
+- 允许打开详情时，有 `detail` 的组件显示“打开详情页”，只有面板的组件显示“放大面板”。仅有卡片或数据的组件没有通用详情按钮。SBA 显式限定窗口时，只有列出 `detail` 才能打开详情。
 
 完整入口、回退规则与 `sb-rhythm` 样机见[组件详情与数据详情](component-details.md)。
 
 ### 2.5 显示位置与平台
 
-组件管理保留所有已安装的源码，菜单管理只列出本机可用的 `.bar` 和声明了 `menubar: true` 的 JS。首页、菜单栏和桌面悬浮窗分别记录用户的选择。启用菜单栏不会自动固定到桌面。
+[组件工作台](component-surfaces.md)分别记录首页、菜单栏和桌面悬浮窗的选择。启用菜单栏不会自动固定到桌面。
 
 | 用途 | 声明 | 可用位置 |
 | --- | --- | --- |
 | 普通卡片、数据表 | 默认 | 首页、电脑上的桌面悬浮窗 |
-| 同时提供读数和交互的组件 | `.bar` 或 JS 的 `menubar: true` | 保留卡片，电脑上可选菜单栏、悬浮栏、停靠区和快捷键 |
+| 同时提供读数和交互的组件 | `.bar` 或 JS 的 `menubar: true` | 首页、电脑上的菜单栏与桌面悬浮窗，取决于组件支持的窗口 |
 | 只在点击托盘时使用的工具 | `<bar menu-only="true" …>` 或 JS 的 `menubar: true, menuOnly: true` | 仅电脑的系统菜单栏或托盘 |
 
 `platforms` 限定系统，`menu-only` 限定显示位置。`desktop` 表示电脑系统组。宿主将声明与能力要求取交集，本机命令、任务文件和系统通知要求电脑，摄像头预览限 macOS 菜单栏。权限授权另行检查。省略 `card` 的旧 `.bar` 仍可在首页使用 `panel`。
@@ -250,7 +250,7 @@ tray: {
 | `tray.icon` 格式 | 示例 | 说明 |
 | --- | --- | --- |
 | Lucide 名称 | `"lucide:film"` / `"film"` | 使用 `icon_catalog` 中已内置的图标 |
-| Kubai 名称 | `"kubai:camera"` / `"kubai:color:folder"` | 系统托盘使用静止帧，悬浮条和应用内预览支持悬停动画 |
+| Kubai 名称 | `"kubai:camera"` / `"kubai:color:folder"` | 系统托盘使用静止帧，应用内预览支持悬停动画 |
 | 内联 SVG | `'<svg viewBox="0 0 24 24" ...>...</svg>'` | 推荐 `viewBox="0 0 24 24"` 与 `stroke="currentColor"`；彩色填充也会被模板模式转为 alpha 遮罩 |
 | Data URL | `"data:image/png;base64,..."` | 支持 PNG / JPEG / WebP / GIF / SVG |
 | 远程 URL | `"https://.../icon.png"` | 异步下载 + RAM/磁盘缓存，不阻塞界面；离线时回退缓存 |
@@ -339,7 +339,7 @@ h("ListRow", {icon: "kubai:color:download", title: "下载", onClick: download})
 
 ### 5.1 跟踪本地脚本并在中途确认
 
-在「菜单管理 → 导入 .bar 组件 → 参考样式模板」中使用 **Task Board**。在仓库根目录运行五步示例。
+在「组件 → 新建组件 → 面板模板」中选择 **Task Board**，保存组件后在仓库根目录运行[五步示例](examples/task_board.py)。
 
 ```sh
 python3 docs/examples/task_board.py

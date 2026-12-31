@@ -15,7 +15,7 @@
 
 ---
 
-**ScriptBoard** は、**Go**・**MyGo** ネイティブ UI と組み込み JavaScript ランタイム **moejs** で構築されたクロスプラットフォーム対応ダッシュボードアプリです。小さな ES モジュールまたは宣言的な `.bar` XML ウィジェットを書くだけで、**ホームカード**・**メニューバーのパネル／ドロップダウン**・**常に最前面のフローティングバー**として同時に表示できます。内蔵 **MCP サーバー**により、AI エージェントがウィジェットの作成・検証・スクリーンショット確認まで自律的に行えます。
+**ScriptBoard** は Go、MyGo、moejs で構築されたクロスプラットフォームのダッシュボードです。JavaScript や `.bar` で作成したウィジェットをホーム、メニューバー、デスクトップに表示できます。内蔵 MCP サーバーを使うと、AI アシスタントがウィジェットを作成、検証、プレビューできます。
 
 > インタラクティブ紹介ページ：[scriptboard.pages.dev](https://scriptboard.pages.dev)
 
@@ -37,7 +37,7 @@
 
 - **Electron 不使用のネイティブ設計**：Go + MyGo v1.0 と `moejs` により省メモリ・高速起動・軽快なバックグラウンド更新を実現。
 - **18 種類以上のチャート＆ウィジェット**：折れ線、エリア、ローソク足（自動足種集計）、ゲージ、ヒートマップ、マルチパネル、プログレスバー（ネオン・LED マトリクス対応）、リング、ドーナツ、チェックリスト、KV パネル、カウントダウン、世界／アナログ時計、コントリビューショングリッド、インタラクティブテーブル、Bento ネットワークボード、カレンダー。
-- **メニューバー・`.bar` XML・フローティングバー統合**：通常の JS スクリプトと宣言的 `.bar` ウィジェットを一元管理。マルチディスプレイ対応、Cookie セッション管理、サイドドック、デスクトップ最前面フローティングバーに対応。
+- **表示場所の設定**　ホーム、メニューバー、デスクトップへの表示をウィジェットごとに切り替えられます。
 - **ビジュアル＋コードエディタ＆データテーブル**：10 種のテンプレート（互換コンポーネント間の非破壊スワップ対応）、リアルタイムプレビュー、ノーコードの Excel / CSV データテーブルを搭載。
 - **AI 向け MCP サーバー内蔵**：*設定 → MCP サーバー* から HTTP MCP を有効化、または stdio 版 `sbmcp` を使って Claude Code / Cursor / Codex からウィジェット作成・テスト・ライト／ダーク画像プレビュー（`bar_preview`）が可能。
 - **高可用データフィード＆ローカル AI 使用量**：`http/curl`・`tcp`・`file`・`exec` の定期取得（リトライ・フォールバック・サーキットブレーカー内蔵）とローカル Claude Code ログ集計に対応。
@@ -63,24 +63,19 @@
 
 ## クイックサンプル
 
-2 つの関数をエクスポートするだけで、取得・キャッシュ・チャート描画・テーマ適用はネイティブホストが自動処理します：
+新しいスクリプトに次のコードを貼り付けて保存します。オフラインでも **22 ms** と 6 点の折れ線グラフが表示されます。
 
 ```js
 export function meta() {
-  return {
-    name: "Gold Price",
-    icon: "candlestick-chart",
-    sources: { spot: "https://example.com/api/gold" },
-  };
+  return { name: "応答時間", icon: "activity" };
 }
 
-export function render(ctx) {
-  const data = ctx.sources.spot ?? {};
+export function render() {
+  const points = [18, 26, 17, 21, 28, 22];
   return {
-    title: "Gold Spot (CNY/g)",
-    big: Number(data.price || 0).toFixed(2),
-    sub: data.change || "",
-    chart: { type: "line", series: [{ name: "Price", points: data.points || [] }], labels: data.labels || [] },
+    title: "応答時間",
+    big: `${points[points.length - 1]} ms`,
+    chart: { type: "line", series: [{ name: "遅延", points }] },
   };
 }
 ```
@@ -113,6 +108,7 @@ go tool mygo build           # 現在のプラットフォーム向けにビル�
 
 ## ドキュメント
 
+- [ドキュメントとサンプル一覧（中国語）](docs/README.md) · [SBA パッケージ](docs/sba.md)
 - [詳細開発・アーキテクチャガイド（中国語）](docs/development.md) — チャート仕様、プラグイン規約、データフィード、MCP ツール一覧、リリース手順
 - [`.bar` メニューバーウィジェット設計ガイド](docs/bar-design-guide.md) — 宣言的 XML レイアウト、`$ui.navStack`、`$ui.worldMap`
 - [デザインシステム (`DESIGN.md`)](DESIGN.md) — Paper & Ink の視覚トークンとタイポグラフィ規約

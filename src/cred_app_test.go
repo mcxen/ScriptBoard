@@ -808,3 +808,72 @@ func TestCredEditFormExtendedFieldsAndDetailChromeUI(t *testing.T) {
 	requireText(t, tt, "Auth expired")
 	onlyEnglish(t, tt, "full-bar-chrome-creds")
 }
+
+func TestCredentialActionButtonsAreNotDuplicated(t *testing.T) {
+	a := newTestApp(t)
+	barSrc := `<bar id="dup-cred-bar" title="Dup Cred Bar" version="1.0.0">
+  <credentials>
+    <credential id="dup-cred-wv" name="WV Auth" type="cookie" origin="https://wv.example.test" provider="webview" ready-cookies="uid,token" />
+    <credential id="dup-cred-man" name="Manual Auth" type="cookie" origin="https://man.example.test" provider="manual" ready-cookies="sid" />
+  </credentials>
+  <script><![CDATA[
+    export default { render() { return { tray: { title: "dup" }, panel: h("Text", {}, "ok") }; } };
+  ]]></script>
+</bar>`
+	sc, err := a.importBarSource(barSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.syncDeclaredCredentials()
+	if _, err := a.credMgr.SaveSecret("dup-cred-wv", cred.SecretPayload{
+		Type: cred.TypeCookie, Provider: cred.ProviderWebView,
+		Cookies: []cred.StoredCookie{
+			{Name: "uid", Value: "1", Domain: "wv.example.test", Path: "/"},
+			{Name: "token", Value: "tok", Domain: "wv.example.test", Path: "/"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.credMgr.SaveSecret("dup-cred-man", cred.SecretPayload{
+		Type: cred.TypeCookie, Provider: cred.ProviderManual,
+		Cookies: []cred.StoredCookie{
+			{Name: "sid", Value: "s", Domain: "man.example.test", Path: "/"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := a.barSpecOf(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	countText := func(tt *ui.Tester, want string) int {
+		n := 0
+		for _, s := range tt.Texts() {
+			if s == want {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Inspector credentials card: 2 credentials -> exactly 2 内置登录 and 2 手动导入 (not 4 and 3).
+	tt := ui.NewTester(func() { a.barCredentialsSection(pal(), sc.ID, sp) }, 680, 860)
+	settle(tt)
+	if got := countText(tt, "内置登录"); got != 2 {
+		t.Errorf("barCredentialsSection rendered %d 内置登录 buttons, want 2; texts: %v", got, tt.Texts())
+	}
+	if got := countText(tt, "手动导入"); got != 2 {
+		t.Errorf("barCredentialsSection rendered %d 手动导入 buttons, want 2; texts: %v", got, tt.Texts())
+	}
+
+	// Credential management page (/credentials): webview primary button and manual primary import button also duplicated.
+	mgmt := ui.NewTester(func() { a.credentialsPage(false) }, 1200, 1000)
+	settle(mgmt)
+	if got := countText(mgmt, "内置登录"); got != 2 {
+		t.Errorf("credentialsPage rendered %d 内置登录 buttons, want 2; texts: %v", got, mgmt.Texts())
+	}
+	// One "手动导入" text on this page is also the manual provider badge label.
+	if got := countText(mgmt, "手动导入"); got != 3 {
+		t.Errorf("credentialsPage rendered %d 手动导入 buttons, want 2; texts: %v", got, mgmt.Texts())
+	}
+}

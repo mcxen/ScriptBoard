@@ -257,16 +257,19 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 							if uiBusy && !useEgoPrimary {
 								lbl = tr("登录中…")
 							}
-							wvBtn := btn(lbl)
-							if !useEgoPrimary && exp.BackoffRemainingSec == 0 && effSpec.Provider != cred.ProviderManual {
-								wvBtn = primaryBtn(lbl)
-							}
-							wvBtn.OnClick(func() {
+							onWebViewLogin := func() {
 								if !uiBusy {
 									a.acquireCredentialAsync(effSpec, cred.ProviderWebView)
 									a.bump()
 								}
-							})
+							}
+							// btn/primaryBtn mount immediately; build only one node so the
+							// first white button is never left behind without a handler.
+							if !useEgoPrimary && exp.BackoffRemainingSec == 0 && effSpec.Provider != cred.ProviderManual {
+								primaryBtn(lbl).OnClick(onWebViewLogin)
+							} else {
+								btn(lbl).OnClick(onWebViewLogin)
+							}
 							btn(tr("浏览器授权")).OnClick(func() {
 								if !uiBusy {
 									a.acquireCredentialAsync(effSpec, cred.ProviderBrowser)
@@ -292,11 +295,7 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 						if a.credForm.importID == cs.ID {
 							impLbl = tr("收起导入")
 						}
-						impBtn := btn(impLbl)
-						if effSpec.Provider == cred.ProviderManual && exp.BackoffRemainingSec == 0 {
-							impBtn = primaryBtn(impLbl)
-						}
-						impBtn.OnClick(func() {
+						onToggleImport := func() {
 							if a.credForm.importID == cs.ID {
 								a.credForm.importID = ""
 							} else {
@@ -309,7 +308,12 @@ func (a *app) barCredentialsSection(p palette, id string, sp bar.Spec) {
 								a.credForm.importHPref = effSpec.HeaderPrefix
 							}
 							a.bump()
-						})
+						}
+						if effSpec.Provider == cred.ProviderManual && exp.BackoffRemainingSec == 0 {
+							primaryBtn(impLbl).OnClick(onToggleImport)
+						} else {
+							btn(impLbl).OnClick(onToggleImport)
+						}
 						btn(tr("去凭据管理")).OnClick(func() {
 							a.openCredentials()
 						})

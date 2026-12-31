@@ -15,7 +15,7 @@
 
 ---
 
-**盯盯板（ScriptBoard）** 是一款以 **Go**、**MyGo** 原生介面與輕量 **moejs** 腳本執行環境打造的跨平台桌面與選單列儀表板。只要寫一小段 ES 模組腳本或宣告式 `.bar` XML 元件，就能同時渲染為 **首頁資料卡片**、**選單列浮動面板 / 下拉選單** 與 **桌面置頂懸浮條**，並內建 **MCP 伺服器**，讓 AI 助手直接協助撰寫、驗證與預覽元件。
+**盯盯板（ScriptBoard）** 是以 Go、MyGo 原生介面與 moejs 打造的跨平台儀表板。JavaScript 腳本和宣告式 `.bar` 元件可在首頁、選單列和桌面浮動視窗顯示。內建 MCP 伺服器讓 AI 助手協助撰寫、驗證與預覽元件。
 
 > 線上互動展示頁：[scriptboard.pages.dev](https://scriptboard.pages.dev)
 
@@ -37,7 +37,7 @@
 
 - **零 Electron 原生核心**：採用 Go + MyGo v1.0 原生繪製與 `moejs` 沙盒，記憶體佔用低、啟動迅速且背景輪詢流暢。
 - **18+ 內建圖表與互動元件**：折線、面積、K 線（自動週期彙總）、剩餘量圓環、熱力表、多面板疊加、獨立進度條（含霓虹 / LED 點陣）、完成度環、環形佔比、待辦清單、狀態面板、倒數計時、世界 / 指針時鐘、打卡熱力格、互動表格、Bento 網路看板與農曆月曆。
-- **選單列、`.bar` 元件與桌面懸浮條**：整合一般 JS 腳本與宣告式 `.bar` XML 元件，支援多螢幕錨點、Cookie 工作階段、側邊停靠與跨平台桌面置頂懸浮條。
+- **顯示位置**　在元件工作台分別設定首頁、選單列和桌面浮動視窗。
 - **視覺化 + 原始碼編輯器與原生資料表**：內建 10 套視覺化範本（支援相容元件無損原地切換）、即時雙重預覽，以及免寫程式的 Excel / CSV 資料表。
 - **內建 AI MCP 伺服器**：在「設定 → MCP 伺服器」啟用 HTTP MCP，或執行獨立 stdio 服務 `sbmcp`，讓 Claude Code、Cursor 或 Codex 直接建立、檢查、執行與視覺預覽元件。
 - **高可用資料來源與本機 AI 用量**：支援 `http/curl`、`tcp`、`file`、`exec` 多協定輪詢，具備重試退避、備援來源與熔斷保護，並可統計本機 Claude Code 用量。
@@ -63,24 +63,19 @@
 
 ## 快速範例
 
-一個元件只需匯出兩個函式，網路擷取、本機快取、圖表渲染與主題樣式全由原生宿主處理：
+新增腳本並貼上下列程式碼。這個範例可離線執行，預覽會顯示 **22 ms** 和六個取樣點的折線圖。
 
 ```js
 export function meta() {
-  return {
-    name: "即時金價",
-    icon: "candlestick-chart",
-    sources: { spot: "https://example.com/api/gold" },
-  };
+  return { name: "節點延遲", icon: "activity" };
 }
 
-export function render(ctx) {
-  const data = ctx.sources.spot ?? {};
+export function render() {
+  const points = [18, 26, 17, 21, 28, 22];
   return {
-    title: "即時金價（元/克）",
-    big: Number(data.price || 0).toFixed(2),
-    sub: data.change || "",
-    chart: { type: "line", series: [{ name: "金價", points: data.points || [] }], labels: data.labels || [] },
+    title: "節點延遲",
+    big: `${points[points.length - 1]} ms`,
+    chart: { type: "line", series: [{ name: "延遲", points }] },
   };
 }
 ```
@@ -113,6 +108,7 @@ go tool mygo build           # 建置目前平台安裝套件
 
 ## 進階文件
 
+- [文件目錄與範例](docs/README.md) · [SBA 元件套件](docs/sba.md)
 - [完整開發與架構文件](docs/development.md) — 圖表格式、外掛規範、高可用資料源、MCP 工具列表與發佈流程
 - [`.bar` 選單列元件設計指南](docs/bar-design-guide.md) — 宣告式 XML 排版、`$ui.navStack` 與 `$ui.worldMap`
 - [設計系統 (`DESIGN.md`)](DESIGN.md) — Paper & Ink 視覺語彙與排版規範

@@ -1,6 +1,6 @@
 # ScriptBoard 完整开发与架构文档
 
-[← 返回简体中文 README](../README.zh-CN.md) · [Back to English README](../README.md) · [`.bar` 菜单栏组件设计指南](bar-design-guide.md) · [设计规范 DESIGN.md](../DESIGN.md)
+[文档目录](README.md) · [简体中文 README](../README.zh-CN.md) · [English README](../README.md) · [`.bar` 设计指南](bar-design-guide.md) · [设计规范](../DESIGN.md)
 
 本文档收录 ScriptBoard 的详细架构、图表与组件规范、数据源协议、AI 用量、MCP 工具、本地插件、自动更新与发布流程。
 
@@ -19,10 +19,11 @@
 - [数据源（多协议取数与高可用）](#数据源多协议取数与高可用)
 - [AI 用量](#ai-用量)
 - [首页快速录入与实时线](#首页快速录入与实时线)
-- [菜单栏、`.bar` 组件与桌面悬浮条](#菜单栏bar-组件与桌面悬浮条)
+- [菜单栏、`.bar` 组件与桌面悬浮窗](#菜单栏bar-组件与桌面悬浮窗)
 - [MCP 服务器与完整工具列表](#mcp-服务器与完整工具列表)
 - [社区市场（开放 GitHub 仓库）](#社区市场开放-github-仓库)
 - [插件规范（`meta()` / 权限 / 平台）](#插件规范meta--权限--平台)
+- [Kubai 图标数据](#kubai-图标数据)
 - [自动更新与镜像](#自动更新与镜像)
 - [发布流程（给维护者）](#发布流程给维护者)
 - [项目目录结构](#项目目录结构)
@@ -74,14 +75,15 @@ Chart(c, ChartProps{
 ## 页面与数据表
 
 - **首页与多视图**：支持自定义多视图（如「总览」「网络排查」），卡片支持迷你 / 小 / 中 / 大 / 宽 5 档尺寸与 70%–160% 全局缩放，12 列响应式网格（窄屏 6 列，手机 <640px 自动切换为底部标签栏 + 2 列）。支持拖拽排序与右下角缩放。
-- **组件管理（`/edit`）与详情（`/edit/{id}`）**：按分类目录展示脚本、数据表与 `.bar` 组件；左侧支持可视化（10 套模板 + 兼容组件无损原地替换）与源码双模式，右侧提供中卡 / 大卡 / 菜单面板 / 双览实时预览。
-- **数据表（编辑 → + 数据表）**：无需写代码即可编辑单元格、增删行列、排序、导入 Excel（`.xlsx`）/ CSV（含 GBK）/ TSV 或剪贴板粘贴导入（支持替换或追加），导出带 BOM 的 CSV，并自动绘制曲线挂到首页。内置「体重数据」「金价数据」直接关联对应卡片记录。
+- **组件列表与工作台**　在 `/edit` 搜索组件，点开后进入 `/edit/{id}`。宽窗口左侧预览，右侧配置或编辑，窄窗口上下排列。详见[工作台与显示位置](component-surfaces.md)。
+- **数据表**　在「组件 → 新建组件 → 新建数据表」编辑单元格、增删行列、排序，或导入 Excel（`.xlsx`）、CSV（含 GBK）、TSV 和剪贴板内容。可导出带 BOM 的 CSV，也可将图表放到首页。
 
 ---
 
 ## 全屏查看与 18+ 图表组件
 
-点击任意卡片进入全屏查看：
+支持详情的图表卡片可从「详情」进入全屏查看。`.bar` 的入口和回退规则见[组件详情](component-details.md)。
+
 - **三视图切换**：可视化 / 数据表（可排序筛选导出 CSV）/ 原始数据（含主备源诊断）。
 - **实时交互**：数字缓动动画（0.35s）、悬浮十字线与坐标读数、键盘 `←/→/Home/End` 逐点巡检、点击固定锚点看涨跌幅、点击图例开关序列。
 - **示例脚本**：见 `docs/examples/`（如 `retention-heat.js`、`price-panels.js`、`agy-resets.js`、`agy-resets.bar`）。
@@ -174,21 +176,21 @@ Chart(c, ChartProps{
 
 ---
 
-## 菜单栏、`.bar` 组件与桌面悬浮条
+## 菜单栏、`.bar` 组件与桌面悬浮窗
 
 - **远程 JSON 接口**：用 `<sources>` 声明地址、凭据、超时、刷新和缓存策略，再从 `$metrix.sources` 读取数据。参见[远程数据源](remote-sources.md)和[远程待办示例](examples/remote-source.bar)。
 
 - **普通 JS 脚本**：在 `meta()` 中声明 `menubar: true`，返回 `menubar: { title, tooltip, mono, click }` 与 `menu: [...]`，支持浮动面板（`panel`）、原生下拉菜单（`menu`）和打开详情（`open`）。
 - **声明式 `.bar` XML 组件**：支持权限声明、输入参数（`select` / `boolean` / `text` / `password`）、凭据提供器、持久化存储、Cookie 会话、`$ui.navStack` 多级导航栈与 `$ui.worldMap` 离线矢量地图，详见 [`.bar` 菜单栏组件设计指南](bar-design-guide.md)。
-- **桌面悬浮条**：跨平台置顶精简胶囊条（Windows 默认开启，macOS / Linux 可在「设置 → 外观」启用），点击胶囊项弹出交互浮层。
+- **桌面悬浮窗**　在组件的「配置 → 显示位置」中单独开启，可调整穿透、浮动面板和窗口位置。`.bar` 优先显示 `desktop`，缺省时依次尝试 `panel`、`card`。
 
 ### 展示位置与启停
 
-- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。首页、桌面窗与停靠面板的详情入口都打开全屏页，`.bar` 优先显示 `detail`，没有声明时显示 `panel`。配置入口仍在菜单管理中。
-- `bar_save` 和 `tray_set` 的 `enabled` 仅控制菜单栏固定状态。移除图标保留其他位置和点击模式。新建 `.bar` 默认固定，更新时省略的位置、总览状态和用户自定义名称都会保留。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
-- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。首页保留可重新启用的占位卡。恢复使用 `paused: false`，或直接开启菜单栏、侧栏、底栏或快捷键。两者同时指定时 `paused` 优先。外部 Python 进程独立运行，恢复后从文件读取当前状态。
-- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。定时刷新考虑当前视图、详情、停靠位置、菜单栏和桌面窗。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
-- `bar_save` 在校验源码、组件类型、输入和位置配置后一次写入。删除组件会同步清理总览、自定义视图、桌面窗、停靠、菜单栏、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
+- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。安装 [SBA](sba.md) 时若指定了窗口集合，宿主只提供集合中允许且当前平台支持的入口。
+- `tray_set` 的 `enabled` 控制菜单栏固定状态。移除图标保留其他位置和点击模式。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
+- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。使用 `paused: false` 恢复。外部 Python 进程独立运行，恢复后从文件读取当前状态。
+- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
+- 删除组件会清理各位置配置、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
 
 ---
 
@@ -210,9 +212,10 @@ Chart(c, ChartProps{
 | `plugin_guide` / `script_check` | 输出最新插件开发规范，或静态校验脚本元信息、图标与菜单栏配置 |
 | `icon_add` / `icon_list` / `icon_catalog` | 保存安全 SVG 图标、列出可用图标或按分类浏览内置 Lucide 图标。传入 `library: "kubai"` 可搜索动态图标 |
 | `kubai_preview` | 通过图标名称生成悬停动画 GIF，支持 `size` 和 `dark` |
+| `bar_design_brief` | 根据需求查找匹配模板、已有 ID 和需要向用户确认的问题 |
 | `bar_guide` / `bar_templates` | 获取 `.bar` XML 开发规范与内置模板 |
 | `bar_check` / `bar_run` / `bar_preview` | 校验并预览组件。后两者支持 `steps` 连续操作和 `notifications` 模拟通知记录 |
-| `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置停靠与多屏位置或导入 Cookie 会话 |
+| `bar_save` / `tray_set` / `bar_cookies_set` | 维护已有散件、配置菜单栏与目标显示器或导入 Cookie 会话 |
 | `bar_inputs_set` | 按清单更新指定配置字段，保留其他值并隐藏返回结果中的密码 |
 | `menubar_show` / `menubar_action` | 获取可用事件，再按 `key` 与 `event` 操作运行中的 `.bar` 面板 |
 | `component_notify` | 通过桌面应用为已授权的组件发送系统通知 |
@@ -326,7 +329,9 @@ export function meta() {
 | `src/main.go`, `src/app.go`, `src/kit.go` | 应用入口、主状态、MyGo 1.0 控件封装与响应式布局 |
 | `src/home.go`, `src/layout.go`, `src/fullview.go`, `src/stats.go` | 多视图首页、12 列卡片网格、全屏视图与统计 |
 | `src/chartview.go`, `src/charts2.go`, `src/progress_view.go`, `src/widgets_view.go`, `src/bento_widget.go`, `src/calendar_view.go` | 18+ 图表与交互组件渲染 |
-| `src/bar_*.go`, `src/menubar.go`, `src/floating_bar.go` | `.bar` 运行时、菜单栏管理与跨平台桌面悬浮条 |
+| `src/bar_*.go`, `src/menubar.go`, `src/desktop_widget.go` | `.bar` 运行时、菜单栏与桌面悬浮窗 |
+| `src/component_*.go`, `src/detail_window.go` | 组件工作台、窗口能力判断与独立详情窗 |
+| `src/internal/sba`, `src/cmd/sba`, `src/cmd/sbabench` | 组件包定义、打包命令与基准测试 |
 | `src/editor*.go`, `src/table_app.go`, `src/transfer.go` | 可视化 / 源码编辑器、数据表与导入导出 |
 | `src/community.go`, `src/plugins_app.go`, `src/permissions.go` | 社区市场、本地插件热加载与权限授权 |
 | `src/settings*.go`, `src/skin*.go`, `src/i18n*.go` | 独立设置窗口、Paper & Ink / Mac OS 9 主题与多语言 |

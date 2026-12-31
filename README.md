@@ -15,7 +15,9 @@
 
 ---
 
-ScriptBoard (**盯盯板**) is a cross-platform native app built with **Go**, **MyGo**, and the embedded **moejs** JavaScript runtime. Write a small ES module or a declarative `.bar` XML widget once, and render it simultaneously as a **Home dashboard card**, a **Menu Bar panel / dropdown**, or an **always-on-top Floating Status Bar** — with a built-in **MCP server** so AI coding agents can create, test, and visually inspect widgets for you.
+ScriptBoard (**盯盯板**) turns JavaScript modules and declarative `.bar` widgets into **Home cards**, **menu bar panels**, and **desktop widgets**. Choose where each widget appears in its configuration. The app uses Go, MyGo and the embedded moejs runtime. Its built-in MCP server lets AI assistants create, test and preview widgets.
+
+[Download](#download--install) · [First widget](#quick-example) · [Documentation index](docs/README.md) · [Changelog](CHANGELOG.md)
 
 New installations include **Calendar, Weather, Rhythm, and ScriptBoard Status**. To remove one, open its **More actions** menu in **Components**, select **Delete widget**, and confirm. Restarting or updating the app won’t reinstall it. The screenshots show a customized dashboard with additional widgets.
 
@@ -39,7 +41,7 @@ New installations include **Calendar, Weather, Rhythm, and ScriptBoard Status**.
 
 - **Zero-Electron Native Core**: Powered by Go + MyGo v1.0 retained UI and `moejs` — low memory, fast cold start, and smooth background polling.
 - **18+ Built-in Charts & Widgets**: Line, Area, Candlestick (auto-aggregated OHLC), Gauge, Heatmap, Multi-Panel, Progress Bar (including neon & LED matrix), Progress Ring, Donut, Checklist, KV Panel, Countdown, World/Analog Clock, Contribution Grid, Interactive Table, Network Bento, and Lunar/Solar Calendar.
-- **Unified Menu Bar, `.bar` XML & Floating Bar**: Combine standard JS scripts and declarative `.bar` widgets with multi-display anchoring, Cookie sessions, sidebar docks, and a cross-platform desktop Floating Status Bar.
+- **One widget, multiple views.** Configure Home, the menu bar and desktop windows from the same [component workspace](docs/component-surfaces.md). Package the supported views together in a single `.sba` file.
 - **Makeup Mirror on macOS** opens the local camera when you click the mirror in the menu bar. Choose a mirror size in the widget’s settings. Drag the image or tap the inner ring to pan, press the center to recenter, and turn the outer ring, scroll or pinch to zoom continuously from 1× to 4×. Closing the panel stops the camera. The mirror never captures audio, saves frames or shares video.
 - **Visual + Code Editor & Native Data Tables**: 10 ready-to-use visual templates with lossless in-place component swapping, side-by-side live preview, and no-code Excel/CSV data tables.
 - **Built-in MCP Server for AI Agents**: Enable HTTP MCP in *Settings → MCP Server* or run `sbmcp` over stdio so Claude Code, Cursor, or Codex can author, check, execute, and visually preview widgets (`bar_preview` light/dark screenshots).
@@ -66,31 +68,26 @@ Grab the latest build from [GitHub Releases](https://github.com/mcxen/ScriptBoar
 
 ## Quick Example
 
-A widget is just two exported ES module functions — the native host handles fetching, caching, layout, charts, and theming:
+Open **Components → New component → New script**, replace the draft with this sample and save. It works offline. The preview should show **22 ms** and a six-point chart. Enable Home under **Configuration → Display locations** to pin the card.
 
 ```js
 export function meta() {
-  return {
-    name: "Gold Price",
-    icon: "candlestick-chart",
-    sources: { spot: "https://example.com/api/gold" },
-  };
+  return { name: "Edge latency", icon: "activity" };
 }
 
-export function render(ctx) {
-  const data = ctx.sources.spot ?? {};
+export function render() {
+  const points = [18, 26, 17, 21, 28, 22];
   return {
-    title: "Gold Spot (CNY/g)",
-    big: Number(data.price || 0).toFixed(2),
-    sub: data.change || "",
-    chart: { type: "line", series: [{ name: "Price", points: data.points || [] }], labels: data.labels || [] },
+    title: "Edge latency",
+    big: `${points[points.length - 1]} ms`,
+    chart: { type: "line", series: [{ name: "Latency", points }] },
   };
 }
 ```
 
 ## AI-Assisted Development via MCP
 
-**Devices** lets you discover ScriptBoard servers on the LAN or pair a specific HTTPS endpoint. Pin remote progress, metrics, logs and selected window images to Home or the menu bar. Use `monitor_guide` in MCP or see the [Monitor protocol and examples](docs/monitor.md).
+Use `bar_design_brief` to define the widget, `bar_preview` to check the panel in both themes and [`sba_create`](docs/sba-mcp.md) to package it. Direct installation requires a writable connection to the running app.
 
 Turn on **Settings → MCP Server** to copy ready-made configs for Claude Code, Cursor, or Claude Desktop — or build the standalone stdio server:
 
@@ -118,6 +115,7 @@ go tool mygo build           # Build package for current platform
 
 ## Documentation
 
+- [Documentation index (中文)](docs/README.md) · [Device pairing and remote dashboards](docs/monitor.md) · [Data Fabric](docs/data-fabric.md)
 - [Core Capabilities and Code Map (中文)](docs/capabilities.md) — component lifecycle, data sources, MCP extensions, and regression tests
 - [Full Developer & Architecture Reference (中文)](docs/development.md) — chart schemas, plugin spec, feeds & high availability, MCP tool list, and release workflow
 - [SBA component packages, shared window model and CLI (中文)](docs/sba.md)

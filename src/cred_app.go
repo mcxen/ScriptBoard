@@ -1611,15 +1611,18 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 			if uiBusy {
 				lbl = tr("登录中…")
 			}
-			b := btn(lbl)
-			if primary {
-				b = primaryBtn(lbl)
-			}
-			b.OnClick(func() {
+			// btn/primaryBtn mount immediately into the parent; choose one branch
+			// instead of creating a plain button and then replacing the variable.
+			onLogin := func() {
 				if !uiBusy {
 					a.acquireCredentialAsync(sp, cred.ProviderWebView)
 				}
-			})
+			}
+			if primary {
+				primaryBtn(lbl).OnClick(onLogin)
+			} else {
+				btn(lbl).OnClick(onLogin)
+			}
 		}
 		renderBrowserBtn := func(primary bool) {
 			if isMobile() {
@@ -1629,15 +1632,16 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 			if primary && uiBusy {
 				lbl = tr("登录中…")
 			}
-			b := btn(lbl)
-			if primary {
-				b = primaryBtn(lbl)
-			}
-			b.OnClick(func() {
+			onBrowser := func() {
 				if !uiBusy {
 					a.acquireCredentialAsync(sp, cred.ProviderBrowser)
 				}
-			})
+			}
+			if primary {
+				primaryBtn(lbl).OnClick(onBrowser)
+			} else {
+				btn(lbl).OnClick(onBrowser)
+			}
 		}
 		renderEgoBtn := func(primary bool) {
 			if isMobile() {
@@ -1651,26 +1655,23 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 			if sp.Provider == cred.ProviderCDP {
 				prov = cred.ProviderCDP
 			}
-			b := btn(lbl)
-			if primary {
-				b = primaryBtn(lbl)
-			}
-			b.OnClick(func() {
+			onEgo := func() {
 				if !uiBusy {
 					a.acquireCredentialAsync(sp, prov)
 				}
-			})
+			}
+			if primary {
+				primaryBtn(lbl).OnClick(onEgo)
+			} else {
+				btn(lbl).OnClick(onEgo)
+			}
 		}
 		renderImportBtn := func(primary bool) {
 			impLbl := tr("手动导入")
 			if a.credForm.importID == sp.ID {
 				impLbl = tr("收起导入")
 			}
-			b := btn(impLbl)
-			if primary {
-				b = primaryBtn(impLbl)
-			}
-			b.OnClick(func() {
+			onImport := func() {
 				if a.credForm.importID == sp.ID {
 					a.credForm.importID = ""
 				} else {
@@ -1683,7 +1684,12 @@ func (a *app) credCard(p palette, rec cred.Record, compact bool) {
 					a.credForm.importHPref = sp.HeaderPrefix
 				}
 				a.bump()
-			})
+			}
+			if primary {
+				primaryBtn(impLbl).OnClick(onImport)
+			} else {
+				btn(impLbl).OnClick(onImport)
+			}
 		}
 		renderEditBtn := func() {
 			btn(tr("编辑")).OnClick(func() {

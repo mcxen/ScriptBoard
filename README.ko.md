@@ -15,7 +15,7 @@
 
 ---
 
-**ScriptBoard**는 **Go**, **MyGo** 네이티브 UI 및 내장 **moejs** JavaScript 런타임으로 만든 크로스 플랫폼 대시보드 앱입니다. 짧은 ES 모듈 스크립트나 선언형 `.bar` XML 위젯 하나만 작성하면 **홈 대시보드 카드**, **메뉴바 패널 / 드롭다운**, **항상 위 플로팅 상태바**로 동시에 렌더링되며, 내장 **MCP 서버**를 통해 AI 코딩 에이전트가 위젯을 직접 작성·검증·시각적으로 미리 볼 수 있습니다.
+**ScriptBoard**는 Go, MyGo, moejs로 만든 크로스 플랫폼 대시보드입니다. JavaScript 스크립트와 `.bar` 위젯을 홈, 메뉴바, 데스크톱에 표시할 수 있습니다. 내장 MCP 서버를 통해 AI 도우미가 위젯을 작성하고 검증한 뒤 미리 볼 수 있습니다.
 
 > 인터랙티브 소개 페이지: [scriptboard.pages.dev](https://scriptboard.pages.dev)
 
@@ -37,7 +37,7 @@
 
 - **Zero-Electron 네이티브 코어**: Go + MyGo v1.0 및 `moejs` 기반으로 메모리 사용량이 적고 빠르게 실행됩니다.
 - **18+ 내장 차트 및 위젯**: 라인, 영역, 캔들스틱(자동 주기 집계), 게이지, 히트맵, 멀티 패널, 진행률 바(네온 / LED 매트릭스 포함), 진행률 링, 도넛, 체크리스트, KV 패널, 카운트다운, 세계/아날로그 시계, 잔디 히트맵, 인터랙티브 테이블, Bento 네트워크 보드, 달력.
-- **메뉴바 · `.bar` XML · 플로팅 바 통합**: 일반 JS 스크립트와 `.bar` 위젯을 한곳에서 관리하며 멀티 모니터 위치 지정, Cookie 세션, 사이드바 도킹, 크로스 플랫폼 플로팅 상태바를 지원합니다.
+- **표시 위치** 위젯마다 홈, 메뉴바, 데스크톱 표시 여부를 따로 설정할 수 있습니다.
 - **비주얼 + 코드 에디터 및 데이터 테이블**: 10가지 비주얼 템플릿(호환 컴포넌트 무손실 즉시 전환), 실시간 미리보기, 코드 없이 쓰는 Excel / CSV 데이터 테이블을 제공합니다.
 - **AI 에이전트용 내장 MCP 서버**: *설정 → MCP 서버*에서 HTTP MCP를 켜거나 stdio 전용 `sbmcp`를 연결해 Claude Code, Cursor, Codex가 위젯을 생성·검증·실행·미리보기(`bar_preview`)할 수 있습니다.
 - **고가용성 데이터 피드 및 로컬 AI 사용량**: `http/curl`, `tcp`, `file`, `exec` 다중 프로토콜 폴링(재시도·대체 URL·서킷 브레이커)과 로컬 Claude Code 사용량 분석을 지원합니다.
@@ -63,24 +63,19 @@
 
 ## 빠른 예제
 
-두 개의 함수만 내보내면 데이터 수집, 로컬 캐시, 차트 렌더링, 테마 적용을 네이티브 호스트가 처리합니다:
+새 스크립트에 아래 코드를 붙여넣고 저장하세요. 오프라인에서도 **22 ms**와 여섯 개의 측정값을 연결한 꺾은선 그래프가 표시됩니다.
 
 ```js
 export function meta() {
-  return {
-    name: "Gold Price",
-    icon: "candlestick-chart",
-    sources: { spot: "https://example.com/api/gold" },
-  };
+  return { name: "응답 시간", icon: "activity" };
 }
 
-export function render(ctx) {
-  const data = ctx.sources.spot ?? {};
+export function render() {
+  const points = [18, 26, 17, 21, 28, 22];
   return {
-    title: "Gold Spot (CNY/g)",
-    big: Number(data.price || 0).toFixed(2),
-    sub: data.change || "",
-    chart: { type: "line", series: [{ name: "Price", points: data.points || [] }], labels: data.labels || [] },
+    title: "응답 시간",
+    big: `${points[points.length - 1]} ms`,
+    chart: { type: "line", series: [{ name: "지연 시간", points }] },
   };
 }
 ```
@@ -113,6 +108,7 @@ go tool mygo build           # 현재 플랫폼용 패키지 빌드
 
 ## 문서
 
+- [문서 및 예제 목록 (중국어)](docs/README.md) · [SBA 패키지](docs/sba.md)
 - [전체 개발 및 아키텍처 문서 (중국어)](docs/development.md) — 차트 스키마, 플러그인 규격, 데이터 피드, MCP 도구 목록, 릴리스 절차
 - [`.bar` 메뉴바 위젯 디자인 가이드](docs/bar-design-guide.md) — 선언형 XML 레이아웃, `$ui.navStack`, `$ui.worldMap`
 - [디자인 시스템 (`DESIGN.md`)](DESIGN.md) — Paper & Ink 디자인 토큰 및 타이포그래피 규칙
