@@ -1422,8 +1422,8 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 								src := imgSrc
 								ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 							} else {
-								ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
-									ui.Icon(icon(safeCommunityIcon(w.Icon, w.Kind))).Style(style.FontSize(22), style.TextColor(p.muted))
+								ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
+									communityIconBadge(w.ID, w.Icon, w.Kind, w.Category, 44)
 									lbl := tr("本地渲染预览中…")
 									if !available {
 										lbl = tr("说明文档")
@@ -1438,15 +1438,10 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 				})
 
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
-					iconName := safeCommunityIcon(w.Icon, w.Kind)
 					if isMac() {
-						ui.Box().Style(style.Width(28), style.Height(28), style.Background(macFace), style.BorderWidth(1), style.BorderColor(macBlack), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-							ui.Icon(icon(iconName)).Style(style.FontSize(14), style.TextColor(macBlack))
-						})
+						communityIconBadge(w.ID, w.Icon, w.Kind, w.Category, 28)
 					} else {
-						ui.Box().Style(style.Width(30), style.Height(30), style.Radius(8), style.Background(p.chip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-							ui.Icon(icon(iconName)).Style(style.FontSize(15), style.TextColor(p.accent))
-						})
+						communityIconBadge(w.ID, w.Icon, w.Kind, w.Category, 32)
 					}
 					ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0)).Children(func() {
 						ui.Text(w.Name).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
@@ -1683,15 +1678,10 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				}
 				if compact {
 					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
-						iconName := safeCommunityIcon(m.Icon, m.Kind)
 						if isMac() {
-							ui.Box().Style(style.Width(34), style.Height(34), style.Background(macFace), style.BorderWidth(1), style.BorderColor(macBlack), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-								ui.Icon(icon(iconName)).Style(style.FontSize(17), style.TextColor(macBlack))
-							})
+							communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 34)
 						} else {
-							ui.Box().Style(style.Width(36), style.Height(36), style.Radius(9), style.Background(p.chip), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-								ui.Icon(icon(iconName)).Style(style.FontSize(18), style.TextColor(p.accent))
-							})
+							communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 38)
 						}
 						ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
 							ui.Text(m.Name).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold))
@@ -1699,8 +1689,8 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						})
 					})
 				} else {
-					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-						ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(15), style.TextColor(p.accent), style.NoShrink(true))
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+						communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 30)
 						ui.Text(sub).Style(style.FontSize(fsSmall), style.FontWeight(550), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 					})
 				}
@@ -2029,8 +2019,8 @@ func (a *app) communityCachedScreenshotView(detail community.WidgetDetail) {
 				src := imgSrc
 				ui.Image(func() ui.ImageSource { return src }).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(shotHeight))
 			} else {
-				ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
-					ui.Icon(icon(safeCommunityIcon(m.Icon, m.Kind))).Style(style.FontSize(24), style.TextColor(p.muted))
+				ui.Column().Style(style.Height(220), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+					communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 48)
 					lbl := tr("正在本机生成高清预览图…")
 					if e != nil && !e.loading {
 						lbl = firstNonEmpty(e.err, tr("暂无截图，可切换到实时预览。"))
