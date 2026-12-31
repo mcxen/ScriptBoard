@@ -582,7 +582,6 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 		}
 	}
 	filtered := a.filteredComponents()
-	compactActions := width-a.sidebarW() < 720
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
 		ui.Text(tr("组件")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		ui.Text(fmt.Sprintf(tr("%d 个组件"), len(filtered))).Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
@@ -592,39 +591,7 @@ func (a *app) topBarEditListScene(p palette, _ string) {
 		}
 		ui.Spacer()
 	})
-	if compactActions {
-		// Keep space for the title and native window controls. The same five
-		// commands remain available in one keyboard-accessible popup.
-		open := ui.NewSignal(false)
-		trigger := toolbarIconBtn("edit-top-create-menu", "plus", tr("新建或导入组件"), false, false)
-		trigger.OnClick(func() { open.Set(!open.Peek()) })
-		ui.PopoverBase(trigger, open, func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 220).Children(func() {
-				for _, cmd := range directoryActions {
-					paperMenuRow(cmd.icon, nil, tr(cmd.label), false, false).Key("edit-popup-" + cmd.key).OnClick(func() { open.Set(false); a.runDirectoryAction(cmd.key) })
-				}
-			})
-		})
-		toolbarIconBtn("edit-top-agent-guide-compact", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
-			a.openAgentGuideModal()
-		})
-		return
-	}
-	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		for _, cmd := range directoryActions {
-			k := "edit-top-" + cmd.key
-			var b ui.Element
-			if cmd.key == "new-data" || cmd.key == "import" {
-				b = toolbarIconBtn(k, cmd.icon, tr(cmd.label), false, cmd.key == "import" && a.panel == "import")
-			} else {
-				b = paperToolbarBtn(tr(cmd.label), cmd.key == "new-script").Key(k)
-			}
-			b.OnClick(func() { a.runDirectoryAction(cmd.key) })
-		}
-		toolbarIconBtn("edit-top-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
-			a.openAgentGuideModal()
-		})
-	})
+	a.componentCreateButton()
 }
 
 // --- Scene 4: Component Detail Editor ("/edit/{id}") ---
@@ -643,7 +610,7 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 		if a.draftDirty() {
 			chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
 		}
-		if a.status != "" {
+		if a.status != "" && a.status != tr("未保存") && a.status != tr("已保存") {
 			ui.Text(a.status).Style(style.FontSize(11.5), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
 		}
 		ui.Spacer()

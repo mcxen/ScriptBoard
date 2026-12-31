@@ -137,7 +137,6 @@ func (a *app) openEditor(id string) {
 	a.visual.layoutOpen = false
 	a.visual.advOpen = false
 	a.barDetailTab = 0
-	a.editorMoreOpen = false
 	a.editorPreviewData = false
 	a.editMode = 0
 	a.resetCookieEditor(id)
@@ -155,7 +154,7 @@ func (a *app) newScript() {
 	a.status = tr("未保存")
 	a.visual.sourceSig = ""
 	a.visual.iconOpen = false
-	a.visual.tplOpen = true
+	a.visual.tplOpen = false
 	a.visual.tab = 0
 	a.visual.previewSize = 0
 	a.visual.layoutOpen = false
@@ -480,8 +479,6 @@ func (a *app) componentListPage(compact bool) {
 						a.width, a.height = sz.Width, sz.Height
 					}
 				}
-				a.transferPanel()
-				a.barImportBox(p)
 				if a.store.ScriptCount() == 0 {
 					a.emptyComponentLibrary()
 					return
@@ -566,13 +563,9 @@ func (a *app) componentListPage(compact bool) {
 				}
 				ui.Dynamic(func() {
 					a.trackUI()
-					paperMenuRow("", lucideFilePlus2(), tr("新建脚本组件"), false, false).OnClick(func() {
+					paperMenuRow("", lucideFilePlus2(), tr("新建组件"), false, false).OnClick(func() {
 						closeDirMenu()
-						a.runDirectoryAction("new-script")
-					})
-					paperMenuRow("file-spreadsheet", nil, tr("新建数据表"), false, false).OnClick(func() {
-						closeDirMenu()
-						a.runDirectoryAction("new-table")
+						a.openComponentCreator()
 					})
 					paperMenuRow("upload", nil, tr("导入脚本 / .bar"), false, false).OnClick(func() {
 						closeDirMenu()
@@ -614,7 +607,7 @@ func (a *app) emptyComponentLibrary() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(14)).Children(func() {
 			empty("layout-grid", tr("还没有组件"), "")
 			ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
-				primaryBtn(tr("新建脚本组件")).OnClick(func() { a.runDirectoryAction("new-script") })
+				primaryBtn(tr("新建组件")).OnClick(a.openComponentCreator)
 				btn(tr("去社区市场")).OnClick(func() { a.router.Push("/community") })
 			})
 		})

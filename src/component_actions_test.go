@@ -155,6 +155,7 @@ func TestMenuManagerMoreMenuAsksBeforeDeleting(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 820)
 	settle(tt)
 	requireText(t, tt, "组件源码")
+	click(t, tt, "更多操作")
 	click(t, tt, "删除")
 	settle(tt)
 	requireText(t, tt, "确认删除")
@@ -169,6 +170,7 @@ func TestMenuManagerMoreMenuAsksBeforeDeleting(t *testing.T) {
 	absent(t, tt, "确认删除")
 
 	// Confirm deletes it.
+	click(t, tt, "更多操作")
 	click(t, tt, "删除")
 	settle(tt)
 	click(t, tt, "确认删除")

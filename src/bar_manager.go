@@ -986,33 +986,20 @@ func (a *app) openBarFileDialog() {
 		}
 		data, readErr := os.ReadFile(paths[0])
 		a.post(func() {
-			fromHome := a.router.Path() == "/"
 			if readErr != nil {
-				msg := readErr.Error()
-				a.barImportErr = msg
-				if fromHome {
-					a.pushToast(msg, "", "error", "", nil)
-				}
+				a.pushToast(readErr.Error(), "", "error", "", nil)
 				return
 			}
 			sc, impErr := a.importBarComponent(string(data), store.OriginUser, "", isMobile())
 			if impErr != nil {
 				msg := fmt.Sprintf("%s (%s): %v", tr("导入失败"), filepath.Base(paths[0]), impErr)
-				a.barImportErr = msg
-				if fromHome {
-					a.pushToast(msg, "", "error", "", nil)
-				}
+				a.pushToast(msg, "", "error", "", nil)
 				return
 			}
 			if sc.Home && a.supportsCard(sc) {
 				a.syncScriptToActiveCustomView(sc.ID)
 			}
-			if fromHome {
-				a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
-			}
-			a.barImportErr = ""
-			a.barImportOpen = false
-			a.barImportText = ""
+			a.pushToast(tr("已导入 .bar 组件"), "", "success", "", nil)
 			a.router.Push(componentEditorURL(sc.ID, ""))
 			a.syncBarMenuBar()
 		})

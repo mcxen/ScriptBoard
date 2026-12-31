@@ -13,6 +13,7 @@ import (
 
 // visualEditor holds UI state for the script visual configuration editor.
 type visualEditor struct {
+	formRev       uint64
 	sourceSig     string
 	cfg           *visualConfig
 	tab           int // 0 内容, 1 样式, 2 更多 (for visual components)
@@ -116,6 +117,14 @@ func (a *app) currentVisualLayout() engine.Layout {
 	return l
 }
 
+// Rebuild form controls only for structural changes, e.g. a new row,
+// style or template. Keystrokes invalidate the live preview without
+// replacing the focused input or cancelling an IME composition.
+func (a *app) refreshVisualForm() {
+	a.visual.formRev++
+	a.bump()
+}
+
 // applyVisualConfig writes a.visual.cfg back to a.draft.Source and refreshes preview.
 func (a *app) applyVisualConfig() {
 	if a.visual.cfg == nil {
@@ -131,7 +140,7 @@ func (a *app) applyVisualConfig() {
 	src := renderVisualScript(cfg)
 	a.draft.Source = src
 	a.visual.sourceSig = src
-	a.visual.cfg = &cfg
+	*a.visual.cfg = cfg
 	a.visual.metaMenubar = cfg.Menubar
 	a.invalidate(draftKey)
 }
@@ -148,8 +157,8 @@ func (a *app) applyTemplate(key string) {
 	a.syncLayoutIndices(cfg.Layout)
 	a.draft.Name = cfg.Name
 	a.applyVisualConfig()
-	a.status = tr("已应用模板，修改后点「保存」生效")
-	a.bump()
+	a.status = tr("未保存")
+	a.refreshVisualForm()
 }
 
 // visualScriptEditor draws the visual configuration & visual editing form for
@@ -160,7 +169,7 @@ func (a *app) applyTemplate(key string) {
 //   - Code / built-in scripts show essential controls first (name, icon, home,
 //     menubar placement when applicable, and active cookies), while folding
 //     secondary layout & advanced knobs behind collapsed disclosures.
-func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaErr error) {
+func (a *app) visualScriptEditor(compact bool) {
 	a.syncVisualFromDraft()
 	p := pal()
 	ro := isPluginScript(a.draft.ID)
@@ -173,8 +182,7 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 		return
 	}
 
-	// Code / built-in script: show template gallery only when explicitly opened
-	// (e.g. immediately after "+ 脚本" or via Advanced settings).
+	// A template replaces this source only after an explicit selection.
 	if !ro && a.visual.tplOpen {
 		ui.Column().Style(s.Gap(8), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -182,7 +190,7 @@ func (a *app) visualScriptEditor(compact bool, draftMeta engine.Meta, draftMetaE
 				ui.Spacer()
 				btn(tr("收起模板")).OnClick(func() {
 					a.visual.tplOpen = false
-					a.bump()
+					a.refreshVisualForm()
 				})
 			})
 			a.visualTemplateGrid(compact)
@@ -203,27 +211,32 @@ func (a *app) visualComponentEditor(compact bool) {
 	p := pal()
 	cfg := a.visual.cfg
 
-	// Compact component type bar + compatible in-place swap chips.
-	ui.Column().Style(s.Gap(8), s.Padding(10, 12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			chip(templateLabel(cfg.Type), p.accent, p.accentSoft)
-			if targets := visualSwapTargets(cfg.Type); len(targets) > 0 {
-				ui.Text(tr("原地转换")).Style(s.FontSize(fsTiny), s.TextColor(p.muted))
-				for _, t := range targets {
-					t := t
-					btn(tr("转为 ") + templateLabel(t)).Key("vswap:" + t).OnClick(func() {
-						a.swapVisualType(t)
-						a.bump()
-					})
-				}
-			}
-		})
-	})
-
 	if a.visual.tab < 0 || a.visual.tab > 2 {
 		a.visual.tab = 0
 	}
-	choose(&a.visual.tab, func() { a.bump() }, tr("内容"), tr("样式"), tr("更多"))
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		paperSegmented(&a.visual.tab, a.bump, tr("内容"), tr("样式"), tr("更多"))
+		ui.Spacer()
+		targets := visualSwapTargets(cfg.Type)
+		if len(targets) == 0 {
+			chip(templateLabel(cfg.Type), p.accent, p.accentSoft)
+			return
+		}
+		open := ui.NewSignal(false)
+		trigger := paperToolbarIconBtn("visual-type", "chevron-down", templateLabel(cfg.Type), tr("原地转换")).Label(tr("原地转换"))
+		trigger.OnClick(func() { open.Set(!open.Peek()) })
+		ui.PopoverBase(trigger, open, func(panel ui.Element) {
+			paperPopoverPanel(p, panel, 210).Children(func() {
+				for _, target := range targets {
+					paperMenuRow("arrow-right", nil, tr("转为 ")+templateLabel(target), false, false).Key("vswap:" + target).OnClick(func() {
+						open.Set(false)
+						a.swapVisualType(target)
+						a.refreshVisualForm()
+					})
+				}
+			})
+		})
+	})
 
 	switch a.visual.tab {
 	case 0:
@@ -234,18 +247,12 @@ func (a *app) visualComponentEditor(compact bool) {
 			ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(140)).Children(func() {
 					field(tr("主数值（可选）"), "", func() {
-						textInput(&cfg.Big, tr("例如 78%"), func() {
-							a.applyVisualConfig()
-							a.bump()
-						})
+						textInput(&cfg.Big, tr("例如 78%"), a.applyVisualConfig).Label(tr("主数值")).Key("visual-big")
 					})
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(140)).Children(func() {
 					field(tr("摘要文字（可选）"), "", func() {
-						textInput(&cfg.Sub, tr("例如 本周目标"), func() {
-							a.applyVisualConfig()
-							a.bump()
-						})
+						textInput(&cfg.Sub, tr("例如 本周目标"), a.applyVisualConfig).Label(tr("摘要文字")).Key("visual-sub")
 					})
 				})
 			})
@@ -266,7 +273,7 @@ func (a *app) visualComponentEditor(compact bool) {
 				}
 				btn(toggle).OnClick(func() {
 					a.visual.tplOpen = !a.visual.tplOpen
-					a.bump()
+					a.refreshVisualForm()
 				})
 			})
 			if a.visual.tplOpen {
@@ -277,50 +284,13 @@ func (a *app) visualComponentEditor(compact bool) {
 }
 
 func (a *app) visualTemplateGrid(compact bool) {
-	p := pal()
-	renderTile := func(tpl visualTemplate) {
-		active := a.visual.cfg != nil && a.visual.cfg.Type == tpl.Key
-		col := adaptAccentColor(parseColor(tpl.Color, p.accent), p.dark)
-		tileAttrs := []s.Attr{
-			s.Grow(1), s.MinWidth(0), s.Padding(8, 10), s.Radius(radControl),
-			s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.hairline),
-			s.Justify(s.Start), s.Align(s.Center), s.Cursor(s.CursorPointer),
-		}
-		if active {
-			tileAttrs = append(tileAttrs, s.BorderWidth(1.5), s.BorderColor(col), s.Background(col.Alpha(0.08)))
-		}
-		tile := ui.ButtonBase().Style(tileAttrs...)
-		tile.OnClick(func() {
-			a.applyTemplate(tpl.Key)
-			a.visual.tab = 0
-			a.bump()
-		})
-		tile.Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(func() {
-				iconBadge(tpl.Icon, col, 26)
-				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-					ui.Text(tpl.DisplayName(curLang())).Style(s.FontSize(fsSmall), s.FontWeight(600), s.NoWrap(true))
-					if !compact {
-						ui.Text(tr(tpl.Note)).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.LineHeight(1.25))
-					}
-				})
-			})
-		})
+	current := ""
+	if a.visual.cfg != nil {
+		current = a.visual.cfg.Type
 	}
-	cols := 2
-	ui.Column().Style(s.Gap(8)).Children(func() {
-		for i := 0; i < len(visualTemplates); i += cols {
-			i := i
-			ui.Row().Style(s.Gap(8), s.Align(s.Stretch)).Children(func() {
-				for j := 0; j < cols; j++ {
-					if i+j < len(visualTemplates) {
-						renderTile(visualTemplates[i+j])
-					} else {
-						ui.Box().Style(s.Grow(1), s.MinWidth(0))
-					}
-				}
-			})
-		}
+	cardTemplates(compact, current, func(key string) {
+		a.visual.tab = 0
+		a.applyTemplate(key)
 	})
 }
 
@@ -352,7 +322,7 @@ func (a *app) visualBasicFields(ro bool) {
 					}
 					btn(lbl).OnClick(func() {
 						a.visual.iconOpen = !a.visual.iconOpen
-						a.bump()
+						a.refreshVisualForm()
 					})
 				}
 			})
@@ -371,14 +341,14 @@ func (a *app) visualPlatformAndMenubar() {
 		field(tr("适用平台"), "", func() {
 			choose(&a.visual.metaPlat, func() {
 				a.applyPlatformChange()
-				a.bump()
+				a.refreshVisualForm()
 			}, tr("全部设备"), tr("仅电脑"), tr("仅手机"))
 		})
 		field(tr("允许放进菜单栏"), "", func() {
 			ui.Row().Style(s.Align(s.Center), s.Height(28)).Children(func() {
 				toggle(&a.visual.metaMenubar, func() {
 					a.applyMenubarChange()
-					a.bump()
+					a.refreshVisualForm()
 				})
 			})
 		})
@@ -392,14 +362,14 @@ func (a *app) visualPlatformAndMenubar() {
 		clickIdx := indexOf(clickModes, mb.Click, 0)
 		applyMB := func() {
 			a.applyVisualConfig()
-			a.bump()
+			a.refreshVisualForm()
 		}
 		ui.Column().Style(s.Gap(8), s.Padding(10, 12), s.Radius(radControl), s.Background(p.chip)).Children(func() {
 			label(tr("菜单栏显示配置"))
 			ui.Row().Style(s.Gap(12), s.Wrap(true), s.Align(s.Start)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(140)).Children(func() {
 					field(tr("菜单栏短标题"), "", func() {
-						textInput(&mb.Title, tr("最多 12 字"), applyMB)
+						textInput(&mb.Title, tr("最多 12 字"), a.applyVisualConfig)
 					})
 				})
 				field(tr("点击菜单栏图标"), "", func() {
@@ -422,7 +392,7 @@ func (a *app) visualCodeAdvancedSection() {
 	p := pal()
 	summary := tr("平台 / 菜单栏 / 模板")
 	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-		openSig := bindBoolSig(&a.visual.advOpen, func() { a.bump() })
+		openSig := bindBoolSig(&a.visual.advOpen, func() { a.refreshVisualForm() })
 		disc := ui.CollapsibleBase(openSig)
 		hdrAttrs := []s.Attr{
 			s.Width(s.Fill), s.Padding(10, 12), s.Align(s.Center), s.Gap(8),
@@ -452,7 +422,7 @@ func (a *app) visualCodeAdvancedSection() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					btn(tr("改用可视化模板…")).OnClick(func() {
 						a.visual.tplOpen = !a.visual.tplOpen
-						a.bump()
+						a.refreshVisualForm()
 					})
 				})
 			})
@@ -472,7 +442,7 @@ func (a *app) iconPickerPanel() {
 		a.visual.iconCat = 0
 	}
 	ui.Column().Style(s.Gap(10), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
-		choose(&a.visual.iconLibrary, a.bump, "Lucide", tr("线性"), tr("双色"), tr("彩色"))
+		choose(&a.visual.iconLibrary, a.refreshVisualForm, "Lucide", tr("线性"), tr("双色"), tr("彩色"))
 		if a.visual.iconLibrary > 0 {
 			a.kubaiPicker([]string{"", "line", "duotone", "color"}[a.visual.iconLibrary])
 			return
@@ -487,7 +457,7 @@ func (a *app) iconPickerPanel() {
 				b := ui.ButtonBase().Style(s.Padding(4, 10), s.Radius(99), s.Background(bg), s.Cursor(s.CursorPointer))
 				b.OnClick(func() {
 					a.visual.iconCat = i
-					a.bump()
+					a.refreshVisualForm()
 				})
 				b.Children(func() {
 					tAttrs := []s.Attr{s.FontSize(fsTiny), s.NoWrap(true)}
@@ -515,7 +485,7 @@ func (a *app) iconPickerPanel() {
 				b.OnClick(func() {
 					a.applyIconChange(it.Name)
 					a.visual.iconOpen = false
-					a.bump()
+					a.refreshVisualForm()
 				})
 				b.Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -567,7 +537,7 @@ func (a *app) kubaiPicker(variant string) {
 					button.Children(func() { buttonIcon(button, entry.Name, 23, ink) }).OnClick(func() {
 						a.applyIconChange(entry.Name)
 						a.visual.iconOpen = false
-						a.bump()
+						a.refreshVisualForm()
 					})
 				}
 			})
@@ -614,7 +584,7 @@ func (a *app) visualLayoutControls() {
 	summary := titleSum + " · " + actSum
 
 	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
-		openSig := bindBoolSig(&a.visual.layoutOpen, func() { a.bump() })
+		openSig := bindBoolSig(&a.visual.layoutOpen, func() { a.refreshVisualForm() })
 		disc := ui.CollapsibleBase(openSig)
 		hdrAttrs := []s.Attr{
 			s.Width(s.Fill), s.Padding(10, 12), s.Align(s.Center), s.Gap(8),
@@ -646,7 +616,7 @@ func (a *app) visualLayoutControls() {
 					a.visual.sourceSig = a.draft.Source
 					a.invalidate(draftKey)
 				}
-				a.bump()
+				a.refreshVisualForm()
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
 				ui.Row().Style(s.Gap(14), s.Wrap(true)).Children(func() {

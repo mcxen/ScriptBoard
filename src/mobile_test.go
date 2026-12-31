@@ -206,7 +206,7 @@ func TestMobilePlatformAndSystemBarsAndState(t *testing.T) {
 	if got := a.router.Location(); got != "/edit" {
 		t.Fatalf("mobile component directory alias = %q", got)
 	}
-	requireText(t, tt, tr("脚本与数据表"))
+	requireText(t, tt, tr("新建组件"))
 	absent(t, tt, "投放矩阵")
 
 	// SystemBars style mapping across modes & skins.

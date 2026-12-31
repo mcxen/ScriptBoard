@@ -27,6 +27,9 @@ func requireStageSelection(t *testing.T, tt *ui.Tester, key string) {
 	t.Helper()
 	o, _ := stageOutletFor(key)
 	name := fmt.Sprintf(tr("预览：%s"), tr(o.label))
+	if key == "menubar" || key == "desktop" {
+		name = fmt.Sprintf(tr("位置设置：%s"), tr(o.label))
+	}
 	if tab, ok := tt.AccessNamed(name); !ok || !tab.Checked || tab.Offscreen {
 		t.Fatalf("expected selected preview %q, got %+v", name, tab)
 	}
@@ -35,6 +38,12 @@ func requireStageSelection(t *testing.T, tt *ui.Tester, key string) {
 func stageClick(t *testing.T, tt *ui.Tester, key string) {
 	t.Helper()
 	o, _ := stageOutletFor(key)
+	if key == "menubar" || key == "desktop" {
+		if _, ok := tt.AccessNamed(fmt.Sprintf(tr("位置设置：%s"), tr(o.label))); ok {
+			click(t, tt, fmt.Sprintf(tr("位置设置：%s"), tr(o.label)))
+			return
+		}
+	}
 	click(t, tt, fmt.Sprintf(tr("预览：%s"), tr(o.label)))
 }
 func stageFixture(t *testing.T, a *app) store.Script {
@@ -197,8 +206,7 @@ func TestUnifiedStageCompactTableAndSkinLanguageParity(t *testing.T) {
 			if scn.lang == langEN {
 				onlyEnglish(t, tt, "stage table")
 			}
-			stageClick(t, tt, "menubar")
-			requireText(t, tt, tr("此位置不可用"))
+			absent(t, tt, fmt.Sprintf(tr("预览：%s"), tr("菜单栏")), "Panel")
 			stageClick(t, tt, "detail")
 			stageClick(t, tt, "home")
 			click(t, tt, tr("表格"))
@@ -398,5 +406,114 @@ func TestSBADetailFitZoomAndResize(t *testing.T) {
 	requireText(t, tt, "本月节律")
 	if a.barInsts[sc.ID] != inst || a.barDraftInst != nil || !reflect.DeepEqual(a.componentConfig(sc), before) {
 		t.Fatal("preview resized the host or replaced the live instance")
+	}
+}
+
+func TestStageShowsDistinctFormatsAndSeparatePlacementControls(t *testing.T) {
+	a := newTestApp(t)
+	sc := stageFixture(t, a)
+	tt := ui.NewTester(a.view, 1280, 820)
+	a.router.Push(componentEditorURL(sc.ID, "home"))
+	settle(tt)
+	for _, title := range []string{"Card", "Panel", "Detail"} {
+		requireText(t, tt, title)
+	}
+	absent(t, tt, "预览：菜单栏", "预览：桌面悬浮窗")
+	before := a.componentConfig(sc)
+	click(t, tt, "位置设置：桌面悬浮窗")
+	requireText(t, tt, "窗口材质")
+	click(t, tt, "位置设置：菜单栏")
+	requireText(t, tt, "点击菜单栏图标")
+	if !reflect.DeepEqual(before, a.componentConfig(sc)) {
+		t.Fatal("opening placement settings changed visibility")
+	}
+
+	panelOnly, err := a.importBarSource(`<bar id="only-panel" title="Single" surfaces="panel"><script><![CDATA[export default {render(){return {panel:h("Text",{},"Single view")}}}]]></script></bar>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.router.Push(componentEditorURL(panelOnly.ID, ""))
+	settle(tt)
+	requireStageSelection(t, tt, "panel")
+	requireText(t, tt, "Single view")
+	absent(t, tt, "Card", "Detail", "预览：首页卡片", "预览：详情")
+}
+
+func TestCreatorVisualDraftRunsInPlace(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(a.view, 1280, 840)
+	a.router.Push("/edit")
+	settle(tt)
+	count := a.store.ScriptCount()
+	click(t, tt, "新建组件")
+	click(t, tt, "霓虹进度条")
+	id := a.draft.ID
+	requireText(t, tt, "进度条目")
+	requireStageSelection(t, tt, "home")
+	if _, ok := tt.AccessNamed("组件预览窗口"); !ok {
+		t.Fatal("visual editor has no live preview")
+	}
+	if err := tt.Focus("主数值"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	for _, char := range "83%" {
+		tt.Type(string(char))
+		settle(tt)
+		if !tt.Focused("主数值") {
+			t.Fatal("editing the draft lost focus")
+		}
+	}
+	if a.visual.cfg.Big != "83%" || !strings.Contains(a.draft.Source, "83%") {
+		t.Fatalf("value not written to draft: %q", a.visual.cfg.Big)
+	}
+	requireText(t, tt, "83%")
+	savePNG(t, tt, "visual-live")
+	stageClick(t, tt, "detail")
+	requireStageSelection(t, tt, "detail")
+	requireText(t, tt, "进度条目")
+	click(t, tt, "原地转换")
+	click(t, tt, tr("转为 ")+templateLabel("progressRing"))
+	requireText(t, tt, "圆环条目")
+	if a.visual.cfg.Big != "83%" || a.store.ScriptCount() != count || a.draft.ID != id {
+		t.Fatal("switching effects or type persisted or replaced the draft")
+	}
+	click(t, tt, "源码")
+	requireText(t, tt, "组件源码")
+	click(t, tt, "运行")
+	requireStageSelection(t, tt, "detail")
+	if a.store.ScriptCount() != count {
+		t.Fatal("Run saved the draft")
+	}
+	click(t, tt, "保存")
+	if sc, ok := a.store.Script(id); !ok || sc.Source != a.draft.Source {
+		t.Fatal("edited template was not saved")
+	}
+}
+
+func TestEditorToolbarAtNarrowWidths(t *testing.T) {
+	a := newTestApp(t, "fx")
+	t.Cleanup(func() { setLang(langZH) })
+	setLang(langRU)
+	a.router.Push(componentEditorURL("fx", "source"))
+	tt := ui.NewTester(a.view, 720, 720)
+	for _, width := range []float32{720, 960, 390, 320} {
+		tt.Resize(width, 720)
+		settle(tt)
+		for _, name := range []string{"配置", "可视化", "源码", "保存"} {
+			node, ok := tt.AccessNamed(tr(name))
+			if !ok || node.Offscreen || node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > width+1 || node.Bounds.W < 16 {
+				t.Errorf("clipped %s at %v: %v", name, width, node.Bounds)
+			}
+		}
+		if width >= compactWidth {
+			back, ok := tt.AccessNamed("Back")
+			mode, _ := tt.AccessNamed(tr("配置"))
+			if ok && back.Bounds.Y+back.Bounds.H > mode.Bounds.Y && back.Bounds.X+back.Bounds.W > mode.Bounds.X {
+				t.Errorf("mode overlaps Back at %v: %v %v", width, back.Bounds, mode.Bounds)
+			}
+		}
+		savePNG(t, tt, fmt.Sprintf("editor-narrow-%.0f", width))
 	}
 }

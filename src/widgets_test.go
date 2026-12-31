@@ -148,7 +148,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	// Go back to component list and create a new script -> visual templates open automatically.
 	a.router.Back()
 	settle(tt)
-	click(t, tt, "+ 脚本")
+	click(t, tt, "新建组件")
 	requireText(t, tt, "霓虹进度条")
 	requireText(t, tt, "环形占比")
 	requireText(t, tt, "待办清单")
@@ -203,7 +203,7 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 	}
 
 	// Switch to raw source mode and back.
-	click(t, tt, "代码")
+	click(t, tt, "源码")
 	requireText(t, tt, "组件源码")
 	click(t, tt, "可视化")
 	requireText(t, tt, "进度条目")

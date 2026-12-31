@@ -101,7 +101,7 @@ func (a *app) visualProgressBarStyle(cfg *visualConfig) {
 	trackIdx := indexOf(tracks, cfg.Bar.Track, 0)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 
 	ui.Row().Style(s.Gap(14), s.Wrap(true)).Children(func() {
@@ -220,20 +220,15 @@ func (a *app) visualProgressItems(cfg *visualConfig, heading, addLabel string) {
 	label(heading)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.Progress {
 		i := i
 		it := &cfg.Progress[i]
 		ui.Column().Key(fmt.Sprintf("pb-%d", i)).Style(s.Gap(6), s.Padding(10), s.Radius(radControl), s.Background(p.chip)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-				ui.Row().Style(s.Grow(1), s.MinWidth(110)).Children(func() {
-					textInput(&it.Name, tr("名称"), func() { a.applyVisualConfig() })
-				})
-				numberInput(&it.Value, 0, 1e9, 1, apply).Style(s.Width(84))
-				ui.Text("/").Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-				numberInput(&it.Max, 0, 1e9, 1, apply).Style(s.Width(84))
-				textInput(&it.Unit, tr("单位"), func() { a.applyVisualConfig() }).Style(s.Width(64))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				textInput(&it.Name, tr("名称"), a.applyVisualConfig).Style(s.Grow(1), s.MinWidth(0))
+				textInput(&it.Unit, tr("单位"), a.applyVisualConfig).Style(s.Width(68))
 				if len(cfg.Progress) > 1 {
 					actionIcon(icon("x"), tr("删除"), false).OnClick(func() {
 						if i >= 0 && i < len(cfg.Progress) && len(cfg.Progress) > 1 {
@@ -242,6 +237,22 @@ func (a *app) visualProgressItems(cfg *visualConfig, heading, addLabel string) {
 						}
 					})
 				}
+			})
+			// Keep the numeric text and both step buttons together when the
+			// inspector is narrow. Fractional goals must survive a round trip.
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(10)).Children(func() {
+				numeric := func(name string, value *float64) {
+					step := 1.0
+					if *value != float64(int64(*value)) {
+						step = 0.1
+					}
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Text(name).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
+						numberInput(value, 0, 1e9, step, a.applyVisualConfig).Label(name)
+					})
+				}
+				numeric(tr("当前"), &it.Value)
+				numeric(tr("目标"), &it.Max)
 			})
 			a.colorSwatchRow(&it.Color, apply)
 		})
@@ -263,7 +274,7 @@ func (a *app) visualProgressRingStyle(cfg *visualConfig) {
 	fillIdx := indexOf(fills, cfg.Ring.Fill, 0)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	ui.Row().Style(s.Gap(14), s.Wrap(true)).Children(func() {
 		field(tr("排列方式"), "", func() {
@@ -287,7 +298,7 @@ func (a *app) visualDonutStyle(cfg *visualConfig) {
 	stIdx := indexOf(styles, cfg.Donut.Style, 0)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	ui.Row().Style(s.Gap(10), s.Wrap(true), s.Align(s.Start)).Children(func() {
 		field(tr("风格"), "", func() {
@@ -321,7 +332,7 @@ func (a *app) visualDonutItems(cfg *visualConfig) {
 	label(tr("分类条目"))
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.Slices {
 		i := i
@@ -331,7 +342,7 @@ func (a *app) visualDonutItems(cfg *visualConfig) {
 				ui.Row().Style(s.Grow(1), s.MinWidth(100)).Children(func() {
 					textInput(&sl.Name, tr("分类名"), func() { a.applyVisualConfig() })
 				})
-				numberInput(&sl.Value, 0, 1e9, 10, apply).Style(s.Width(90))
+				numberInput(&sl.Value, 0, 1e9, 10, a.applyVisualConfig)
 				textInput(&sl.Unit, tr("单位"), func() { a.applyVisualConfig() }).Style(s.Width(60))
 				if len(cfg.Slices) > 1 {
 					actionIcon(icon("x"), tr("删除"), false).OnClick(func() {
@@ -357,7 +368,7 @@ func (a *app) visualChecklistControls(cfg *visualConfig) {
 	label(tr("待办清单条目"))
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.Checklist {
 		i := i
@@ -392,7 +403,7 @@ func (a *app) visualKVControls(cfg *visualConfig) {
 	statuses := []string{"ok", "warn", "err", "info"}
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.KV {
 		i := i
@@ -432,7 +443,7 @@ func (a *app) visualCountdownControls(cfg *visualConfig) {
 	styles := []string{"neon", "gradient", "solid"}
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.Countdown {
 		i := i
@@ -476,7 +487,7 @@ func (a *app) visualClockStyle(cfg *visualConfig) {
 	stIdx := indexOf(styles, cfg.Clock.Style, 0)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	ui.Row().Style(s.Gap(14), s.Align(s.Start), s.Wrap(true)).Children(func() {
 		field(tr("表盘风格"), "", func() {
@@ -509,17 +520,17 @@ func (a *app) visualClockZones(cfg *visualConfig) {
 	}
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	for i := range cfg.Clock.Zones {
 		i := i
 		z := &cfg.Clock.Zones[i]
-		ui.Row().Key(fmt.Sprintf("tz-%d", i)).Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 10), s.Radius(radControl), s.Background(p.chip)).Children(func() {
+		ui.Row().Key(fmt.Sprintf("tz-%d", i)).Style(s.Wrap(true), s.Gap(8), s.Align(s.Center), s.Padding(6, 10), s.Radius(radControl), s.Background(p.chip)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.MinWidth(100)).Children(func() {
 				textInput(&z.Label, tr("城市名"), func() { a.applyVisualConfig() })
 			})
 			ui.Text("UTC").Style(s.FontSize(fsTiny), s.TextColor(p.muted))
-			numberInput(&z.Offset, -12, 14, 1, apply).Style(s.Width(76))
+			numberInput(&z.Offset, -12, 14, 1, a.applyVisualConfig)
 			if len(cfg.Clock.Zones) > 1 {
 				actionIcon(icon("x"), tr("删除"), false).OnClick(func() {
 					if i >= 0 && i < len(cfg.Clock.Zones) && len(cfg.Clock.Zones) > 1 {
@@ -542,7 +553,7 @@ func (a *app) visualContribControls(cfg *visualConfig) {
 	stIdx := indexOf(styles, cfg.Contrib.Style, 0)
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	ui.Row().Style(s.Gap(14), s.Align(s.Start), s.Wrap(true)).Children(func() {
 		field(tr("风格"), "", func() {
@@ -584,7 +595,7 @@ func (a *app) visualLineStyle(cfg *visualConfig) {
 	field(tr("线条颜色"), "", func() {
 		a.colorSwatchRow(&cfg.LineColor, func() {
 			a.applyVisualConfig()
-			a.bump()
+			a.refreshVisualForm()
 		})
 	})
 }
@@ -594,7 +605,7 @@ func (a *app) visualTableStyle(cfg *visualConfig) {
 	label(tr("表格样式"))
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	ui.Row().Style(s.Gap(14), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -612,7 +623,7 @@ func (a *app) visualTableItems(cfg *visualConfig) {
 	label(tr("数据表格配置"))
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	if len(cfg.Table.Columns) == 0 {
 		cfg.Table.Columns = []engine.TableColumn{{Title: tr("名称")}, {Title: tr("数值"), Align: "right", Format: "number"}}
@@ -666,7 +677,7 @@ func (a *app) visualBentoControls(cfg *visualConfig) {
 	label(tr("Bento 看板配置"))
 	apply := func() {
 		a.applyVisualConfig()
-		a.bump()
+		a.refreshVisualForm()
 	}
 	if cfg.Bento.Hero == nil {
 		cfg.Bento.Hero = &engine.BentoHero{Label: "IPV4", Flag: "cn", Value: "203.0.113.10"}
@@ -720,13 +731,13 @@ func (a *app) visualBentoControls(cfg *visualConfig) {
 	for i := range pg.Items {
 		i := i
 		it := &pg.Items[i]
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			textInput(&it.Name, tr("名称"), func() { a.applyVisualConfig() }).Key(fmt.Sprintf("bpn-%d", i)).Style(s.Grow(1))
+		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+			textInput(&it.Name, tr("名称"), a.applyVisualConfig).Key(fmt.Sprintf("bpn-%d", i)).Style(s.Grow(1), s.MinWidth(86))
 			lat := float64(it.Latency)
 			numberInput(&lat, -1, 9999, 5, func() {
 				it.Latency = int(lat)
-				apply()
-			}).Key(fmt.Sprintf("bpl-%d", i)).Style(s.Width(90))
+				a.applyVisualConfig()
+			}).Key(fmt.Sprintf("bpl-%d", i))
 			btn(tr("删")).Key(fmt.Sprintf("bpd-%d", i)).OnClick(func() {
 				if i >= 0 && i < len(pg.Items) {
 					pg.Items = append(pg.Items[:i], pg.Items[i+1:]...)

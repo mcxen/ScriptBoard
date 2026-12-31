@@ -42,8 +42,8 @@ func (a *app) stageScriptResult(sc store.Script, draft bool) (engine.Meta, *runS
 }
 
 func (a *app) stagePreviewTools(sc store.Script, outlet string, compact bool) {
-	// On desktop the title bar already refreshes saved BAR components.
-	if compact || !sc.IsBar() {
+	// Desktop refresh and draft runs live in the editor toolbar.
+	if _, saved := a.store.Script(sc.ID); compact && saved && outlet != "data" {
 		ui.DynamicOn(func() refreshState {
 			if sc.IsBar() {
 				a.trackBarComponentUI(sc.ID)

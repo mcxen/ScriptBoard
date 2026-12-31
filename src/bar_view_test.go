@@ -252,7 +252,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	tt := ui.NewTester(a.view, 1300, 860)
 	click(t, tt, "组件")
 	requireText(t, tt, "全部")
-	requireText(t, tt, "+ .bar")
+	requireText(t, tt, "新建组件")
 
 	click(t, tt, ".bar")
 	requireText(t, tt, trMeta("Ping Monitor"))
@@ -546,27 +546,28 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 1400)
 	a.router.Push("/edit")
 	settle(tt)
-	click(t, tt, "+ .bar")
+	click(t, tt, "新建组件")
+	click(t, tt, "面板模板")
 	settle(tt)
 
-	requireText(t, tt, "参考样式模板")
+	requireText(t, tt, "面板模板")
 	requireText(t, tt, "Apple Native Glass")
 	requireText(t, tt, "Bento Glass Dashboard")
 	requireText(t, tt, "Matrix LED Minimal")
 
 	setLang("en")
 	settle(tt)
-	requireText(t, tt, "Reference templates")
-	requireText(t, tt, "Use template")
+	requireText(t, tt, "Panel templates")
 	onlyEnglish(t, tt, "bar template gallery")
 	setLang("zh")
 	settle(tt)
 
-	// Clicking first "使用模板" creates Apple Native Glass (id: native-glass) and opens its studio view.
-	click(t, tt, "使用模板")
-	if inst, ok := a.barInsts["native-glass"]; ok {
-		inst.WaitIdle(0)
+	// A template opens an isolated draft until the user chooses Save.
+	click(t, tt, "Apple Native Glass")
+	if _, saved := a.store.Script(a.draft.ID); saved || !a.draftDirty() || a.barDraftInst == nil {
+		t.Fatal("template should open as an unsaved, live panel draft")
 	}
+	a.barDraftInst.WaitIdle(time.Second)
 	settle(tt)
 	requireText(t, tt, "Tokyo-01")
 	requireText(t, tt, "Global Edge")
@@ -611,7 +612,7 @@ func TestComponentDirectoryNavigationAndStableStageTabs(t *testing.T) {
 	if a.router.Path() != "/edit/fx" || a.draft.ID != "fx" {
 		t.Fatalf("component selection = %q, %q", a.router.Path(), a.draft.ID)
 	}
-	click(t, tt, "预览：菜单栏")
+	click(t, tt, "位置设置：菜单栏")
 	if a.router.Path() != "/edit/fx" || a.router.Query("surface") != "menubar" {
 		t.Fatal("surface switch changed component identity")
 	}

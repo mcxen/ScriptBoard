@@ -136,43 +136,14 @@ func (a *app) importScript(text, origin, communityID string) error {
 	return nil
 }
 
-// transferPanel shows the import or export form under the editor's header,
-// when one is open.
+// Script and .bar imports use the shared import dialog. Keep export
+// separate from the table paste form, which also uses transferText.
 func (a *app) transferPanel() {
-	p := pal()
-	if a.panel == "" {
+	if a.panel != "export" {
 		return
 	}
+	p := pal()
 	ui.Column().Style(style.Padding(14), style.Gap(10), style.Radius(radControl+2), style.Background(p.chip)).Children(func() {
-		if a.panel == "import" {
-			ui.Text(tr("导入脚本")).Style(style.FontWeight(style.Bold))
-			hint(tr("粘贴脚本：JSON（导出的格式）或 ES 模块源码"))
-			textArea(&a.transferText, "", 8).
-				Capitalize(ui.CapitalizeNone).
-				Autocorrect(false).
-				Style(style.Font("monospace"), style.FontSize(fsSmall))
-			if a.transferErr != "" {
-				ui.Text(a.transferErr).Style(style.FontSize(fsSmall), style.TextColor(p.up))
-			}
-			ui.Row().Style(style.Gap(8)).Children(func() {
-				primaryBtn(tr("导入")).OnClick(func() {
-					if err := a.importText(a.transferText); err != nil {
-						a.transferErr = err.Error()
-					} else {
-						a.transferErr = ""
-						a.transferText = ""
-						a.panel = ""
-					}
-					a.bump()
-				})
-				btn(tr("关闭")).OnClick(func() {
-					a.panel = ""
-					a.transferErr = ""
-					a.bump()
-				})
-			})
-			return
-		}
 		if !isMobile() {
 			if sc, ok := a.store.Script(a.draft.ID); ok {
 				a.installedSBAExportButtons(sc)

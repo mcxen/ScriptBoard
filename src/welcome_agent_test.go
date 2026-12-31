@@ -171,13 +171,13 @@ func TestCommunityAndEditAgentGuideModal(t *testing.T) {
 		t.Fatalf("copied prompt missing MCP guide details: %q", copied)
 	}
 
-	// Close modal, go to /edit, and verify ? help button there too.
+	// The guide stays in Community and no longer crowds the creator.
 	click(t, tt, "关闭")
 	absent(t, tt, "想要更多组件吗？")
 
 	click(t, tt, "组件")
-	click(t, tt, "想要更多组件？查看 AI Agent 生成指南")
-	requireText(t, tt, "想要更多组件吗？")
+	absent(t, tt, "想要更多组件？查看 AI Agent 生成指南")
+	requireText(t, tt, "新建组件")
 }
 
 func writeQAShot(t *testing.T, tt *ui.Tester, filename string) {

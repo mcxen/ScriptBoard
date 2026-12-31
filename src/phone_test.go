@@ -23,7 +23,7 @@ func TestPhoneLayout(t *testing.T) {
 	savePNG(t, tt, "4-phone-home")
 
 	click(t, tt, "组件")
-	requireText(t, tt, "脚本与数据表") // the list comes first
+	requireText(t, tt, "新建组件") // the list comes first
 	savePNG(t, tt, "4-phone-editor")
 	click(t, tt, "体重记录")
 	requireText(t, tt, "65.3")

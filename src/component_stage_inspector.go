@@ -29,7 +29,7 @@ func (a *app) hasStageInspector(sc store.Script, surface string) bool {
 			return true
 		}
 	}
-	return a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar")
+	return false
 }
 
 func (a *app) stageInspector(sc store.Script, surface string, saved, split bool) {
@@ -136,17 +136,6 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 					hint(fmt.Sprintf(tr("面板材质：%s"), sp.Material))
 				}
 			}
-			ui.DynamicOn(func() bool {
-				a.trackUI()
-				return a.componentSurfaceReason(sc, "menubar") == "" && !a.componentSurfaceOn(sc, "menubar")
-			}, func(showMenubar bool) {
-				if !showMenubar {
-					return
-				}
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
-					btn(tr("在菜单栏显示")).OnClick(func() { a.setComponentSurface(sc, "menubar", true) })
-				})
-			})
 		case "detail":
 			if !isMobile() && a.win != nil {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {

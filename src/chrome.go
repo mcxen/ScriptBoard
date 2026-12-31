@@ -7,8 +7,6 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"scriptboard/src/internal/store"
 )
 
 // The window's title row. On macOS the window keeps its traffic lights, inset
@@ -197,125 +195,106 @@ func toolbarIconBtn(key, iconName, tip string, danger, active bool) ui.Element {
 
 func (a *app) editorTopBarActions(p palette) {
 	c := ui.Current()
-	save := func(write func()) {
-		_, source := a.stageLocation(a.draft)
-		if !source && !a.draftDirty() {
-			return
+	sc := a.draft
+	saved, exists := a.store.Script(sc.ID)
+	_, source := a.stageLocation(sc)
+	dirty := a.draftDirty()
+	decl, _, pure := a.scriptDataCap(sc)
+	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(5)).Children(func() {
+		if !a.editorModeBelowTitle(c.Size().Get().Width) {
+			a.editorModeBar(sc)
+			topBarDivider(p)
 		}
-		paperToolbarBtn(tr("保存"), true).OnClick(func() {
-			write()
-			if a.status == tr("已保存") {
-				c.Toast(tr("已保存"))
-			}
-			a.bump()
-		})
-	}
-	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
-		if saved, ok := a.store.Script(a.draft.ID); ok && !a.draftDirty() && a.hasDataDetail(saved) {
-			topBarSVGIconBtn("tb-data:"+saved.ID, lucideDatabase(), tr("数据详情"), false, false).OnClick(func() {
-				a.openDataDetail(saved.ID)
-			})
-		}
-		switch {
-		case a.draft.IsTable():
-			if saved, ok := a.store.Script(a.draft.ID); ok {
-				a.detailEntryButton("tb-table-detail", saved)
-			}
-			a.editorTopBarDeleteBtn(p)
-			if a.canDelete(a.draft) {
-				ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
-			}
-			save(a.saveTable)
-		case a.draft.IsBar():
-			// Keep the detail entry visible even when the draft has unsaved edits:
-			// /full/{id} reads the saved component from store while preserving local
-			// draft edits in the editor when navigating back.
-			if saved, ok := a.store.Script(a.draft.ID); ok {
-				a.detailEntryButton("tb-bar-detail", saved)
-			}
-			toolbarIconBtn("tb-bar-ref:"+a.draft.ID, "refresh-cw", tr("刷新"), false, false).OnClick(func() {
-				a.refreshBar(a.draft.ID)
-				a.bump()
-			})
-			toolbarIconBtn("tb-bar-dup:"+a.draft.ID, "copy", tr("复制"), false, false).OnClick(func() {
-				a.duplicateDraft()
-				c.Toast(tr("已复制"))
-				a.bump()
-			})
-			toolbarIconBtn("tb-bar-exp:"+a.draft.ID, "download", tr("导出"), false, a.panel == "export").OnClick(func() {
-				if a.panel == "export" {
-					a.panel = ""
-				} else {
-					a.panel, a.transferText, a.transferErr = "export", a.draft.Source, ""
-				}
-				a.bump()
-			})
-			if a.canRestoreBuiltin(a.draft) {
-				toolbarIconBtn("tb-bar-restore:"+a.draft.ID, "rotate-ccw", tr("还原"), false, false).OnClick(func() {
-					a.restoreDraft()
-					if a.status == tr("已还原") || a.status == tr("已还原为内置版本") {
-						c.Toast(tr("已还原"))
+		if !sc.IsTable() {
+			if pure || source || dirty {
+				toolbarIconBtn("tb-run:"+sc.ID, "play", tr("运行"), false, false).OnClick(func() {
+					if pure && decl != nil {
+						compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
+						a.invokeFabricOpAsync(a.draft, compID, a.activeFabricOp(a.draft, decl), true)
+						return
 					}
-					a.bump()
+					if source {
+						a.selectStageMode(false)
+					}
+					if a.draftHasLocalEdits() {
+						a.closeBarDraftInst()
+						a.invalidate(draftKey)
+					} else {
+						a.refreshScript(sc)
+					}
+				})
+			} else if exists {
+				a.topBarRefreshControl(p, "tb-refresh:"+sc.ID, sc.ID, tr("刷新"), func() { a.refreshScript(saved) })
+			}
+		}
+		if exists {
+			if !dirty && a.hasDataDetail(saved) {
+				topBarSVGIconBtn("tb-data:"+sc.ID, lucideDatabase(), tr("数据详情"), false, false).OnClick(func() {
+					a.openDataDetail(saved.ID)
 				})
 			}
-			a.editorTopBarDeleteBtn(p)
-			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
-			save(a.saveDraft)
-		default:
-			decl, _, isDataOnly := a.scriptDataCap(a.draft)
-			toolbarIconBtn("tb-run:"+a.draft.ID, "play", tr("运行"), false, false).OnClick(func() {
-				if isDataOnly && decl != nil {
-					compID := firstNonEmpty(strings.TrimSpace(decl.ID), a.draft.ID)
-					opName := a.activeFabricOp(a.draft, decl)
-					a.invokeFabricOpAsync(a.draft, compID, opName, true)
-					return
-				}
-				a.invalidate(draftKey)
-			})
-			if !isDataOnly {
-				if saved, ok := a.store.Script(a.draft.ID); ok {
-					a.detailEntryButton("tb-script-detail", saved)
-				}
+			a.detailEntryButton("tb-detail", saved)
+			if a.confirmReset == saved.ID {
+				a.topBarResetBtn(p, saved)
 			}
-			toolbarIconBtn("tb-dup:"+a.draft.ID, "copy", tr("复制"), false, false).OnClick(func() {
-				a.duplicateDraft()
-				c.Toast(tr("已复制"))
-				a.bump()
-			})
-			toolbarIconBtn("tb-exp:"+a.draft.ID, "download", tr("导出"), false, a.panel == "export").OnClick(func() {
-				if a.panel == "export" {
-					a.panel = ""
-				} else {
-					a.panel, a.transferText, a.transferErr = "export", exportScript(a.draft), ""
-				}
-				a.bump()
-			})
-			if a.originOf(a.draft) == store.OriginBuiltin {
-				toolbarIconBtn("tb-restore:"+a.draft.ID, "rotate-ccw", tr("还原"), false, false).OnClick(func() {
-					a.restoreDraft()
-					if a.status == tr("已还原") || a.status == tr("已还原为内置版本") {
-						c.Toast(tr("已还原"))
-					}
-					a.bump()
-				})
-			}
-			if !isDataOnly {
-				a.topBarResetBtn(p, a.draft)
-			}
-			a.editorTopBarDeleteBtn(p)
-			ui.Box().Style(s.Width(1), s.Height(16), s.Background(p.hairline))
-			save(a.saveDraft)
 		}
-	})
-}
-
-func (a *app) editorTopBarDeleteBtn(p palette) {
-	if !a.canDelete(a.draft) {
-		return
-	}
-	toolbarIconBtn("tb-del:"+a.draft.ID, "trash-2", tr("删除"), true, false).OnClick(func() {
-		a.askDelete(a.draft)
+		if exists || !sc.IsTable() {
+			open := ui.NewSignal(false)
+			trigger := toolbarIconBtn("tb-more:"+sc.ID, "more-horizontal", tr("更多操作"), false, false)
+			trigger.OnClick(func() { open.Set(!open.Peek()) })
+			ui.PopoverBase(trigger, open, func(panel ui.Element) {
+				paperPopoverPanel(p, panel, 224).Children(func() {
+					item := func(iconName, label string, danger bool, run func()) {
+						paperMenuRow(iconName, nil, label, false, danger).OnClick(func() {
+							open.Set(false)
+							run()
+							a.bump()
+						})
+					}
+					item("copy", tr("复制组件"), false, func() {
+						a.duplicateDraft()
+						if a.draft.ID != sc.ID {
+							c.Toast(tr("已复制"))
+						}
+					})
+					if !sc.IsTable() {
+						item("download", tr("导出源码"), false, func() {
+							text := a.draft.Source
+							if !sc.IsBar() {
+								text = exportScript(a.draft)
+							}
+							a.panel, a.transferText, a.transferErr = "export", text, ""
+						})
+					}
+					if exists && saved.SBAPackage != "" && !isMobile() {
+						item("package", tr("导出安装时的原包 (.sba)"), false, func() { a.exportInstalledSBA(saved, false) })
+					}
+					if exists && !sc.IsTable() && !sc.IsBar() && !pure {
+						item("eraser", tr("重置数据"), false, func() { a.clickReset(saved) })
+					}
+					if a.canRestoreBuiltin(sc) {
+						item("rotate-ccw", tr("还原内置版本"), false, a.restoreDraft)
+					}
+					if exists && a.canDelete(saved) {
+						paperMenuDivider(p)
+						item("trash-2", tr("删除"), true, func() { a.askDelete(saved) })
+					}
+				})
+			})
+		}
+		if (source || dirty) && !isPluginScript(sc.ID) {
+			paperToolbarBtn(tr("保存"), true).Key("tb-save:" + sc.ID).OnClick(func() {
+				if sc.IsTable() {
+					a.saveTable()
+				} else {
+					a.saveDraft()
+				}
+				if a.status == tr("已保存") {
+					c.Toast(tr("已保存"))
+				}
+				a.bump()
+			})
+		}
 	})
 }
 

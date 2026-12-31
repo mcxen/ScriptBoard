@@ -115,6 +115,9 @@ func (a *app) view() {
 			a.viewEdit.open = false
 			a.viewEdit.confirmDel = ""
 			a.bump()
+		case a.createOpen:
+			a.createOpen = false
+			a.bump()
 		case a.homeImportOpen:
 			a.homeImportOpen = false
 			a.homeImportErr = ""
@@ -150,6 +153,7 @@ func (a *app) view() {
 		})
 		root.OverlayShortcut(ui.Cmd, ui.Key2, func() {
 			if strings.HasPrefix(a.router.Path(), "/edit/") {
+				a.stage.visual = false
 				a.selectStageMode(true)
 			}
 		})
@@ -337,6 +341,7 @@ func (a *app) view() {
 					ui.Dynamic(func() {
 						a.trackUI()
 						a.homeOverlays(compact)
+						a.componentCreator(compact)
 						a.componentDeleteDialog(compact)
 						a.communityPermConfirmDialog(compact)
 						a.widgetShareDialog(compact)
@@ -361,6 +366,7 @@ func (a *app) view() {
 				ui.Dynamic(func() {
 					a.trackUI()
 					a.homeOverlays(compact)
+					a.componentCreator(compact)
 					a.componentDeleteDialog(compact)
 					a.communityPermConfirmDialog(compact)
 					a.widgetShareDialog(compact)

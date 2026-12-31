@@ -327,13 +327,18 @@ func TestComponentDirectoryNativeLayouts(t *testing.T) {
 			tt := ui.NewTester(a.view, float32(c.width), float32(c.height))
 			settle(tt)
 
-			if c.width == 700 {
-				click(t, tt, tr("新建或导入组件"))
-				for _, item := range directoryActions {
-					requireText(t, tt, tr(item.label))
-				}
-				tt.Key(0, ui.KeyEscape)
-				settle(tt)
+			absent(t, tt, tr("+ 脚本"), tr("+ 数据表"), tr("+ .bar"), tr("想要更多组件？查看 AI Agent 生成指南"))
+			click(t, tt, tr("新建组件"))
+			for _, label := range []string{"新建脚本", "新建数据表", "纯数据组件", "卡片模板", "面板模板", "导入脚本 / .bar"} {
+				requireText(t, tt, tr(label))
+			}
+			if os.Getenv("SCRIPTBOARD_SHOTS") != "" {
+				savePNG(t, tt, "component-create-"+c.name)
+			}
+			tt.Key(0, ui.KeyEscape)
+			settle(tt)
+			if a.createOpen || a.router.Path() != "/edit" {
+				t.Fatal("Escape should dismiss creation without leaving the directory")
 			}
 			n, ok := tt.AccessNamed(a.scriptDisplayName(b))
 			if !ok || n.Bounds.X < 0 || n.Bounds.X+n.Bounds.W > float32(c.width)+1 || n.Bounds.W < 10 || n.Bounds.H < 10 {

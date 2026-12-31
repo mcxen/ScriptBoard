@@ -27,7 +27,7 @@ func TestPhoneEditorIsListThenThing(t *testing.T) {
 	requireText(t, tt, "体重记录")
 	requireText(t, tt, "汇率")
 	requireText(t, tt, "七日天气")
-	requireText(t, tt, "+ 数据表")
+	requireText(t, tt, "新建组件")
 	absent(t, tt, "源码", "保存")
 	savePNG(t, tt, "p0-list")
 
@@ -99,7 +99,8 @@ func TestPhoneNewAndDelete(t *testing.T) {
 	tt := ui.NewTester(a.view, 390, 844)
 	settle(tt)
 	click(t, tt, "组件")
-	click(t, tt, "+ 数据表")
+	click(t, tt, "新建组件")
+	click(t, tt, "新建数据表")
 	requireText(t, tt, "表格")
 	requireText(t, tt, "第 1 行")
 	click(t, tt, "保存")

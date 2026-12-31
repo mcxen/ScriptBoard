@@ -41,95 +41,9 @@ func (a *app) selectBarComponent(id string) {
 	a.barPlacementsMoreOpen = false
 	a.barSourceOpen = false
 	a.resetCookieEditor(id)
-	// The import box and the debug panel belong to the component that was
-	// showing: carrying another component's source, or its logs, into this one
-	// reads as a bug.
-	a.barImportText = ""
-	a.barImportErr = ""
+	// The debug panel belongs to the previously selected component.
 	a.barDebugOpen = false
 	a.bump()
-}
-
-func (a *app) barImportBox(p palette) {
-	if !a.barImportOpen {
-		return
-	}
-	card().Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(tr("导入 .bar 组件")).Style(s.FontSize(fsBody), s.FontWeight(600))
-			ui.Spacer()
-			if a.win != nil {
-				btn(tr("选择 .bar 文件")).OnClick(func() {
-					a.openBarFileDialog()
-				})
-			}
-		})
-		hint(tr("选择一个标杆样式一键创建，或粘贴/导入自定义 .bar XML。"))
-		// Say where a new component lands before it lands there.
-		if isMobile() {
-			hint(tr("在应用内面板预览，也可在首页显示。"))
-		} else {
-			hint(tr("导入后会立即出现在菜单栏，可在「显示位置」里改。"))
-		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			ui.Text(tr("参考样式模板")).Style(s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.muted))
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
-				for _, tpl := range bar.Templates() {
-					tpl := tpl
-					ui.Column().Key("bar-tpl:"+tpl.ID).
-						Style(s.Grow(1), s.MinWidth(180), s.Padding(12), s.Gap(6), s.Radius(10), s.Background(p.chip), s.Hover(s.Background(p.hover))).
-						Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-								ui.Icon(icon(barIconName(tpl.Icon))).Style(s.FontSize(14), s.TextColor(p.accent))
-								ui.Text(tpl.Name).Style(s.FontSize(fsSmall), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-								ui.Text(tpl.Style).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true))
-							})
-							ui.Text(tpl.Description).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"))
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-								ui.Spacer()
-								btn(tr("使用模板")).OnClick(func() {
-									sc, impErr := a.importBarSource(tpl.Source)
-									if impErr != nil {
-										a.barImportErr = impErr.Error()
-									} else {
-										a.barImportErr = ""
-										a.barImportText = ""
-										a.barImportOpen = false
-										a.router.Push(componentEditorURL(sc.ID, "panel"))
-										a.syncBarMenuBar()
-									}
-									a.bump()
-								})
-							})
-						})
-				}
-			})
-		})
-		textArea(&a.barImportText, "<bar id=\"...\" title=\"...\">...</bar>", 6).Style(s.Font("monospace"), s.FontSize(fsSmall))
-		if a.barImportErr != "" {
-			ui.Text(a.barImportErr).Style(s.FontSize(fsSmall), s.TextColor(p.up))
-		}
-		ui.Row().Style(s.Gap(8)).Children(func() {
-			primaryBtn(tr("导入")).OnClick(func() {
-				sc, err := a.importBarSource(a.barImportText)
-				if err != nil {
-					a.barImportErr = err.Error()
-				} else {
-					a.barImportErr = ""
-					a.barImportText = ""
-					a.barImportOpen = false
-					a.router.Push(componentEditorURL(sc.ID, "panel"))
-					a.syncBarMenuBar()
-				}
-				a.bump()
-			})
-			btn(tr("关闭")).OnClick(func() {
-				a.barImportOpen = false
-				a.barImportErr = ""
-				a.bump()
-			})
-		})
-	})
 }
 
 func barInputsSchemaKey(inputs []bar.InputSpec) string {

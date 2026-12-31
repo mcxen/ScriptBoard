@@ -80,13 +80,14 @@ func TestTopBarDynamicScenes(t *testing.T) {
 	setThemeMode(themeLight)
 	a.router.Push("/edit")
 	settle(tt)
-	requireTexts("组件", "+ 脚本", "+ 数据表", "+ .bar")
+	requireTexts("组件", "新建组件")
+	absent(t, tt, "+ 脚本", "+ 数据表", "+ .bar")
 	savePNG(t, tt, "39-topbar-edit-list")
 
 	// 3. A previous menu manager bookmark lands in the shared directory.
 	a.router.Push("/bar")
 	settle(tt)
-	requireTexts("组件", "+ 脚本")
+	requireTexts("组件", "新建组件")
 	absent(t, tt, "投放矩阵")
 	savePNG(t, tt, "39-topbar-bar")
 
@@ -177,7 +178,7 @@ func TestTopBarNoDuplicateElements(t *testing.T) {
 	// 2. /bar aliases the component directory; creation actions are not duplicated in the body.
 	a.router.Push("/bar")
 	settle(tt)
-	assertOnlyInTopBar("+ 脚本")
+	assertOnlyInTopBar("新建组件")
 	absent(t, tt, "点击任意组件打开组件设置")
 	absent(t, tt, "菜单管理", "投放矩阵")
 	savePNG(t, tt, "39-topbar-directory-clean")

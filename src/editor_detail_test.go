@@ -69,7 +69,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	}
 	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "应用内面板")
+	requireText(t, tt, "Panel")
 	stageClick(t, tt, "panel")
 	savePNG(t, tt, "36-component-detail-menubar-script")
 
@@ -79,7 +79,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	settle(tt)
 	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "Display locations")
-	requireText(t, tt, tr("应用内面板"))
+	requireText(t, tt, "Panel")
 	onlyEnglish(t, tt, "component-detail:menubar-script")
 
 	a.router.Back()
@@ -120,21 +120,23 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 	requireText(t, tt, "操作按钮")
 
 	// Switching from the visual author to the code editor hides unrelated settings.
-	click(t, tt, "代码")
+	click(t, tt, "源码")
 	requireText(t, tt, "组件源码")
 	absent(t, tt, "显示在总览", "卡片显示", "显示位置", "适用平台")
 	savePNG(t, tt, "36-component-detail-source")
 
-	// User script: 删除 is immediately visible in the top toolbar (not buried in 更多操作)
+	// Secondary and destructive actions share the toolbar menu.
 	// and two-click confirmation deletes the script and returns to /edit.
 	a.router.Push("/edit")
 	settle(tt)
-	click(t, tt, "+ 脚本")
+	click(t, tt, "新建组件")
+	click(t, tt, "新建脚本")
 	id := a.draft.ID
 	click(t, tt, "保存")
 	if sc, ok := a.store.Script(id); !ok || !a.canDelete(sc) {
 		t.Fatalf("new component was not saved as user authoring: %q", id)
 	}
+	click(t, tt, "更多操作")
 	requireText(t, tt, "删除")
 	click(t, tt, "删除")
 	requireText(t, tt, "确认删除")

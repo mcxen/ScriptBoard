@@ -296,8 +296,9 @@ export default { render() { return { card: h("Text", {}, "Only Card Surface") };
 			t.Fatalf("unsupported card-only component has an active open-detail button: %s", node.Label)
 		}
 	}
-	stageClick(t, tt, "detail")
-	requireText(t, tt, tr("无详情视图"))
+	absent(t, tt, "Detail", "预览：详情")
+	stageClick(t, tt, "home")
+	requireStageSelection(t, tt, "home")
 
 	// 4. Menu bar manager top bar: regular JS menubar script (fx) shows "详情".
 	a.selectBarComponent("fx")

@@ -22,10 +22,9 @@ import (
 func (a *app) phoneList() {
 	p := pal()
 	a.pageTracked("edit:list", true, func() {
-		header(tr("组件"), tr("脚本与数据表"), func() {
-			toolbarIconBtn("edit-mobile-agent-guide", "help-circle", tr("想要更多组件？查看 AI Agent 生成指南"), false, a.agentGuideOpen).OnClick(func() {
-				a.openAgentGuideModal()
-			})
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("组件")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(fsSubtitle), s.FontWeight(650), s.TextColor(p.text))
+			a.componentCreateButton()
 		})
 		searchSig := ui.NewSignal(a.editorSearch)
 		ui.Watch(func() string {
@@ -54,21 +53,6 @@ func (a *app) phoneList() {
 		})
 		ui.Dynamic(func() {
 			a.trackUI()
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				for _, cmd := range directoryActions {
-					var b ui.Element
-					if cmd.key == "new-data" {
-						b = actionIcon(icon(cmd.icon), tr(cmd.label), false)
-					} else if cmd.key == "new-script" {
-						b = primaryBtn(tr(cmd.label))
-					} else {
-						b = btn(tr(cmd.label))
-					}
-					b.Key("edit-phone-" + cmd.key).OnClick(func() { a.runDirectoryAction(cmd.key) })
-				}
-			})
-			a.transferPanel()
-			a.barImportBox(p)
 			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
 
 			if a.store.ScriptCount() == 0 {
@@ -125,7 +109,7 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool, marketByID map[str
 	moreOpen := a.cardMenuOpen("edit-phone-more:" + sc.ID)
 	moreSig := bindBoolSig(moreOpen, func() { a.bump() })
 	ui.Row().Style(wrapAttrs...).Children(func() {
-		row := ui.ButtonBase().Key("ecard:" + sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(11, 8, 11, 14), s.Cursor(s.CursorPointer)).Label(a.scriptDisplayName(sc))
+		row := ui.ButtonBase().Key("ecard:"+sc.ID).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(11, 8, 11, 14), s.Cursor(s.CursorPointer)).Label(a.scriptDisplayName(sc))
 		row.Children(func() {
 			iconColor := p.accent
 			if !active {
@@ -166,7 +150,7 @@ func (a *app) phoneRow(p palette, sc store.Script, line bool, marketByID map[str
 			a.router.Push(componentEditorURL(sc.ID, ""))
 		})
 		moreTip := fmt.Sprintf(tr("更多操作：%s"), a.scriptDisplayName(sc))
-		moreBtn := ui.ButtonBase().Key("ecard-more:" + sc.ID).Label(moreTip).Tooltip(moreTip).Style(
+		moreBtn := ui.ButtonBase().Key("ecard-more:"+sc.ID).Label(moreTip).Tooltip(moreTip).Style(
 			s.Width(30), s.Height(30), s.Radius(radControl), s.NoShrink(true),
 			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 		)

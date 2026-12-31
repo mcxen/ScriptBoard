@@ -131,7 +131,8 @@ type app struct {
 	editorCatOpen     map[string]*bool
 	editorRailWidth   float32
 	editorFormPercent float32
-	editorMoreOpen    bool
+	createOpen        bool
+	createGroup       int
 	sbaMetaCache      map[string]community.SBAContent
 	draft             store.Script
 	editorBase        store.Script
@@ -288,9 +289,6 @@ type app struct {
 	barPlacementsMoreOpen bool
 	barSourceOpen         bool
 	barDebugOpen          bool
-	barImportOpen         bool
-	barImportText         string
-	barImportErr          string
 	barMoreOpen           bool
 	deleteConfirmID       string
 	deleteOpen            bool

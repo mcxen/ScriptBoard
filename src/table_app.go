@@ -253,9 +253,7 @@ func (a *app) afterOpenTable() {
 	if a.draft.Table != nil && a.draft.Table.Metric != "" {
 		a.tableAppend = 1 // what is imported joins the records
 	}
-	if a.panel == "paste" {
-		a.panel = ""
-	}
+	a.panel = ""
 	delete(a.dims, draftKey)
 	a.invalidate(draftKey)
 }
