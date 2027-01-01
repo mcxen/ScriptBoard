@@ -295,10 +295,8 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 	case "data":
 		cb := a.cacheStats()
 		group(singleTitle("数据"), compact,
-			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), control: func() {
-				toggle(&a.set.Offline, func() {
-					a.saveSettings()
-				})
+			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), swOn: &a.set.Offline, swChange: func() {
+				a.saveSettings()
 			}},
 			row{title: tr("本地缓存"), note: fmt.Sprintf(tr("本机缓存总占用 %s；支持自动清理过期与超限文件"), formatBytes(cb.totalBytes)), control: func() {
 				btn(tr("全部清除")).OnClick(func() {
@@ -356,10 +354,8 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 
 	case "feeds":
 		group(singleTitle("数据源"), compact,
-			row{title: tr("允许 exec 协议"), note: tr("数据源可以运行本机程序取数（exec:）。只在你信任的数据源上开启"), control: func() {
-				toggle(&a.set.AllowExec, func() {
-					a.saveSettings()
-				})
+			row{title: tr("允许 exec 协议"), note: tr("数据源可以运行本机程序取数（exec:）。只在你信任的数据源上开启"), swOn: &a.set.AllowExec, swChange: func() {
+				a.saveSettings()
 			}},
 			row{title: tr("curl 数据源"), note: tr("每隔一段时间请求接口，存下数字，画按小时或按天的曲线") + "（" + tr("支持的协议：") + strings.Join(feed.Schemes(), " ") + "）", control: func() {
 				btn(tr("管理")).OnClick(func() {

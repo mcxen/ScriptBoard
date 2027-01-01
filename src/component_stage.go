@@ -175,6 +175,16 @@ func (a *app) stageComponent() (store.Script, bool) {
 	return a.draft, false
 }
 
+// stagePreviewScript returns the script driving the live preview: the edited
+// draft when its source differs from the saved definition, else the saved
+// component. Placement and enablement keep using stageComponent (saved state).
+func (a *app) stagePreviewScript(saved store.Script, savedOK bool) (store.Script, bool) {
+	if !savedOK || a.draft.ID == saved.ID && a.draftHasLocalEdits() && a.draft.Source != saved.Source {
+		return a.draft, true
+	}
+	return saved, false
+}
+
 func (a *app) componentDetailPage(compact bool) {
 	type shell struct {
 		id, surface, skin, mode, lang, schema, archive   string
@@ -267,7 +277,8 @@ func (a *app) componentDetailPage(compact bool) {
 				return
 			}
 
-			showParams := k.saved && !k.visual && a.hasStageParameters(sc)
+			previewSc, isDraft := a.stagePreviewScript(sc, k.saved)
+			showParams := (k.saved || !previewSc.IsTable() && previewSc.ID != "") && !k.visual && a.hasStageParameters(previewSc)
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(6), s.NoShrink(true)).Children(func() {
 				a.stageEffectSelector(sc, k.surface, k.visual)
 				ui.Spacer()
@@ -337,15 +348,24 @@ func (a *app) componentDetailPage(compact bool) {
 
 				if showParams {
 					params = card().Key("stage-parameters:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
-					params.Children(func() { a.stageParameters(sc) })
+					params.Children(func() {
+						if isDraft {
+							hint(tr("预览草稿的参数与数据源，保存后应用到组件"))
+						}
+						a.stageParameters(previewSc)
+					})
 				}
 				access = card().Key("stage-access:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
 				access.Children(func() {
-					a.stageAccess(sc)
-					if sc.SBAPackage != "" {
-						a.stageSBAPackageInfo(sc)
-						if !isMobile() || sc.SBAPrevious != "" {
-							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
+					if isDraft {
+						a.stageDraftAccess(previewSc)
+					} else {
+						a.stageAccess(sc)
+						if sc.SBAPackage != "" {
+							a.stageSBAPackageInfo(sc)
+							if !isMobile() || sc.SBAPrevious != "" {
+								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
+							}
 						}
 					}
 					if k.saved {
@@ -488,7 +508,7 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 			line, body, _ := strings.Cut(a.draft.Source, "\n")
 			header = line + "\n"
 			source = &body
-			caption = "SBA · render(env) → { title, big, sub, lines, card, panel, detail }"
+			caption = tr("SBA · render(env) → { title, big, sub, lines, card, panel, detail }")
 			hint(caption)
 		} else if barSource {
 			caption = tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本")

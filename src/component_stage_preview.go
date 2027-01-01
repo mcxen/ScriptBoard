@@ -125,12 +125,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 		}
 		previewScript := func() (store.Script, bool) {
 			saved, ok := a.store.Script(sc.ID)
-			// Selected source, not a placement toggle, is the only thing that
-			// can isolate a draft from the saved data source.
-			if !ok || a.draft.ID == sc.ID && a.draftHasLocalEdits() && (a.draft.Source != saved.Source || sc.IsTable()) {
-				return a.draft, true
-			}
-			return saved, false
+			return a.stagePreviewScript(saved, ok)
 		}
 		ui.DynamicOn(func() paintKey {
 			a.trackUI()

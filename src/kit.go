@@ -499,6 +499,10 @@ type row struct {
 	// stack puts the control under the title on a phone, for a control too wide
 	// to sit beside a line of explanation (a row of segments).
 	stack bool
+	// swOn/swChange describe a toggle row: the switch gets the row's title as
+	// its accessible label, and clicking the row text toggles it too.
+	swOn     *bool
+	swChange func()
 }
 
 // group draws a small heading and a soft panel of rows with hairlines between
@@ -524,14 +528,29 @@ func group(title string, compact bool, rows ...row) {
 					ui.Box().Style(s.Height(1), s.NoShrink(true), s.Background(p.hairline))
 				}
 				body := func() {
-					ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+					textCol := ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0))
+					if r.swOn != nil {
+						textCol.Style(s.Cursor(s.CursorPointer)).OnClick(func() {
+							*r.swOn = !*r.swOn
+							if r.swChange != nil {
+								r.swChange()
+							}
+						})
+					}
+					textCol.Children(func() {
 						ui.Text(r.title).Style(s.FontSize(fsBody), s.FontWeight(500))
 						if r.note != "" {
 							ui.Text(r.note).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.LineHeight(1.4))
 						}
 					})
-					if r.control != nil && !(compact && r.stack) {
-						ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(r.control)
+					if r.swOn != nil || r.control != nil && !(compact && r.stack) {
+						ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+							if r.swOn != nil {
+								sw(r.swOn, r.swChange).Label(r.title)
+							} else {
+								r.control()
+							}
+						})
 					}
 				}
 				if compact && r.stack && r.control != nil {

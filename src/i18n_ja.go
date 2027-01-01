@@ -328,6 +328,8 @@ var jaText = map[string]string{
 	"Cloudflare Worker 的地址，留空则不用社区": "Cloudflare Worker のアドレス（空欄でコミュニティ無効）",
 	"DeepSeek 余额": "DeepSeek 残高",
 	"ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里": "ES モジュール：meta() と render(ctx) をエクスポートします。log(...) の出力はプレビューに表示されます",
+	"SBA · render(env) → { title, big, sub, lines, card, panel, detail }": "SBA · render(env) → { title, big, sub, lines, card, panel, detail }",
+	"预览草稿的参数与数据源，保存后应用到组件": "下書きのパラメータとデータソースをプレビュー中。保存するとコンポーネントに適用されます",
 	"JSON 格式不对：%w": "不正な JSON：%w",
 	"JSON 路径":      "JSON パス",
 	"K 线":          "ローソク足",

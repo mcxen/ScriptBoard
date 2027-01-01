@@ -36,8 +36,26 @@ type mcpRunner struct {
 	err  string
 }
 
-// copyText puts text on the clipboard. Tests replace it.
-var copyText = func(text string) { mygo.Clipboard.WriteText(text) }
+// copyText puts text on the clipboard. UI handlers use the window context's
+// clipboard so headless testers write to their own clipboard instead of
+// blocking on the native main loop. Tests replace it.
+var copyText = func(text string) {
+	if setClipboardViaContext(text) {
+		return
+	}
+	mygo.Clipboard.WriteText(text)
+}
+
+func setClipboardViaContext(text string) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	c := ui.Current()
+	c.Clipboard().SetText(text)
+	return true
+}
 
 // status is what the settings page says about the server.
 func (r *mcpRunner) status(m store.MCPSettings) string {
@@ -181,14 +199,12 @@ func (a *app) mcpGroups(compact, titled bool) {
 	}
 
 	rows := []row{
-		{title: tr("开启 MCP 服务器"), note: tr("让 AI 助手创建和修改本地插件与图标；默认关闭，每次请求都要带密钥。") + a.mcp.status(m), control: func() {
-			toggle(&on, func() {
-				m.Enabled = on
-				if on && m.Key == "" {
-					m.Key = mcpsvc.NewKey()
-				}
-				a.saveMCP(m)
-			})
+		{title: tr("开启 MCP 服务器"), note: tr("让 AI 助手创建和修改本地插件与图标；默认关闭，每次请求都要带密钥。") + a.mcp.status(m), swOn: &on, swChange: func() {
+			m.Enabled = on
+			if on && m.Key == "" {
+				m.Key = mcpsvc.NewKey()
+			}
+			a.saveMCP(m)
 		}},
 	}
 	// The rest matters once the server is on.
@@ -214,17 +230,13 @@ func (a *app) mcpGroups(compact, titled bool) {
 					}).
 					Style(style.Width(96))
 			}},
-			row{title: tr("允许局域网访问"), note: tr("关闭时只有这台电脑能连；打开后其他电脑和代理也能连，仍然需要密钥"), control: func() {
-				toggle(&lan, func() {
-					m.LAN = lan
-					a.saveMCP(m)
-				})
+			row{title: tr("允许局域网访问"), note: tr("关闭时只有这台电脑能连；打开后其他电脑和代理也能连，仍然需要密钥"), swOn: &lan, swChange: func() {
+				m.LAN = lan
+				a.saveMCP(m)
 			}},
-			row{title: tr("只读"), note: tr("助手只能读取，不能保存或删除插件和图标"), control: func() {
-				toggle(&ro, func() {
-					m.ReadOnly = ro
-					a.saveMCP(m)
-				})
+			row{title: tr("只读"), note: tr("助手只能读取，不能保存或删除插件和图标"), swOn: &ro, swChange: func() {
+				m.ReadOnly = ro
+				a.saveMCP(m)
 			}},
 			row{title: tr("公开地址"), note: tr("可选，经代理访问时填写，如 https://example.com/mcp，会写进复制的配置；按回车保存"), control: func() {
 				textInput(&a.mcpPublic, "https://…").

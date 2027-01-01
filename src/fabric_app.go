@@ -322,14 +322,13 @@ func (a *app) fabricGroups(compact, titled bool) {
 		{
 			title: tr("开启数据网关"),
 			note:  tr("统一对外暴露 /v1/data、/v1/pipelines 与可插拔协议适配器；默认仅监听 127.0.0.1。") + summary + a.fabricSrv.status(f),
-			control: func() {
-				toggle(&on, func() {
-					f.Enabled = on
-					if on && f.Key == "" {
-						f.Key = fabric.NewKey()
-					}
-					a.saveFabric(f)
-				})
+			swOn:  &on,
+			swChange: func() {
+				f.Enabled = on
+				if on && f.Key == "" {
+					f.Key = fabric.NewKey()
+				}
+				a.saveFabric(f)
 			},
 		},
 	}
@@ -371,17 +370,13 @@ func (a *app) fabricGroups(compact, titled bool) {
 					}).
 					Style(style.Width(96))
 			}},
-			row{title: tr("允许局域网访问"), note: tr("关闭时仅 127.0.0.1 可达；打开后允许局域网内其他应用访问，仍须携带独立密钥"), control: func() {
-				toggle(&lan, func() {
-					f.LAN = lan
-					a.saveFabric(f)
-				})
+			row{title: tr("允许局域网访问"), note: tr("关闭时仅 127.0.0.1 可达；打开后允许局域网内其他应用访问，仍须携带独立密钥"), swOn: &lan, swChange: func() {
+				f.LAN = lan
+				a.saveFabric(f)
 			}},
-			row{title: tr("允许写操作 (Sink)"), note: tr("source/transform/router 默认只读；仅在需要 Webhook 或本地文件输出时开启"), control: func() {
-				toggle(&allowWrite, func() {
-					f.AllowWrite = allowWrite
-					a.saveFabric(f)
-				})
+			row{title: tr("允许写操作 (Sink)"), note: tr("source/transform/router 默认只读；仅在需要 Webhook 或本地文件输出时开启"), swOn: &allowWrite, swChange: func() {
+				f.AllowWrite = allowWrite
+				a.saveFabric(f)
 			}},
 			row{title: tr("数据接口密钥"), note: maskedKey(f.Key), control: func() {
 				btn(tr("复制密钥")).OnClick(func() {

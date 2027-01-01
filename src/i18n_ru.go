@@ -328,6 +328,8 @@ var ruText = map[string]string{
 	"Cloudflare Worker 的地址，留空则不用社区": "Адрес вашего Cloudflare Worker; оставьте пустым, чтобы отключить",
 	"DeepSeek 余额": "Баланс DeepSeek",
 	"ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里": "ES-модуль: экспортирует meta() и render(ctx); вывод log(...) виден в предпросмотре",
+	"SBA · render(env) → { title, big, sub, lines, card, panel, detail }": "SBA · render(env) → { title, big, sub, lines, card, panel, detail }",
+	"预览草稿的参数与数据源，保存后应用到组件": "Предпросмотр параметров и источников черновика; применяется после сохранения",
 	"JSON 格式不对：%w": "Неверный JSON: %w",
 	"JSON 路径":      "JSON-путь",
 	"K 线":          "Свечи",

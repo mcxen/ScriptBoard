@@ -370,6 +370,8 @@ var enText = map[string]string{
 	"Cloudflare Worker 的地址，留空则不用社区": "Your Cloudflare Worker's address; leave empty to skip the community",
 	"DeepSeek 余额": "DeepSeek balance",
 	"ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里": "ES module: export meta() and render(ctx); output of log(...) shows in the preview",
+	"SBA · render(env) → { title, big, sub, lines, card, panel, detail }": "SBA · render(env) → { title, big, sub, lines, card, panel, detail }",
+	"预览草稿的参数与数据源，保存后应用到组件": "Previewing draft parameters and sources; applied on save",
 	"JSON 格式不对：%w": "Bad JSON: %w",
 	"JSON 路径":      "JSON path",
 	"K 线":          "Candles",

@@ -333,6 +333,28 @@ func (a *app) stageAccess(sc store.Script) {
 	}
 }
 
+// stageDraftAccess summarizes the previewed draft's declared sources and
+// permissions without touching saved configuration or persisted credentials.
+func (a *app) stageDraftAccess(sc store.Script) {
+	sectionTitle(tr("数据源与权限"))
+	a.specInfoChips(sc)
+	meta, err := a.metaOf(sc)
+	if err == nil {
+		sources := slices.Sorted(maps.Keys(meta.Sources))
+		if len(sources) > 0 {
+			hint(tr("数据源") + " · " + strings.Join(sources, ", "))
+		}
+		for _, provider := range meta.Credentials {
+			providers := credDisplayName(provider)
+			hint(tr("凭据提供器") + " · " + providers)
+		}
+	}
+	if d, _, _ := a.scriptDataCap(sc); d != nil && len(d.Operations) > 0 {
+		hint(fmt.Sprintf(tr("声明 %d 项数据操作"), len(d.Operations)))
+	}
+	ui.Dynamic(func() { a.trackUI(); a.componentWarnings(sc) })
+}
+
 // stageSBAPackageInfo summarizes an installed SBA bundle's adapter, declared
 // window set, model-to-view bindings, and optional SQLite storage footprint
 // without executing its provider.
