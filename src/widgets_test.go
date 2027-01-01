@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -238,8 +240,15 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 // Modern built-in scripts are present in the store, retired legacy duplicates
 // are absent, and they render cleanly on Home and in Full Detail view without
 // unnecessary plot chart controls.
+func countdownLabel(a *app) string {
+	now := time.Now()
+	a.now = func() time.Time { return now }
+	return fmt.Sprintf("距离 %d 年", now.Year()+1)
+}
+
 func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	a := newTestApp(t)
+	wantCountdown := countdownLabel(a)
 	wantCore := []string{
 		"cal", "sb-weather", "sb-rhythm", "sb-status",
 	}
@@ -288,7 +297,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 760)
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "距离 2027 年")
+	requireText(t, tt, wantCountdown)
 	requireText(t, tt, "北京 / 上海")
 	absent(t, tt, "悬浮图表查看详情", "点按图表查看详情")
 	savePNG(t, tt, "24-new-builtins-home")
@@ -306,6 +315,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 // recording right in fullView, and panels shows stats & date labels.
 func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a := newTestApp(t)
+	wantCountdown := countdownLabel(a)
 	seedOptionalBuiltin(t, a, "weight")
 	seedOptionalBuiltin(t, a, "year-countdown")
 	seedOptionalBuiltin(t, a, "world-clock")
@@ -325,7 +335,7 @@ func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a.router.Replace("/full/year-countdown")
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "距离 2027 年")
+	requireText(t, tt, wantCountdown)
 	requireText(t, tt, "天")
 	absent(t, tt, "样式", "大图", "折线", "悬浮图表查看详情")
 	savePNG(t, tt, "30-full-countdown")

@@ -179,7 +179,7 @@ func TestMirrorBuiltin(t *testing.T) {
 	settle(tester)
 	host.router.Push("/bar/sb-mirror")
 	settle(tester)
-	requireText(t, tester, "点击菜单栏的镜子图标开启相机")
+	requireText(t, tester, "点击菜单栏的镜子图标开启本机相机。关闭面板即停止预览。")
 	requireText(t, tester, "镜面尺寸")
 	savePNG(t, tester, "mirror-manager")
 	if view := host.mirrorViewport(); view.width != 432 || view.height != 552 {
