@@ -10,11 +10,10 @@ import (
 )
 
 // MenuActions are the built-in static actions a menu entry may name. In
-// addition, parameterized actions "set_var:<key>=<value>" and
-// "set_dim:<key>=<value>" switch a script's variables or dimensions directly
-// from the menu bar.
+// addition, parameterized actions "set_var:<key>=<value>", "set_dim:<key>=<value>",
+// "fabric:<component>/<operation>" and "command:<commandId>" run directly.
 var MenuActions = []string{
-	"refresh", "refresh_all", "open", "window", "settings", "toggle_offline", "copy_headline",
+	"refresh", "refresh_all", "open", "detail", "panel", "window", "settings", "toggle_offline", "copy_headline",
 }
 
 // MenuBarIcons are the supported built-in tray glyph shapes for menubar.icon.
@@ -26,6 +25,8 @@ const MenuBarMinRefreshSec = 15
 // MenuBarTitleMax is how many characters of a menu bar item's title are shown;
 // more are cut, so that the bar keeps its width.
 const MenuBarTitleMax = 12
+
+const MaxSubmenuDepth = 4
 
 var reMenuColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
@@ -46,6 +47,9 @@ func ParseMenuAction(action string) (kind, key, val string, ok bool) {
 			return "", "", "", false
 		}
 	}
+	if trigger, ok := ParseTriggerAction(action, nil, nil); ok {
+		return trigger.Kind, action, "", true
+	}
 	return "", "", "", false
 }
 
@@ -63,8 +67,8 @@ func MenuBarProblems(meta Meta, res Result) []string {
 		if utf8.RuneCountInString(mb.Title) > MenuBarTitleMax {
 			out = append(out, fmt.Sprintf("menubar.title 超过 %d 个字，会被截短", MenuBarTitleMax))
 		}
-		if mb.Click != "" && mb.Click != "menu" && mb.Click != "open" {
-			out = append(out, fmt.Sprintf("menubar.click 是 %q，只有 menu 和 open", mb.Click))
+		if mb.Click != "" && mb.Click != "menu" && mb.Click != "open" && mb.Click != "panel" {
+			out = append(out, fmt.Sprintf("menubar.click 是 %q，只有 menu、panel 和 open", mb.Click))
 		}
 		if mb.Icon != "" && !slices.Contains(MenuBarIcons, mb.Icon) && !strings.HasPrefix(mb.Icon, "kubai:") {
 			out = append(out, fmt.Sprintf("menubar.icon 是 %q，可选值：%v", mb.Icon, MenuBarIcons))
@@ -106,11 +110,13 @@ func MenuBarProblems(meta Meta, res Result) []string {
 					out = append(out, fmt.Sprintf("菜单项 %q 的 set_var 引用的变量 %q 未在 meta().vars 中声明", e.Label, key))
 				} else if kind == "set_dim" && !hasDim(key) {
 					out = append(out, fmt.Sprintf("菜单项 %q 的 set_dim 引用的维度 %q 未在 meta().dims 中声明", e.Label, key))
+				} else if (kind == "fabric" || kind == "command") && e.URL != "" {
+					out = append(out, fmt.Sprintf("菜单项 %q 不能同时设置 action 和 url", e.Label))
 				}
 			}
 			if len(e.Items) > 0 {
-				if depth >= 1 {
-					out = append(out, fmt.Sprintf("菜单项 %q 的子菜单太深，只显示一层子菜单", e.Label))
+				if depth >= MaxSubmenuDepth {
+					out = append(out, fmt.Sprintf("菜单项 %q 的子菜单太深，最多支持 %d 层嵌套子菜单", e.Label, MaxSubmenuDepth))
 					continue
 				}
 				walk(e.Items, depth+1)

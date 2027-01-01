@@ -644,7 +644,9 @@ func menubarReport(meta engine.Meta, source string) string {
 		return ""
 	}
 	var b strings.Builder
-	for _, p := range append(engine.MenuBarProblems(meta, res), notificationProblems(meta, res)...) {
+	probs := append(engine.MenuBarProblems(meta, res), notificationProblems(meta, res)...)
+	probs = append(probs, engine.CardActionProblems(res.Actions)...)
+	for _, p := range probs {
 		b.WriteString("警告：" + p + "\n")
 	}
 	return b.String()
@@ -670,7 +672,9 @@ func sourceReport(meta engine.Meta) string {
 	}
 	for _, name := range names {
 		src := meta.Sources[name]
-		checkURL(name, src.URL)
+		if strings.TrimSpace(src.Fetch) == "" {
+			checkURL(name, src.URL)
+		}
 		for i, fb := range src.Fallbacks {
 			checkURL(fmt.Sprintf("%s 的备用请求 %d", name, i+1), fb.URL)
 		}

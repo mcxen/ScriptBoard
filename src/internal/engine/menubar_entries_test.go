@@ -55,7 +55,8 @@ func TestMenuBarProblems(t *testing.T) {
 		{"a menu on a card that did not ask", Meta{}, Result{Menu: []MenuEntry{{Label: "x"}}}, "meta()"},
 		{"a link that is not a web address", asked, Result{Menu: []MenuEntry{{Label: "坏", URL: "javascript:alert(1)"}}}, "http"},
 		{"an action that does not exist", asked, Result{Menu: []MenuEntry{{Label: "x", Action: "format-disk"}}}, "action"},
-		{"a submenu in a submenu", asked, Result{Menu: []MenuEntry{{Label: "a", Items: []MenuEntry{{Label: "b", Items: []MenuEntry{{Label: "c"}}}}}}}, "子菜单"},
+		{"nested submenus within 4 levels", asked, Result{Menu: []MenuEntry{{Label: "a", Items: []MenuEntry{{Label: "b", Items: []MenuEntry{{Label: "c"}}}}}}}, ""},
+		{"submenu beyond 4 levels", asked, menuWithDepth(6), "子菜单"},
 		{"a title that will be cut", asked, Result{MenuBar: &MenuBar{Title: "一二三四五六七八九十十一十二十三"}}, "截短"},
 		{"a click that does not exist", asked, Result{MenuBar: &MenuBar{Click: "double"}}, "click"},
 		{"valid new tray options", Meta{Menubar: true, Vars: []Var{{Key: "city"}}}, Result{
@@ -80,4 +81,12 @@ func TestMenuBarProblems(t *testing.T) {
 			t.Errorf("%s: %q, want it to mention %q", c.name, got, c.want)
 		}
 	}
+}
+
+func menuWithDepth(n int) Result {
+	root := MenuEntry{Label: "leaf", Action: "refresh"}
+	for i := n - 1; i >= 1; i-- {
+		root = MenuEntry{Label: "level", Items: []MenuEntry{root}}
+	}
+	return Result{Menu: []MenuEntry{root}}
 }

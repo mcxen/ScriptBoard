@@ -97,18 +97,32 @@ type InspectSpec struct {
 
 // OperationSpec describes one data operation exported by a component.
 type OperationSpec struct {
-	Kind           string       `json:"kind"`
-	Description    string       `json:"description,omitempty"`
-	InputSchema    string       `json:"inputSchema,omitempty"`
-	OutputSchema   string       `json:"outputSchema,omitempty"`
-	Cache          *CachePolicy `json:"cache,omitempty"`
-	TimeoutSeconds int          `json:"timeoutSeconds,omitempty"`
-	Streaming      bool         `json:"streaming,omitempty"`
-	ReadOnly       *bool        `json:"readOnly,omitempty"`
-	SideEffect     string       `json:"sideEffect,omitempty"`
-	Credentials    []string     `json:"credentials,omitempty"`
-	Permissions    []string     `json:"permissions,omitempty"`
-	Inspect        *InspectSpec `json:"inspect,omitempty"`
+	Kind        string `json:"kind"`
+	Description string `json:"description,omitempty"`
+	InputSchema string `json:"inputSchema,omitempty"`
+	// InputFields optionally describes named input fields rendered as a form in
+	// the host's Data Detail page so users can pass per-run values explicitly.
+	InputFields    []InputFieldSpec `json:"inputFields,omitempty"`
+	OutputSchema   string           `json:"outputSchema,omitempty"`
+	Cache          *CachePolicy     `json:"cache,omitempty"`
+	TimeoutSeconds int              `json:"timeoutSeconds,omitempty"`
+	Streaming      bool             `json:"streaming,omitempty"`
+	ReadOnly       *bool            `json:"readOnly,omitempty"`
+	SideEffect     string           `json:"sideEffect,omitempty"`
+	Credentials    []string         `json:"credentials,omitempty"`
+	Permissions    []string         `json:"permissions,omitempty"`
+	Inspect        *InspectSpec     `json:"inspect,omitempty"`
+}
+
+// InputFieldSpec describes one editable form field for a Data Fabric operation.
+type InputFieldSpec struct {
+	Key         string   `json:"key"`
+	Label       string   `json:"label,omitempty"`
+	Type        string   `json:"type,omitempty"` // string | number | boolean | password
+	Default     string   `json:"default,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Options     []string `json:"options,omitempty"`
 }
 
 // IsWrite reports whether the operation performs external side effects / writes
@@ -277,17 +291,18 @@ type StreamEvent struct {
 
 // OperationSummary describes one discoverable operation in GET /v1/data.
 type OperationSummary struct {
-	Name           string       `json:"name"`
-	Ref            string       `json:"ref"`
-	Kind           string       `json:"kind"`
-	Description    string       `json:"description,omitempty"`
-	InputSchema    string       `json:"inputSchema,omitempty"`
-	OutputSchema   string       `json:"outputSchema,omitempty"`
-	Cache          *CachePolicy `json:"cache,omitempty"`
-	Streaming      bool         `json:"streaming,omitempty"`
-	Write          bool         `json:"write,omitempty"`
-	TimeoutSeconds int          `json:"timeoutSeconds,omitempty"`
-	Inspect        *InspectSpec `json:"inspect,omitempty"`
+	Name           string           `json:"name"`
+	Ref            string           `json:"ref"`
+	Kind           string           `json:"kind"`
+	Description    string           `json:"description,omitempty"`
+	InputSchema    string           `json:"inputSchema,omitempty"`
+	InputFields    []InputFieldSpec `json:"inputFields,omitempty"`
+	OutputSchema   string           `json:"outputSchema,omitempty"`
+	Cache          *CachePolicy     `json:"cache,omitempty"`
+	Streaming      bool             `json:"streaming,omitempty"`
+	Write          bool             `json:"write,omitempty"`
+	TimeoutSeconds int              `json:"timeoutSeconds,omitempty"`
+	Inspect        *InspectSpec     `json:"inspect,omitempty"`
 }
 
 // ComponentSummary describes one discoverable component in GET /v1/data.

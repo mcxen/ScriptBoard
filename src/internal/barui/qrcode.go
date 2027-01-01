@@ -584,30 +584,36 @@ func renderQRCode(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	}
 
 	mat, ok := encodeQR(val, level)
-	if !ok || mat.size <= 0 {
+	if !ok {
 		return
 	}
-
-	attrs := []style.Attr{style.Width(size), style.Height(size), style.NoShrink(true)}
-	if radius > 0 {
-		attrs = append(attrs, style.Radius(radius), style.Overflow(style.Clip))
-	}
+	res := drawQRCode(mat, size, radius, quiet, fg, bg)
 	if n.OnClickID != "" {
-		attrs = append(attrs, style.Cursor(style.CursorPointer))
+		res.Style(style.Cursor(style.CursorPointer)).OnClick(func() {
+			opts.fireAction(n.OnClickID)
+		})
 	}
-	box := ui.Box().Style(attrs...)
+}
 
-	res := box.Draw(func(pt *ui.Painter, r ui.Rect) {
+func NativeQRCode(value string, size float32) {
+	if mat, ok := encodeQR(value, qrECM); ok {
+		drawQRCode(mat, size, 12, 4, style.Hex("#141312"), style.Hex("#FFFFFF"))
+	}
+}
+
+func drawQRCode(mat qrMatrix, size, radius float32, quiet int, fg, bg style.Color) ui.Element {
+	box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
+	if radius > 0 {
+		box.Style(style.Radius(radius), style.Overflow(style.Clip))
+	}
+	return box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		if r.W < 24 || r.H < 24 {
 			return
 		}
 		pt.Fill(r, bg, radius)
 
 		totalMods := mat.size + quiet*2
-		side := r.W
-		if r.H < side {
-			side = r.H
-		}
+		side := min(r.W, r.H)
 		modSize := side / float32(totalMods)
 		ox := r.X + (r.W-side)*0.5
 		oy := r.Y + (r.H-side)*0.5
@@ -621,19 +627,8 @@ func renderQRCode(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 				y0 := float32(math.Floor(float64(oy + float32(y+quiet)*modSize)))
 				x1 := float32(math.Ceil(float64(ox + float32(x+quiet+1)*modSize)))
 				y1 := float32(math.Ceil(float64(oy + float32(y+quiet+1)*modSize)))
-				if x1 <= x0 {
-					x1 = x0 + 1
-				}
-				if y1 <= y0 {
-					y1 = y0 + 1
-				}
 				pt.Fill(ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, fg, 0)
 			}
 		}
 	})
-	if n.OnClickID != "" {
-		res.OnClick(func() {
-			opts.fireAction(n.OnClickID)
-		})
-	}
 }

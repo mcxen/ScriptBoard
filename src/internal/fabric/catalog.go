@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"sort"
 	"strings"
@@ -408,6 +409,7 @@ func (s *Service) Catalog(principal *Principal) CatalogData {
 				Kind:           spec.Kind,
 				Description:    spec.Description,
 				InputSchema:    spec.InputSchema,
+				InputFields:    spec.InputFields,
 				OutputSchema:   spec.OutputSchema,
 				Cache:          spec.Cache,
 				Streaming:      spec.Streaming,
@@ -447,9 +449,13 @@ func (s *Service) Catalog(principal *Principal) CatalogData {
 
 // InvokeOptions configures a single component.operation invocation.
 type InvokeOptions struct {
-	TraceID       string
-	Principal     *Principal
-	Params        map[string]any
+	ScriptID  string
+	TraceID   string
+	Principal *Principal
+	Params    map[string]any
+	// Vars overrides the component's persisted script variables for this single
+	// invocation (e.g. from a card button's current form values). Does not persist.
+	Vars          map[string]string
 	CacheOverride time.Duration
 	BypassCache   bool
 	Stream        bool
@@ -477,7 +483,7 @@ func (s *Service) Invoke(ctx context.Context, component, operation string, input
 
 	comps := s.discoverComponents()
 	comp, ok := comps[component]
-	if !ok {
+	if !ok || opts.ScriptID != "" && comp.scriptID != opts.ScriptID {
 		fe := &FabricError{
 			Code:      "COMPONENT_NOT_FOUND",
 			Message:   fmt.Sprintf("component %q is not registered", component),
@@ -548,15 +554,23 @@ func (s *Service) Invoke(ctx context.Context, component, operation string, input
 		if comp.script != "" {
 			started := time.Now()
 			var allocated int64
+			vars := s.scriptVars(comp.scriptID)
+			if len(opts.Vars) > 0 {
+				merged := make(map[string]string, len(vars)+len(opts.Vars))
+				maps.Copy(merged, vars)
+				maps.Copy(merged, opts.Vars)
+				vars = merged
+			}
 			result, err := invokeJS(ctx, JSInvokeRequest{
 				ComponentID: component,
+				StorageID:   comp.scriptID,
 				Operation:   opName,
 				Spec:        opSpec,
 				Decl:        comp.decl,
 				Source:      comp.script,
 				IsBar:       comp.isBar,
 				Input:       input,
-				Vars:        s.scriptVars(comp.scriptID),
+				Vars:        vars,
 				Params:      opts.Params,
 				TraceID:     traceID,
 				Offline:     s.isOffline(),

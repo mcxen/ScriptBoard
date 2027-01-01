@@ -179,6 +179,7 @@ type HistoryPoint struct {
 
 // FetchOptions say how sources are loaded.
 type FetchOptions struct {
+	CustomFetcher func(ctx context.Context, fn string, args map[string]any) ([]byte, error)
 	// Cache keeps the responses; nil is no cache.
 	Cache SourceCache
 	// TTL: a cached response younger than this is used without a request, so
@@ -188,6 +189,8 @@ type FetchOptions struct {
 	Offline bool
 	// Force asks the network whatever the TTL: the user pressed refresh.
 	Force bool
+	// ForceOnly overrides Force per source when set.
+	ForceOnly map[string]bool
 	// Headers are the request headers of each source, by name (a script's
 	// sourceHeaders).
 	Headers map[string]map[string]string
@@ -274,8 +277,14 @@ func FetchRequests(ctx context.Context, client *http.Client, reqs map[string]Req
 			}
 		}
 		o := opt
+		if opt.ForceOnly != nil {
+			o.Force = opt.ForceOnly[names[i]]
+		}
 		if ttl, ok := opt.LiveTTL[names[i]]; ok {
 			o.TTL = ttl
+		}
+		if r.TTL > 0 {
+			o.TTL = r.TTL
 		}
 		wg.Add(1)
 		go func(i int, r Request, o FetchOptions) {
@@ -316,10 +325,10 @@ func fetchOne(ctx context.Context, client *http.Client, r Request, now time.Time
 		err := errors.New(offlineNothing(opt.Lang))
 		return errorJSON(err), SourceInfo{Error: err.Error()}
 	}
-	if have && !opt.Force && opt.TTL > 0 && now.Sub(cached.At) < opt.TTL {
+	if !opt.Force && opt.TTL > 0 && have && now.Sub(cached.At) < opt.TTL {
 		return fromCache(false, nil)
 	}
-	body, used, err := doRequest(ctx, client, r)
+	body, used, err := doRequest(ctx, client, r, opt)
 	if err != nil {
 		if have {
 			return fromCache(true, err)
@@ -332,7 +341,20 @@ func fetchOne(ctx context.Context, client *http.Client, r Request, now time.Time
 	return body, SourceInfo{At: now.UnixMilli(), Used: used}
 }
 
-func doRequest(ctx context.Context, client *http.Client, r Request) ([]byte, int, error) {
+func doRequest(ctx context.Context, client *http.Client, r Request, opt FetchOptions) ([]byte, int, error) {
+	if r.CustomFetch != nil {
+		if opt.CustomFetcher == nil {
+			return nil, 0, errors.New("custom source fetcher unavailable")
+		}
+		raw, err := opt.CustomFetcher(ctx, r.CustomFetch.Fetch, r.CustomFetch.Args)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !json.Valid(raw) {
+			return nil, 0, errors.New("source fetcher returned non-JSON")
+		}
+		return raw, 0, nil
+	}
 	tryOne := func(req Request) ([]byte, error) {
 		var body []byte
 		var err error

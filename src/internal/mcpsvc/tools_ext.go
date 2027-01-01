@@ -288,6 +288,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			warnings = append(warnings, "未知组件类型: "+res.Chart.Type)
 		}
 		warnings = append(warnings, engine.MenuBarProblems(sc.Meta, res)...)
+		warnings = append(warnings, engine.CardActionProblems(res.Actions)...)
 		warnings = append(warnings, notificationProblems(sc.Meta, res)...)
 		payload := map[string]any{
 			"meta":       sc.Meta,

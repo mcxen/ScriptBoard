@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/jshost"
 	"strings"
 	"sync"
 	"time"
@@ -455,6 +457,7 @@ func readDataDeclFromModule(mod *moejs.Module, fallbackID string, extraCreds []c
 // JSInvokeRequest configures a sandboxed JS operation execution.
 type JSInvokeRequest struct {
 	ComponentID string
+	StorageID   string
 	Operation   string
 	Spec        OperationSpec
 	Decl        DataDecl
@@ -559,6 +562,16 @@ func invokeJS(ctx context.Context, req JSInvokeRequest, allocated *int64) (any, 
 	}
 
 	var api *webapi.API
+	if err := jshost.InstallCrypto(rt); err != nil {
+		return nil, fmt.Errorf("crypto: %w", err)
+	}
+	storageID := req.StorageID
+	if storageID == "" {
+		storageID = req.ComponentID
+	}
+	if err := engine.InstallScriptKV(rt, storageID, pure); err != nil {
+		return nil, fmt.Errorf("kv: %w", err)
+	}
 	if !pure {
 		baseClient := req.Client
 		if baseClient == nil {

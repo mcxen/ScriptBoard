@@ -34,6 +34,9 @@ import (
 // {start}, {end} and the variables fill the address, the query, the headers,
 // the body and every fallback alike.
 type Source struct {
+	Fetch      string            `json:"fetch,omitempty"`
+	Args       map[string]any    `json:"args,omitempty"`
+	TTL        int               `json:"ttl,omitempty"`
 	URL        string            `json:"url"`
 	Fallbacks  []Source          `json:"fallbacks,omitempty"`
 	Method     string            `json:"method,omitempty"`
@@ -99,12 +102,15 @@ func (s *Source) UnmarshalJSON(b []byte) error {
 
 // Request is a source made ready to send: its variables and dates filled in.
 type Request struct {
-	Method    string
-	URL       string
-	Fallbacks []Request
-	Headers   map[string]string
-	Body      string
-	Paging    *Paging
+	TTL         time.Duration `json:"-"`
+	CustomFetch *CustomSource `json:"-"`
+	ScriptID    string        `json:"-"`
+	Method      string
+	URL         string
+	Fallbacks   []Request
+	Headers     map[string]string
+	Body        string
+	Paging      *Paging
 }
 
 // Requests lists the main request and then its fallbacks, each as a standalone
@@ -133,6 +139,19 @@ func (s Source) Request(now time.Time, vals map[string]string) Request {
 			Body:    ExpandVars(src.Body, now, vals),
 			Headers: map[string]string{},
 			Paging:  src.Paging,
+		}
+		if src.TTL > 0 {
+			r.TTL = time.Duration(src.TTL) * time.Second
+		}
+		if fn := strings.TrimSpace(src.Fetch); fn != "" {
+			expandedArgs := make(map[string]any, len(src.Args))
+			for key, value := range src.Args {
+				if text, ok := value.(string); ok {
+					value = ExpandVars(text, now, vals)
+				}
+				expandedArgs[key] = value
+			}
+			r.CustomFetch = &CustomSource{Fetch: fn, Args: expandedArgs, vars: vals}
 		}
 		if r.Method == "" {
 			r.Method = http.MethodGet
@@ -190,6 +209,10 @@ func (s Source) Request(now time.Time, vals map[string]string) Request {
 // method, body, paging, and a hash of its headers so changing cookies or tokens
 // never hits stale cached responses and secrets stay out of cache metadata.
 func (r Request) CacheKey() string {
+	if r.CustomFetch != nil {
+		identity, _ := json.Marshal([]any{r.ScriptID, r.CustomFetch.Fetch, r.CustomFetch.Args, r.CustomFetch.vars, r.Headers})
+		return fmt.Sprintf("custom:%x", sha256.Sum256(identity))
+	}
 	if r.Method == http.MethodGet && r.Body == "" && r.Paging == nil && len(r.Headers) == 0 {
 		return r.URL
 	}

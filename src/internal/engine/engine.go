@@ -98,6 +98,9 @@ type Meta struct {
 	// result's MenuBar and Menu.
 	Menubar  bool `json:"menubar"`
 	MenuOnly bool `json:"menuOnly,omitempty"`
+	// RefreshSources lists sources to force-refresh after a one-shot trigger write
+	// (empty means refresh only expired/live sources rather than everything).
+	RefreshSources []string `json:"refreshSources,omitempty"`
 	// Live names the sources that are asked for again every few seconds while
 	// the card is on screen (see live.go). Their history is kept for the script.
 	Live *Live `json:"live"`
@@ -728,6 +731,8 @@ type MenuEntry struct {
 	// Action is "refresh" (the card runs again), "open" (its full view, in the
 	// window) or "window" (the window comes forward).
 	Action string `json:"action,omitempty"`
+	// Params are passed to a fabric: or command: action when it runs.
+	Params map[string]any `json:"params,omitempty"`
 	// Sub is a second, smaller line under the label.
 	Sub string `json:"sub,omitempty"`
 	// Badge is short text at the end of the item, such as a count.
@@ -743,12 +748,14 @@ type MenuEntry struct {
 // CardAction is a declarative interactive button rendered by the host on
 // cards, cover overlays, full views, and menu panels.
 type CardAction struct {
-	ID       string `json:"id,omitempty"`
-	Label    string `json:"label"`
-	Icon     string `json:"icon,omitempty"`
-	Style    string `json:"style,omitempty"` // "" | "primary" | "ghost" | "danger"
-	Action   string `json:"action"`          // "page:prev" | "page:next" | "page:set:<n>" | "copy:<text>" | "open_url:<url>" | "save_image" | "share_image" | "refresh" | "set_var:<k>=<v>" | "set_view:<k>=<v>"
-	Disabled bool   `json:"disabled,omitempty"`
+	ID       string         `json:"id,omitempty"`
+	Label    string         `json:"label"`
+	Icon     string         `json:"icon,omitempty"`
+	Style    string         `json:"style,omitempty"`  // "" | "primary" | "ghost" | "danger"
+	Action   string         `json:"action"`           // "page:prev" | "copy:<text>" | "open_url:<url>" | "refresh" | "set_var:<k>=<v>" | "fabric:<comp>/<op>" | "command:<id>"
+	Params   map[string]any `json:"params,omitempty"` // arguments for fabric: / command: actions (may reference {varKey})
+	Input    map[string]any `json:"input,omitempty"`  // optional Fabric operation input object (may reference {varKey})
+	Disabled bool           `json:"disabled,omitempty"`
 }
 
 // Pager configures generic multi-page / carousel navigation with progress
@@ -764,6 +771,8 @@ type Pager struct {
 }
 
 type Result struct {
+	Tiles        *TileBoard          `json:"tiles,omitempty"`
+	QR           *QRCodeSpec         `json:"qr,omitempty"`
 	Health       *boardhealth.Report `json:"health,omitempty"`
 	RenderStats  boardhealth.Render  `json:"-"`
 	Notification *notify.Message     `json:"notification,omitempty"`
@@ -904,8 +913,9 @@ type Input struct {
 // Script is a compiled script. Runs share the compiled module but each gets a
 // runtime of its own, so runs can happen on any goroutine.
 type Script struct {
-	Meta Meta
-	mod  *moejs.Module
+	scriptID string
+	Meta     Meta
+	mod      *moejs.Module
 }
 
 type sourceFingerprint struct {
@@ -1021,6 +1031,8 @@ func CompileLang(name, source, lang string) (*Script, error) {
 	arg, _ := json.Marshal(map[string]string{"lang": lang})
 	if _, err := s.invoke(context.Background(), "meta", string(arg), &meta); err != nil {
 		// Support data-only SB Data Fabric components that export data() without UI meta().
+		_, hookErr := mod.Hook("meta")
+		cacheable = cacheable && hookErr != nil
 		if _, dataHookErr := mod.Hook("data"); dataHookErr == nil {
 			var decl struct {
 				ID          string      `json:"id"`
@@ -1099,6 +1111,7 @@ func (s *Script) Run(ctx context.Context, in Input) (Result, error) {
 		"history":     nonNilHistory(in.History),
 		"vars":        nonNilVars(in.Vars),
 		"netprobe":    nonNilNetProbe(in.NetProbe),
+		"features":    HostFeatures(),
 	})
 	if err != nil {
 		return Result{}, err
@@ -1134,6 +1147,12 @@ func (s *Script) invoke(ctx context.Context, fn, arg string, target any) ([]stri
 	}
 	if err := rt.SetGlobal("log", rt.Function("log", 0, logFn)); err != nil {
 		return nil, err
+	}
+	if err := jshost.InstallCrypto(rt); err != nil {
+		return logs, err
+	}
+	if err := InstallScriptKV(rt, s.scriptID, true); err != nil {
+		return logs, err
 	}
 	if err := rt.Load(s.mod); err != nil {
 		return logs, err
@@ -1276,4 +1295,11 @@ func nonNilNetProbe(v any) any {
 		return map[string]any{}
 	}
 	return v
+}
+
+// BindScriptID scopes secure kv storage and custom source cache keys to a script ID.
+func (s *Script) BindScriptID(id string) *Script {
+	c := *s
+	c.scriptID = id
+	return &c
 }
