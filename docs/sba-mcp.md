@@ -14,7 +14,16 @@ The v0.3.15 app already provides `sba_inspect`, `sba_install`, `sba_list` and
 
 ## Create a package
 
-Example arguments for `sba_create`
+When the tool schema includes `sba` in the kind enum, omit `kind` for a unified module. The host uses one snapshot for all windows. Override `card`, `panel` or `detail` with an `h()` tree as needed. See [the responsive example](../examples/sba/focus). With a full definition, declare windows in the IR only.
+
+```json
+{
+  "manifest": {"id": "steps", "name": "Steps", "version": "1.0.0"},
+  "source": "export default {render(env) {return {title:'Steps', big:120, sub:'Today'}}}"
+}
+```
+
+For an existing JS provider, keep the explicit kind
 
 ```json
 {

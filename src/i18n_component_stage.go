@@ -4,13 +4,16 @@ package main
 // translations take precedence when the same term is also used by other views.
 func init() {
 	for key, t := range map[string][3]string{
-		"主数值":     {"Main value", "メインの値", "Главное значение"},
-		"摘要文字":    {"Summary text", "概要テキスト", "Текст сводки"},
-		"新建组件":    {"New component", "新規コンポーネント", "Новый компонент"},
-		"新建脚本":    {"New script", "新規スクリプト", "Новый скрипт"},
-		"卡片模板":    {"Card templates", "カードテンプレート", "Карточки"},
-		"面板模板":    {"Panel templates", "パネルテンプレート", "Панели"},
-		"位置设置：%s": {"Configure %s", "%sの設定", "Настроить %s"},
+		"主数值":          {"Main value", "メインの値", "Главное значение"},
+		"摘要文字":         {"Summary text", "概要テキスト", "Текст сводки"},
+		"新建组件":         {"New component", "新規コンポーネント", "Новый компонент"},
+		"导出组件包 (.sba)": {"Export package (.sba)", "パッケージを書き出す (.sba)", "Экспорт пакета (.sba)"},
+		"新建 SBA 组件":    {"New SBA component", "新規 SBA コンポーネント", "Новый компонент SBA"},
+		"面板":           {"Panels", "パネル", "Панели"},
+		"新建脚本":         {"New script", "新規スクリプト", "Новый скрипт"},
+		"卡片模板":         {"Card templates", "カードテンプレート", "Карточки"},
+		"面板模板":         {"Panel templates", "パネルテンプレート", "Панели"},
+		"位置设置：%s":      {"Configure %s", "%sの設定", "Настроить %s"},
 		"暂无截图，可切换到实时预览。": {"No screenshot available. Try the live preview.", "スクリーンショットがありません。ライブプレビューに切り替えてください。", "Нет снимка. Переключитесь на предпросмотр."},
 		"效果截图":     {"Screenshots", "スクリーンショット", "Снимки"},
 		"作者提供的预览图": {"Preview supplied by the author", "作者提供のプレビュー", "Снимок от автора"},

@@ -317,6 +317,8 @@ var enText = map[string]string{
 	"当前版本 ":     "Version ",
 	"更新来源":      "Update source",
 	"更新":        "Updates",
+	"接收 Beta 版更新": "Receive beta updates",
+	"提前体验新功能，可能不稳定。关闭后只检查正式版，不会降级。": "Try new features early. Beta builds may be unstable. Turning this off checks only for stable releases and never downgrades the app.",
 	"自动检查更新":    "Check for updates automatically",
 	"每天看一次，装之前会先问你。":             "Looks once a day and asks before installing.",
 	"这个版本不能自己更新：它是开发版，或由包管理器安装。": "This copy cannot update itself: it is a development build or was installed by a package manager.",

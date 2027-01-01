@@ -53,7 +53,7 @@ func (a *app) phoneList() {
 		})
 		ui.Dynamic(func() {
 			a.trackUI()
-			dropdown(&a.editorKind, a.bump, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
+			dropdown(&a.editorKind, a.bump, tr("全部"), tr("卡片"), tr("数据表"), tr("面板"), tr("数据"), "SBA")
 
 			if a.store.ScriptCount() == 0 {
 				a.emptyComponentLibrary()

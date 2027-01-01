@@ -254,7 +254,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	requireText(t, tt, "全部")
 	requireText(t, tt, "新建组件")
 
-	click(t, tt, ".bar")
+	click(t, tt, "面板")
 	requireText(t, tt, trMeta("Ping Monitor"))
 
 	click(t, tt, "数据表")

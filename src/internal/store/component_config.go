@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+
+	"scriptboard/src/internal/sba"
 )
 
 // ComponentConfig is the single persisted model for an installed component.
@@ -91,7 +93,7 @@ func (d DesktopSurface) Widget() DesktopWidget {
 func defaultConfig(sc Script) ComponentConfig {
 	c := ComponentConfig{Enabled: true, Home: HomeSurface{Visible: sc.Home}, Dock: DockSurface{ShortcutKey: "Alt+W"}}
 	if sc.IsBar() {
-		c.MenuBar.Visible = sc.SBAWindows.Allows("menuBar")
+		c.MenuBar.Visible = sc.SBAWindows.Allows("menuBar") && (!sba.IsModule(sc.Source) || !sc.SBAWindows.Allows("home"))
 		c.MenuBar.Mode = "panel"
 		if !sc.SBAWindows.Allows("panel") {
 			c.MenuBar.Mode = "menu"

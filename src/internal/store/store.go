@@ -71,7 +71,7 @@ type Script struct {
 // imports, shown as a table, a chart and a card.
 const KindTable = "table"
 
-// KindBar is the Kind of a .bar XML component bundle running on moejs + webapi.
+// KindBar selects the interactive runtime shared by SBA modules and legacy XML.
 const KindBar = "bar"
 
 // Table is the rows of a data table. A table with a Metric is a view of a
@@ -151,6 +151,8 @@ type Settings struct {
 	// UpdateSource is where updates come from: "" automatic (the tvv.tw
 	// mirror for Chinese, GitHub otherwise), "github" or "tvv".
 	UpdateSource string `json:"updateSource"`
+	// BetaUpdates defaults to the channel of the installed build.
+	BetaUpdates *bool `json:"betaUpdates,omitempty"`
 	// AllowExec lets a data source run a local program (the exec protocol).
 	// Off until the user turns it on.
 	AllowExec bool `json:"allowExec"`

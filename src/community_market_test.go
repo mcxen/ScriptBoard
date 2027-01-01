@@ -173,13 +173,13 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 		t.Fatalf("missing 全部分类 filter chip on /community")
 	}
 
-	// Filter by kind: .bar only, then click card/details to navigate to dedicated detail page /community/{id}.
-	click(t, tt, "状态栏 .bar")
+	// Filter by the panel surface, then click card/details to navigate to dedicated detail page /community/{id}.
+	click(t, tt, "面板")
 	settle(tt)
 	requireText(t, tt, "社区 Ping")
 	for _, txt := range tt.Texts() {
 		if txt == "社区金价" {
-			t.Fatalf("expected .js widget to be filtered out under 状态栏 .bar")
+			t.Fatalf("expected .js widget to be filtered out under 面板")
 		}
 	}
 

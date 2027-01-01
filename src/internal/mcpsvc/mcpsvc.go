@@ -226,7 +226,7 @@ func (s Server) handleCtx(ctx context.Context, req request) (any, *rpcError) {
 				"prompts": map[string]any{"listChanged": false},
 			},
 			"serverInfo":   map[string]any{"name": "scriptboard", "version": "0.1.11"},
-			"instructions": "Use sba_create to build and update components as one .sba package. Choose one provider (js, bar, table or model-js) and declare the target windows. Set install=true only for a requested installation when app_info.componentPackage.canInstall is true. Offline, deliver the decoded packageBase64 as filename. Reserve plugin_save and bar_save for legacy maintenance.",
+			"instructions": "Use sba_create to build and update components as one .sba package. Omit kind for a unified render(env) module. Return title, big, sub and lines, plus optional card, panel and detail h() trees. Set install=true only for a requested installation when app_info.componentPackage.canInstall is true. Offline, deliver the decoded packageBase64 as filename. Reserve plugin_save and bar_save for legacy maintenance.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil

@@ -2594,7 +2594,7 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		inst.setErrorSnapshot(err.Error())
 		return
 	}
-	snap, actions, err := extractSnapshot(r, res)
+	snap, actions, err := extractSnapshot(r, res, inst.spec)
 	stats := r.Stats()
 	snap.RenderStats = boardhealth.Measure(start, stats.AllocatedBytes-before)
 	snap.RenderStats.Retained = stats.LiveBytes
@@ -2853,7 +2853,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if err != nil {
 		return sp, Snapshot{}, warnings, fmt.Errorf("initial render(env) failed: %w", err)
 	}
-	snap, _, err := extractSnapshot(rt, resVal)
+	snap, _, err := extractSnapshot(rt, resVal, sp)
 	if err != nil {
 		return sp, Snapshot{}, warnings, fmt.Errorf("invalid render(env) return value: %w", err)
 	}

@@ -346,7 +346,9 @@ func (a *app) stageSBAPackageInfo(sc store.Script) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(6)).Children(func() {
 			ui.Text(tr("SBA 组件包")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.text))
 			if ok {
-				chip(content.Definition.Provider.Adapter, p.accent, p.accentSoft)
+				if content.Definition.Provider.Adapter == "model-js" || content.Definition.Provider.Adapter == "table" {
+					chip(content.Definition.Provider.Adapter, p.accent, p.accentSoft)
+				}
 				if ver := strings.TrimSpace(content.Manifest.Version); ver != "" {
 					chip("v"+ver, p.muted, p.chip)
 				}
@@ -411,7 +413,11 @@ func (a *app) stageManageSection(sc store.Script, compact bool) {
 				a.bump()
 			})
 			if !isMobile() {
-				btn(tr("导出源码")).Key("stage-manage-exp:" + sc.ID).OnClick(func() {
+				label := tr("导出源码")
+				if sba.IsModule(sc.Source) {
+					label = componentExportLabel(sc)
+				}
+				btn(label).Key("stage-manage-exp:" + sc.ID).OnClick(func() {
 					a.exportComponent(sc)
 				})
 			}

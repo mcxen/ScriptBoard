@@ -87,7 +87,7 @@ func main() {
 		if data := mygo.App.RestoredState(); len(data) > 0 {
 			a.restoreAppState(data)
 		}
-		applyUpdateSource(a.set.UpdateSource)
+		a.applyUpdateSettings()
 		w := mygo.NewWindow(framedOptions(mygo.WindowOptions{
 			Title:     appName(),
 			Width:     1180,

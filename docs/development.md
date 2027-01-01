@@ -302,7 +302,8 @@ export function meta() {
 
 ## 自动更新与镜像
 
-应用启动约 10 秒后检查一次更新，此后每天检查一次（设置 → 更新）：
+应用启动约 10 秒后检查一次更新，此后每天检查一次（设置 → 关于 → 更新）：
+- **接收 Beta 版更新**：正式版默认关闭，手动安装的 Beta 版默认开启。手动选择会保留。开启后同时检查正式版和 Beta 版，按版本号选择更新，例如 `0.4.0-beta.2` → `0.4.0-beta.10` → `0.4.0`。关闭后只检查正式版，不会降级。Android 仍需手动下载安装 APK。
 - **Ed25519 签名校验**：所有更新包均使用发布者私钥签名，应用内置公钥（`mygo.json` 与 `src/update.go` 一致性由单测保证），签名不匹配拒绝安装。
 - **镜像回退**：支持「自动（中文环境优先 `tvv.tw` 镜像，否则 GitHub）/ GitHub / tvv.tw 镜像」；镜像超时或校验失败时自动回退至 GitHub。
 - **非自动更新场景**：开发构建或包管理器安装（如 `/opt` 下的 `.deb`），直接覆盖安装新包即可。
@@ -313,7 +314,7 @@ export function meta() {
 
 1. 更新 `mygo.json` 的 `version`、`CHANGELOG.md` 的 `## <版本>` 章节及官网版本号。更新说明使用 Markdown 语言段落：`### 简体中文`、`### English`、`### 日本語`、`### Русский`。`mygo build` 会把整段写入更新清单，应用启动器按当前界面语言截取对应段落，找不到时回退 English。
 2. 首次初始化密钥对：`go tool mygo keygen -o <dir>`，将公钥写入 `mygo.json`，私钥存入 GitHub Secrets（`MYGO_UPDATER_PRIVATE_KEY`）。
-3. 打标签并推送：`git tag v0.x.y && git push origin v0.x.y`。
+3. 打标签并推送：`git tag v0.x.y && git push origin v0.x.y`。发布 Beta 时，使用形如 `0.4.0-beta.1` 的版本号和对应的 `v0.4.0-beta.1` 标签。工作流会标记为 GitHub Pre-release，正式版用户的 Latest 不受影响。
 4. `.github/workflows/release.yml` 自动执行：单测 → 创建草稿 Release → 构建并签名上传 macOS（universal）、Windows（amd64/arm64）、Linux（amd64/arm64）与 `update-*.json` → 校验资产完整性 → 公开发布并追加 `tvv.tw` 镜像链接（Android APK 为独立作业）。
 5. 本地构建：`go tool mygo build`（桌面）或 `go tool mygo build -platform android`（需 Android SDK/NDK + JDK 17）。
 

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	"golang.org/x/mod/semver"
 )
 
 // On Android mygo's updater does nothing: a phone installs an update only when
@@ -30,23 +30,19 @@ type apkRelease struct {
 
 func isAndroid() bool { return runtime.GOOS == "android" }
 
-// newerVersion reports whether version a is later than b: dotted numbers,
-// compared part by part, so that 0.1.10 is later than 0.1.9.
 func newerVersion(a, b string) bool {
-	pa, pb := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
-	for i := 0; i < len(pa) || i < len(pb); i++ {
-		var x, y int
-		if i < len(pa) {
-			x, _ = strconv.Atoi(pa[i])
-		}
-		if i < len(pb) {
-			y, _ = strconv.Atoi(pb[i])
-		}
-		if x != y {
-			return x > y
-		}
+	return semver.Compare(versionTag(a), versionTag(b)) > 0
+}
+
+func apkName(tag string) string {
+	return "scriptboard-" + strings.TrimPrefix(tag, "v") + ".apk"
+}
+
+func apkForTag(tag string) apkRelease {
+	return apkRelease{
+		Version: strings.TrimPrefix(tag, "v"),
+		URL:     updateDownload + tag + "/" + apkName(tag),
 	}
-	return false
 }
 
 // latestAPK reads the newest release from the address base (GitHub's, or a
@@ -70,14 +66,13 @@ func latestAPK(ctx context.Context, client *http.Client, base string) (apkReleas
 	loc := resp.Header.Get("Location")
 	i := strings.LastIndex(loc, "/tag/")
 	if i < 0 {
-		return apkRelease{}, errors.New(fmt.Sprintf("no release found (HTTP %d)", resp.StatusCode))
+		return apkRelease{}, fmt.Errorf("no release found (HTTP %d)", resp.StatusCode)
 	}
 	tag := loc[i+len("/tag/"):]
-	version := strings.TrimPrefix(tag, "v")
-	return apkRelease{
-		Version: version,
-		URL:     updateDownload + tag + "/scriptboard-" + version + ".apk",
-	}, nil
+	if !semver.IsValid(tag) || semver.Prerelease(tag) != "" {
+		return apkRelease{}, errors.New("update: invalid stable release")
+	}
+	return apkForTag(tag), nil
 }
 
 // checkAPK asks for the newest release on a background goroutine: through the
@@ -88,12 +83,26 @@ func (a *app) checkAPK() {
 		return
 	}
 	a.apkBusy = true
+	beta := a.betaUpdates()
+	useMirror := curLang() == langZH
 	var rel apkRelease
-	bases := []string{androidLatestURL}
-	if curLang() == langZH {
-		bases = []string{updateMirror + androidLatestURL, androidLatestURL}
-	}
 	a.background(func() (string, error) {
+		if beta {
+			source := newMirrorSource()
+			source.githubOnly = !useMirror
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			defer cancel()
+			tag, err := source.betaTag(ctx, true)
+			if err != nil {
+				return "", err
+			}
+			rel = apkForTag(tag)
+			return rel.Version, nil
+		}
+		bases := []string{androidLatestURL}
+		if useMirror {
+			bases = []string{updateMirror + androidLatestURL, androidLatestURL}
+		}
 		var err error
 		for _, base := range bases {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -106,6 +115,10 @@ func (a *app) checkAPK() {
 		return "", err
 	}, func(v string, err error) {
 		a.apkBusy = false
+		if beta != a.betaUpdates() {
+			a.checkAPK()
+			return
+		}
 		a.apkChecked = true
 		a.apkErr = ""
 		if err != nil {

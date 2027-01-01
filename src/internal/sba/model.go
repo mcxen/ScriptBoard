@@ -18,7 +18,7 @@ const ModelFile = "component.ir.json"
 const SQLiteKV = "sqlite-kv.v1"
 
 type Provider struct {
-	Adapter string `json:"adapter"`
+	Adapter string `json:"adapter,omitempty"`
 	Entry   string `json:"entry"`
 }
 type Field struct {
@@ -35,7 +35,7 @@ type View struct {
 	Fields []Field `json:"fields"`
 }
 type WindowBinding struct {
-	View string `json:"view"`
+	View string `json:"view,omitempty"`
 }
 type Param struct {
 	ID      string `json:"id"`
@@ -85,6 +85,9 @@ func Native(adapter, entry string) Definition {
 
 // Windows are purely presentational; the host owns availability and placement.
 func (d Definition) WindowNames() []string {
+	if d.Unified() && len(d.Windows) == 0 {
+		return []string{"home", "menuBar", "panel", "desktop", "detail"}
+	}
 	var names []string
 	for _, w := range WindowOrder {
 		if _, ok := d.Windows[w]; ok {
@@ -101,7 +104,7 @@ func (d Definition) Validate() error {
 	if !fs.ValidPath(d.Provider.Entry) || d.Provider.Entry == "." || strings.ContainsAny(d.Provider.Entry, ":\\") {
 		return fmt.Errorf("invalid provider entry %q", d.Provider.Entry)
 	}
-	if d.Storage != "" && (d.Storage != SQLiteKV || d.Provider.Adapter != "bar" && d.Provider.Adapter != "model-js") {
+	if d.Storage != "" && (d.Storage != SQLiteKV || !d.Unified() && d.Provider.Adapter != "bar" && d.Provider.Adapter != "model-js") {
 		return fmt.Errorf("unsupported storage %q for provider %q", d.Storage, d.Provider.Adapter)
 	}
 	seen := make(map[string]bool)
@@ -119,8 +122,11 @@ func (d Definition) Validate() error {
 		if len(d.Params)+len(d.Windows)+len(d.Views) != 0 {
 			return fmt.Errorf("%s adapter declares its own UI; custom projections require the model-js adapter", d.Provider.Adapter)
 		}
-	case "model-js":
-		if len(d.Windows) == 0 || len(d.Views) == 0 {
+	case "", "sba", "model-js":
+		if d.Unified() && len(d.Views) != 0 {
+			return fmt.Errorf("SBA modules return their views from render(env)")
+		}
+		if !d.Unified() && (len(d.Windows) == 0 || len(d.Views) == 0) {
 			return fmt.Errorf("model-js requires at least one window and view")
 		}
 		params := map[string]bool{}
@@ -139,6 +145,12 @@ func (d Definition) Validate() error {
 		for win, b := range d.Windows {
 			if !slices.Contains(WindowOrder, win) {
 				return fmt.Errorf("unknown window %q", win)
+			}
+			if d.Unified() {
+				if b.View != "" || win == "dock" {
+					return fmt.Errorf("invalid SBA module window %q", win)
+				}
+				continue
 			}
 			if _, ok := d.Views[b.View]; !ok || b.View == "" {
 				return fmt.Errorf("window %q refers to missing view %q", win, b.View)

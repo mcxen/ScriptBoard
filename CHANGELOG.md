@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.17-beta.1
+
+### 简体中文
+
+- **首次体验 Beta** 请从本页下载安装。正式版默认关闭 Beta 更新，手动安装本版后默认开启。可在「设置 → 更新 → 接收 Beta 版更新」切换，关闭后不会降级。
+- **统一 SBA 组件** 在「组件 → 新建组件 → 新建 SBA 组件」创建一个模块。卡片、面板和详情页共享数据，可分别定制，也可自动生成摘要。已有 JS 和 `.bar` 组件仍可使用。
+- **自适应布局** 通过 `Adaptive` 按可用宽高切换布局。首页刷新时会复用内容和布局未变的卡片。可从 [专注计数示例](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus) 开始。
+
+### English
+
+- **Try the beta** by installing it from this page. Stable builds default to stable updates. This beta opts in by default. Switch channels in Settings → Updates. Turning off beta updates keeps your installed version.
+- **Unified SBA components** share one data source across the card, panel and detail views. Start with automatic summaries or customize each view. Existing JS and `.bar` components remain supported.
+- **Adaptive layouts** use `Adaptive` to choose a layout for the available width and height. Home reuses unchanged cards during unrelated updates. See the [focus counter example](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus).
+
+### 日本語
+
+- **ベータ版を初めて使う場合** は、このページからダウンロードしてインストールしてください。ベータ版の更新は正式版では初期設定でオフ、このベータ版ではオンです。設定の更新欄でオフにしても、現在のバージョンは維持されます。
+- **SBA コンポーネントの統合** により、カード、パネル、詳細画面がデータを共有します。自動生成の要約を使うことも、画面ごとに表示を変更することもできます。従来の JS と `.bar` にも対応しています。
+- **自動レイアウト** では、`Adaptive` が表示領域の幅と高さに応じてレイアウトを切り替えます。ホームでは変更のないカードを再利用します。[集中カウンターの例](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus)もご覧ください。
+
+### Русский
+
+- **Чтобы попробовать бета-версию**, установите её с этой страницы. В стабильных версиях бета-обновления по умолчанию выключены, в этой бета-версии включены. В настройках обновлений их можно отключить без отката на предыдущую версию.
+- **Единый компонент SBA** использует общие данные для карточки, панели и подробного представления. Можно использовать автоматическую сводку или настроить каждое представление отдельно. Существующие компоненты JS и `.bar` по-прежнему поддерживаются.
+- **Адаптивная вёрстка** с `Adaptive` учитывает доступную ширину и высоту. При обновлении главной страницы неизменившиеся карточки используются повторно. См. [пример счётчика](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus).
+
 ## 0.3.16
 
 ### 简体中文

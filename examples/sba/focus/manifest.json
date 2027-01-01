@@ -1,0 +1,12 @@
+{
+  "format": "scriptboard.package",
+  "formatVersion": 1,
+  "id": "focus-example",
+  "version": "1.0.0",
+  "name": "专注计数",
+  "description": "在卡片上查看进度，在面板和详情页记录专注次数。数据保存在本机。",
+  "icon": "target",
+  "hostApi": {"min": 1},
+  "entry": "component.ir.json",
+  "presentation": {"primaryWindow": "home"}
+}

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"scriptboard/src/internal/caps"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
 
@@ -70,7 +72,7 @@ type commState struct {
 
 	// Client-side filters.
 	search       string
-	kindIdx      int // 0=all, 1=js, 2=bar
+	kindIdx      int // 0=all, 1=home, 2=panel
 	statusFilter int // 0=all, 1=installed, 2=updatable
 	category     string
 
@@ -674,6 +676,18 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 	id := detail.Manifest.ID
 	src := detail.Source
 	existing, hasExisting := a.installedCommunityScript(id)
+	// Only packaged upgrades have an immutable source to compare against
+	// and a previous release to restore. Never convert an unrelated loose
+	// script or reinterpret a data table as executable code.
+	upgradeModule, restoreJS := false, false
+	if hasExisting && detail.SBA != nil {
+		interactive := detail.Manifest.Kind == "bar"
+		upgradeModule = existing.SBAPackage != "" && !existing.IsBar() && detail.SBA.Definition.Unified()
+		restoreJS = archiveRef != "" && archiveRef == existing.SBAPrevious && sba.IsModule(existing.Source) && detail.SBA.Definition.Provider.Adapter == "js"
+		if existing.IsTable() || existing.IsBar() != interactive && !upgradeModule && !restoreJS {
+			return store.Script{}, false, fmt.Errorf("SBA update changes the installed provider type; original component kept")
+		}
+	}
 	if hasExisting {
 		if existing.SBASQLite && !sqlite {
 			return store.Script{}, false, fmt.Errorf("this release omits the installed SQLite data capability; the current version and data were kept")
@@ -712,7 +726,8 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 				return store.Script{}, false, e
 			}
 		}
-		if hasExisting && existing.IsBar() {
+		if hasExisting && (existing.IsBar() || upgradeModule) {
+			existing.Kind = store.KindBar
 			if old, err := bar.Parse(existing.Source); existing.Name == "" || err == nil && existing.Name == old.Title {
 				existing.Name = sp.Title
 			}
@@ -728,8 +743,11 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			existing.CommunityVersion = ver
 			existing.CommunitySHA256 = sha
 			existing.CommunityUpdatedAt = nowUnix
-			if err := a.saveBarScript(existing, sp); err != nil {
+			if err := a.persistInteractiveComponent(existing, sp); err != nil {
 				return store.Script{}, false, err
+			}
+			if upgradeModule {
+				a.invalidate(existing.ID)
 			}
 			if modeChanged {
 				a.retireBar(existing.ID)
@@ -768,7 +786,11 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 			ver = strings.TrimSpace(m.Version)
 		}
 	}
-	if hasExisting && !existing.IsBar() && !existing.IsTable() {
+	if hasExisting && (!existing.IsBar() || restoreJS) && !existing.IsTable() {
+		if restoreJS {
+			existing.Kind = parsed.Kind
+			existing.SBAWindows, existing.SBAPrimary = "", ""
+		}
 		existing.Name = parsed.Name
 		existing.Source = parsed.Source
 		existing.CommunityVersion = ver
@@ -776,6 +798,9 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 		existing.CommunityUpdatedAt = nowUnix
 		if err := a.store.SaveScript(existing); err != nil {
 			return store.Script{}, false, err
+		}
+		if restoreJS {
+			a.retireBar(existing.ID)
 		}
 		a.invalidate(existing.ID)
 		if !dataOnly {
@@ -1028,20 +1053,33 @@ func (a *app) filteredCommunityItems() []community.Widget {
 	return a.filteredCommunityItemsWith(a.installedCommunityMap())
 }
 
+// Use the static catalog without executing components while browsing.
+// Older listings without window metadata retain their historical categories.
+func communityHasWindow(w community.Widget, surface string) bool {
+	if w.SBAListing != nil && len(w.SBAListing.Windows) > 0 {
+		return slices.Contains(w.SBAListing.Windows, surface)
+	}
+	if surface == "panel" {
+		return w.Kind == "bar" || w.MenuOnly
+	}
+	return !w.MenuOnly && w.Kind != "bar"
+}
+
 func (a *app) filteredCommunityItemsWith(installed map[string]store.Script) []community.Widget {
 	q := strings.ToLower(strings.TrimSpace(a.comm.search))
-	wantKind := ""
-	if a.comm.kindIdx == 1 {
-		wantKind = "js"
-	} else if a.comm.kindIdx == 2 {
-		wantKind = "bar"
+	surface := ""
+	switch a.comm.kindIdx {
+	case 1:
+		surface = "home"
+	case 2:
+		surface = "panel"
 	}
 	wantCat := a.comm.category
 
 	out := make([]community.Widget, 0, len(a.comm.items))
 	var unavailable []community.Widget
 	for _, w := range a.comm.items {
-		if wantKind != "" && w.Kind != wantKind {
+		if surface != "" && !communityHasWindow(w, surface) {
 			continue
 		}
 		if wantCat != "" && w.Category != wantCat {
@@ -1326,7 +1364,7 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 		if compact {
 			textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(style.Fill))
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
-				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片"), tr("面板"))
 				if !isMobile() {
 					btn(tr("导入组件包")).OnClick(func() {
 						a.pickImportWidgetZip()
@@ -1351,7 +1389,7 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 			// Desktop: 2 compact rows so catalog cards sit cleanly above the fold.
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 				textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(250))
-				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片 .js"), tr("状态栏 .bar"))
+				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片"), tr("面板"))
 				ui.Spacer()
 				if a.comm.batchUpdating {
 					chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
@@ -2460,9 +2498,6 @@ func (a *app) installComponentBundle(bundle community.WidgetBundle, raw []byte) 
 			return err
 		}
 	} else {
-		if existing, ok := a.installedCommunityScript(m.ID); bundle.Detail.SBA != nil && ok && (existing.IsTable() || existing.IsBar() != (m.Kind == "bar")) {
-			return fmt.Errorf("SBA update changes the installed provider type; original component kept")
-		}
 		if _, _, err := a.saveCommunityWidgetArchive(bundle.Detail, archiveRef); err != nil {
 			return err
 		}

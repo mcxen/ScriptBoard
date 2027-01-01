@@ -307,13 +307,10 @@ func (a *app) barAuthMediaClient(id, rawURL, credID string) (*http.Client, strin
 	return cl, cacheDir, err
 }
 
-func (a *app) barRenderNode(node *bar.Node, th barui.Theme, prefix string, action func(string, any)) {
-	barui.RenderNode(node, th, a.barRenderOptions(prefix, node, action))
-}
-
-func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, width float32, action func(string, any), splitMotion s.Attr) {
+func (a *app) barRenderDetailNode(node *bar.Node, th barui.Theme, prefix string, width, height float32, action func(string, any), splitMotion s.Attr) {
 	opts := a.barRenderOptions(prefix, node, action)
 	opts.SplitMotion = splitMotion
+	opts.Height = height
 	if width > 0 {
 		opts.Width = width
 	}
@@ -382,21 +379,29 @@ func (a *app) barActionHandler(id string, snap bar.Snapshot) func(string, any) {
 	}
 }
 
-func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string) {
-	key := surface + ":bar:" + id
-	node := snap.WindowNode(surface)
+func (a *app) embeddedBarContent(id string, snap bar.Snapshot, th barui.Theme, surface string, w, h float32) {
+	// Live card scroll offsets use the host's existing persistent keys.
+	a.embeddedSurface(snap, th, surface, "barui:"+id+":"+surface, surface+":bar:"+id, w, h, a.barActionHandler(id, snap))
+}
+
+// The editor and the live host use the same viewport and scroll policy.
+// Resolve the active branch before looking for scroll nodes in large trees.
+func (a *app) embeddedSurface(snap bar.Snapshot, th barui.Theme, surface, prefix, key string, w, h float32, action func(string, any)) {
+	node := barui.ResolveAdaptive(snap.WindowNode(surface), w, h)
 	node = barui.NodeSizing(node).Content(node)
 	if page := barui.NodePageKey(node); page != "" {
 		key += ":" + page
 	}
 	render := func() {
 		if node != nil {
-			a.barRenderNode(node, th, "barui:"+id+":"+surface, a.barActionHandler(id, snap))
+			opts := a.barRenderOptions(prefix, node, action)
+			opts.Width, opts.Height, opts.CardHeight = w, h, h
+			barui.RenderNode(node, th, opts)
 		} else if snap.Error != "" {
 			ui.Text(snap.Error).Style(s.Padding(16), s.FontSize(fsSmall), s.TextColor(th.Danger))
 		}
 	}
-	if barui.NodeFillsHeight(node) && barui.HasScrollNode(node) {
+	if node != nil && node.Type == "Summary" || barui.NodeFillsHeight(node) && barui.HasScrollNode(node) {
 		render()
 		return
 	}

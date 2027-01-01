@@ -28,6 +28,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/netproxy"
+	"golang.org/x/mod/semver"
 )
 
 // updateAuto uses the mirror for Chinese; the choice is kept in Settings.
@@ -70,11 +71,15 @@ func applyUpdateSource(choice string) {
 	mygo.Updater.SetHTTPClient(newUpdateHTTPClient())
 	useMirror := choice == updateSourceMirror ||
 		choice == updateSourceAuto && curLang() == langZH
-	if !useMirror {
+	// GitHub's default prerelease feed includes alphas and release candidates.
+	// Use the same beta selection on both sources.
+	if !useMirror && !mygo.Updater.Prereleases() {
 		mygo.Updater.SetSource(nil)
 		return
 	}
-	mygo.Updater.SetSource(newMirrorSource())
+	source := newMirrorSource()
+	source.githubOnly = !useMirror
+	mygo.Updater.SetSource(source)
 }
 
 // file is what the last manifest says about one downloadable file.
@@ -84,10 +89,11 @@ type mirrorFile struct {
 }
 
 type mirrorSource struct {
-	target string
-	pub    ed25519.PublicKey
-	mu     sync.Mutex
-	files  map[string]mirrorFile
+	githubOnly bool
+	target     string
+	pub        ed25519.PublicKey
+	mu         sync.Mutex
+	files      map[string]mirrorFile
 	// get fetches a URL; replaced by tests.
 	get func(ctx context.Context, url string, timeout time.Duration) (io.ReadCloser, error)
 }
@@ -111,6 +117,12 @@ func updateHTTPGet(ctx context.Context, url string, timeout time.Duration) (io.R
 	req.Header.Set("User-Agent", "scriptboard/"+versionString())
 	client := newUpdateHTTPClient()
 	client.Timeout = 0
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || len(via) >= 10 {
+			return errors.New("update: refused redirect")
+		}
+		return nil
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		cancel()
@@ -139,20 +151,29 @@ func mirrored(url string) string {
 	return updateMirror + url
 }
 
-// readSmall reads a small JSON document through the mirror, then GitHub.
-func (s *mirrorSource) readSmall(ctx context.Context, url string) ([]byte, error) {
+// readUpdateJSON tries the mirror first when enabled, then GitHub.
+func readUpdateJSON[T any](ctx context.Context, s *mirrorSource, url string, limit int64, dst *T) ([]byte, error) {
+	urls := []string{url}
+	if !s.githubOnly {
+		urls = []string{mirrored(url), url}
+	}
 	var errs []error
-	for _, u := range []string{mirrored(url), url} {
+	for _, u := range urls {
 		body, err := s.get(ctx, u, 20*time.Second)
 		if err == nil {
 			var b []byte
-			b, err = io.ReadAll(io.LimitReader(body, 1<<20))
+			b, err = io.ReadAll(io.LimitReader(body, limit+1))
 			body.Close()
-			if err == nil && json.Valid(b) {
-				return b, nil
+			if int64(len(b)) > limit {
+				err = fmt.Errorf("%s: response too large", u)
 			}
 			if err == nil {
-				err = fmt.Errorf("%s: not JSON", u)
+				// Keep partially decoded mirror data out of the fallback.
+				var decoded T
+				if err = json.Unmarshal(b, &decoded); err == nil {
+					*dst = decoded
+					return b, nil
+				}
 			}
 		}
 		log.Printf("scriptboard: update: %v", err)
@@ -162,34 +183,25 @@ func (s *mirrorSource) readSmall(ctx context.Context, url string) ([]byte, error
 }
 
 func (s *mirrorSource) Manifest(ctx context.Context, prereleases bool) (io.ReadCloser, error) {
-	api := "https://api.github.com/repos/" + updateRepo + "/releases/latest"
-	if prereleases {
-		api = "https://api.github.com/repos/" + updateRepo + "/releases?per_page=1"
-	}
-	b, err := s.readSmall(ctx, api)
-	if err != nil {
-		return nil, err
-	}
 	var tag string
-	var one struct {
-		Tag string `json:"tag_name"`
-	}
-	var list []struct {
-		Tag string `json:"tag_name"`
-	}
-	if json.Unmarshal(b, &one) == nil && one.Tag != "" {
-		tag = one.Tag
-	} else if json.Unmarshal(b, &list) == nil && len(list) > 0 {
-		tag = list[0].Tag
-	}
-	if tag == "" || strings.ContainsAny(tag, "/?#") {
-		return nil, errors.New("update: no published release")
-	}
-	b, err = s.readSmall(ctx, updateDownload+tag+"/update-"+s.target+".json")
-	if err != nil {
-		return nil, err
+	if prereleases {
+		var err error
+		tag, err = s.betaTag(ctx, false)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		var latest githubRelease
+		if _, err := readUpdateJSON(ctx, s, releaseAPI+"/latest", 1<<20, &latest); err != nil {
+			return nil, err
+		}
+		if latest.Draft || latest.Prerelease || !semver.IsValid(latest.Tag) || semver.Prerelease(latest.Tag) != "" {
+			return nil, errors.New("update: no published stable release")
+		}
+		tag = latest.Tag
 	}
 	var m struct {
+		Version   string `json:"version"`
 		URL       string `json:"url"`
 		Size      int64  `json:"size"`
 		Signature string `json:"signature"`
@@ -199,8 +211,12 @@ func (s *mirrorSource) Manifest(ctx context.Context, prereleases bool) (io.ReadC
 			Signature string `json:"signature"`
 		} `json:"deltas"`
 	}
-	if err := json.Unmarshal(b, &m); err != nil {
+	b, err := readUpdateJSON(ctx, s, updateDownload+tag+"/update-"+s.target+".json", updateManifestSizeLimit, &m)
+	if err != nil {
 		return nil, err
+	}
+	if versionTag(m.Version) != tag {
+		return nil, errors.New("update: manifest version does not match release tag")
 	}
 	s.mu.Lock()
 	s.files = map[string]mirrorFile{m.URL: {m.Size, m.Signature}}
@@ -214,10 +230,13 @@ func (s *mirrorSource) Manifest(ctx context.Context, prereleases bool) (io.ReadC
 // Open downloads url through the mirror into a temporary file and checks it
 // against the manifest; anything wrong falls back to GitHub.
 func (s *mirrorSource) Open(ctx context.Context, url string) (io.ReadCloser, error) {
+	if !strings.HasPrefix(url, updateDownload) {
+		return nil, errors.New("update: unexpected download URL")
+	}
 	s.mu.Lock()
 	want, known := s.files[url]
 	s.mu.Unlock()
-	if m := mirrored(url); known && m != "" {
+	if m := mirrored(url); !s.githubOnly && known && m != "" {
 		f, err := s.fetchVerified(ctx, m, want)
 		if err == nil {
 			return f, nil

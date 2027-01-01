@@ -629,9 +629,9 @@ func (a *app) renderHomeAddMenuRows(p palette, activeID string, closeMenu func()
 		a.openEditHomeViewEditor(activeID)
 	})
 	paperMenuDivider(p)
-	paperMenuRow("", lucideFilePlus2(), tr("新建脚本组件"), false, false).OnClick(func() {
+	paperMenuRow("", lucideFilePlus2(), tr("新建 SBA 组件"), false, false).OnClick(func() {
 		closeMenu()
-		a.newScript()
+		a.newSBADraft()
 		a.bump()
 		a.router.Push("/edit/" + a.editorID)
 	})

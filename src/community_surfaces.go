@@ -215,7 +215,10 @@ func communityTablePreview(detail community.WidgetDetail) {
 
 func communityPlacementLabel(detail community.WidgetDetail) string {
 	m := detail.Manifest
-	if detail.SBA != nil && detail.SBA.Definition.Provider.Adapter == "model-js" {
+	if detail.SBA != nil && (detail.SBA.Definition.Unified() || detail.SBA.Definition.Provider.Adapter == "model-js") {
+		if detail.SBA.Definition.Unified() && detail.SBA.Definition.WindowSet().Allows("home") {
+			return tr("首页卡片看板")
+		}
 		windows := detail.SBA.Definition.WindowSet()
 		if !isMobile() && windows.Allows("menuBar") {
 			return tr("系统顶部菜单栏")

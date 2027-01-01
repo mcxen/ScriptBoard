@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -288,7 +290,7 @@ func TestNewStyleBuiltinsRegisteredAndRenderCleanly(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 760)
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "距离 2027 年")
+	requireText(t, tt, fmt.Sprintf("距离 %d 年", time.Now().Year()+1))
 	requireText(t, tt, "北京 / 上海")
 	absent(t, tt, "悬浮图表查看详情", "点按图表查看详情")
 	savePNG(t, tt, "24-new-builtins-home")
@@ -325,7 +327,7 @@ func TestAllComponentTypesFullViewAudit(t *testing.T) {
 	a.router.Replace("/full/year-countdown")
 	settle(tt)
 	settle(tt)
-	requireText(t, tt, "距离 2027 年")
+	requireText(t, tt, fmt.Sprintf("距离 %d 年", time.Now().Year()+1))
 	requireText(t, tt, "天")
 	absent(t, tt, "样式", "大图", "折线", "悬浮图表查看详情")
 	savePNG(t, tt, "30-full-countdown")

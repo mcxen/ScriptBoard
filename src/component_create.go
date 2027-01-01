@@ -74,7 +74,7 @@ func (a *app) componentCreator(compact bool) {
 							key, icon, title string
 							create           func()
 						}{
-							{"script", "code", tr("新建脚本"), a.newScript},
+							{"script", "package", tr("新建 SBA 组件"), a.newSBADraft},
 							{"table", "table", tr("新建数据表"), a.newTable},
 							{"data", "database", tr("纯数据组件"), a.newDataComponent},
 						} {

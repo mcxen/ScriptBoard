@@ -1,6 +1,46 @@
 # SBA v1：一个组件，一份数据，多种窗口
 
-SBA 是 ScriptBoard 的单组件发布包，文件扩展名为 `.sba`，容器采用 ZIP。它不是第三种脚本语言，也不需要第三个编辑器。在开发目录里写代码，在 Git 里看变更，把一个版本装进一个包；浏览市场介绍不必运行组件。正式示例：[节律 Rhythm 1.2.0](../examples/sba/rhythm)。它逐字采用内置 .bar，使用 SQLite 状态库并原样保留 Panel 和 Split Detail。[数据优先小例](../examples/sba/waterlog)演示同一份数据投影到多个窗口，也保留了旧 `dock` 字段供兼容参考。
+SBA 是 ScriptBoard 的单组件发布包，扩展名为 `.sba`，容器采用 ZIP。在「组件 → 新建组件 → 新建 SBA 组件」创建一个模块，保存后可以切换 Card、Panel、Detail。完整的离线例子见[专注计数](../examples/sba/focus)。
+
+## 写一个自适应组件
+
+目录中放置下文的 `manifest.json`、`component.ir.json` 和 `component.js`。新模块只需声明一个入口。省略 `provider.adapter` 和填入 `"sba"` 等价。
+
+```json
+{"irVersion": 1, "provider": {"entry": "component.js"}}
+```
+
+```js
+export default {
+  render(env) {
+    const count = Number(localStorage.getItem("count") || 0);
+    return {
+      title: "专注次数", big: count, sub: "目标 8 次",
+      lines: ["每完成一次专注，在面板中记录。"],
+      panel: h("Button", {
+        onClick: () => localStorage.setItem("count", String(count + 1))
+      }, "记录一次 · " + count)
+    };
+  }
+};
+```
+
+同一实例每次刷新只调用一次 `render(env)`。上例自定义了 Panel，Card 和 Detail 共用自动摘要。省略所有自定义视图时，三处都显示摘要。数值可以用 `big` 或 `value`，包括数字 0。卡片优先显示标题与数值，根据剩余高度显示副标题和逐行文字。面板与详情页保留完整行列表。只返回一棵自定义树且没有摘要时，其余已声明的窗口复用这棵树及其交互。
+
+可以分别返回 `card`、`panel`、`detail`，也可以覆盖桌面的 `desktop` 和菜单栏的 `tray`。桌面默认沿用卡片。用 `Adaptive` 让宿主在布局时选择一个分支，例如将以下表达式赋给 `card`。
+
+```js
+h("Adaptive", {},
+  h("Summary", {title: "专注", big: count}),
+  h("Column", {atWidth: 260, atHeight: 136, gap: 8, padding: 16},
+    h("Text", {}, "已完成 " + count + " 次"),
+    h("Progress", {value: count, max: 8})))
+```
+
+- 宿主使用视图的可用宽高（逻辑像素）。第一项保底，后续分支中选最后一个同时满足最小宽高的分支。宽高等于阈值时也匹配。高度随内容变化的面板没有固定高度，请用宽度条件。
+- JavaScript 构造所有候选节点，宿主只挂载选中的分支。拖动改变布局时复用快照。不要在分支表达式里重复请求数据。
+- 默认支持 `home`、`menuBar`、`panel`、`desktop` 和 `detail`。一般只在首页启用。需要限制时，在 IR 顶层写 `"windows": {"home": {}, "panel": {}, "detail": {}}`，其中 `home` 对应返回值的 `card`。未声明的窗口不会通过回退重新出现。清单可写 `presentation.primaryWindow` 指定首选预览。
+- 新模块需要支持该入口的客户端。已有 JS、BAR、表格和 model-js 包沿用各自的兼容入口，无需重写源码。[节律](../examples/sba/rhythm)和[饮水记录](../examples/sba/waterlog)分别展示原生 BAR 与 model-js 的用法。
 
 ## 先分清三件事
 
@@ -36,7 +76,7 @@ waterlog/
 }
 ```
 
-同一值展示为可读的首页大字和短小的菜单栏标题：
+以下是 model-js 兼容示例，同一值展示为可读的首页大字和短小的菜单栏标题。
 
 ```json
 {
@@ -55,7 +95,7 @@ waterlog/
 function model(env) { return { total: 750 }; }
 ```
 
-- **Data-first**：每次原生 render 只调用一次 `model(env)`，各窗口都投影这一份记录。不表示进程一辈子只调用一次，也不表示不同编辑预览/进程共享一个 JS 对象。各窗口不另设 provider、轮询或执行入口。v1 只接受同步记录及 `text` / `metric` / `stack` 三种投影视图，参数类型只有 `text` 与 `number`。既有 `.bar` 脚本可继续用原生交互/动态布局，不必改写成精简视图。纯菜单栏投影只生成标题与提示，不生成原生排版树。
+- **model-js**：每次原生 render 只调用一次 `model(env)`，各窗口都投影这一份记录。不表示进程一辈子只调用一次，也不表示不同编辑预览/进程共享一个 JS 对象。各窗口不另设 provider、轮询或执行入口。v1 只接受同步记录及 `text` / `metric` / `stack` 三种投影视图，参数类型只有 `text` 与 `number`。既有 `.bar` 脚本可继续用原生交互/动态布局，不必改写成精简视图。纯菜单栏投影只生成标题与提示，不生成原生排版树。
 - **Native**：`js`、`bar`、`table` 适配器保留原有源码/读写入口；窗口使用该类型的原有效果（列表里显示 `viewPolicy: native`），不猜测动态源码中究竟有哪些窗口。原生作者可在发布清单显式声明 `presentation.windows` 以及 `presentation.detailLayout`，供市场在不运行源码时显示；这只是作者对原生输出的描述，不是第二套布局或开关。新建原生 `.bar` 可返回独立的 `desktop` 树；未提供时，桌面悬浮窗优先用 `panel`，再回退到 `card`。
 - **三种版本不是一回事**：`formatVersion` 是外壳格式，`irVersion` 是组件描述结构，`version` 是作者发布的组件版本。未来的必需特性放 `requires`；未知必需特性或者不支持的格式/IR/宿主 API 不能静默降级。可选作者元数据放 `extensions` 中的命名空间键，例如 `"acme.label": {"style": "small"}`；读写可往返保留。v1 不会替一个未知扩展执行代码。
 - **表格**：仅传作者的列模板，如 `{"columns":["日期","备注"]}`；不会随包导出实际行或指标绑定。有已有行或指标绑定时，拒绝直接换列，避免覆盖本地表。v1 不提供自动数据迁移脚本。
@@ -85,6 +125,8 @@ function model(env) { return { total: 750 }; }
 在 ScriptBoard 仓库根目录运行（Go 版本见 go.mod）。CLI 不需要远端账户或运行市场服务。
 
 ```sh
+go run ./src/cmd/sba pack -in examples/sba/focus -out focus.sba
+go run ./src/cmd/sba inspect -in focus.sba
 go run ./src/cmd/sba pack -in examples/sba/waterlog -out waterlog.sba
 go run ./src/cmd/sba inspect -in waterlog.sba
 go run ./src/cmd/sba catalog -in waterlog.sba -out ./catalog-1.1.0

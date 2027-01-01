@@ -7,7 +7,7 @@
     "scriptboard"
   ],
   "fileAssociations": [{"ext":["sba"], "name":"ScriptBoard Component Package", "mimeType":"application/x-scriptboard-sba", "role":"Viewer"}],
-  "version": "0.3.16",
+  "version": "0.3.17-beta.1",
   "out": "build",
   "updates": {
     "publicKey": "7O6VOAAnVCzwDLYnNadP8n2s/vWLjnPjnzXiMX+ubxM=",

@@ -888,7 +888,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		payload := map[string]any{
 			"name":                     "ScriptBoard",
 			"protocolVersion":          protocolVersion,
-			"componentPackage":         map[string]any{"format": "scriptboard.package", "formatVersion": 1, "create": "sba_create", "adapters": []string{"js", "bar", "table", "model-js"}, "canInstall": s.SBAHost != nil && !s.readOnly()},
+			"componentPackage":         map[string]any{"format": "scriptboard.package", "formatVersion": 1, "create": "sba_create", "adapters": []string{"sba", "js", "bar", "table", "model-js"}, "canInstall": s.SBAHost != nil && !s.readOnly()},
 			"readOnly":                 s.readOnly(),
 			"allowExec":                allowExec,
 			"platform":                 map[string]string{"os": caps.OS(), "kind": caps.Platform()},

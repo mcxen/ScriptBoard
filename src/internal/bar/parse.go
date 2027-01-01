@@ -16,10 +16,12 @@ import (
 	"time"
 
 	"scriptboard/src/internal/cred"
+	"scriptboard/src/internal/sba"
 )
 
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
+	SBAWindows        sba.WindowSet `json:"sbaWindows,omitempty"`
 	sourceHash        [32]byte
 	sourceLen         int
 	ProtocolVersion   string       `json:"protocolVersion,omitempty"`
@@ -210,7 +212,7 @@ type xmlScript struct {
 // IsBarSource reports whether source looks like a .bar XML component document.
 func IsBarSource(source string) bool {
 	s := strings.TrimSpace(source)
-	return strings.HasPrefix(s, "<bar") && strings.Contains(s, "</bar>")
+	return sba.IsModule(s) || strings.HasPrefix(s, "<bar") && strings.Contains(s, "</bar>")
 }
 
 // Parse decodes a .bar XML document into a Spec.
@@ -218,6 +220,33 @@ func Parse(source string) (Spec, error) {
 	trimmed := strings.TrimSpace(source)
 	if trimmed == "" {
 		return Spec{}, errors.New("empty .bar source")
+	}
+	if sba.IsModule(source) {
+		m, body, err := sba.ParseModule(source)
+		if err != nil {
+			return Spec{}, err
+		}
+		if strings.TrimSpace(body) == "" {
+			return Spec{}, errors.New("empty SBA module")
+		}
+		spec := Spec{ID: m.ID, Title: m.Name, Version: m.Version, Script: body, sourceHash: sha256.Sum256([]byte(source)), sourceLen: len(source), SBAWindows: m.Definition.WindowSet()}
+		for _, window := range m.Definition.WindowNames() {
+			switch window {
+			case "home":
+				window = "card"
+			case "menuBar":
+				continue
+			}
+			spec.Surfaces = append(spec.Surfaces, window)
+		}
+		for _, p := range m.Definition.Params {
+			kind := p.Type
+			if kind == "text" {
+				kind = "string"
+			}
+			spec.Inputs = append(spec.Inputs, InputSpec{Name: p.ID, Label: p.Label, Type: kind, Default: p.Default})
+		}
+		return spec, nil
 	}
 	var doc xmlBar
 	if err := xml.Unmarshal([]byte(trimmed), &doc); err != nil {
