@@ -156,16 +156,26 @@ jobs:
           cat assets.txt
           # The installers, and a manifest for each platform that installed
           # apps check: a release without them cannot be updated to.
-          # MyGo uses Debian version ordering, e.g. 0.4.0~beta.1.
-          deb_version="${version/-/\~}"
-          deb_version="${deb_version//-/.}"
-          deb_version="${deb_version//+/\~}"
+          # MyGo uses 0.4.0~beta.1 inside a Debian package. GitHub
+          # replaces the tilde with a dot in uploaded DEB and RPM names.
+          deb_version="${version//[-+]/.}"
           for want in "scriptboard-$version.dmg" "scriptboard-setup-$version-amd64.exe" "scriptboard-setup-$version-arm64.exe" \
                       "scriptboard_${deb_version}_amd64.deb" "scriptboard_${deb_version}_arm64.deb" \
                       update-darwin-universal.json update-windows-amd64.json update-windows-arm64.json \
                       update-linux-amd64.json update-linux-arm64.json; do
             grep -qxF "$want" assets.txt || { echo "::error::the release lacks $want" >&2; exit 1; }
           done
+          # Keep the builder's hashes, with the actual download filenames.
+          if [[ "$version" == *[-+]* ]]; then
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+            if grep -q '~' SHA256SUMS; then
+              sed -i 's/~/./g' SHA256SUMS
+              while read -r hash file; do
+                grep -qxF "$file" assets.txt || { echo "::error::unknown file in SHA256SUMS: $file" >&2; exit 1; }
+              done < SHA256SUMS
+              gh release upload "$GITHUB_REF_NAME" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+          fi
           # Publish atomically so stable clients never see a beta as latest.
           prerelease=false
           if [[ "${version%%+*}" == *-* ]]; then
