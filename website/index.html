@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>盯盯板 ScriptBoard — 写一段脚本，长出你的桌面与菜单栏仪表盘</title>
-  <meta name="description" content="盯盯板 (ScriptBoard) — 用 Go 原生驱动的轻量脚本看板，一段 ES 模块或 .bar 组件同时渲染为首页卡片、菜单栏面板与详情页，支持中英文与 MCP AI 联动。" />
+  <title>盯盯板 · ScriptBoard — 用 Go 原生构建的桌面、菜单栏与悬浮窗脚本看板</title>
+  <meta name="description" content="盯盯板（ScriptBoard）：用 Go、MyGo 原生界面与嵌入式 moejs 构建的跨平台脚本看板。一份 JavaScript 或 .bar 组件可同时运行在首页、菜单栏与桌面悬浮窗，内置 MCP 服务器。" />
   <meta property="og:title" content="盯盯板 · ScriptBoard" />
-  <meta property="og:description" content="Native Go desktop & menu bar widget dashboard powered by lightweight ES modules and .bar components." />
+  <meta property="og:description" content="A Go-native desktop, menu bar, and floating widget board for JavaScript and .bar scripts, with a built-in MCP server." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23172554'/%3E%3Crect x='4' y='4' width='7' height='7' rx='1.5' fill='%23ffffff'/%3E%3Crect x='13' y='4' width='7' height='4' rx='1' fill='%23ffffff' fill-opacity='0.55'/%3E%3Crect x='13' y='10' width='7' height='10' rx='1.5' fill='%23ffffff' fill-opacity='0.85'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1.5' fill='%23ffffff' fill-opacity='0.45'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -42,6 +42,7 @@
       <a class="nav-link" href="#menubar" data-i18n="navMenubar">菜单栏与桌面组件</a>
       <a class="nav-link" href="#editor" data-i18n="navEditor">可视化与脚本</a>
       <a class="nav-link" href="#mcp" data-i18n="navMcp">MCP 与 AI 联动</a>
+      <a class="nav-link" href="#compare" data-i18n="navCompare">方案对比与实测</a>
       <a class="nav-link" href="#how-it-works" data-i18n="navHowItWorks">工作原理</a>
       <a class="nav-link" href="#privacy" data-i18n="navPrivacy">隐私与安全</a>
       <a class="nav-link" href="#platforms" data-i18n="navPlatforms">支持平台</a>
@@ -90,7 +91,7 @@
       <header id="overview" class="hero">
         <div class="hero-copy">
           <h1 class="hero-title">
-            <span data-i18n="heroTitlePrefix">用轻量脚本，构建你的</span>
+            <span data-i18n="heroTitlePrefix">Go 原生构建的</span>
             <span style="display:inline-flex;align-items:center;gap:4px">
               <svg class="inline-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="1.5" fill="currentColor" />
@@ -100,7 +101,7 @@
               </svg>
               <span data-i18n="heroTitleBrand">ScriptBoard</span>
             </span>
-            <span data-i18n="heroTitleSuffix">桌面与菜单栏看板</span>
+            <span data-i18n="heroTitleSuffix">桌面、菜单栏与悬浮窗看板</span>
           </h1>
           <p class="hero-desc" data-i18n-html="heroDesc"></p>
         </div>
@@ -207,21 +208,21 @@
             <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
               <div>
                 <div class="dl-name" data-i18n="gsDlMac">macOS 通用版</div>
-                <div class="dl-meta">Apple Silicon / Intel .dmg</div>
+                <div class="dl-meta">Apple Silicon / Intel .dmg · 36.7 MB</div>
               </div>
               <span style="color:var(--nav)">↗</span>
             </a>
             <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
               <div>
                 <div class="dl-name" data-i18n="gsDlWin">Windows 安装包</div>
-                <div class="dl-meta">amd64 / arm64 .exe</div>
+                <div class="dl-meta">amd64 / arm64 .exe · 16–18 MB</div>
               </div>
               <span style="color:var(--nav)">↗</span>
             </a>
             <a class="dl-card" href="https://github.com/mcxen/ScriptBoard/releases/latest" target="_blank" rel="noopener noreferrer">
               <div>
                 <div class="dl-name" data-i18n="gsDlLinux">Linux 包</div>
-                <div class="dl-meta">.deb / .tar.gz</div>
+                <div class="dl-meta">.deb / .rpm / .tar.gz · 21–23 MB</div>
               </div>
               <span style="color:var(--nav)">↗</span>
             </a>
@@ -456,6 +457,87 @@
               <span class="copy-lbl" data-i18n="copyBtn">复制</span>
             </span>
           </button>
+        </div>
+      </section>
+
+      <div class="section-band" aria-hidden="true"></div>
+
+      <!-- COMPARISON & MEASURED SPECS -->
+      <section id="compare" class="section">
+        <div class="section-body">
+          <h2 class="sec-title" data-i18n="cmpTitle">方案对比与实测参数</h2>
+          <p class="sec-p" data-i18n="cmpIntro"></p>
+
+          <div class="spec-grid">
+            <div class="spec-card">
+              <div class="spec-val">16–23 MB</div>
+              <div class="spec-lbl" data-i18n="cmpSpec1"></div>
+            </div>
+            <div class="spec-card">
+              <div class="spec-val">1.6–4.3 MB</div>
+              <div class="spec-lbl" data-i18n="cmpSpec2"></div>
+            </div>
+            <div class="spec-card">
+              <div class="spec-val">1.15–2.12 ms</div>
+              <div class="spec-lbl" data-i18n="cmpSpec3"></div>
+            </div>
+          </div>
+
+          <div class="compare-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th data-i18n="cmpColAspect"></th>
+                  <th class="col-sb">ScriptBoard</th>
+                  <th data-i18n="cmpColElectron"></th>
+                  <th data-i18n="cmpColBar"></th>
+                  <th data-i18n="cmpColPy"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th data-i18n="cmpR1"></th>
+                  <td class="col-sb" data-i18n="cmpR1Sb"></td>
+                  <td data-i18n="cmpR1El"></td>
+                  <td data-i18n="cmpR1Bar"></td>
+                  <td data-i18n="cmpR1Py"></td>
+                </tr>
+                <tr>
+                  <th data-i18n="cmpR2"></th>
+                  <td class="col-sb" data-i18n-html="cmpR2Sb"></td>
+                  <td data-i18n="cmpR2El"></td>
+                  <td data-i18n="cmpR2Bar"></td>
+                  <td data-i18n="cmpR2Py"></td>
+                </tr>
+                <tr>
+                  <th data-i18n="cmpR3"></th>
+                  <td class="col-sb" data-i18n="cmpR3Sb"></td>
+                  <td data-i18n="cmpR3El"></td>
+                  <td data-i18n="cmpR3Bar"></td>
+                  <td data-i18n="cmpR3Py"></td>
+                </tr>
+                <tr>
+                  <th data-i18n="cmpR4"></th>
+                  <td class="col-sb" data-i18n="cmpR4Sb"></td>
+                  <td data-i18n="cmpR4El"></td>
+                  <td data-i18n="cmpR4Bar"></td>
+                  <td data-i18n="cmpR4Py"></td>
+                </tr>
+                <tr>
+                  <th data-i18n="cmpR5"></th>
+                  <td class="col-sb" data-i18n="cmpR5Sb"></td>
+                  <td data-i18n="cmpR5El"></td>
+                  <td data-i18n="cmpR5Bar"></td>
+                  <td data-i18n="cmpR5Py"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <ul class="sec-list">
+            <li data-i18n-html="cmpNote1"></li>
+            <li data-i18n-html="cmpNote2"></li>
+          </ul>
         </div>
       </section>
 
