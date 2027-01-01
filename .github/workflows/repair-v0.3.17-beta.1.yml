@@ -1,0 +1,30 @@
+name: Restore v0.3.17-beta.1 release checksums
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    if: github.repository == 'mcxen/ScriptBoard' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the verified checksum list on the beta draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.3.17-beta.1
+          gh api "repos/$GITHUB_REPOSITORY/releases/506012462" > draft.json
+          jq -e --arg tag "$tag" '.draft and .tag_name==$tag and (.assets|length)==35
+            and all(.assets[]; .state=="uploaded" and .size>0 and .name!="SHA256SUMS")' draft.json
+
+          # Reproduce the builder's checksum list with GitHub's download names.
+          # The expected hash is from the saved original with ~ replaced by .
+          jq -r '.assets[] | select(.name | endswith(".json") or endswith(".apk") | not)
+            | [.name, .digest] | @tsv' draft.json | LC_ALL=C sort |
+            awk '{sub(/^sha256:/,"",$2);print $2"  "$1}' > SHA256SUMS
+          echo "feda102be6a340eba047fd403e8127057b6575b17af13e30fd0f0446caeaa98f  SHA256SUMS" | sha256sum -c -
+          gh release upload "$tag" SHA256SUMS --repo "$GITHUB_REPOSITORY"
