@@ -1,6 +1,6 @@
 # SBA v1：一个组件，一份数据，多种窗口
 
-SBA 是 ScriptBoard 的单组件发布包，扩展名为 `.sba`，容器采用 ZIP。在「组件 → 新建组件 → 新建 SBA 组件」创建一个模块，保存后可以切换 Card、Panel、Detail。完整的离线例子见[专注计数](../examples/sba/focus)。
+SBA 是 ScriptBoard 的单组件发布包，扩展名为 `.sba`，容器采用 ZIP。在「组件 → 新建组件 → 新建 SBA 组件」创建一个模块，保存后可以切换 Card、Panel、Detail。[专注计数](../examples/sba/focus)展示操作，[天气手记](../examples/sba/weather-glance)展示同一份数据如何从卡片展开为专用预报页。
 
 ## 写一个自适应组件
 
@@ -26,6 +26,19 @@ export default {
 ```
 
 同一实例每次刷新只调用一次 `render(env)`。上例自定义了 Panel，Card 和 Detail 共用自动摘要。省略所有自定义视图时，三处都显示摘要。数值可以用 `big` 或 `value`，包括数字 0。卡片优先显示标题与数值，根据剩余高度显示副标题和逐行文字。面板与详情页保留完整行列表。只返回一棵自定义树且没有摘要时，其余已声明的窗口复用这棵树及其交互。
+
+### 何时需要适配
+
+通常 Detail 只是一张空间更大的 Card。**先写一份 `card`**，宿主用同一个快照、控件和回调，在 Panel 或 Detail 可用的宽度下重新布局。不按比例拉伸文字或图片，也不再调用 provider。卡片的 `preferredWidth` / `preferredHeight` 不决定继承它的详情窗口尺寸。需要重新编排时，才给该窗口单独返回视图：
+
+| 需求 | 写法 |
+| --- | --- |
+| 只是数字、标题和若干行 | 返回 `title / big / sub / lines`；不用写任何窗口树 |
+| Card、Panel、Detail 内容相同 | 返回一棵 `card`；可在树中用 `Adaptive` 随实际可用尺寸换行或增减信息 |
+| Panel 要提供操作，Detail 仍是大卡片 | 只加 `panel`。在需要跳转的按钮上用 `onClick: () => $metrix.openDetail()`；不要让整张有其他控件的面板拦截点击 |
+| 天气等需要专门的详情页 | 加 `detail`，例如 [天气手记](../examples/sba/weather-glance)：卡片看当前天气，面板切温标、打开预报，详情按宽度把逐时与三日预报堆叠或并排。两者仍来自同一条数据记录 |
+
+对于 IR 声明允许的窗口，**该窗口的显式输出优先**；否则共用一个基础视图，按「作者的 `card` → 自动摘要 → `panel` → `detail` → `desktop`」选择第一项。禁用的窗口既不出现，其独有内容也不参与回退。未写专用 `panel` 并且允许 Detail 时，宿主在面板内提供一个独立的「打开详情页」按钮（在编辑器和市场预览中只切换当前预览），其他控件仍可独立点击。显式 `panel` 不再叠加此按钮；仅需要作者自己提供入口的 Card 也可显式返回同一棵树作为 `panel`。只有 Panel 的旧式模块照样可以在 Detail 看到同一份交互。菜单栏文字、传统 JS / BAR / table / model-js 适配器和投放设置不受此规则影响。这里的默认行为适用于支持统一模块和 Card 优先投影的新宿主，并非 v0.3.16 的能力。
 
 可以分别返回 `card`、`panel`、`detail`，也可以覆盖桌面的 `desktop` 和菜单栏的 `tray`。桌面默认沿用卡片。用 `Adaptive` 让宿主在布局时选择一个分支，例如将以下表达式赋给 `card`。
 

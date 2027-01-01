@@ -132,7 +132,13 @@ func (a *app) communityBarStage(d community.WidgetDetail, compact bool) {
 			}
 			w := max(1, width-26)
 			draw := func(key string, w, h float32) {
-				scratch.renderBarProjection(m, key, prefix, w, h, min(238, h), inst.ActionsFor(snap))
+				scratch.renderBarProjection(m, key, prefix, w, h, min(238, h), inst.ActionsFor(snap), func() {
+					// Preview navigation must not open or change an installed component.
+					if a.comm.sandboxBarInst == inst {
+						a.comm.detailSurface = "detail"
+						a.bump()
+					}
+				})
 			}
 			if selected == "detail" {
 				ds := barui.DetailSizing(snap, sp)

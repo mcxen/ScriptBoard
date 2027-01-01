@@ -532,7 +532,7 @@ func (a *app) barFlyoutView(id string, view barViewport, vibOverride ui.Reader[b
 			if vibrant && snap.Panel != nil {
 				th = barui.ThemeFor(th.Dark, true)
 			}
-			a.barRenderFlyoutWithBackdrop(snap, th, view, sp.Material, "barui:"+id+":flyout", inst, skipBackdrop)
+			a.barRenderFlyoutWithBackdrop(snap, th, view, sp.Material, "barui:"+id+":flyout", inst, skipBackdrop, func() { a.openTrayDetail(id) })
 		}
 
 		if k.hasVib && k.hasPanel && k.material != "solid" {

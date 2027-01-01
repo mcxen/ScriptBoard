@@ -19,23 +19,25 @@ import (
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
 type Snapshot struct {
-	windows      sba.WindowSet
-	Health       *boardhealth.Report `json:"health,omitempty"`
-	RenderStats  boardhealth.Render  `json:"-"`
-	done         <-chan struct{}
-	Tray         *TraySpec         `json:"tray,omitempty"`
-	Panel        *Node             `json:"panel,omitempty"`
-	Card         *Node             `json:"card,omitempty"`
-	Desktop      *Node             `json:"desktop,omitempty"`
-	Dock         *Node             `json:"dock,omitempty"`
-	Detail       *Node             `json:"detail,omitempty"`
-	DetailChrome *DetailChromeSpec `json:"detailChrome,omitempty"`
-	Refreshing   bool              `json:"refreshing,omitempty"`
-	RefreshSeq   uint64            `json:"refreshSeq,omitempty"`
-	DetailSeq    uint64            `json:"-"`
-	UpdatedAt    time.Time         `json:"updatedAt,omitempty"`
-	Error        string            `json:"error,omitempty"`
-	Logs         []string          `json:"logs,omitempty"`
+	windows        sba.WindowSet
+	panelInherited bool
+	detailFallback string              // source of a unified SBA's inherited Detail; not a new window
+	Health         *boardhealth.Report `json:"health,omitempty"`
+	RenderStats    boardhealth.Render  `json:"-"`
+	done           <-chan struct{}
+	Tray           *TraySpec         `json:"tray,omitempty"`
+	Panel          *Node             `json:"panel,omitempty"`
+	Card           *Node             `json:"card,omitempty"`
+	Desktop        *Node             `json:"desktop,omitempty"`
+	Dock           *Node             `json:"dock,omitempty"`
+	Detail         *Node             `json:"detail,omitempty"`
+	DetailChrome   *DetailChromeSpec `json:"detailChrome,omitempty"`
+	Refreshing     bool              `json:"refreshing,omitempty"`
+	RefreshSeq     uint64            `json:"refreshSeq,omitempty"`
+	DetailSeq      uint64            `json:"-"`
+	UpdatedAt      time.Time         `json:"updatedAt,omitempty"`
+	Error          string            `json:"error,omitempty"`
+	Logs           []string          `json:"logs,omitempty"`
 }
 
 func (snap Snapshot) CardNode() *Node {
@@ -89,7 +91,16 @@ func (snap Snapshot) WindowNode(window string) *Node {
 
 // HasCustomDetail reports whether the snapshot returned a dedicated detail tree.
 func (snap Snapshot) HasCustomDetail() bool {
-	return snap.Detail != nil
+	return snap.Detail != nil && snap.detailFallback == ""
+}
+
+// SBADetailFallback names the shared projection, if a unified module omitted Detail.
+func (snap Snapshot) SBADetailFallback() string { return snap.detailFallback }
+
+// WantsPanelDetailLink is true only for inherited module panels with an
+// allowed detail destination. An explicit panel owns its own controls.
+func (snap Snapshot) WantsPanelDetailLink() bool {
+	return snap.panelInherited && snap.Panel != nil && snap.Detail != nil
 }
 
 // SurfaceStatus summarizes whether a surface is declared, rendered, or falls
@@ -170,7 +181,11 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		Width:    dw,
 		Height:   dh,
 	}
-	if !detail.Present && snap.windows == "" {
+	if snap.detailFallback != "" {
+		// A reused card or panel is content, not a detail-window size request.
+		detail.Fallback = snap.detailFallback
+		detail.Width, detail.Height = 0, 0
+	} else if !detail.Present && snap.windows == "" {
 		switch {
 		case snap.Panel != nil:
 			detail.Fallback = "panel"
@@ -226,6 +241,7 @@ func (snap Snapshot) Retired() bool {
 // dropping large detail trees and debug logs.
 func (snap Snapshot) ForHibernation() Snapshot {
 	snap.Detail = nil
+	snap.detailFallback = ""
 	snap.DetailChrome = nil
 	snap.Logs = nil
 	snap.Refreshing = false

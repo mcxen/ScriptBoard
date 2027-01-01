@@ -333,7 +333,7 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 	}
 	hasDetail, _, _, _, _ := a.detailEntryMeta(sc)
 	cardHeight := cardViewportHeight(a.boxOf(sc.ID), a.scale(), hasDetail)
-	a.renderBarProjection(m, outlet, prefix, w, h, cardHeight, action)
+	a.renderBarProjection(m, outlet, prefix, w, h, cardHeight, action, func() { a.showStageSurface("detail") })
 }
 
 func previewPaper(p palette, sc store.Script, m componentWindowModel) s.Color {
@@ -345,7 +345,7 @@ func previewPaper(p palette, sc store.Script, m componentWindowModel) s.Color {
 
 // Both stages project a single captured snapshot. The caller owns the
 // instance, action routing and state namespace, including in the sandbox.
-func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string, w, h, cardHeight float32, action func(string, any)) {
+func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string, w, h, cardHeight float32, action func(string, any), openDetail func()) {
 	sp, th, snap, inst := m.BarSpec, m.BarTheme, m.BarSnapshot, m.BarInstance
 	panel := func(surface string) {
 		// Project the requested window without changing the action map in the
@@ -354,6 +354,9 @@ func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string,
 		projected := snap
 		projected.Panel = node
 		opts := a.barRenderOptions(prefix, node, action)
+		if surface == "panel" {
+			opts.PanelHeader = sbaPanelEntry(snap, th, prefix, openDetail)
+		}
 		width := barui.NodeSizing(node).Width
 		if width <= 0 {
 			width = 300

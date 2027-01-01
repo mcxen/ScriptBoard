@@ -46,3 +46,46 @@ func TestSBAExplicitWindows(t *testing.T) {
 		t.Fatal("menu only")
 	}
 }
+
+func TestSBAUnifiedViewPrecedence(t *testing.T) {
+	def := sba.Native("sba", "component.js")
+	t.Run("authored card beats text summary", func(t *testing.T) {
+		sp, s := checkModule(t, def, `let calls=0; export default {render(){return {value: ++calls, card:h("Button",{onClick:()=>{}},"Card "+calls)}}}`)
+		for _, w := range []string{"panel", "detail", "desktop"} {
+			if got := s.WindowNode(w); got == nil || got != s.Card || got.Text != "Card 1" || got.OnClickID == "" {
+				t.Fatalf("%s: %+v", w, got)
+			}
+		}
+		if !s.WantsPanelDetailLink() || s.Tray.Title != "1" || s.HasCustomDetail() || s.SurfacesSummary(sp).Detail.Fallback != "card" {
+			t.Fatal("wrong projection metadata")
+		}
+	})
+	t.Run("panel adaptation does not replace the wide card", func(t *testing.T) {
+		_, s := checkModule(t, def, `export default {render(){return {card:h("Text",{},"Card"), panel:h("Text",{},"Panel")}}}`)
+		if s.WantsPanelDetailLink() || s.Detail != s.Card || s.Detail == s.Panel || s.SBADetailFallback() != "card" {
+			t.Fatal("detail should widen the card, not the panel")
+		}
+	})
+	t.Run("explicit detail wins", func(t *testing.T) {
+		_, s := checkModule(t, def, `export default {render(){return {big:1,card:h("Text",{},"Card"),detail:h("Text",{},"Forecast")}}}`)
+		if s.Detail.Text != "Forecast" || !s.HasCustomDetail() || s.SBADetailFallback() != "" || s.Panel != s.Card {
+			t.Fatal("lost explicit detail or inherited panel")
+		}
+	})
+	t.Run("no entry to a missing detail window", func(t *testing.T) {
+		limited := def
+		limited.Windows = map[string]sba.WindowBinding{"home": {}, "panel": {}}
+		_, s := checkModule(t, limited, `export default {render(){return {big:0}}}`)
+		if s.WantsPanelDetailLink() || s.Detail != nil {
+			t.Fatal("hidden detail offered through panel")
+		}
+	})
+	t.Run("declared surfaces only", func(t *testing.T) {
+		limited := def
+		limited.Windows = map[string]sba.WindowBinding{"panel": {}, "detail": {}}
+		_, s := checkModule(t, limited, `export default {render(){return {card:h("Text",{},"Omitted"),panel:h("Text",{},"Panel")}}}`)
+		if s.CardNode() != nil || s.WindowNode("desktop") != nil || s.Detail != s.Panel || s.SBADetailFallback() != "panel" {
+			t.Fatal("excluded card leaked into output")
+		}
+	})
+}

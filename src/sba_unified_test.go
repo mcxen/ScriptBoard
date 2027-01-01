@@ -59,8 +59,8 @@ func TestSBAUnifiedAuthorRoundTrip(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	snap := inst.Snapshot()
-	if snap.Card == nil || snap.Card.Props["big"] != "0" || snap.Panel == snap.Card || snap.Detail == snap.Card {
-		t.Fatalf("expected automatic card and custom panel/detail: %+v", snap)
+	if snap.Card == nil || snap.Card.Props["big"] != "0" || snap.Panel == snap.Card || snap.Detail != snap.Card {
+		t.Fatalf("expected shared card/detail and an independent panel: %+v", snap)
 	}
 	host.router.Push(componentEditorURL(installed.ID, "panel"))
 	stage := ui.NewTester(host.view, 1200, 900)
