@@ -19,7 +19,7 @@ func sbaCreateTool() Tool {
 	manifest := obj(map[string]any{
 		"id":   str("Stable package ID. For bar use the provider's XML id."),
 		"name": str("Component name"), "version": str("Release version"),
-		"kind":   map[string]any{"type": "string", "enum": []string{"js", "bar", "table", "model-js"}},
+		"kind":   map[string]any{"type": "string", "enum": []string{"sba", "js", "bar", "table", "model-js"}},
 		"author": str("Author"), "icon": str("Icon name"), "description": str("Short description"),
 		"category":    str("Market category"),
 		"permissions": map[string]any{"type": "array", "items": str("Declared permission")},
@@ -30,14 +30,14 @@ func sbaCreateTool() Tool {
 			"detailLayout":  str("centered, split or full, requires detail"),
 		}),
 	}, "id", "name", "version")
-	manifest["description"] = "SBA v1 manifest. Supply kind for native providers. Format, host API and entry default to v1. Use presentation.windows for native surfaces."
+	manifest["description"] = "SBA v1 manifest. Omit kind for a unified module. Format, host API and entry default to v1. Use definition.windows to limit surfaces."
 	return Tool{
 		Name:        "sba_create",
-		Description: "Default authoring tool. Build a single .sba archive from one JS, bar, table or model-js provider. Returns filename and packageBase64 offline. With install=true, install/update through the writable running app and return the installed IDs instead. Never creates loose scripts or plugins.",
+		Description: "Default authoring tool. Build a single .sba from export default {render(env){return {title,big,sub,lines}}}. Optionally override card, panel or detail with h() trees. Legacy providers require an explicit kind. Returns filename and packageBase64 offline. With install=true, install/update through the writable running app and return the installed IDs instead. Never creates loose scripts or plugins.",
 		InputSchema: obj(map[string]any{
 			"manifest":   manifest,
-			"source":     str("Exact provider source, or table template JSON. Use script_check or bar_check first."),
-			"definition": map[string]any{"type": "object", "description": "component.ir.json. Optional for js/bar/table, required for model-js with its views and windows."},
+			"source":     str("Exact module source or legacy provider source."),
+			"definition": map[string]any{"type": "object", "description": "component.ir.json. Optional for unified modules (provider.entry defaults to component.js when definition omitted), required for model-js."},
 			"readme":     str("Optional README.md"), "changelog": str("Optional CHANGELOG.md"),
 			"mock":              map[string]any{"type": "object", "description": "Optional mock.json for offline previews"},
 			"previewBase64":     str("Light preview bytes as padded base64"),
@@ -62,14 +62,35 @@ type sbaCreateArgs struct {
 func (args sbaCreateArgs) pack() ([]byte, error) {
 	m := args.Manifest
 	if args.Definition == nil {
-		if m.Kind == "" || m.Kind == "model-js" {
-			return nil, fmt.Errorf("provide manifest.kind (js, bar or table) or a full definition for model-js")
+		if m.Kind == "" {
+			m.Kind = "sba"
 		}
-		native, err := community.AdaptSource(m.Widget, args.Source)
-		if err != nil {
-			return nil, err
+		if m.Kind == "model-js" {
+			return nil, fmt.Errorf("provide a full definition for model-js")
 		}
-		args.Definition = &native.Definition
+		if m.Kind == "sba" {
+			d := sba.Native("sba", cmp.Or(m.File, "component.js"))
+			args.Definition = &d
+		} else {
+			native, err := community.AdaptSource(m.Widget, args.Source)
+			if err != nil {
+				return nil, err
+			}
+			args.Definition = &native.Definition
+		}
+	}
+	if p := m.Presentation; p != nil && args.Definition.Unified() && len(p.Windows) > 0 {
+		if len(args.Definition.Windows) > 0 {
+			return nil, fmt.Errorf("declare windows only once")
+		}
+		args.Definition.Windows = make(map[string]sba.WindowBinding)
+		for _, key := range p.Windows {
+			if _, exists := args.Definition.Windows[key]; exists {
+				return nil, fmt.Errorf("duplicate window %q", key)
+			}
+			args.Definition.Windows[key] = sba.WindowBinding{}
+		}
+		p.Windows = nil
 	}
 	m.Kind = cmp.Or(m.Kind, args.Definition.Provider.Adapter)
 	m.File = cmp.Or(m.File, args.Definition.Provider.Entry)
@@ -100,6 +121,14 @@ func (args sbaCreateArgs) pack() ([]byte, error) {
 	}
 	// PackSBA validates structure. Check the executable provider as well.
 	switch m.Kind {
+	case "", "sba":
+		src, err := (sba.Module{ID: m.ID, Name: m.Name, Version: m.Version, Definition: *args.Definition}).Source(args.Source)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, err := bar.CompileCheck(src); err != nil {
+			return nil, err
+		}
 	case "bar":
 		spec, _, err := bar.CompileCheck(args.Source)
 		if err != nil {

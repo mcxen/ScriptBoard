@@ -130,7 +130,7 @@ func TestEditorProgressiveDisclosureSourceSpaceAndDirectDelete(t *testing.T) {
 	a.router.Push("/edit")
 	settle(tt)
 	click(t, tt, "新建组件")
-	click(t, tt, "新建脚本")
+	click(t, tt, "新建 SBA 组件")
 	id := a.draft.ID
 	click(t, tt, "保存")
 	if sc, ok := a.store.Script(id); !ok || !a.canDelete(sc) {

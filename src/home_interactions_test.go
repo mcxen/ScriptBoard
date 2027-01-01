@@ -39,7 +39,7 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 	// 2. Clicking "+" opens a floating menu (not inline top expansion), and right-clicking "+" opens it too.
 	click(t, tt, "添加")
 	settle(tt)
-	for _, item := range []string{"新建视图", "管理当前视图组件", "新建脚本组件", "新建数据表", "导入脚本 / .bar", "去社区市场"} {
+	for _, item := range []string{"新建视图", "管理当前视图组件", "新建 SBA 组件", "新建数据表", "导入脚本 / .bar", "去社区市场"} {
 		requireText(t, tt, item)
 	}
 	savePNG(t, tt, "37-home-add-menu")
@@ -159,7 +159,7 @@ func TestHomeUpgradedInteractionsEnglishAndPhone(t *testing.T) {
 	click(t, tt, "Add")
 	settle(tt)
 	requireText(t, tt, "New view")
-	requireText(t, tt, "New script widget")
+	requireText(t, tt, "New SBA component")
 	onlyEnglish(t, tt, "home-add-menu-en")
 	tt.Key(0, ui.KeyEscape)
 	settle(tt)

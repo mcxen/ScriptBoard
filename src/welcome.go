@@ -431,9 +431,8 @@ func (a *app) welcomeStepCommunity(p palette, compact bool) {
 							a.welcomeSelected[w.ID] = !a.welcomeSelected[w.ID]
 							a.bump()
 						}).Children(func() {
-							ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
-								icName := firstNonEmpty(w.Icon, defaultIcon)
-								widgetIcon(icName, 16, p.accent)
+							ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
+								communityIconBadge(w.ID, w.Icon, w.Kind, w.Category, 32)
 								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 									ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 										ui.Text(w.Name).Style(s.FontSize(fsSmall), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))

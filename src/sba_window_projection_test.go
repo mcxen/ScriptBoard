@@ -44,7 +44,7 @@ export default {
 
 	home := ui.NewTester(func() {
 		_, th, snap, _ := a.barSnapshotForTheme(sc, barThemeAuto)
-		a.embeddedBarContent(sc.ID, snap, th, "home")
+		a.embeddedBarContent(sc.ID, snap, th, "home", 344, 436)
 	}, 344, 436)
 	settle(home)
 	requireText(t, home, "Home Window 0")

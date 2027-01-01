@@ -331,7 +331,9 @@ func (a *app) stageBarContent(sc store.Script, m componentWindowModel, outlet st
 	if action == nil && !draft {
 		action = a.barActionHandler(sc.ID, snap)
 	}
-	a.renderBarProjection(m, outlet, prefix, w, h, a.boxOf(sc.ID).Height*a.scale(), action)
+	hasDetail, _, _, _, _ := a.detailEntryMeta(sc)
+	cardHeight := cardViewportHeight(a.boxOf(sc.ID), a.scale(), hasDetail)
+	a.renderBarProjection(m, outlet, prefix, w, h, cardHeight, action)
 }
 
 func previewPaper(p palette, sc store.Script, m componentWindowModel) s.Color {
@@ -368,15 +370,18 @@ func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string,
 			hint(firstNonEmpty(snap.Error, tr("暂无数据")))
 			return
 		}
-		node = barui.NodeSizing(node).Content(node)
 		attrs := []s.Attr{s.Width(w), s.MaxWidth(s.Fill), s.MinHeight(60), s.Overflow(s.Clip)}
 		if outlet == "home" {
 			attrs = append(attrs, s.Radius(radCard), s.Background(th.SurfaceCard), s.BorderWidth(1), s.BorderColor(th.Border), s.Height(cardHeight))
+		} else {
+			attrs = append(attrs, s.Height(h))
 		}
 		ui.Column().Style(attrs...).Children(func() {
-			opts := a.barRenderOptions(prefix, node, action)
-			opts.Width = w
-			barui.RenderNode(node, th, opts)
+			height := h
+			if outlet == "home" {
+				height = cardHeight
+			}
+			a.embeddedSurface(snap, th, outlet, prefix, prefix, w, height, action)
 		})
 	case "detail":
 		node := snap.Detail
@@ -393,7 +398,7 @@ func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string,
 			ds := barui.DetailSizing(snap, sp)
 			if ds.Layout == "split" || ds.Layout == "full" {
 				// These layouts manage their own scrolling within a bounded viewport.
-				a.barRenderDetailNode(node, th, prefix, w, action, s.Attr{})
+				a.barRenderDetailNode(node, th, prefix, w, h, action, s.Attr{})
 			} else {
 				bodyW := w
 				if ds.Layout == "centered" && ds.MaxWidth > 0 {
@@ -401,7 +406,7 @@ func (a *app) renderBarProjection(m componentWindowModel, outlet, prefix string,
 				}
 				ui.ScrollView().TrackScroll(a.scrollState(prefix+":body")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-						ui.Column().Style(s.Width(bodyW), s.MinHeight(h)).Children(func() { a.barRenderDetailNode(node, th, prefix, bodyW, action, s.Attr{}) })
+						ui.Column().Style(s.Width(bodyW), s.MinHeight(h)).Children(func() { a.barRenderDetailNode(node, th, prefix, bodyW, h, action, s.Attr{}) })
 					})
 				})
 			}

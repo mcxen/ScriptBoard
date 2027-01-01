@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"scriptboard/src/internal/sba"
 )
 
 // The window's title row. On macOS the window keeps its traffic lights, inset
@@ -257,7 +259,9 @@ func (a *app) editorTopBarActions(p palette) {
 							c.Toast(tr("已复制"))
 						}
 					})
-					if !sc.IsTable() {
+					if sba.IsModule(sc.Source) {
+						item("package", componentExportLabel(sc), false, func() { a.exportComponent(a.draft) })
+					} else if !sc.IsTable() {
 						item("download", tr("导出源码"), false, func() {
 							text := a.draft.Source
 							if !sc.IsBar() {

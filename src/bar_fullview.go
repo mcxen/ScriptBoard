@@ -137,7 +137,7 @@ func (a *app) barFullDetailViewIn(id string, host barDetailHost) {
 					bodyMotion, splitMotion = style.Attr{}, motion
 				}
 				renderDetail := func(width float32) {
-					a.barRenderDetailNode(detail, th, prefix, width, inst.ActionsFor(snap), splitMotion)
+					a.barRenderDetailNode(detail, th, prefix, width, availH, inst.ActionsFor(snap), splitMotion)
 				}
 				if ds.Layout == "split" || ds.Layout == "full" {
 					if fullViewport {

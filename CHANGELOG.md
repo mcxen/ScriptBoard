@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.17-beta.2
 
 ### 简体中文
 
@@ -13,14 +13,81 @@
 
 - **防全卡连带刷新**：单次触发按钮按 `targetDid/propName` 细粒度互斥锁，后台刷新期间不再锁死全部磁贴按钮；写操作后按 `meta().refreshSources` 只定向回读受影响的数据源（`ForceOnly`），其他数据源保持缓存不重拉，新增通用 `set_vars` 批量参数更新与 `optionsFrom` 从数据源生成参数下拉/多选项。
 
+- **菜单与社区预览**：右键菜单在后台刷新期间保持在点击位置。官网支持搜索社区组件、切换深浅色预览和观看演示短片。
+
 ### English
 
+- **Interactive tiles** support device controls and scene shortcuts. Preview brightness and color temperature with sliders and press Apply to send the change once.
 - **Generic crypto, encrypted KV, function sources & native QR primitives**: added sandbox `crypto` (SHA-1/256/512, HMAC, RC4-drop1024, randomBytes, gunzip, base64/hex), encrypted `kv` storage scoped by script ID with a local mode-0600 key file, `{ fetch, args, ttl }` custom function sources with host caching/TTL, and native vector QR output via `result.qr` (`ctx.features.crypto/secureStorage/customSources/nativeQR`).
 
 - **One-shot trigger buttons & menu actions on JS cards**: `fabric:self/<operation>` and `command:<id>` actions run asynchronously once on user click with templated `params`, show toast feedback, and refresh only read-only sources (never replaying write commands). Includes strict per-component and `exec` permission checks plus `ctx.features.triggerActions` for progressive enhancement.
 - **Parameter forms for write operations in Data Detail**: declare `inputFields` on `data()` operations to render an editable form and an explicit run button that passes one-shot input values to `Invoke`.
 - **Fix clipped footer card buttons**: card `actions` footer buttons now reserve space inside fixed-height card boxes instead of being pushed off-screen by long KV lists.
+- **Menus and community previews** stay anchored during background refreshes. Search community widgets on the website, switch between light and dark previews, and watch the demo.
 
+### 日本語
+
+- **操作できるタイル**：カードから機器を操作できます。明るさや色温度はスライダーで確認し、「適用」を押したときに一度だけ送信します。
+- **スクリプトとデータ**：カードやメニューから操作を実行し、関連するデータだけを再取得できます。データ詳細画面に入力フォームを追加しました。関数によるデータ取得、スクリプトごとの暗号化ストレージ、QR コード表示にも対応しました。
+- **メニューとコミュニティ**：バックグラウンドの更新中も右クリックメニューの位置を維持します。公式サイトでコンポーネントを検索し、ライトモードとダークモードのプレビューを確認できます。
+
+### Русский
+
+- **Интерактивные плитки** позволяют управлять устройствами из карточки. Яркость и цветовую температуру можно настроить ползунком. Команда отправляется один раз при нажатии кнопки применения.
+- **Сценарии и данные** поддерживают разовые действия из карточек и меню, выборочное обновление источников и формы ввода параметров. Добавлены функции загрузки данных, зашифрованное хранилище для каждого сценария и отображение QR-кодов.
+- **Меню и компоненты сообщества**. Контекстное меню сохраняет положение при фоновых обновлениях. На сайте можно искать компоненты и просматривать их в светлой и тёмной темах.
+
+## 0.3.17-beta.1
+
+### 简体中文
+
+- **首次体验 Beta** 请从本页下载安装。正式版默认关闭 Beta 更新，手动安装本版后默认开启。可在「设置 → 更新 → 接收 Beta 版更新」切换，关闭后不会降级。
+- **统一 SBA 组件** 在「组件 → 新建组件 → 新建 SBA 组件」创建一个模块。卡片、面板和详情页共享数据，可分别定制，也可自动生成摘要。已有 JS 和 `.bar` 组件仍可使用。
+- **自适应布局** 通过 `Adaptive` 按可用宽高切换布局。首页刷新时会复用内容和布局未变的卡片。可从 [专注计数示例](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus) 开始。
+
+### English
+
+- **Try the beta** by installing it from this page. Stable builds default to stable updates. This beta opts in by default. Switch channels in Settings → Updates. Turning off beta updates keeps your installed version.
+- **Unified SBA components** share one data source across the card, panel and detail views. Start with automatic summaries or customize each view. Existing JS and `.bar` components remain supported.
+- **Adaptive layouts** use `Adaptive` to choose a layout for the available width and height. Home reuses unchanged cards during unrelated updates. See the [focus counter example](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus).
+
+### 日本語
+
+- **ベータ版を初めて使う場合** は、このページからダウンロードしてインストールしてください。ベータ版の更新は正式版では初期設定でオフ、このベータ版ではオンです。設定の更新欄でオフにしても、現在のバージョンは維持されます。
+- **SBA コンポーネントの統合** により、カード、パネル、詳細画面がデータを共有します。自動生成の要約を使うことも、画面ごとに表示を変更することもできます。従来の JS と `.bar` にも対応しています。
+- **自動レイアウト** では、`Adaptive` が表示領域の幅と高さに応じてレイアウトを切り替えます。ホームでは変更のないカードを再利用します。[集中カウンターの例](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus)もご覧ください。
+
+### Русский
+
+- **Чтобы попробовать бета-версию**, установите её с этой страницы. В стабильных версиях бета-обновления по умолчанию выключены, в этой бета-версии включены. В настройках обновлений их можно отключить без отката на предыдущую версию.
+- **Единый компонент SBA** использует общие данные для карточки, панели и подробного представления. Можно использовать автоматическую сводку или настроить каждое представление отдельно. Существующие компоненты JS и `.bar` по-прежнему поддерживаются.
+- **Адаптивная вёрстка** с `Adaptive` учитывает доступную ширину и высоту. При обновлении главной страницы неизменившиеся карточки используются повторно. См. [пример счётчика](https://github.com/mcxen/ScriptBoard/tree/v0.3.17-beta.1/examples/sba/focus).
+
+## 0.3.16
+
+### 简体中文
+
+- **25 套社区组件 SF 双层柔填定制图标**：重构全部 25 个社区市场组件图标为统一的 24×24 SF Symbols 风格双层柔填 SVG（剪影 + 半透明副层），收拢为 5 组低饱和纸墨家族色（金融 · 赭金 / 网络系统 · 普鲁士蓝 / AI 额度 · 灰靛 / 阅读媒体 · 松烟绿 / 生活时间 · 陶土），同步接入社区卡片、详情侧栏、预览占位与 `/welcome` 引导页，并适配浅色、深色与 Mac OS 9 风格。
+- **统一组件创建工作流与模板多语言完善**：整合组件创建入口，清晰分离实时预览与展示位置配置；补齐全部面板模板的多语言本地化与 SBA 兼容性说明，强化通过 MCP 创建 SBA 包及完整社区安装校验。
+- **响应式壁纸画廊与精简内置组件**：新增响应式壁纸卡片与完整照片详情视图，保留精选初始内置组件并尊重用户删除记录。
+
+### English
+
+- **25 bespoke SF Duotone squircle icons for Community Market**: Redesign all 25 market widget icons as unified 24×24 hierarchical duotone SVGs organized into 5 calm Paper & Ink color families (Finance, Network/System, Dev/AI Quotas, Reading/Media, Life/Time), applied across community cards, detail headers, empty previews, and `/welcome` with Light, Dark, and Mac OS 9 support.
+- **Unified component creation & localized panel templates**: Streamline component creation and separate live previews from placement settings; localize all panel templates and clarify SBA compatibility, plus create SBA packages via MCP with complete community install checks.
+- **Responsive wallpaper gallery & curated starter built-ins**: Add responsive wallpaper cards with full photo details, keep a curated starter set of built-ins, and preserve user removals.
+
+### 日本語
+
+- **コミュニティ市場向け 25 種の SF デュオトーンアイコン**：全 25 ウィジェットのアイコンを 24×24 の階層型デュオトーン SVG と 5 つの落ち着いた Paper & Ink カラーファミリーで統一し、カード・詳細画面・プレビュー・`/welcome` に適用（ライト / ダーク / Mac OS 9 対応）。
+- **コンポーネント作成フローの統合とテンプレート多言語化**：作成フローを整理しライブプレビューと配置設定を分離。パネルテンプレートの多言語化、SBA 互換性表記の明確化、MCP 経由の SBA パッケージ作成に対応しました。
+- **レスポンシブ壁紙ギャラリーと内蔵コンポーネント整理**：レスポンシブな壁紙カードと写真詳細を追加し、厳選された初期内蔵コンポーネントを維持しつつユーザーの削除状態を尊重します。
+
+### Русский
+
+- **25 авторских иконок SF Duotone для каталога сообщества**: все 25 иконок виджетов перерисованы в едином стиле 24×24 duotone SVG и разделены на 5 спокойных цветовых семейств Paper & Ink; обновлены карточки, страницы деталей, заглушки превью и `/welcome` (светлая, тёмная и Mac OS 9 темы).
+- **Единое создание компонентов и локализация шаблонов**: объединены сценарии создания, живой предпросмотр отделён от настроек размещения; локализованы все шаблоны панелей, уточнена совместимость с SBA, добавлено создание SBA-пакетов через MCP.
+- **Адаптивная галерея обоев и подборка встроенных компонентов**: добавлены адаптивные карточки обоев с подробным просмотром фото и сохранение удаления встроенных компонентов пользователем.
 ## 0.3.15
 
 ### 简体中文

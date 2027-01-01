@@ -518,6 +518,8 @@ func NewGalleryState() *GalleryState {
 
 // RenderOptions configures RenderPanel and RenderNode.
 type RenderOptions struct {
+	Height              float32 // available viewport, zero for content-sized surfaces
+	CardHeight          float32 // bounded summary budget, zero outside cards
 	Width               float32
 	OnPanelHeight       func(int)
 	Frameless           bool
@@ -630,8 +632,12 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 	if size.Width > 0 && opts.Width <= 0 {
 		width = size.Width
 	}
+	opts.Width = width
 	prefH := size.CardHeight()
-	panel := size.Content(snap.Panel)
+	if opts.Height <= 0 {
+		opts.Height = prefH
+	}
+	panel := size.Content(ResolveAdaptive(snap.Panel, width, opts.Height))
 	dynamic := size.DynamicHeight
 	backdrop := ResolvePanelBackdrop(snap, th, opts)
 	cardAttrs := []mygostyle.Attr{
@@ -730,6 +736,9 @@ func RenderNode(n *bar.Node, th Theme, opts RenderOptions) {
 }
 
 func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
+	if n != nil && n.Type == "Adaptive" {
+		n = ResolveAdaptive(n, resolveContainerWidth(opts), opts.Height)
+	}
 	if n == nil {
 		return
 	}
@@ -737,6 +746,9 @@ func renderNodeWith(n *bar.Node, th Theme, opts RenderOptions, st renderState) {
 	st = st.withProps(props)
 
 	switch n.Type {
+	case "Summary":
+		renderSummary(n, th, opts)
+		return
 	case "Spacer":
 		ui.Spacer()
 		return

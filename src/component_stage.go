@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
 
@@ -481,14 +482,25 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 		}
 		field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("组件名称")).Key("stage-name:" + sc.ID).Disabled(ro) })
 		caption := tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
-		if barSource {
+		source := &a.draft.Source
+		header := ""
+		if sba.IsModule(a.draft.Source) {
+			line, body, _ := strings.Cut(a.draft.Source, "\n")
+			header = line + "\n"
+			source = &body
+			caption = "SBA · render(env) → { title, big, sub, lines, card, panel, detail }"
+			hint(caption)
+		} else if barSource {
 			caption = tr(".bar XML 组件定义：包含权限、输入参数与 ES 模块脚本")
 		} else if _, _, pure := a.scriptDataCap(sc); pure {
 			caption = tr("ES 模块：导出 data() 与操作函数；可选声明 inspect 定制缓存指标与条目筛选")
 		}
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			rows := max(16, int((a.height-268)/17))
-			textArea(&a.draft.Source, "", rows, func() {
+			textArea(source, "", rows, func() {
+				if header != "" {
+					a.draft.Source = header + *source
+				}
 				// Invalidate only a private draft run; no persistence or live reload
 				// before the user saves the source.
 				a.invalidate(draftKey)

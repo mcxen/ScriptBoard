@@ -1,6 +1,7 @@
 package mcpsvc
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -64,7 +65,7 @@ func inspectSBA(raw []byte) (sbaInspection, error) {
 	if c == nil {
 		return sbaInspection{}, fmt.Errorf("expected SBA v1, not a legacy component ZIP")
 	}
-	return sbaInspection{SBAListing: c.Listing(), FormatVersion: c.Manifest.FormatVersion, HostAPIMin: c.Manifest.HostAPI.Min, Adapter: c.Definition.Provider.Adapter, ArchiveBytes: len(raw), ArchiveSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}, nil
+	return sbaInspection{SBAListing: c.Listing(), FormatVersion: c.Manifest.FormatVersion, HostAPIMin: c.Manifest.HostAPI.Min, Adapter: cmp.Or(c.Definition.Provider.Adapter, "sba"), ArchiveBytes: len(raw), ArchiveSHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}, nil
 }
 
 func sbaAttachment(a map[string]any) ([]byte, error) {

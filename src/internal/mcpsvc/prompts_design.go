@@ -69,7 +69,7 @@ func getPrompt(name string, args map[string]string) (map[string]any, *rpcError) 
 		b.WriteString("  1. Purpose & Data Source: public JSON API (`sources`), authenticated session (`CookieJar`/credentials), local CLI command (`cmd_save`), or interactive local state (`$metrix.storage`)?\n")
 		b.WriteString("  2. Target Surfaces: Menu bar floating panel (`menuBar`), Home Bento card (`home`), Floating desktop widget (`desktop`), and/or Dedicated wide detail page (`detail`)?\n")
 		b.WriteString("  3. UI Layout & Visual Style: Minimal hero single-metric, Bento multi-tile grid, Split master-detail (`detail-layout=\"split\"`), and Material (`glass` vs `paper` Paper & Ink vs `hud`)?\n")
-		b.WriteString("Step 3 — Choose one provider. For JS use `plugin_guide`, `script_check` and `script_run`. For bar use `bar_guide`, `bar_templates`, `bar_template_get`, `bar_check`, `bar_run` and `bar_preview` in Light and Dark. Build one .sba with `sba_create`. For a requested app installation set install=true. Use `sba_install` for existing archives.")
+		b.WriteString("Step 3 — Default to a unified SBA render(env) module with optional card, panel and detail trees. For legacy JS use `plugin_guide`, `script_check` and `script_run`. For bar use `bar_guide`, `bar_templates`, `bar_template_get`, `bar_check`, `bar_run` and `bar_preview` in Light and Dark. Build one .sba with `sba_create`. For a requested app installation set install=true. Use `sba_install` for existing archives.")
 		return map[string]any{
 			"description": "Ask concise intent and UI layout questions before building a ScriptBoard component",
 			"messages": []map[string]any{
@@ -207,7 +207,7 @@ func (s Server) designBrief(a map[string]any) (string, error) {
 		templates = []string{"native-glass", "bento-glass", "quota-ring"}
 	}
 
-	packaging := "One SBA v1 package (.sba) via sba_create. Choose one provider: bar for interactive XML, js for script cards, table for a template, or model-js for IR projections."
+	packaging := "One SBA v1 package (.sba) via sba_create. Omit kind for a unified module. Export default {render(env){return {title,big,sub,lines}}}. Override card, panel or detail with h() trees as needed. Existing js, bar, table and model-js remain supported."
 
 	payload := map[string]any{
 		"knownContext": map[string]any{

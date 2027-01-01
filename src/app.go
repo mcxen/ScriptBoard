@@ -132,7 +132,7 @@ type app struct {
 	editorRouteID     string
 	editorLastRoute   string
 	editorSearch      string
-	editorKind        int // 0: all, 1: script, 2: table, 3: .bar, 4: data, 5: SBA
+	editorKind        int // 0: all, 1: card, 2: table, 3: panel, 4: data, 5: SBA
 	editorRailWidth   float32
 	editorFormPercent float32
 	createOpen        bool

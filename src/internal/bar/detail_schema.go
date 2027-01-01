@@ -86,7 +86,7 @@ type DetailValidationResult struct {
 
 var knownNodeTypes = map[string]bool{
 	// Layout
-	"Column": true, "Row": true, "Box": true, "Scroll": true,
+	"Adaptive": true, "Summary": true, "Column": true, "Row": true, "Box": true, "Scroll": true,
 	"Spacer": true, "Divider": true, "Split": true,
 	"List": true, "CollectionView": true, "CardGrid": true,
 	"CategoryRail": true, "CardRail": true,
@@ -775,6 +775,22 @@ func ValidateNodeTree(root *Node, rootPath string) DetailValidationResult {
 		}
 
 		switch n.Type {
+		case "Adaptive":
+			if len(n.Children) == 0 {
+				addErr("adaptive_empty", path, n.Type, "Adaptive requires a default child")
+			}
+			for i, child := range n.Children {
+				if child == nil {
+					continue
+				}
+				for _, key := range []string{"atWidth", "atHeight"} {
+					if raw, ok := child.Props[key]; ok {
+						if v, valid := toFloat64(raw); !valid || v < 0 {
+							addErr("adaptive_minimum", path, n.Type, fmt.Sprintf("child %d needs non-negative %s", i, key))
+						}
+					}
+				}
+			}
 		case "Split":
 			if len(n.Children) < 2 {
 				addErr("split_children_count", path, n.Type, fmt.Sprintf("Split requires 2 children (sidebar and detail pane), got %d", len(n.Children)))
@@ -1497,6 +1513,14 @@ func DetailNodeSchemas() []NodeSchema {
 				{Name: "borderWidth", Type: "number | number[]", Description: "Border thickness in DIP."},
 				{Name: "borderColor", Type: "string", Description: "Border semantic color token (e.g. border, pastelPinkBorder)."},
 			},
+		},
+		{
+			Type: "Adaptive", Category: "layout", Helper: "h('Adaptive', {}, small, large)",
+			Summary: "Shows the last child fitting the surface's atWidth and atHeight minima in DIP. First child is the fallback.",
+		},
+		{
+			Type: "Summary", Category: "content", Helper: "h('Summary', {title, big, sub})",
+			Summary: "Responsive text summary with a bounded number of lines on cards.",
 		},
 		{
 			Type: "Row", Category: "layout", Helper: "h('Row', ...)",

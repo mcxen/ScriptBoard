@@ -3,7 +3,8 @@ name: Release
 # A tag v<version> builds the app for macOS, Windows, Linux and Android and
 # publishes the installers as a GitHub release. The tag must match mygo.json's
 # version, and CHANGELOG.md must have a "## <version>" section (it becomes the
-# update's release notes). Keep each release section in Markdown language
+# update's release notes). Tags such as v0.4.0-beta.1 are prereleases.
+# Keep each release section in Markdown language
 # blocks: `### 简体中文`, `### English`, `### 日本語`, `### Русский`.
 #
 # Each desktop build signs its update with the MYGO_UPDATER_PRIVATE_KEY secret
@@ -155,13 +156,32 @@ jobs:
           cat assets.txt
           # The installers, and a manifest for each platform that installed
           # apps check: a release without them cannot be updated to.
+          # MyGo uses 0.4.0~beta.1 inside a Debian package. GitHub
+          # replaces the tilde with a dot in uploaded DEB and RPM names.
+          deb_version="${version//[-+]/.}"
           for want in "scriptboard-$version.dmg" "scriptboard-setup-$version-amd64.exe" "scriptboard-setup-$version-arm64.exe" \
-                      "scriptboard_${version}_amd64.deb" "scriptboard_${version}_arm64.deb" \
+                      "scriptboard_${deb_version}_amd64.deb" "scriptboard_${deb_version}_arm64.deb" \
                       update-darwin-universal.json update-windows-amd64.json update-windows-arm64.json \
                       update-linux-amd64.json update-linux-arm64.json; do
             grep -qxF "$want" assets.txt || { echo "::error::the release lacks $want" >&2; exit 1; }
           done
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          # Keep the builder's hashes, with the actual download filenames.
+          if [[ "$version" == *[-+]* ]]; then
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+            if grep -q '~' SHA256SUMS; then
+              sed -i 's/~/./g' SHA256SUMS
+              while read -r hash file; do
+                grep -qxF "$file" assets.txt || { echo "::error::unknown file in SHA256SUMS: $file" >&2; exit 1; }
+              done < SHA256SUMS
+              gh release upload "$GITHUB_REF_NAME" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+          fi
+          # Publish atomically so stable clients never see a beta as latest.
+          prerelease=false
+          if [[ "${version%%+*}" == *-* ]]; then
+            prerelease=true
+          fi
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$prerelease"
 
       # The release page also lists tvv.tw links for the installers, for readers
       # who cannot reach GitHub's downloads directly. The app's own updates reach

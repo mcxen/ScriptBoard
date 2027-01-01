@@ -586,6 +586,10 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 	if sp.ID == "." || isPluginScript(sp.ID) {
 		return store.Script{}, fmt.Errorf("invalid .bar id %q", sp.ID)
 	}
+	if sp.SBAWindows != "" {
+		sc.SBAWindows = sp.SBAWindows
+		home = sp.SBAWindows.Allows("home")
+	}
 	sc.ID, sc.Name, sc.Kind = sp.ID, sp.Title, store.KindBar
 	matched := false
 	if existing, exists := a.store.Script(sp.ID); exists {
@@ -622,8 +626,13 @@ func (a *app) importBarScript(sc store.Script, home bool) (store.Script, error) 
 
 func (a *app) saveBarScript(sc store.Script, sp bar.Spec) error {
 	if current, exists := a.store.Script(sc.ID); exists && !current.IsBar() {
-		return fmt.Errorf("component %q is not a .bar", sc.ID)
+		return fmt.Errorf("component %q is not an interactive component", sc.ID)
 	}
+	return a.persistInteractiveComponent(sc, sp)
+}
+
+// The caller validates identity and any change of runtime before saving.
+func (a *app) persistInteractiveComponent(sc store.Script, sp bar.Spec) error {
 	if err := a.store.SaveScript(sc); err != nil {
 		return err
 	}

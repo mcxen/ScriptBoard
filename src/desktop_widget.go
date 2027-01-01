@@ -600,7 +600,7 @@ func (a *app) desktopWidgetView(id string) {
 			if sc.IsBar() {
 				m := a.presentComponent(sc, componentWindowRequest{Surface: "desktop", Theme: barThemeAuto})
 				th, snap := m.BarTheme, m.BarSnapshot
-				a.embeddedBarContent(sc.ID, snap, th, "desktop")
+				a.embeddedBarContent(sc.ID, snap, th, "desktop", float32(dw), float32(dh))
 			} else {
 				// Render JS script or data table directly as the single card surface
 				// (no nested card-within-card).

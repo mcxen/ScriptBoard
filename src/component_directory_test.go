@@ -329,7 +329,7 @@ func TestComponentDirectoryNativeLayouts(t *testing.T) {
 
 			absent(t, tt, tr("+ 脚本"), tr("+ 数据表"), tr("+ .bar"), tr("想要更多组件？查看 AI Agent 生成指南"))
 			click(t, tt, tr("新建组件"))
-			for _, label := range []string{"新建脚本", "新建数据表", "纯数据组件", "卡片模板", "面板模板", "导入脚本 / .bar"} {
+			for _, label := range []string{"新建 SBA 组件", "新建数据表", "纯数据组件", "卡片模板", "面板模板", "导入脚本 / .bar"} {
 				requireText(t, tt, tr(label))
 			}
 			if os.Getenv("SCRIPTBOARD_SHOTS") != "" {

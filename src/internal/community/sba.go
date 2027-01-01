@@ -70,7 +70,7 @@ type SBAListing struct {
 func (c SBAContent) Listing() SBAListing {
 	m := c.Manifest
 	policy := "native"
-	if c.Definition.Provider.Adapter == "model-js" {
+	if c.Definition.Unified() || c.Definition.Provider.Adapter == "model-js" {
 		policy = "explicit"
 	}
 	windows := c.Definition.WindowNames()
@@ -120,8 +120,8 @@ func (c SBAContent) validateMetadata() error {
 		return err
 	}
 	if n := m.Presentation; n != nil {
-		if c.Definition.Provider.Adapter == "model-js" && (len(n.Windows) != 0 || n.DetailLayout != "") {
-			return errors.New("model-js derives catalog windows from its IR")
+		if (c.Definition.Unified() || c.Definition.Provider.Adapter == "model-js") && (len(n.Windows) != 0 || n.DetailLayout != "") {
+			return errors.New("projected components derive catalog windows from their IR")
 		}
 		if n.PrimaryWindow != "" && !slices.Contains(c.Listing().Windows, n.PrimaryWindow) {
 			return fmt.Errorf("primaryWindow %q must name a declared window", n.PrimaryWindow)
@@ -139,7 +139,7 @@ func (c SBAContent) validateMetadata() error {
 	}
 	p := c.Definition.Provider
 	// kind/file are legacy aliases on the envelope, not alternative providers.
-	if (m.File != "" && m.File != p.Entry) || (m.Kind != "" && m.Kind != p.Adapter) {
+	if (m.File != "" && m.File != p.Entry) || (m.Kind != "" && m.Kind != p.Adapter && !(m.Kind == "sba" && c.Definition.Unified())) {
 		return errors.New("manifest kind/file contradicts the single IR provider")
 	}
 	used := map[string]bool{"manifest.json": true, sba.ModelFile: true, "readme.md": true, "changelog.md": true, "mock.json": true}
@@ -196,6 +196,9 @@ func (c SBAContent) runtimeSource() (kind, source string, e error) {
 	}
 	p := c.Definition.Provider
 	switch p.Adapter {
+	case "", "sba":
+		body, err := (sba.Module{ID: c.Manifest.ID, Name: c.Manifest.Name, Version: c.Manifest.Version, Definition: c.Definition}).Source(c.ProviderSource)
+		return "bar", body, err
 	case "model-js":
 		body, err := c.Definition.BarSource(c.Manifest.ID, c.Manifest.Name, c.Manifest.Version, c.ProviderSource)
 		return "bar", body, err
@@ -218,6 +221,8 @@ func AdaptSource(m Widget, source string) (*SBAContent, error) {
 	}
 	if m.File == "" {
 		switch m.Kind {
+		case "sba":
+			m.File = "component.js"
 		case "table":
 			m.File = "table.json"
 		case "js", "bar":

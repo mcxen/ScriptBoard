@@ -254,7 +254,7 @@ func TestComponentManagerFiltering(t *testing.T) {
 	requireText(t, tt, "全部")
 	requireText(t, tt, "新建组件")
 
-	click(t, tt, ".bar")
+	click(t, tt, "面板")
 	requireText(t, tt, trMeta("Ping Monitor"))
 
 	click(t, tt, "数据表")
@@ -538,6 +538,8 @@ func TestBarBadgeProgressPresentationEnglish(t *testing.T) {
 }
 
 func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
+	t.Cleanup(func() { setLang(langZH) })
+	setLang(langZH)
 	a := newTestApp(t)
 	if _, err := a.importBarSource(bar.BuiltinWeatherBar); err != nil {
 		t.Fatalf("import weather bar: %v", err)
@@ -551,19 +553,23 @@ func TestBarTemplatesGalleryAndInteractivePreview(t *testing.T) {
 	settle(tt)
 
 	requireText(t, tt, "面板模板")
+	requireText(t, tt, "Apple 原生玻璃")
+	requireText(t, tt, "Bento 玻璃面板")
+	requireText(t, tt, "极简 LED 点阵")
+
+	setLang(langEN)
+	settle(tt)
+	requireText(t, tt, "Panel templates")
 	requireText(t, tt, "Apple Native Glass")
 	requireText(t, tt, "Bento Glass Dashboard")
 	requireText(t, tt, "Matrix LED Minimal")
-
-	setLang("en")
-	settle(tt)
-	requireText(t, tt, "Panel templates")
 	onlyEnglish(t, tt, "bar template gallery")
-	setLang("zh")
+	setLang(langZH)
 	settle(tt)
 
 	// A template opens an isolated draft until the user chooses Save.
-	click(t, tt, "Apple Native Glass")
+	requireText(t, tt, "Apple 原生玻璃")
+	click(t, tt, "Apple 原生玻璃")
 	if _, saved := a.store.Script(a.draft.ID); saved || !a.draftDirty() || a.barDraftInst == nil {
 		t.Fatal("template should open as an unsaved, live panel draft")
 	}

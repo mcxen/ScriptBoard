@@ -74,7 +74,7 @@ func (a *app) componentCreator(compact bool) {
 							key, icon, title string
 							create           func()
 						}{
-							{"script", "code", tr("新建脚本"), a.newScript},
+							{"script", "package", tr("新建 SBA 组件"), a.newSBADraft},
 							{"table", "table", tr("新建数据表"), a.newTable},
 							{"data", "database", tr("纯数据组件"), a.newDataComponent},
 						} {
@@ -96,7 +96,8 @@ func (a *app) componentCreator(compact bool) {
 						templates := bar.Templates()
 						componentTemplateGrid(compact, len(templates), func(index int) {
 							tpl := templates[index]
-							componentTemplateTile(tpl.ID, barIconName(tpl.Icon), tpl.Name, tpl.Style, p.accent, false, func() { a.newPanelDraft(tpl) })
+							labels := panelTemplateText(tpl)
+							componentTemplateTile(tpl.ID, barIconName(tpl.Icon), labels.title, labels.style, labels.title+" · "+labels.description, p.accent, false, func() { a.newPanelDraft(tpl) })
 						})
 					}
 				})
@@ -125,7 +126,8 @@ func cardTemplates(compact bool, current string, selectTemplate func(string)) {
 	componentTemplateGrid(compact, len(visualTemplates), func(index int) {
 		tpl := visualTemplates[index]
 		color := adaptAccentColor(parseColor(tpl.Color, p.accent), p.dark)
-		componentTemplateTile(tpl.Key, tpl.Icon, tpl.DisplayName(curLang()), tr(tpl.Note), color, current == tpl.Key, func() { selectTemplate(tpl.Key) })
+		note := tr(tpl.Note)
+		componentTemplateTile(tpl.Key, tpl.Icon, tpl.DisplayName(curLang()), note, note, color, current == tpl.Key, func() { selectTemplate(tpl.Key) })
 	})
 }
 
@@ -149,10 +151,10 @@ func componentTemplateGrid(compact bool, count int, render func(index int)) {
 	})
 }
 
-func componentTemplateTile(key, ic, title, desc string, color s.Color, active bool, selectTile func()) {
+func componentTemplateTile(key, ic, title, desc, tooltip string, color s.Color, active bool, selectTile func()) {
 	p := pal()
 	lastIcon := "chevron-right"
-	button := ui.ButtonBase().Key("template:"+key).Label(title).Tooltip(desc).
+	button := ui.ButtonBase().Key("template:"+key).Label(title).Tooltip(tooltip).
 		Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(56), s.Padding(8, 10), s.Gap(10),
 			s.Align(s.Center), s.Radius(radControl), s.Cursor(s.CursorPointer), s.Background(p.card),
 			s.BorderWidth(1), s.BorderColor(p.hairline), s.Hover(s.Of(s.Background(p.hover), s.BorderColor(p.border))))

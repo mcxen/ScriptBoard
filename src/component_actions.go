@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
 
@@ -129,7 +130,7 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 		})
 	}
 
-	if !isDataOnly && !isMobile() && a.supported(sc) {
+	if !isDataOnly && !isMobile() && a.supported(sc) && sc.SBAWindows.Allows("menuBar") {
 		inBar := a.componentInMenuBar(sc)
 		barLbl := tr("在菜单栏显示")
 		if inBar {
@@ -143,10 +144,7 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 	}
 
 	a.widgetShareMenuItem(sc.CommunityID, close)
-	exportLbl := tr("导出脚本")
-	if sc.IsBar() {
-		exportLbl = tr("导出 .bar 源码")
-	}
+	exportLbl := componentExportLabel(sc)
 	paperMenuRow("download", nil, exportLbl, false, false).OnClick(func() {
 		close()
 		a.exportComponent(sc)
@@ -302,6 +300,16 @@ func (a *app) componentDeleteDialog(compact bool) {
 	})
 }
 
+func componentExportLabel(sc store.Script) string {
+	if sba.IsModule(sc.Source) {
+		return tr("导出组件包 (.sba)")
+	}
+	if sc.IsBar() {
+		return tr("导出 .bar 源码")
+	}
+	return tr("导出脚本")
+}
+
 // exportComponent writes a component's source to a file the user picks. It is
 // the real export: the import box is for importing, and piling the source into
 // it made "导出" look broken.
@@ -309,7 +317,9 @@ func (a *app) exportComponent(sc store.Script) {
 	text := exportScript(sc)
 	ext := "js"
 	filterName := "JavaScript"
-	if sc.IsBar() {
+	if sba.IsModule(sc.Source) {
+		ext, filterName = "sba", "ScriptBoard"
+	} else if sc.IsBar() {
 		ext, filterName = "bar", "Bar Component"
 	}
 	name := strings.TrimSpace(a.scriptDisplayName(sc))
@@ -323,12 +333,23 @@ func (a *app) exportComponent(sc store.Script) {
 		a.status = tr("已复制到剪贴板")
 		return
 	}
+	title := tr("导出组件源码")
+	payload := []byte(text)
+	if ext == "sba" {
+		title = componentExportLabel(sc)
+		raw, err := a.moduleArchive(sc)
+		if err != nil {
+			a.pushToast(tr("打包失败：")+err.Error(), "", "error", "", nil)
+			return
+		}
+		payload = raw
+	}
 	a.background(func() (string, error) {
 		return saveDialogBytes(mygo.SaveDialogOptions{
-			Title:       tr("导出组件源码"),
+			Title:       title,
 			DefaultPath: filepath.Join(os.Getenv("HOME"), name),
 			Filters:     []mygo.FileFilter{{Name: filterName, Extensions: []string{ext}}},
-		}, []byte(text))
+		}, payload)
 	}, func(path string, err error) {
 		switch {
 		case err != nil:

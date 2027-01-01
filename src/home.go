@@ -1198,6 +1198,14 @@ func (a *app) pausedBarView(sc store.Script) {
 	})
 }
 
+func cardViewportHeight(box store.CardBox, scale float32, detail bool) float32 {
+	height := max(box.Height, 128) * scale
+	if detail && classOf(box) != sizeMini {
+		height -= 36
+	}
+	return max(1, height)
+}
+
 func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float32) {
 	p := pal()
 	m := a.presentComponent(sc, componentWindowRequest{Surface: "home", Theme: barThemeAuto})
@@ -1224,7 +1232,8 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 			if !a.barPlacement(sc.ID).Enabled {
 				a.pausedBarView(sc)
 			} else {
-				a.embeddedBarContent(sc.ID, snap, th, "home")
+				contentH := cardViewportHeight(b, s, hasDetailEntry && !a.editing)
+				a.embeddedBarContent(sc.ID, snap, th, "home", w, contentH)
 			}
 		})
 		if hasDetailEntry && !a.editing && size != sizeMini {
@@ -1329,7 +1338,7 @@ func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
 		}
 	}
 	paperMenuDivider(p)
-	exportLbl := tr("导出 .bar 源码")
+	exportLbl := componentExportLabel(sc)
 	paperMenuRow("download", nil, exportLbl, false, false).OnClick(func() {
 		closeMenu()
 		a.exportComponent(sc)

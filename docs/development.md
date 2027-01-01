@@ -186,11 +186,11 @@ Chart(c, ChartProps{
 
 ### 展示位置与启停
 
-- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。安装 [SBA](sba.md) 时若指定了窗口集合，宿主只提供集合中允许且当前平台支持的入口。
-- `tray_set` 的 `enabled` 控制菜单栏固定状态。移除图标保留其他位置和点击模式。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
-- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。使用 `paused: false` 恢复。外部 Python 进程独立运行，恢复后从文件读取当前状态。
-- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
-- 删除组件会清理各位置配置、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
+- 总览通过 `home` 选择卡片。自定义视图各自保存成员和布局。从当前视图移除卡片不会删除组件。首页和桌面悬浮窗支持打开组件详情。安装 [SBA](sba.md) 时若指定了窗口集合，宿主只提供集合中允许且当前平台支持的入口。
+- `bar_save` 和 `tray_set` 的 `enabled` 仅控制菜单栏固定状态。移除图标保留其他位置和点击模式。新建 `.bar` 默认固定，更新时省略的位置、总览状态和用户自定义名称都会保留。普通 JS 没有手动指定点击方式时沿用脚本声明。`tray_list` 用 `auto` 表示跟随脚本。
+- `.bar` 的 `paused: true` 对应「已停用」。停用会结束实例和任务文件监听，关闭弹窗、托盘及桌面窗，保留各位置配置。首页保留可重新启用的占位卡。恢复使用 `paused: false`，或在工作台重新启用组件。两者同时指定时 `paused` 优先。外部 Python 进程独立运行，恢复后从文件读取当前状态。
+- 首页和菜单共享组件实例，滚动、输入焦点按位置保存。定时刷新考虑当前视图、详情、菜单栏和桌面窗。主窗口隐藏时保留菜单栏和桌面窗口的刷新。离线时本地任务监听仍可使用。
+- `bar_save` 在校验源码、组件类型、输入和位置配置后一次写入。删除组件会同步清理总览、自定义视图、桌面窗、菜单栏、输入、授权和样式。删除 `.bar` 还会移除该组件的数据目录，包括任务文件和回执。
 
 ---
 
@@ -198,13 +198,13 @@ Chart(c, ChartProps{
 
 应用内提供 HTTP MCP 服务器（设置 → MCP 服务器，默认关闭，开启后使用 `Authorization: Bearer <密钥>`，支持局域网、只读模式与一键复制客户端配置），同时支持 `--mcp-stdio` 或独立二进制 `src/cmd/sbmcp`。
 
-新建组件统一使用 `sba_create`。JS、BAR、表格和 model-js 都是包内的数据提供者。把多个展示位置写进同一份清单，详见 [SBA MCP 接口](sba-mcp.md)。`bar_save` 和 `plugin_save` 仅用于维护已有散件。
+新建组件优先分发为 `.sba`。JS、BAR、表格和 model-js 都是包内的数据提供者。若连接的 MCP 在 `tools/list` 中提供 `sba_create`，可直接打包；v0.3.15 先使用本地 SBA CLI，再导入或调用 `sba_install`。详见 [SBA MCP 接口与版本说明](sba-mcp.md#version-compatibility)。
 
 下表按功能归类。当前构建的完整输入结构可通过 [`tools/list`](capabilities.md#扩展-mcp) 获取。工具出现在清单中时，调用仍受只读设置、权限和宿主能力限制。
 
 | 工具 | 作用 |
 | --- | --- |
-| `sba_create` | 从清单、源码和可选的组件定义生成一个 `.sba`。连接可写客户端时可传 `install: true` 直接安装或更新 |
+| `sba_create`（v0.3.15 之后的主分支） | 从清单、源码和可选的组件定义生成一个 `.sba`。连接可写客户端时可传 `install: true` 直接安装或更新 |
 | `sba_inspect` / `sba_install` | 检查或安装已有组件包 |
 | `sba_list` / `sba_export` | 列出已安装的包，导出当前版或上一版 |
 | `plugin_list` / `plugin_get` | 列出或读取本地插件清单与源码 |
@@ -215,7 +215,7 @@ Chart(c, ChartProps{
 | `bar_design_brief` | 根据需求查找匹配模板、已有 ID 和需要向用户确认的问题 |
 | `bar_guide` / `bar_templates` | 获取 `.bar` XML 开发规范与内置模板 |
 | `bar_check` / `bar_run` / `bar_preview` | 校验并预览组件。后两者支持 `steps` 连续操作和 `notifications` 模拟通知记录 |
-| `bar_save` / `tray_set` / `bar_cookies_set` | 维护已有散件、配置菜单栏与目标显示器或导入 Cookie 会话 |
+| `bar_save` / `tray_set` / `bar_cookies_set` | 保存 `.bar` 组件、配置菜单栏与桌面显示位置或导入 Cookie 会话 |
 | `bar_inputs_set` | 按清单更新指定配置字段，保留其他值并隐藏返回结果中的密码 |
 | `menubar_show` / `menubar_action` | 获取可用事件，再按 `key` 与 `event` 操作运行中的 `.bar` 面板 |
 | `component_notify` | 通过桌面应用为已授权的组件发送系统通知 |
@@ -324,7 +324,8 @@ export function meta() {
 
 ## 自动更新与镜像
 
-应用启动约 10 秒后检查一次更新，此后每天检查一次（设置 → 更新）：
+应用启动约 10 秒后检查一次更新，此后每天检查一次（设置 → 关于 → 更新）：
+- **接收 Beta 版更新**：正式版默认关闭，手动安装的 Beta 版默认开启。手动选择会保留。开启后同时检查正式版和 Beta 版，按版本号选择更新，例如 `0.4.0-beta.2` → `0.4.0-beta.10` → `0.4.0`。关闭后只检查正式版，不会降级。Android 仍需手动下载安装 APK。
 - **Ed25519 签名校验**：所有更新包均使用发布者私钥签名，应用内置公钥（`mygo.json` 与 `src/update.go` 一致性由单测保证），签名不匹配拒绝安装。
 - **镜像回退**：支持「自动（中文环境优先 `tvv.tw` 镜像，否则 GitHub）/ GitHub / tvv.tw 镜像」；镜像超时或校验失败时自动回退至 GitHub。
 - **非自动更新场景**：开发构建或包管理器安装（如 `/opt` 下的 `.deb`），直接覆盖安装新包即可。
@@ -335,7 +336,7 @@ export function meta() {
 
 1. 更新 `mygo.json` 的 `version`、`CHANGELOG.md` 的 `## <版本>` 章节及官网版本号。更新说明使用 Markdown 语言段落：`### 简体中文`、`### English`、`### 日本語`、`### Русский`。`mygo build` 会把整段写入更新清单，应用启动器按当前界面语言截取对应段落，找不到时回退 English。
 2. 首次初始化密钥对：`go tool mygo keygen -o <dir>`，将公钥写入 `mygo.json`，私钥存入 GitHub Secrets（`MYGO_UPDATER_PRIVATE_KEY`）。
-3. 打标签并推送：`git tag v0.x.y && git push origin v0.x.y`。
+3. 打标签并推送：`git tag v0.x.y && git push origin v0.x.y`。发布 Beta 时，使用形如 `0.4.0-beta.1` 的版本号和对应的 `v0.4.0-beta.1` 标签。工作流会标记为 GitHub Pre-release，正式版用户的 Latest 不受影响。
 4. `.github/workflows/release.yml` 自动执行：单测 → 创建草稿 Release → 构建并签名上传 macOS（universal）、Windows（amd64/arm64）、Linux（amd64/arm64）与 `update-*.json` → 校验资产完整性 → 公开发布并追加 `tvv.tw` 镜像链接（Android APK 为独立作业）。
 5. 本地构建：`go tool mygo build`（桌面）或 `go tool mygo build -platform android`（需 Android SDK/NDK + JDK 17）。
 

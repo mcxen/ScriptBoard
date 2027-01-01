@@ -14,10 +14,12 @@ import (
 
 	"scriptboard/src/internal/boardhealth"
 	"scriptboard/src/internal/controlmodel"
+	"scriptboard/src/internal/sba"
 )
 
 // Snapshot is the immutable UI + tray tree produced by a render(env) call.
 type Snapshot struct {
+	windows      sba.WindowSet
 	Health       *boardhealth.Report `json:"health,omitempty"`
 	RenderStats  boardhealth.Render  `json:"-"`
 	done         <-chan struct{}
@@ -37,7 +39,7 @@ type Snapshot struct {
 }
 
 func (snap Snapshot) CardNode() *Node {
-	if snap.Card != nil {
+	if snap.Card != nil || snap.windows != "" {
 		return snap.Card
 	}
 	return snap.Panel
@@ -48,6 +50,18 @@ func (snap Snapshot) CardNode() *Node {
 // the existing panel/card fallbacks without acquiring data or rendering again.
 // The shortcut overlay and ordinary panel keep the panel projection.
 func (snap Snapshot) WindowNode(window string) *Node {
+	if snap.windows != "" {
+		// Projection already resolved all allowed fallbacks at render time.
+		switch window {
+		case "card":
+			window = "home"
+		case "overlay":
+			window = "panel"
+		}
+		if !snap.windows.Allows(window) {
+			return nil
+		}
+	}
 	switch window {
 	case "home", "card":
 		return snap.CardNode()
@@ -122,7 +136,7 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		Width:    cw,
 		Height:   ch,
 	}
-	if !card.Present && snap.Panel != nil {
+	if !card.Present && snap.Panel != nil && snap.windows == "" {
 		card.Fallback = "panel"
 	}
 
@@ -156,7 +170,7 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		Width:    dw,
 		Height:   dh,
 	}
-	if !detail.Present {
+	if !detail.Present && snap.windows == "" {
 		switch {
 		case snap.Panel != nil:
 			detail.Fallback = "panel"
@@ -171,7 +185,7 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		Width:    dw,
 		Height:   dh,
 	}
-	if !desktop.Present {
+	if !desktop.Present && snap.windows == "" {
 		switch {
 		case snap.Panel != nil:
 			desktop.Fallback = "panel"
@@ -186,7 +200,7 @@ func (snap Snapshot) SurfacesSummary(sp Spec) SurfacesSummary {
 		Width:    dw,
 		Height:   dh,
 	}
-	if !dock.Present && snap.Panel != nil {
+	if !dock.Present && snap.Panel != nil && snap.windows == "" {
 		dock.Fallback = "panel"
 	}
 	return SurfacesSummary{
@@ -544,8 +558,11 @@ func parseChromeActions(raw any, ac *actionCollector) []ChromeActionSpec {
 	return out
 }
 
-func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*moejs.Object, error) {
+func extractSnapshot(rt *moejs.Runtime, val moejs.Value, spec Spec) (Snapshot, map[string]*moejs.Object, error) {
 	if val.IsUndefined() || val.IsNull() {
+		if spec.SBAWindows != "" {
+			return Snapshot{}, nil, fmt.Errorf("SBA render(env) must return a record")
+		}
 		return Snapshot{}, map[string]*moejs.Object{}, nil
 	}
 	raw, err := rt.ToGo(val)
@@ -554,6 +571,9 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 	}
 	rootMap, ok := raw.(map[string]any)
 	if !ok {
+		if spec.SBAWindows != "" {
+			return Snapshot{}, nil, fmt.Errorf("SBA render(env) must return a record")
+		}
 		return Snapshot{}, map[string]*moejs.Object{}, nil
 	}
 
@@ -594,6 +614,11 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value) (Snapshot, map[string]*
 	snap.Card = parseNode(rootMap["card"], ac)
 	snap.Desktop = parseNode(rootMap["desktop"], ac)
 	snap.Dock = parseNode(rootMap["dock"], ac)
+	if spec.SBAWindows != "" {
+		if err := snap.projectSBA(spec, rootMap); err != nil {
+			return Snapshot{}, nil, err
+		}
+	}
 	return snap, ac.actions, nil
 }
 
@@ -1317,6 +1342,12 @@ func CollectTexts(n *Node) []string {
 		out = append(out, t)
 	}
 	switch n.Type {
+	case "Summary":
+		for _, k := range []string{"title", "big", "sub"} {
+			if s := asString(n.Props[k]); s != "" {
+				out = append(out, s)
+			}
+		}
 	case "ListRow":
 		for _, k := range []string{"title", "subtitle", "badge", "value"} {
 			if s := strings.TrimSpace(asString(n.Props[k])); s != "" {

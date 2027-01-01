@@ -11,6 +11,7 @@ import (
 	"scriptboard/src/internal/bar"
 	"scriptboard/src/internal/community"
 	"scriptboard/src/internal/engine"
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
 
@@ -177,6 +178,24 @@ func (a *app) duplicateDraft() {
 		Kind:   a.draft.Kind,
 		Table:  a.draft.Table.Clone(),
 	}
+	if sba.IsModule(sc.Source) {
+		m, body, err := sba.ParseModule(sc.Source)
+		if err != nil {
+			a.status = err.Error()
+			return
+		}
+		m.ID, m.Name = sc.ID, sc.Name
+		sc.Source, err = m.Source(body)
+		if err != nil {
+			a.status = err.Error()
+			return
+		}
+		sc.SBAWindows = m.Definition.WindowSet()
+		sc.SBASQLite = a.draft.SBASQLite
+		if sc.SBASQLite {
+			sc.CommunityID = sc.ID
+		}
+	}
 	if err := a.store.SaveScript(sc); err != nil {
 		a.status = tr("复制失败：") + err.Error()
 		return
@@ -206,6 +225,18 @@ func (a *app) saveDraft() {
 	_, existed := a.store.Script(a.draft.ID)
 	var err error
 	if a.draft.IsBar() {
+		if a.draft.SBAPackage == "" && sba.IsModule(a.draft.Source) {
+			m, body, e := sba.ParseModule(a.draft.Source)
+			if e == nil && m.Name != a.draft.Name {
+				m.Name = a.draft.Name
+				if source, e := m.Source(body); e == nil {
+					a.draft.Source = source
+				} else {
+					a.status = tr("保存失败：") + e.Error()
+					return
+				}
+			}
+		}
 		var spec bar.Spec
 		if spec, _, err = bar.CompileCheck(a.draft.Source); err == nil {
 			err = a.saveBarScript(a.draft, spec)
@@ -322,7 +353,7 @@ func (a *app) filteredComponents() []store.Script {
 	for _, sc := range allScripts {
 		switch a.editorKind {
 		case 1:
-			if sc.IsTable() || sc.IsBar() {
+			if a.componentSurfaceReason(sc, "home") != "" {
 				continue
 			}
 		case 2:
@@ -330,7 +361,7 @@ func (a *app) filteredComponents() []store.Script {
 				continue
 			}
 		case 3:
-			if !sc.IsBar() {
+			if a.componentSurfaceReason(sc, "panel") != "" {
 				continue
 			}
 		case 4:
@@ -338,7 +369,7 @@ func (a *app) filteredComponents() []store.Script {
 				continue
 			}
 		case 5:
-			if sc.SBAPackage == "" {
+			if sc.SBAPackage == "" && !sba.IsModule(sc.Source) {
 				continue
 			}
 		}
@@ -440,7 +471,7 @@ func (a *app) componentListPage(compact bool) {
 						}
 					}
 					if a.width < 1120 {
-						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("脚本"), tr("数据表"), ".bar", tr("数据"), "SBA")
+						choose(&a.editorKind, func() { a.bump() }, tr("全部"), tr("卡片"), tr("数据表"), tr("面板"), tr("数据"), "SBA")
 					}
 					if strings.TrimSpace(a.editorSearch) == "" {
 						groups := a.categorizeScripts(a.filteredComponents())
@@ -775,8 +806,8 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 							}
 						}
 						if sc.IsBar() {
-							if sc.SBAPackage == "" {
-								chip(".bar", p.accent, p.accentSoft)
+							if sc.SBAPackage == "" && sba.IsModule(sc.Source) {
+								chip("SBA", p.accent, p.accentSoft)
 							}
 							if hasDetail, _, _ := a.barDetailInfo(sc); hasDetail {
 								chip(tr("详情页"), p.down, p.down.Alpha(0.11))
@@ -934,11 +965,14 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 			a.pushToast(tr("已回退到上一版"), a.scriptDisplayName(sc), "success", "", nil)
 		})
 	}
+	if sba.IsModule(sc.Source) {
+		item("package", nil, componentExportLabel(sc), false, false, func() { a.exportComponent(sc) })
+	}
 	if sc.SBAPackage != "" && !isMobile() {
 		item("download", nil, tr("导出安装时的原包 (.sba)"), false, false, func() {
 			a.exportInstalledSBA(sc, false)
 		})
-	} else {
+	} else if !sba.IsModule(sc.Source) {
 		item("download", nil, tr("导出"), false, false, func() {
 			a.exportComponent(sc)
 		})

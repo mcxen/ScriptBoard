@@ -96,3 +96,13 @@ go run ./src/cmd/sba pack -in examples/sba/waterlog -out waterlog.sba -optimize-
 现有 Waterlog 两张已压缩图未得到更小的候选包，完整保留；刻意不压缩的合成 320×180 RGBA 两图减少 45.18%，完整包减少 2.30%（原有 ZIP 已能压缩不少）。不能把图片字节降幅等同于包体积降幅。两例均打开最终包、校验每个像素的原色值和透明通道；单元测试还覆盖全透明像素的 RGB 值、尺寸、元数据不丢、再次优化不变和整包不变大。
 
 本项仅比较本地 SBA 文件分发、读取和渲染路径。SQLite 的读写/持久化方案及完整桌面应用启动测试应另有专项，不在此处用这些数据代替。
+
+## 首页卡片的无关刷新
+
+`BenchmarkSBAHomeUnrelatedRefresh` 在无窗口测试环境挂载六张有独立 ID 的计数器卡片，确认六个数值都已显示，再重复触发应用刷新并处理一帧。这个基准测量全局状态变化但这六张卡片内容、主题与布局都没变时的开销。它不包含初始脚本执行和 GPU 绘制。
+
+```sh
+GOMAXPROCS=2 CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkSBAHomeUnrelatedRefresh$' -benchtime=60x -count=3 -benchmem ./src
+```
+
+对照组使用相同模块、窗口和测试代码，仅将 `homeCardSlot` 换回此前的 `ui.Dynamic` 实现。新实现用 `ui.DynamicOn` 跟踪本组件快照、尺寸、配置与交互状态。实际数据变更仍将重绘相关卡片。比较时应使用同一台机器、相同 Go 版本与并发度。

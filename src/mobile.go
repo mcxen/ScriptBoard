@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"scriptboard/src/internal/caps"
+	"scriptboard/src/internal/sba"
 	"scriptboard/src/internal/store"
 )
 
@@ -140,6 +141,31 @@ func (a *app) shareContent(opts mygo.ShareOptions, statusOK string) {
 }
 
 func (a *app) shareScript(sc store.Script) {
+	if sba.IsModule(sc.Source) {
+		raw, err := a.moduleArchive(sc)
+		if err != nil {
+			a.pushToast(tr("打包失败：")+err.Error(), "", "error", "", nil)
+			return
+		}
+		// The share sheet can return before the recipient opens the file.
+		// Leave successful shares in the OS temp directory.
+		f, err := os.CreateTemp("", "ScriptBoard-*.sba")
+		if err == nil {
+			_, err = f.Write(raw)
+			if e := f.Close(); err == nil {
+				err = e
+			}
+			if err != nil {
+				_ = os.Remove(f.Name())
+			}
+		}
+		if err != nil {
+			a.pushToast(tr("分享失败：")+err.Error(), "", "error", "", nil)
+			return
+		}
+		a.shareContent(mygo.ShareOptions{Files: []string{f.Name()}}, "")
+		return
+	}
 	if a.canShareWidget(sc.CommunityID) {
 		a.shareInstalledWidget(sc.CommunityID)
 		return

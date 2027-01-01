@@ -463,6 +463,38 @@ func (a *app) homeCardGeometry(c *ui.Context, id string) (store.Script, store.Ca
 	return store.Script{}, store.CardBox{}, 0, 0, false
 }
 
+// Rebuild retained native cards on their own snapshot or presentation
+// changes. A global UI tick still updates layout and legacy script controls,
+// but does not remount every independent SBA tree.
+type homeCardPaint struct {
+	geom                                         homeCardGeom
+	item, global                                 uint64
+	skin, mode, accent, lang                     string
+	scale                                        float32
+	editing, resizing, offline, dark, more bool
+	placement                                    store.BarPlacement
+	refresh                                      refreshState
+}
+
+func (a *app) homeCardPaint(c *ui.Context, id string) homeCardPaint {
+	a.trackUI()
+	sc, b, span, w, ok := a.homeCardGeometry(c, id)
+	if !ok {
+		return homeCardPaint{}
+	}
+	k := homeCardPaint{geom: homeCardGeom{sc, b, span, w}}
+	if !sc.IsBar() {
+		return k
+	}
+	k.item, k.global = a.ensureBarItemRev(id).Get(), a.ensureBarRev().Get()
+	k.skin, k.mode, k.accent, k.lang = skinSig.Get(), themeModeSig.Get(), accentSig.Get(), langSig.Get()
+	k.scale, k.editing, k.resizing = a.scale(), a.editing, a.rz != nil && a.rz.id == id
+	k.offline, k.dark = a.set.Offline, a.effectiveDark()
+	k.placement, k.refresh = a.barPlacement(id), a.refreshStateOf(id)
+	k.more = *a.cardMenuOpen("more:" + id)
+	return k
+}
+
 func (a *app) homeCardSlot(c *ui.Context, id string) {
 	slot := ui.Box().Style(
 		s.NoShrink(true),
@@ -484,16 +516,16 @@ func (a *app) homeCardSlot(c *ui.Context, id string) {
 		}),
 	)
 	slot.Children(func() {
-		ui.Dynamic(func() {
-			a.trackUI()
-			sc, b, span, w, ok := a.homeCardGeometry(c, id)
-			if !ok {
+		ui.DynamicOn(func() homeCardPaint { return a.homeCardPaint(c, id) }, func(k homeCardPaint) {
+			g := k.geom
+			if g.sc.ID == "" {
 				return
 			}
-			if sc.IsBar() {
-				a.trackBarComponentUI(id)
+			if g.sc.IsBar() {
+				a.card(g.sc, g.box, g.span, g.w)
+				return
 			}
-			a.card(sc, b, span, w)
+			ui.Dynamic(func() { a.trackUI(); a.card(g.sc, g.box, g.span, g.w) })
 		})
 		ui.DynamicOn(func() bool {
 			a.trackUI()
