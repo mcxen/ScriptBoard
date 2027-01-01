@@ -1088,6 +1088,7 @@ var ruText = map[string]string{
 	"已复制调试日志":         "Журнал отладки скопирован",
 	"重试刷新":            "Повторить обновление",
 	"请输入 curl 命令或 Cookie 字符串":                          "Введите команду curl или строку Cookie",
+	"请输入有效的体重": "Введите корректный вес",
 	"需要有效的 http/https 目标地址":                            "Требуется корректный http/https URL",
 	"没有解析到有效的 Cookie（格式：name=value; name2=value2）":     "Не найдено корректных Cookie (формат: name=value; name2=value2)",
 	"curl 命令中没有找到 Cookie（请确认包含 -b 或 -H 'Cookie: ...'）": "В команде curl не найдены Cookie (укажите -b или -H 'Cookie: ...')",

@@ -155,6 +155,7 @@ type app struct {
 	// Quick entry on the home cards: the value typed for each input, and the
 	// last line of feedback.
 	quick         map[string]*float64
+	quickText     map[string]*ui.Signal[string]
 	refreshing    map[string]bool // scripts whose refresh is running
 	refreshStates map[string]refreshState
 	refreshGen    uint64

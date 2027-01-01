@@ -51,4 +51,42 @@ func TestQuickEntryFitsNarrowPhoneCard(t *testing.T) {
 	if right := info.Bounds.X + info.Bounds.W; right > cardW {
 		t.Errorf("record button ends at %.1f, past the %d DIP narrow card", right, cardW)
 	}
+	if _, ok := tt.AccessNamed("Increase"); ok {
+		t.Error("weight quick entry still shows the Increase step button")
+	}
+	if _, ok := tt.AccessNamed("Decrease"); ok {
+		t.Error("weight quick entry still shows the Decrease step button")
+	}
+}
+
+func TestQuickEntryWeightTypedInputRecords(t *testing.T) {
+	a := newTestApp(t)
+	in := engine.ManualInput{Metric: "weight", Label: "体重", Unit: "kg", Step: 0.1}
+	tt := ui.NewTester(func() {
+		applySkin()
+		a.quickEntry("weight", in)
+	}, 360, 80)
+	settle(tt)
+	if err := tt.Focus("体重"); err != nil {
+		t.Fatalf("focus weight input: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("62.5")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	pts := a.store.Series("weight")
+	if len(pts) != 1 || pts[0].V != 62.5 {
+		t.Fatalf("recorded weight points = %+v, want one point of 62.5", pts)
+	}
+
+	if err := tt.Focus("体重"); err != nil {
+		t.Fatalf("refocus weight input: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("abc")
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if pts := a.store.Series("weight"); len(pts) != 1 {
+		t.Fatalf("invalid weight input recorded a point: %+v", pts)
+	}
 }

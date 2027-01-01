@@ -1088,6 +1088,7 @@ var jaText = map[string]string{
 	"已复制调试日志":         "デバッグログをコピーしました",
 	"重试刷新":            "再試行して更新",
 	"请输入 curl 命令或 Cookie 字符串":                          "curl コマンドまたは Cookie 文字列を入力してください",
+	"请输入有效的体重": "有効な体重を入力してください",
 	"需要有效的 http/https 目标地址":                            "有効な http/https の対象 URL が必要です",
 	"没有解析到有效的 Cookie（格式：name=value; name2=value2）":     "有効な Cookie を解析できませんでした（形式：name=value; name2=value2）",
 	"curl 命令中没有找到 Cookie（请确认包含 -b 或 -H 'Cookie: ...'）": "curl コマンド内に Cookie が見つかりません（-b または -H 'Cookie: ...' を含めてください）",

@@ -1139,6 +1139,7 @@ var enText = map[string]string{
 	"已复制调试日志":         "Debug logs copied",
 	"重试刷新":            "Retry refresh",
 	"请输入 curl 命令或 Cookie 字符串":                          "Please enter a curl command or Cookie header",
+	"请输入有效的体重": "Enter a valid weight",
 	"需要有效的 http/https 目标地址":                            "A valid http/https target URL is required",
 	"没有解析到有效的 Cookie（格式：name=value; name2=value2）":     "No valid cookies found (format: name=value; name2=value2)",
 	"curl 命令中没有找到 Cookie（请确认包含 -b 或 -H 'Cookie: ...'）": "No cookies found in curl command (include -b or -H 'Cookie: ...')",
