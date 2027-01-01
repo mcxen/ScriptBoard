@@ -239,9 +239,17 @@ func main() {
 	still := flag.Float64("still", -1, "render one frame at this second")
 	samples := flag.Int("samples", 3, "motion blur samples")
 	scale := flag.Float64("scale", 2, "pixels per DIP")
+	community := flag.Bool("community", false, "render the Community film")
 	flag.Parse()
 	assets := images{}
-	paths, err := filepath.Glob("tools/promo/assets/*.png")
+	folder, seconds, compose, music := "assets", duration, assets.draw, score
+	if *community {
+		folder, seconds, compose, music = "community", communityDuration, assets.community, communityScore
+		if *out == "ScriptBoard.mp4" {
+			*out = "ScriptBoard-Community-EN.mp4"
+		}
+	}
+	paths, err := filepath.Glob(filepath.Join("tools/promo", folder, "*.png"))
 	check(err)
 	if len(paths) == 0 {
 		log.Fatal("Run from the ScriptBoard repository root")
@@ -255,18 +263,18 @@ func main() {
 	}
 	var soundtrack *render.Sound
 	if *still < 0 {
-		soundtrack = score()
+		soundtrack = music()
 	}
 	comp := render.Composition{
 		Width: int(1280 * *scale), Height: int(540 * *scale), Scale: float32(*scale),
-		FPS: fps, Frames: fps * duration, Dark: true, Locale: "en",
+		FPS: fps, Frames: fps * seconds, Dark: true, Locale: "en",
 		MotionBlur: render.MotionBlur{Samples: *samples, Shutter: 175},
 		View: func(frame render.Frame) {
 			if soundtrack != nil {
 				frame.Audio(soundtrack)
 			}
 			ui.DynamicOn(frame.Seconds, func(time float64) {
-				render.Layer().Draw(func(painter *ui.Painter, rect ui.Rect) { assets.draw(painter, rect, time) })
+				render.Layer().Draw(func(painter *ui.Painter, rect ui.Rect) { compose(painter, rect, time) })
 			})
 		},
 	}

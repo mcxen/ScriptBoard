@@ -6,8 +6,27 @@ window.SB_I18N = {
     navOverview: "概览",
     navClient: "客户端全貌",
     navGetStarted: "开始使用",
+    marketTitle: "社区组件",
+    marketShort: "社区",
+    openMarket: "打开组件市场",
+    watch: "观看短片",
+    previewModes: "市场预览",
+    previewScenes: "更多视图",
+    tryDemo: "试用组件",
+    noPreview: "暂无预览图",
+    copyFailed: "请手动复制",
+    card: "卡片",
+    panel: "面板",
+    detail: "详情",
+    filterLabel: "按用途筛选",
+    search: "搜索组件",
+    noResults: "没有找到匹配的组件。",
+    reset: "清除筛选",
+    install: "查看安装方式 ↗",
+    readerTitle: "从列表读到正文",
+    readerCopy: "点选主题，阅读完整帖子和评论。V2EX 阅读器支持匿名浏览公开内容。",
     navFeatures: "高级组件",
-    navMenubar: "菜单栏与悬浮条",
+    navMenubar: "菜单栏与桌面组件",
     navEditor: "可视化与脚本",
     navMcp: "MCP 与 AI 联动",
     navHowItWorks: "工作原理",
@@ -24,12 +43,12 @@ window.SB_I18N = {
     heroTitleBrand: "ScriptBoard",
     heroTitleSuffix: "桌面与菜单栏看板",
     heroDesc:
-      "用 Go 原生驱动，零 Electron 负担。一段 ES 模块或 .bar 组件，即可同时渲染为<u>首页数据卡片</u>、<u>菜单栏浮动面板</u>与<u>桌面置顶悬浮条</u>。内置 18+ 专业图表与交互组件，并自带 MCP 服务器让 AI 帮你写、测、看效果。",
-    heroCtaDownload: "下载 v0.3.3",
+      "用 Go 原生驱动，零 Electron 负担。一个组件可以在<u>首页卡片</u>、<u>菜单栏面板</u>与<u>详情页</u>中展示不同内容。直接安装社区组件，或用 JavaScript、.bar 和内置 MCP 服务器创建自己的看板。",
+    heroCtaDownload: "下载安装包",
     heroCtaGithub: "GitHub 仓库",
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "实时渲染",
-    heroHintClick: "点下方币种实时联动右侧预览",
+    heroHintClick: "切换币种，查看脚本和预览的变化",
 
     clientTitle: "客户端全貌",
     clientIntro:
@@ -61,8 +80,7 @@ window.SB_I18N = {
     copiedBtn: "已复制",
 
     featTitle: "高级组件",
-    featIntro:
-      "以下均为 ScriptBoard 真实支持的组件形态与交互——直接点击、悬浮或切换模式体验。",
+    featIntro: "用示例数据体验组件交互，无需安装或登录。",
 
     f1Tag: "chart · area / candle / retro",
     f1Title: "实时行情、K 线与十字线巡检",
@@ -101,7 +119,7 @@ window.SB_I18N = {
     f4Tag: "progressBar · matrix / neon / ring",
     f4Title: "LED 点阵发光矩阵、霓虹灯管与完成度环",
     f4Desc:
-      "面向系统遥测与目标追踪的高密度视觉组件。默认保持 Paper & Ink 克制风格，需要仪表盘氛围时可显式开启 7 行深色 LED 点阵（支持呼吸流光）、霓虹灯管或 Apple Watch 式同心完成度环。",
+      "同一组用量数据，可以用圆环、点阵或进度条呈现。切换样式，比较不同指标的占比。",
     f4ModeMatrix: "LED 点阵",
     f4ModeNeon: "霓虹灯管",
     f4ModeRing: "完成度环",
@@ -110,7 +128,7 @@ window.SB_I18N = {
     f5TagRight: ".bar · Ping Monitor",
     f5Title: "实时多时区时钟与 .bar 交互式运维组件",
     f5Desc:
-      "时钟组件支持世界多时区、指针表盘与大字数字三种形态秒级跳动。右侧为原生 .bar XML 组件，支持自定义输入参数、点击即测 RTT 延迟与抖动曲线，并具备持久化存储与 Cookie 会话能力。",
+      "切换城市列表、指针表盘或数字时钟。选择 Ping 示例中的目标，查看延迟和抖动变化。",
     f5World: "世界",
     f5Analog: "指针",
     f5Digital: "数字",
@@ -120,38 +138,31 @@ window.SB_I18N = {
     f5Jitter: "抖动",
     f5Loss: "丢包",
 
-    f6Tag: "floatingBar · desktop capsule",
-    f6Title: "桌面置顶悬浮条，一眼扫过全部关键指标",
-    f6Desc:
-      "除了 macOS 顶部菜单栏，ScriptBoard 还提供跨平台桌面置顶胶囊条（Windows 默认开启，macOS / Linux 可选），自动汇总已开启的菜单栏组件，点击任意胶囊即在下方展开交互浮层。",
-    f6Hint: "点击胶囊中的任意指标展开实时浮层",
-
     mbTitle: "菜单栏、.bar 组件与 Cookie 会话",
-    mbIntro:
-      "不只限于静态读数：ScriptBoard 把普通 JS 脚本与声明式 .bar XML 组件统一纳入「菜单管理」，支持多形态停靠与受控登录态。",
-    mbList1: "<strong>双格式统一：</strong>普通 ES 模块脚本（导出 <code>menubar</code> 与 <code>menu</code>）和 <code>.bar</code> XML 组件共享同一套菜单栏、侧栏停靠、快捷键与浮动面板引擎。",
-    mbList2: "<strong>内置 Cookie 会话管理：</strong>支持直接粘贴 <code>curl</code> 命令或 Cookie 字符串并按域名隔离注入请求，也可通过内置凭据提供器完成需要登录的数据抓取。",
+    mbIntro: "在组件工作台选择显示位置，按需开启首页卡片、菜单栏或桌面悬浮窗。",
+    mbList1: "支持的组件能在菜单栏展开面板，选择条目后进入详情。",
+    mbList2: "V2EX 阅读器匿名浏览公开主题。酷安等支持登录的组件可使用内置网页登录或你自己的站点 Cookie。",
     mbList3: "<strong>多显示器自适应：</strong>支持「跟随点击」、「内接显示器」或「外接显示器」定位，浮窗贴合屏幕边缘不遮挡工作区。",
 
     edTitle: "可视化 + 源码双模式，与内置数据表",
     edIntro:
       "不会写代码也能做高级组件；会写代码则拥有完整自由度。",
     edList1: "<strong>10 套可视化组件模板：</strong>包含进度条、完成度环、环形占比、待办清单、状态面板、交互表格、倒计时、世界时钟、打卡热力格与折线图，支持兼容组件<strong>原地无损互换</strong>。",
-    edList2: "<strong>双览实时预览：</strong>详情页左侧专注表单或源码，右侧同时支持「中卡 / 大卡 / 菜单面板 / 双览」即时预览。",
+    edList2: "<strong>实时预览</strong>　切换卡片、面板和详情，检查不同尺寸的排版。",
     edList3: "<strong>内置数据表：</strong>无需写脚本，直接导入 Excel（.xlsx）或 CSV（兼容 GBK）或从表格粘贴数据，自动生成趋势图表与首页卡片，支持排序、筛选与带 BOM 的 CSV 导出。",
 
     mcpTitle: "内置 MCP 服务器，让 AI 直接开发组件",
     mcpIntro:
       "在「设置 → MCP 服务器」一键启动本地 MCP 服务，让 Claude Code、Cursor、Codex 等 AI 助手直接读写组件、执行校验、甚至截图自检明暗双主题视觉效果。",
     mcpList1: "<strong>开发闭环工具：</strong>提供 <code>plugin_guide</code>、<code>bar_guide</code>、<code>script_check</code>、<code>bar_check</code>、<code>bar_run</code> 与 <code>bar_preview</code>，AI 写完自动跑通数据并检查排版。",
-    mcpList2: "<strong>快速接入：</strong>在 AI 客户端添加本地 MCP 入口即可直连当前工作区：",
+    mcpList2: "从应用内复制含授权信息的客户端配置。下方仅为本地地址示例。",
 
     hiwTitle: "工作原理",
     hiwIntro:
       "ScriptBoard 基于 Go + MyGo 原生界面引擎与内置 moejs 轻量 JavaScript 运行时构建，脚本只负责声明数据与结构，渲染、动画、主题与全屏交互由原生宿主统一完成。",
     hiwList1: "<strong>零浏览器壳负担：</strong>相比 Electron 应用占用极低内存与 CPU，冷启动秒开，常驻后台毫无压力。",
     hiwList2: "<strong>数据与表现解耦：</strong>脚本返回标准化 JSON（<code>big</code>、<code>sub</code>、<code>chart</code>、<code>progressBar</code>、<code>bento</code>、<code>menubar</code> 等），宿主自动适配桌面大屏、菜单栏小窗与手机排版。",
-    hiwList3: "<strong>离线缓存与降级：</strong>每个网络数据源均保留本地缓存，离线模式或接口波动时优雅展示上次数据与更新时间，不白屏、不卡顿。",
+    hiwList3: "<strong>离线缓存</strong>　启用缓存的数据源可在刷新失败时保留上次结果。",
 
     privTitle: "隐私与安全",
     privIntro:
@@ -165,7 +176,7 @@ window.SB_I18N = {
       "一套代码库覆盖桌面与移动端，内建克制的 Paper & Ink 现代纸墨风与情怀满格的经典 Mac OS 9 像素皮肤。",
     platList1: "<strong>桌面端：</strong>macOS（Apple Silicon & Intel）、Windows（amd64 & arm64）、Linux（.deb & .tar.gz），支持 12 列自由拖拽编辑布局与 70%–160% 全局缩放。",
     platList2: "<strong>移动端：</strong>Android（.apk）自适应双列卡片与底部标签栏，支持长按菜单与离线查看。",
-    platList3: "<strong>双语言与双外观：</strong>界面与内置脚本完整支持中文 / English 实时切换，深浅主题跟随系统，并可一键切换 Mac OS 9 复古界面。",
+    platList3: "<strong>界面语言</strong>　中文、英语、日语、俄语。组件支持的语言由作者决定。",
 
     priceTitle: "开源免费",
     priceIntro:
@@ -186,8 +197,27 @@ window.SB_I18N = {
     navOverview: "Overview",
     navClient: "Client overview",
     navGetStarted: "Get started",
+    marketTitle: "Community widgets",
+    marketShort: "Community",
+    openMarket: "Open marketplace",
+    watch: "Watch film",
+    previewModes: "Market previews",
+    previewScenes: "More views",
+    tryDemo: "Try this widget",
+    noPreview: "Preview unavailable",
+    copyFailed: "Copy manually",
+    card: "Card",
+    panel: "Panel",
+    detail: "Detail",
+    filterLabel: "Filter widgets",
+    search: "Search widgets",
+    noResults: "No widgets match your search.",
+    reset: "Clear filters",
+    install: "View installation options ↗",
+    readerTitle: "From headlines to replies",
+    readerCopy: "Select a topic to read the post and its replies. V2EX Reader displays public threads without a login.",
     navFeatures: "Widgets",
-    navMenubar: "Menu bar & Dock",
+    navMenubar: "Menu bar & desktop",
     navEditor: "Visual & Code",
     navMcp: "MCP & AI",
     navHowItWorks: "How it works",
@@ -200,16 +230,16 @@ window.SB_I18N = {
     navCommunity: "Widget spec",
     navMore: "Language",
 
-    heroTitlePrefix: "Build your desktop & menu bar board with",
+    heroTitlePrefix: "Desktop and menu bar widgets with",
     heroTitleBrand: "ScriptBoard",
     heroTitleSuffix: "",
     heroDesc:
-      "A native Go application with zero Electron overhead. Write a tiny ES module or .bar component and render it simultaneously as a <u>home dashboard card</u>, a <u>menu bar floating panel</u>, and a <u>desktop floating status bar</u>. Ships with 18+ rich charts & widgets plus a built-in MCP server for AI agents.",
-    heroCtaDownload: "Download v0.3.3",
-    heroCtaGithub: "Star on GitHub",
+      "A native Go dashboard for your desktop and menu bar. View the same widget as a <u>Home card</u>, a <u>menu bar panel</u> or a <u>full detail view</u>. Install community widgets or create your own with JavaScript, .bar and the built-in MCP server.",
+    heroCtaDownload: "Download",
+    heroCtaGithub: "GitHub",
     heroStageCodeTag: "script · fx-live.js",
     heroStageWinTag: "Live render",
-    heroHintClick: "Click a currency below to drive the live preview",
+    heroHintClick: "Switch currencies to update the code and preview.",
 
     clientTitle: "The whole client, at a glance",
     clientIntro:
@@ -241,8 +271,7 @@ window.SB_I18N = {
     copiedBtn: "Copied",
 
     featTitle: "Advanced widgets",
-    featIntro:
-      "Every preview below models a real ScriptBoard widget engine — click tabs, hover charts, mask IPs, or trigger live probes directly.",
+    featIntro: "Try these interactive examples with sample data. No installation or sign-in required.",
 
     f1Tag: "chart · area / candle / retro",
     f1Title: "Live market telemetry, candlesticks & crosshair inspection",
@@ -281,7 +310,7 @@ window.SB_I18N = {
     f4Tag: "progressBar · matrix / neon / ring",
     f4Title: "LED dot-matrix, neon tubes & concentric rings",
     f4Desc:
-      "High-density telemetry widgets for system metrics, goals, and quotas. Clean Paper & Ink by default, with explicit opt-in modes for 7-row glowing LED dot matrices, neon tubes, and Apple Watch–style concentric completion rings.",
+      "Compare the same usage data in rings, a dot matrix and progress bars.",
     f4ModeMatrix: "LED Matrix",
     f4ModeNeon: "Neon Tube",
     f4ModeRing: "Concentric Rings",
@@ -290,7 +319,7 @@ window.SB_I18N = {
     f5TagRight: ".bar · Ping Monitor",
     f5Title: "Ticking world clock & interactive .bar monitors",
     f5Desc:
-      "Real-time multi-timezone clocks with world list, analog dial, and digital hero views. Paired with native .bar XML widgets featuring configurable inputs, live RTT/jitter sparklines, persistent storage, and cookie sessions.",
+      "Switch between a city list, an analog face and a digital clock. Pick a sample host to see latency and jitter change.",
     f5World: "World",
     f5Analog: "Analog",
     f5Digital: "Digital",
@@ -300,38 +329,31 @@ window.SB_I18N = {
     f5Jitter: "Jitter",
     f5Loss: "Loss",
 
-    f6Tag: "floatingBar · desktop capsule",
-    f6Title: "Always-on-top floating status bar",
-    f6Desc:
-      "Beyond the macOS menu bar, ScriptBoard ships a cross-platform floating status capsule (enabled by default on Windows, optional on macOS & Linux). Click any live ticker pill to open its interactive flyout right below.",
-    f6Hint: "Click any ticker pill in the capsule to open its flyout",
-
     mbTitle: "Menu bar, .bar widgets & Cookie sessions",
-    mbIntro:
-      "More than static readouts: ScriptBoard unifies ES module scripts and declarative .bar XML panels under one Menu Bar Manager.",
-    mbList1: "<strong>Unified capabilities:</strong> both standard JS scripts (exporting <code>menubar</code> & <code>menu</code>) and <code>.bar</code> XML widgets share menu bar placement, sidebar docks, shortcuts, and floating panels.",
-    mbList2: "<strong>Built-in Cookie sessions:</strong> paste a <code>curl</code> command or Cookie string once to attach domain-scoped headers automatically, or connect credential providers for authenticated endpoints.",
+    mbIntro: "Choose which widgets to show on Home, in the menu bar, or in desktop windows.",
+    mbList1: "Open a supported widget’s menu panel and select an item to read it in Detail.",
+    mbList2: "Read public V2EX topics anonymously. Supported widgets such as CoolAPK also offer web sign-in or the option to use your own site cookie.",
     mbList3: "<strong>Multi-display aware:</strong> anchor panels to Follow Click, Built-in Display, or External Display so overlays never get lost across monitors.",
 
     edTitle: "Visual + Code editor & native Data Tables",
     edIntro:
       "Build polished widgets without writing code — or drop straight into clean ES modules whenever you want full control.",
     edList1: "<strong>10 visual templates:</strong> progress bars, rings, donuts, checklists, KV panels, tables, countdowns, world clocks, contribution grids, and line charts — with lossless <strong>in-place component swapping</strong>.",
-    edList2: "<strong>Dual live preview:</strong> edit visually or in code on the left while previewing Medium Card, Large Card, Menu Panel, or Dual View on the right.",
+    edList2: "<strong>Live previews.</strong> Check the layout of cards, panels and detail views as you edit.",
     edList3: "<strong>Native data tables:</strong> import Excel (.xlsx) or CSV files (including GBK encoding) or paste spreadsheet cells directly to auto-generate charts and home cards.",
 
     mcpTitle: "Built-in MCP server for AI agents",
     mcpIntro:
       "Toggle the local MCP server in Settings → MCP Server to let Claude Code, Cursor, or Codex author, validate, execute, and visually inspect your widgets.",
     mcpList1: "<strong>Closed-loop widget tools:</strong> exposes <code>plugin_guide</code>, <code>bar_guide</code>, <code>script_check</code>, <code>bar_check</code>, <code>bar_run</code>, and <code>bar_preview</code> (with light/dark screenshots).",
-    mcpList2: "<strong>Connect in seconds:</strong> point any MCP-capable coding agent to ScriptBoard's local server:",
+    mcpList2: "Copy the authorized client configuration from the app. The local address below is an example.",
 
     hiwTitle: "How it works",
     hiwIntro:
       "Built in Go with MyGo native UI rendering and the embedded moejs JavaScript runtime. Scripts only describe data and structure; the native host handles layout, charts, theming, and full-screen inspection.",
     hiwList1: "<strong>No browser shell bloat:</strong> tiny memory footprint, instant cold start, and smooth background polling without running Chromium.",
     hiwList2: "<strong>Declarative rendering:</strong> scripts return structured JSON (<code>big</code>, <code>sub</code>, <code>chart</code>, <code>progressBar</code>, <code>bento</code>, <code>menubar</code>), adapting cleanly to desktop, menu bar, and phone viewports.",
-    hiwList3: "<strong>Offline resilient:</strong> every remote source caches locally so widgets stay legible with freshness timestamps when offline.",
+    hiwList3: "<strong>Offline cache.</strong> Sources with caching enabled can keep the last result when a refresh fails.",
 
     privTitle: "Privacy and security",
     privIntro:
@@ -345,7 +367,7 @@ window.SB_I18N = {
       "One codebase across desktop and mobile, featuring the quiet Paper & Ink default theme and a pixel-authentic Classic Mac OS 9 skin.",
     platList1: "<strong>Desktop:</strong> macOS (Apple Silicon & Intel), Windows (amd64 & arm64), and Linux (.deb & .tar.gz) with a 12-column drag-and-resize grid and 70%–160% UI scale.",
     platList2: "<strong>Mobile:</strong> Android (.apk) with responsive 2-column cards, bottom navigation bar, and touch sheets.",
-    platList3: "<strong>Bilingual & themed:</strong> instant Chinese / English switching across chrome and built-in scripts, system-synced Light/Dark themes, plus Mac OS 9 mode.",
+    platList3: "<strong>Languages.</strong> Choose Chinese, English, Japanese or Russian. Widget languages vary by author.",
 
     priceTitle: "Pricing",
     priceIntro:

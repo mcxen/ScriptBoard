@@ -35,7 +35,7 @@
 
 - [SBA 包结构、安装与 CLI](sba.md)覆盖从源码到 `.sba` 的流程。对照示例可查看[多窗口](../examples/sba/waterlog)、[SQLite 计数器](../examples/sba/sqlite-counter)、[数据操作](../examples/sba/data-center-readout)和[节律](../examples/sba/rhythm)。
 - [开发与架构](development.md)介绍应用构建、插件、自动更新和发布。[基础能力与代码入口](capabilities.md)按改动目标列出源码和回归命令。
-- [设计系统](../DESIGN.md)说明界面用色与排版。[英文宣传片工程](../tools/promo/README.md)说明如何用 MyGo 导出视频和单帧。
+- [设计系统](../DESIGN.md)说明界面用色与排版。[社区组件选片与分镜](community-film.md)列出 Card、Panel、Detail 的操作示例。[英文宣传片工程](../tools/promo/README.md)说明如何用 MyGo 导出两支视频和单帧。
 
 ## 实测与历史资料
 

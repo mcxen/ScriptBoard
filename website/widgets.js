@@ -14,7 +14,6 @@
     hudMode: "matrix", // matrix | neon | ring
     clockMode: "world", // world | analog | digital
     pingHost: "223.5.5.5",
-    floatActive: "gold",
   };
 
   const detectLang = () => {
@@ -33,7 +32,6 @@
 
   const ICO_GOLD = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#b46914" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;flex-shrink:0"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/></svg>`;
   const ICO_BOLT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1f7a5a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;flex-shrink:0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
-  const ICO_CLOCK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;flex-shrink:0"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
 
   // Market datasets (realistic ScriptBoard FX & Gold series)
   const FX_DATA = {
@@ -860,77 +858,6 @@
     });
   }
 
-  function renderFloatingBarWidget() {
-    const root = document.getElementById("widget-floatbar");
-    if (!root) return;
-    const nowTime = formatZoneTime(8).str.slice(0, 5);
-    const pills = [
-      { id: "gold", label: `${ICO_GOLD} 1506.2` },
-      { id: "fx", label: "$ 7.0824" },
-      { id: "ping", label: `${ICO_BOLT} 14ms` },
-      { id: "clock", label: `${ICO_CLOCK} ${nowTime}` },
-    ];
-
-    const flyoutMap = {
-      gold: {
-        title: bi("门市金价 · 悬浮浮层", "Retail Gold · Flyout"),
-        big: "1506.2",
-        unit: bi("元/克", "CNY/g"),
-        sub: bi("周大福 ¥1,518 · 周生生 ¥1,516", "CTF ¥1,518 · CSS ¥1,516"),
-      },
-      fx: {
-        title: bi("实时汇率 · 悬浮浮层", "Live FX · Flyout"),
-        big: "7.0824",
-        unit: "USD/CNY",
-        sub: bi("100 CNY ≈ 14.12 USD · EUR 7.6940", "100 CNY ≈ 14.12 USD · EUR 7.6940"),
-      },
-      ping: {
-        title: "Ping Monitor · AliDNS",
-        big: "14",
-        unit: "ms",
-        sub: bi("抖动 1ms · 丢包 0% · 链路正常", "Jitter 1ms · Loss 0% · Healthy"),
-      },
-      clock: {
-        title: bi("世界时钟 · 悬浮浮层", "World Clock · Flyout"),
-        big: formatZoneTime(8).str,
-        unit: "UTC+8",
-        sub: `${bi("东京", "TYO")} ${formatZoneTime(9).str.slice(0, 5)} · ${bi("伦敦", "LDN")} ${formatZoneTime(0).str.slice(0, 5)}`,
-      },
-    };
-
-    const cur = flyoutMap[state.floatActive] || flyoutMap.gold;
-
-    root.innerHTML = `
-      <div class="float-capsule-wrap">
-        <div class="float-capsule">
-          <span class="tray-dot" style="margin-left:5px;margin-right:2px"></span>
-          ${pills
-            .map(
-              (p) =>
-                `<button class="float-pill ${state.floatActive === p.id ? "active" : ""}" data-float-id="${p.id}">${p.label}</button>`
-            )
-            .join("")}
-        </div>
-        <div class="float-flyout">
-          <div class="pi-card dark-mode" style="padding:12px 14px">
-            <div class="pi-kicker"><span>${cur.title}</span><span style="color:#34d399">● Live</span></div>
-            <div class="pi-hero-row">
-              <div><span class="pi-hero-num" style="font-size:24px">${cur.big}</span><span class="pi-hero-unit" style="color:#9d9a93">${cur.unit}</span></div>
-            </div>
-            <div class="pi-sub" style="margin-top:4px">${cur.sub}</div>
-          </div>
-        </div>
-        <div style="font-size:11.5px;color:var(--caption)">${t("f6Hint")}</div>
-      </div>`;
-
-    root.querySelectorAll("[data-float-id]").forEach((b) => {
-      b.addEventListener("click", () => {
-        state.floatActive = b.dataset.floatId;
-        renderFloatingBarWidget();
-      });
-    });
-  }
-
   function applyI18n() {
     document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
     document.title = t("pageTitle");
@@ -950,6 +877,7 @@
 
     document.querySelectorAll("[data-set-lang]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.setLang === state.lang);
+      btn.setAttribute("aria-pressed", String(btn.dataset.setLang === state.lang));
     });
 
     renderHeroStage();
@@ -959,7 +887,7 @@
     renderHudWidget();
     renderClockWidget();
     renderPingWidget();
-    renderFloatingBarWidget();
+    window.renderCommunity(state.lang);
   }
 
   function setupScrollSpy() {
@@ -988,12 +916,15 @@
     document.querySelectorAll("[data-copy]").forEach((box) => {
       box.addEventListener("click", async () => {
         const text = box.dataset.copy;
+        const label = box.querySelector(".copy-lbl");
         try {
           await navigator.clipboard.writeText(text);
-        } catch {}
-        box.classList.add("copied");
-        const label = box.querySelector(".copy-lbl");
-        if (label) label.textContent = t("copiedBtn");
+          box.classList.add("copied");
+          if (label) label.textContent = t("copiedBtn");
+        } catch {
+          if (label) label.textContent = t("copyFailed");
+          window.getSelection()?.selectAllChildren(box.querySelector(".cmd-code"));
+        }
         setTimeout(() => {
           box.classList.remove("copied");
           if (label) label.textContent = t("copyBtn");
@@ -1131,12 +1062,6 @@
     setupScrollSpy();
     hydrateGithubMeta();
 
-    // Live 1-second clock tick
-    setInterval(() => {
-      renderClockWidget();
-      if (state.floatActive === "clock") {
-        renderFloatingBarWidget();
-      }
-    }, 1000);
+    setInterval(renderClockWidget, 1000);
   });
 })();
