@@ -8,25 +8,22 @@ import (
 	"scriptboard/src/internal/store"
 )
 
-// The starter authors the card once. Detail reflows that same card; only
-// the panel adds different controls. Module source stays directly editable.
+// A new component uses one module and a single state model. The starter
+// leaves the card automatic and demonstrates two independent overrides.
 const sbaStarter = `export default {
   render(env) {
-    const copy = {
-      zh: ["计数器", "打开详情"], en: ["Counter", "Open details"],
-      ja: ["カウンター", "詳細を開く"], ru: ["Счётчик", "Открыть подробнее"]
-    };
-    const [title, open] = copy[env.lang] || copy.en;
     const count = Number(localStorage.getItem("count") || 0);
-    const increment = () => localStorage.setItem("count", String(count + 1));
-    const card = h("Summary", {title, big: String(count)});
+    const add = () => localStorage.setItem("count", String(count + 1));
+    const title = env.lang === "zh" ? "计数器" : "Counter";
     return {
-      title, big: count, card,
-      panel: h("Column", {preferredWidth: 352, padding: 16, gap: 10},
-        card,
-        h("Row", {gap: 8},
-          h("Button", {onClick: increment}, "+1"),
-          h("Button", {onClick: () => $metrix.openDetail()}, open)))
+      title, big: count,
+      panel: h("Column", {padding: 16, gap: 10},
+        h("Text", {fontSize: 20}, title + " · " + count),
+        h("Button", {onClick: add}, "+1")),
+      detail: h("Column", {padding: 20, gap: 12},
+        h("Text", {fontSize: 16}, title),
+        h("Text", {fontSize: 38}, String(count)),
+        h("Button", {onClick: add}, "+1"))
     };
   }
 };`

@@ -26,8 +26,8 @@ type DetailSize struct {
 	Width    float32 `json:"width"`              // preferred window width
 	Height   float32 `json:"height"`             // preferred window height
 	MaxWidth float32 `json:"maxWidth,omitempty"` // content max width for "centered"
-	Custom   bool    `json:"custom"`             // true for an author-supplied detail tree
-	Fallback string  `json:"fallback,omitempty"` // inherited presentation, empty when not available
+	Custom   bool    `json:"custom"`             // true when snapshot returned snap.Detail
+	Fallback string  `json:"fallback,omitempty"` // "panel" | "card" when Custom is false
 }
 
 // DetailSizing resolves the layout mode and dimensions for snap's detail page.
@@ -37,13 +37,9 @@ func DetailSizing(snap bar.Snapshot, sp bar.Spec) DetailSize {
 		Width:    DefaultDetailWidth,
 		Height:   DefaultDetailHeight,
 		MaxWidth: DefaultDetailMaxWidth,
-		Custom:   snap.HasCustomDetail(),
+		Custom:   snap.Detail != nil,
 	}
-	// A preferred width/height on the inherited card or popover must not
-	// shrink the new detail window back down to the compact surface size.
-	if source := snap.SBADetailFallback(); source != "" {
-		ds.Fallback = source
-	} else if !ds.Custom {
+	if !ds.Custom {
 		switch {
 		case snap.Panel != nil:
 			ds.Fallback = "panel"
@@ -87,7 +83,7 @@ func DetailSizing(snap bar.Snapshot, sp bar.Spec) DetailSize {
 		ds.MaxWidth = 0
 	}
 
-	if snap.SBADetailFallback() == "" && snap.Detail != nil && snap.Detail.Props != nil {
+	if snap.Detail != nil && snap.Detail.Props != nil {
 		if w, ok := PropFloat(snap.Detail.Props, "preferredWidth"); ok && w > 0 && !math.IsInf(float64(w), 0) {
 			ds.Width = clampF(w, 320, 1440)
 		}

@@ -1,5 +1,0 @@
-{
-  "irVersion": 1,
-  "provider": {"entry": "component.js"},
-  "windows": {"home": {}, "menuBar": {}, "panel": {}, "desktop": {}, "detail": {}}
-}

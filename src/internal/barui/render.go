@@ -522,7 +522,6 @@ type RenderOptions struct {
 	CardHeight          float32 // bounded summary budget, zero outside cards
 	Width               float32
 	OnPanelHeight       func(int)
-	PanelHeader         func() // optional host-local navigation, included in content measurement
 	Frameless           bool
 	SkipBackdrop        bool
 	KeyPrefix           string
@@ -668,12 +667,6 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 		cardEl = backdrop.Apply(cardEl)
 	}
 	st := renderState{pal: th.Palette(), scrollSeq: new(int), imgSeq: new(int), chartSeq: new(int), gallerySeq: new(int), popoverSeq: new(int)}
-	renderBody := func() {
-		if opts.PanelHeader != nil {
-			opts.PanelHeader()
-		}
-		renderNodeWith(panel, th, opts, st)
-	}
 	return cardEl.Children(func() {
 		scroll := func() {
 			sv := ui.ScrollView().Style(mygostyle.Width(mygostyle.Fill))
@@ -698,17 +691,17 @@ func (size PanelSize) Render(snap bar.Snapshot, th Theme, opts RenderOptions) ui
 							}
 						})
 					}
-					content.Children(renderBody)
+					content.Children(func() { renderNodeWith(panel, th, opts, st) })
 					return
 				}
-				renderBody()
+				renderNodeWith(panel, th, opts, st)
 			})
 		}
 		if snap.Panel != nil {
 			if dynamic || prefH > 0 && (size.Stable || size.Bounded()) && size.NeedsOuterScroll(panel) {
 				scroll()
 			} else {
-				renderBody()
+				renderNodeWith(panel, th, opts, st)
 			}
 		} else if snap.Error != "" {
 			ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(8)).Children(func() {

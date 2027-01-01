@@ -53,37 +53,27 @@ func (snap *Snapshot) projectSBA(sp Spec, data map[string]any) error {
 		snap.Detail = nil
 		snap.DetailChrome = nil
 	}
-	// An omitted surface is the same content in a different viewport. Pick
-	// once from the *declared*, original outputs, before filling any slots.
-	// This both preserves callback IDs and keeps a custom panel from replacing
-	// the authored card in Detail. Explicit overrides remain independent.
-	base, source := snap.Card, "card"
-	if base == nil {
-		base, source = summary, "summary"
+	// Preserve custom controls and their original action IDs when a component
+	// provides just one tree and no summary fields.
+	first := func(nodes ...*Node) *Node {
+		for _, n := range nodes {
+			if n != nil {
+				return n
+			}
+		}
+		return nil
 	}
-	if base == nil {
-		base, source = snap.Panel, "panel"
+	if windows.Allows("home") {
+		snap.Card = first(snap.Card, summary, snap.Panel, snap.Detail, snap.Desktop)
 	}
-	if base == nil {
-		base, source = snap.Detail, "detail"
+	if windows.Allows("panel") {
+		snap.Panel = first(snap.Panel, summary, snap.Card, snap.Detail, snap.Desktop)
 	}
-	if base == nil {
-		base, source = snap.Desktop, "desktop"
+	if windows.Allows("detail") {
+		snap.Detail = first(snap.Detail, summary, snap.Panel, snap.Card, snap.Desktop)
 	}
-
-	if windows.Allows("home") && snap.Card == nil {
-		snap.Card = base
-	}
-	if windows.Allows("panel") && snap.Panel == nil {
-		snap.panelInherited = true
-		snap.Panel = base
-	}
-	if windows.Allows("desktop") && snap.Desktop == nil {
-		snap.Desktop = base
-	}
-	if windows.Allows("detail") && snap.Detail == nil && base != nil {
-		snap.Detail = base
-		snap.detailFallback = source
+	if windows.Allows("desktop") {
+		snap.Desktop = first(snap.Desktop, snap.Card, summary, snap.Panel, snap.Detail)
 	}
 	if snap.Card == nil && snap.Panel == nil && snap.Detail == nil && snap.Desktop == nil && (len(sp.Surfaces) > 0 || data["tray"] == nil && summary == nil) {
 		return fmt.Errorf("SBA render(env) needs summary fields or a view for a declared window")

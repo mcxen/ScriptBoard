@@ -219,7 +219,6 @@ func (a *app) barFlyoutViewport(inst *bar.Instance, material string, defaultHeig
 	}
 	opts := a.barRenderOptions("", snap.Panel, nil)
 	opts.Width = float32(view.width)
-	opts.PanelHeader = sbaPanelEntry(snap, th, "measure", func() {})
 	opts.Material = material
 	opts.Frameless = vibrant
 	opts.Offline = true
@@ -246,16 +245,15 @@ func (view barViewport) panelSizing(snap bar.Snapshot) barui.PanelSize {
 }
 
 func (a *app) barRenderFlyout(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance) {
-	a.barRenderFlyoutWithBackdrop(snap, th, view, material, prefix, inst, false, nil)
+	a.barRenderFlyoutWithBackdrop(snap, th, view, material, prefix, inst, false)
 }
 
-func (a *app) barRenderFlyoutWithBackdrop(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance, skipBackdrop bool, openDetail func()) {
+func (a *app) barRenderFlyoutWithBackdrop(snap bar.Snapshot, th barui.Theme, view barViewport, material, prefix string, inst *bar.Instance, skipBackdrop bool) {
 	size := view.panelSizing(snap)
 	opts := a.barRenderOptions(prefix, snap.Panel, inst.ActionsFor(snap))
 	opts.Width = float32(view.width)
 	opts.Material = material
 	opts.SkipBackdrop = skipBackdrop
-	opts.PanelHeader = sbaPanelEntry(snap, th, prefix, openDetail)
 	applyBarSpecBackdrop(&opts, inst)
 	if size.DynamicHeight {
 		opts.Frameless = th.Vibrancy
@@ -267,14 +265,8 @@ func (a *app) barRenderFlyoutWithBackdrop(snap bar.Snapshot, th barui.Theme, vie
 		}
 		if th.Vibrancy && snap.Panel != nil {
 			content := size.Content(snap.Panel)
-			renderBody := func() {
-				if opts.PanelHeader != nil {
-					opts.PanelHeader()
-				}
-				barui.RenderNode(content, th, opts)
-			}
 			if skipBackdrop {
-				renderBody()
+				barui.RenderNode(content, th, opts)
 				return
 			}
 			opts.Frameless = true
@@ -284,7 +276,9 @@ func (a *app) barRenderFlyoutWithBackdrop(snap bar.Snapshot, th barui.Theme, vie
 				s.Height(s.Fill),
 				s.Overflow(s.Clip),
 			))
-			box.Children(renderBody)
+			box.Children(func() {
+				barui.RenderNode(content, th, opts)
+			})
 			return
 		}
 		if size.Stable || size.Bounded() {
