@@ -117,8 +117,8 @@ func (a *app) operationDetailHeader(sc store.Script, component, operation string
 				})
 			}
 			if spec.IsWrite() {
-				ui.Text(tr("写入操作仅展示已有结果")).Style(s.FontSize(fsSmall), s.TextColor(p.muted))
-			} else if !busy {
+				chip(tr("手动写操作"), p.accent, p.chip).Style(s.NoShrink(true))
+			} else if !busy && len(spec.InputFields) == 0 {
 				btn(tr("运行并缓存")).Key("data-run:" + sc.ID).OnClick(func() {
 					a.invokeFabricOpAsync(sc, component, operation, true)
 				})

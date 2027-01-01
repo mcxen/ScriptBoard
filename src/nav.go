@@ -122,9 +122,8 @@ func (a *app) view() {
 			a.homeImportOpen = false
 			a.homeImportErr = ""
 			a.bump()
-		case a.homeAddMenuOpen:
-			a.homeAddMenuOpen = false
-			a.bump()
+		case a.contextMenuSignal("home-add").Peek():
+			a.closeHomeAddMenu()
 		case a.credForm.open:
 			a.credForm.open = false
 			a.credForm.editing = ""
@@ -181,9 +180,16 @@ func (a *app) view() {
 			shell := skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)))
 			shell.Children(func() {
 				if !compact {
-					ui.Dynamic(func() {
+					type topBarShellKey struct {
+						path             string
+						sidebarCollapsed bool
+						lang, skin, mode string
+					}
+					ui.DynamicOn(func() topBarShellKey {
 						a.trackUI()
-						path := a.router.Path()
+						return topBarShellKey{a.router.Path(), a.set.SidebarCollapsed, langSig.Get(), skinSig.Get(), themeModeSig.Get()}
+					}, func(k topBarShellKey) {
+						path := k.path
 						p := pal()
 						a.lastDark = p.dark
 						a.syncSystemBars(p.dark)

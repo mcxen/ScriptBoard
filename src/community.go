@@ -791,6 +791,9 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 	parsed.CommunityUpdatedAt = nowUnix
 	advanceSBAArchive(&parsed, archiveRef)
 	applyCommunityLimits(&parsed, resolved)
+	if meta, err := a.metaOf(parsed); err == nil && meta.DefaultSize != "" {
+		parsed.Size = meta.DefaultSize
+	}
 	parsed.Home = !resolved.MenuOnly && !dataOnly
 	if resolved.MenuOnly && !dataOnly {
 		settings := a.set

@@ -230,9 +230,6 @@ func fabricRowDetail(item *fabric.EvaluatedItem) {
 }
 
 func (a *app) isFabricOpBusy(compID, opName string) bool {
-	if a.fabricStageBusy == nil {
-		return false
-	}
 	return a.fabricStageBusy[compID+"."+opName]
 }
 
@@ -243,9 +240,6 @@ func (a *app) invokeFabricOpAsync(sc store.Script, compID, opName string, bypass
 		return
 	}
 	key := compID + "." + opName
-	if a.fabricStageBusy == nil {
-		a.fabricStageBusy = map[string]bool{}
-	}
 	if a.fabricStageBusy[key] {
 		return
 	}
@@ -649,6 +643,9 @@ func (a *app) fabricStage(p palette, sc store.Script, decl *fabric.DataDecl, com
 		// Band 2: Scrollable Editorial Canvas (KPI band + borderless filter header + aligned rows).
 		if detail {
 			a.operationDetailHeader(sc, compID, opName, opSpec, snap, busy)
+			if opSpec.IsWrite() || len(opSpec.InputFields) > 0 {
+				a.renderFabricOpForm(sc, compID, opName, opSpec)
+			}
 		}
 		renderBody := func() {
 			if hasSnap && snap.Error != nil {

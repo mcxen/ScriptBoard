@@ -967,6 +967,9 @@ func (a *app) renderJSSandboxImages(name, src string, mockJSON []byte, live bool
 		if res.Chart != nil && res.Chart.Type == "progress" {
 			cardH = 220
 		}
+		if res.Tiles != nil {
+			cardW, cardH, span = 392, 400, 8
+		}
 		stageW := int(cardW) + 32
 		stageH := int(cardH) + 32
 

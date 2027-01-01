@@ -46,6 +46,11 @@ Each mounted bridge/adapter declares its own isolated security boundary:
 ### Optional Pluggable Adapters
 3. **`openai`** (`src/internal/fabric/adapters/openai/`) — Completely decoupled optional adapter that only activates `/v1/models` and `/v1/chat/completions` when explicitly mounted in `FabricSettings.Adapters` with `protocol: "openai"` and its own `config`.
 
+## 2.5 组件内交互控制与参数表单
+
+- **卡片 / 菜单直接触发**：在 `render()` 的 `actions` 或 `menu` 项使用 `action: "fabric:self/<operation>"` 与 `params: {...}`，用户点击时宿主单次调用本组件的 `data()` 操作，并将当前组件 `vars` 作为 `ctx.vars` 传入。完成后刷新卡片只读数据源并弹出结果 Toast。详见 `docs/development.md` 的「卡片与菜单的一次性触发动作」。
+- **Data Detail 参数表单**：`OperationSpec` 支持可选 `inputFields`（字段定义同组件输入参数），在「数据详情」页为写操作（`sink`）或声明了字段的操作生成可视化表单与「执行操作」按钮。调用时把表单值作为 `input`、当前组件参数作为 `ctx.vars` 一次性传入，不写入持久化配置。
+
 ## 3. Roadmap / TODO
 
 - [ ] **数据网关加速层与网页数据平滑缓存（Acceleration & Smoothing Cache Layer）**

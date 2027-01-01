@@ -8,6 +8,7 @@ import (
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/spec"
 	"scriptboard/src/internal/store"
@@ -271,6 +272,25 @@ func (a *app) fullViewBodySized(sc store.Script, meta engine.Meta, st *runState,
 		return
 	}
 
+	if res.QR != nil && res.QR.Value != "" {
+		card().Style(mygostyle.Padding(18), mygostyle.Align(mygostyle.Center), mygostyle.Gap(10)).Children(func() {
+			barui.NativeQRCode(res.QR.Value, 220)
+			if res.QR.Label != "" {
+				ui.Text(res.QR.Label).Style(mygostyle.FontSize(fsBody), mygostyle.FontWeight(600))
+			}
+			if res.QR.Sub != "" {
+				ui.Text(res.QR.Sub).Style(mygostyle.FontSize(fsSmall), mygostyle.TextColor(p.muted))
+			}
+		})
+		return
+	}
+	if res.Tiles != nil {
+		card().Style(mygostyle.Padding(16), mygostyle.Gap(12), mygostyle.Width(mygostyle.Fill)).Children(func() {
+			a.tileBoard(sc, st, meta, chartW-32, 0, true)
+		})
+		a.infoBlock(sc, meta, compact)
+		return
+	}
 	if gallery {
 		// Image-centric script (such as Bing wallpapers): photo-first
 		// gallery layout with text as quiet secondary metadata and Save.

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### 简体中文
+
+- **晴彩天气风格彩色磁贴卡片与滑块调节**：新增通用 `tiles` 卡片模型与渲染器（大读数 Hero、双列彩色磁贴、实心快捷场景栏、亮度/色温滑块），拖动滑块仅预览、点击应用才单次下发；新增灯具/插座/音箱/雪花等图标。米家智控升级 v2.1.0 采用该视觉，明确区分在线与电源状态并在控制后自动回读。
+
+- **JS 卡片按钮与菜单一键触发控制（一次性动作）**：新增 `fabric:self/<操作>` 与 `command:<命令ID>` 声明式动作，支持 `params` 参数与 `{varKey}` 模板替换。仅在用户点击时异步单次执行，弹 Toast 回执并强制刷新只读数据源；严格校验本组件 `data()` 归属与 `exec` 授权，绝不重放开关机指令。`ctx.features.triggerActions` 供组件做新旧客户端兼容回退。
+- **数据详情写操作参数表单**：`data()` 操作支持声明 `inputFields` 自动生成表单，写操作不再只读，可在数据详情页填写一次性参数并点击「执行操作」直接下发并查看结果。
+- **通用协议与加密基础能力（不含厂商定制）**：新增沙箱加密原语 `crypto`（SHA-1/256/512、HMAC、RC4-drop1024、随机数、gzip 解压、base64/hex 编码）、本机 0600 权限密钥保护的加密键值存储 `kv`（按组件 ID 隔离）、`meta().sources` 函数式数据源（`{ fetch: "fn", args, ttl }`）与原生矢量二维码 `result.qr`。组件可纯 JS 实现自有鉴权签名、扫码登录与加密接口调用，无需 Python 或外部桥接进程。
+- **卡片底部动作按钮防裁切**：修复固定高度卡片中底部 `actions` 按钮被 KV/列表内容挤出卡片边界而看不见或点不到的问题（预留按钮高度并限制紧凑列表行数）。
+
+- **防全卡连带刷新**：单次触发按钮按 `targetDid/propName` 细粒度互斥锁，后台刷新期间不再锁死全部磁贴按钮；写操作后按 `meta().refreshSources` 只定向回读受影响的数据源（`ForceOnly`），其他数据源保持缓存不重拉，新增通用 `set_vars` 批量参数更新与 `optionsFrom` 从数据源生成参数下拉/多选项。
+
+### English
+
+- **Generic crypto, encrypted KV, function sources & native QR primitives**: added sandbox `crypto` (SHA-1/256/512, HMAC, RC4-drop1024, randomBytes, gunzip, base64/hex), encrypted `kv` storage scoped by script ID with a local mode-0600 key file, `{ fetch, args, ttl }` custom function sources with host caching/TTL, and native vector QR output via `result.qr` (`ctx.features.crypto/secureStorage/customSources/nativeQR`).
+
+- **One-shot trigger buttons & menu actions on JS cards**: `fabric:self/<operation>` and `command:<id>` actions run asynchronously once on user click with templated `params`, show toast feedback, and refresh only read-only sources (never replaying write commands). Includes strict per-component and `exec` permission checks plus `ctx.features.triggerActions` for progressive enhancement.
+- **Parameter forms for write operations in Data Detail**: declare `inputFields` on `data()` operations to render an editable form and an explicit run button that passes one-shot input values to `Invoke`.
+- **Fix clipped footer card buttons**: card `actions` footer buttons now reserve space inside fixed-height card boxes instead of being pushed off-screen by long KV lists.
+
 ## 0.3.15
 
 ### 简体中文

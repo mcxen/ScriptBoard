@@ -238,8 +238,7 @@ func renderCoverPager(id string, deck *imageDeck, pager engine.Pager, density co
 }
 
 func (a *app) openHomePreview(id string) {
-	a.homeAddMenuOpen = false
-	a.homeAddCtxOpen = false
+	a.closeHomeAddMenu()
 	a.homePreviewID = id
 	a.bump()
 }

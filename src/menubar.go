@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -302,7 +303,9 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 		return
 	}
 	pl := a.scriptDockPlacement(id)
-	a.barFlyouts[id] = a.openTrayPanelWindow(id, t, pl.Display, 300, 320, func() {
+	panelW, panelH := 372, 470
+
+	a.barFlyouts[id] = a.openTrayPanelWindow(id, t, pl.Display, panelW, panelH, func() {
 		c := ui.Current()
 		vib := c.Vibrancy()
 		c.Root().Style(style.Background(style.Transparent))
@@ -316,7 +319,7 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 			meta, _ := a.metaOf(sc)
 			vibrant := vib.Get()
 			ui.ScrollView().TrackScroll(a.scrollState("script:tray:"+id)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				a.renderScriptMenuCard(sc, st, meta, barThemeFor(barThemeAuto), vibrant)
+				a.renderScriptMenuCardWidth(sc, st, meta, barThemeFor(barThemeAuto), vibrant, float32(panelW))
 			})
 		})
 	})
@@ -400,30 +403,47 @@ func (a *app) menuBarMenu(sc store.Script, st *runState) *mygo.Menu {
 // menuVarDimItems adds quick-switch submenus for a script's declared vars and
 // dims so users can switch city/currency/period straight from the system tray.
 func (a *app) menuVarDimItems(sc store.Script, meta engine.Meta) []*mygo.MenuItem {
+	meta = a.metaWithDynamicOptions(sc, meta)
 	var out []*mygo.MenuItem
 	if len(meta.Vars) > 0 {
-		curVars := a.varsOf(sc, meta)
+		curVars := engine.ResolveVars(meta.Vars, a.runtimeParams(sc.ID))
 		for _, v := range meta.Vars {
-			v := v
+			var sub []*mygo.MenuItem
+			lbl := firstNonEmpty(v.Label, v.Key)
+			if v.Type == "boolean" {
+				v.Options = []engine.VarOption{{Value: "true", Label: tr("开启")}, {Value: "false", Label: tr("关闭")}}
+			}
 			if len(v.Options) == 0 {
 				continue
 			}
-			var sub []*mygo.MenuItem
-			for _, o := range v.Options {
-				o := o
+			multi := v.Type == "multi" || v.Type == "multiselect"
+			var selected []string
+			if multi {
+				selected = engine.MultiValues(curVars[v.Key])
+			}
+			for _, option := range v.Options {
+				checked := curVars[v.Key] == option.Value
+				if multi {
+					checked = slices.Contains(selected, option.Value)
+				}
 				sub = append(sub, &mygo.MenuItem{
-					Label:   o.Label,
-					Type:    mygo.MenuItemCheckbox,
-					Checked: curVars[v.Key] == o.Value,
+					Label: option.Label, Type: mygo.MenuItemCheckbox, Checked: checked,
 					Click: func(*mygo.MenuItem, *mygo.Window) {
-						a.setVar(sc, v.Key, o.Value)
-						a.syncMenuBar()
+						if multi {
+							a.toggleMultiValue(sc, v.Key, option.Value)
+						} else {
+							a.setVar(sc, v.Key, option.Value)
+						}
 					},
 				})
 			}
-			lbl := v.Label
-			if lbl == "" {
-				lbl = v.Key
+			if multi {
+				sub = append(sub, mygo.Separator(), &mygo.MenuItem{Label: tr("清空选择（显示全部）"), Click: func(*mygo.MenuItem, *mygo.Window) {
+					a.setVar(sc, v.Key, "")
+				}})
+				if len(selected) > 0 {
+					lbl = fmt.Sprintf("%s（已选 %d）", lbl, len(selected))
+				}
 			}
 			out = append(out, &mygo.MenuItem{Label: lbl, Submenu: sub})
 		}
@@ -491,10 +511,10 @@ func (a *app) menuEntryItemsWithState(sc store.Script, st *runState, entries []e
 			it.Checked = true
 		}
 		switch {
-		case len(e.Items) > 0 && depth < 1:
+		case len(e.Items) > 0 && depth < engine.MaxSubmenuDepth:
 			it.Submenu = a.menuEntryItemsWithState(sc, st, e.Items, depth+1)
 		case e.Action != "":
-			if click := a.menuActionWithState(sc, st, e.Action); click != nil {
+			if click := a.menuEntryAction(sc, st, e.Action, e.Params); click != nil {
 				it.Click = click
 			} else {
 				it.Disabled = true
@@ -529,6 +549,10 @@ func (a *app) menuAction(sc store.Script, action string) func(*mygo.MenuItem, *m
 }
 
 func (a *app) menuActionWithState(sc store.Script, st *runState, action string) func(*mygo.MenuItem, *mygo.Window) {
+	return a.menuEntryAction(sc, st, action, nil)
+}
+
+func (a *app) menuEntryAction(sc store.Script, st *runState, action string, params map[string]any) func(*mygo.MenuItem, *mygo.Window) {
 	kind, key, val, ok := engine.ParseMenuAction(action)
 	if !ok {
 		return nil
@@ -541,8 +565,16 @@ func (a *app) menuActionWithState(sc store.Script, st *runState, action string) 
 			a.invalidateAll()
 			a.syncMenuBar()
 		}
-	case "open":
+	case "open", "detail":
 		return func(*mygo.MenuItem, *mygo.Window) { a.openTrayDetail(sc.ID) }
+	case "panel":
+		return func(*mygo.MenuItem, *mygo.Window) {
+			if t, ok := a.bars[sc.ID]; ok && t != nil {
+				a.toggleScriptFlyout(sc.ID, t)
+			} else {
+				a.openTrayDetail(sc.ID)
+			}
+		}
 	case "window":
 		return func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }
 	case "settings":
@@ -569,7 +601,10 @@ func (a *app) menuActionWithState(sc store.Script, st *runState, action string) 
 	case "set_var":
 		return func(*mygo.MenuItem, *mygo.Window) {
 			a.setVar(sc, key, val)
-			a.syncMenuBar()
+		}
+	case "fabric", "command":
+		return func(*mygo.MenuItem, *mygo.Window) {
+			a.dispatchTriggerAction(sc, action, params, nil)
 		}
 	case "set_dim":
 		return func(*mygo.MenuItem, *mygo.Window) {

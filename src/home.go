@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
+	"scriptboard/src/internal/barui"
 	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
@@ -243,9 +244,12 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 						})
 					}
 				})
-				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-					a.homeViewTabs(p, false)
-					ui.Spacer()
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				a.homeViewTabs(p, false)
+				ui.Spacer()
+				ui.Dynamic(func() {
+					a.trackUI()
 					ui.Row().Style(style.NoShrink(true)).Children(func() {
 						paperSegmented(&a.cardSize, func() {
 							a.switchSizePreset(a.cardSize)
@@ -279,7 +283,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 		a.homeGrid(c)
 	})
 	if a.store != nil {
-		canvasMenuSig := bindOpenSig(&a.homeCanvasMenu, a.bump)
+		canvasMenuSig := a.contextMenuSignal("home:canvas")
 		ui.ContextMenuBase(scrollEl, canvasMenuSig).Popup(func(panel ui.Element) {
 			paperPopoverPanel(p, panel, 188).Children(func() {
 				ui.Dynamic(func() {
@@ -289,7 +293,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 						activeID = activeView.ID
 					}
 					a.renderHomeAddMenuRows(p, activeID, func() {
-						a.homeCanvasMenu = false
+						canvasMenuSig.Set(false)
 						a.bump()
 					})
 					paperMenuDivider(p)
@@ -298,7 +302,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 						editLbl = tr("完成布局编辑")
 					}
 					paperMenuRow("layout-grid", nil, editLbl, a.editing, false).OnClick(func() {
-						a.homeCanvasMenu = false
+						canvasMenuSig.Set(false)
 						a.editing = !a.editing
 						if !a.editing {
 							a.rz = nil
@@ -306,7 +310,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 						a.bump()
 					})
 					paperMenuRow("refresh-cw", nil, tr("刷新当前视图"), false, false).OnClick(func() {
-						a.homeCanvasMenu = false
+						canvasMenuSig.Set(false)
 						a.refreshAllHome(a.activeHomeScripts())
 						a.bump()
 					})
@@ -390,6 +394,14 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	// so cards with and without inputs share the exact same row baseline and snap grid.
 	h := b.Height * s
 	inputReserve := float32(len(inputs)) * 40
+	// Reserve room at the foot for declarative card buttons (CardAction list) so
+	// fixed-height KV/table lists never push the buttons past the clipped edge.
+	var actionReserve float32
+	actionListLimit := 3
+	if ready && size > 0 && len(st.res.Actions) > 0 {
+		actionReserve = 34
+		actionListLimit = cardActionListLimitForHeight(b.Height)
+	}
 	title, iconName := tr(sc.Name), meta.Icon
 	if ready {
 		if st.res.Title != "" {
@@ -446,7 +458,7 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	// type in) leaves, and the card grows when that is under 96, rather than the
 	// content spilling out of it over the next card.
 	wideChart := 120 * s
-	if size == 3 && ready && !isCalendar(st.res.Chart) {
+	if size == 3 && ready && !isCalendar(st.res.Chart) && st.res.Tiles == nil {
 		if isBento(viewRes.Chart) {
 			needBento := bentoWideHeight(viewRes.Chart.Bento, max(w-32*s, 200), s)
 			if showTitle {
@@ -519,6 +531,9 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 		padding = 13 * s
 	} else if narrow {
 		padding = 12 * s
+	}
+	if st.res.Tiles != nil {
+		padding = min(padding, 12)
 	}
 	if cv != nil {
 		padding = 0
@@ -610,6 +625,31 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 			case st.err != nil:
 				ui.Text(st.err.Error()).Style(style.FontSize(fsTiny), style.TextColor(p.up))
 			default:
+				if st.res.QR != nil && st.res.QR.Value != "" {
+					ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+						footerReserve := float32(0)
+						if size > 0 && !a.editing && inline == nil && len(st.res.Actions) > 0 {
+							footerReserve = 42
+						}
+						sz := min(min(innerW*0.8, float32(240)), max(100, h-2*padding-110-footerReserve))
+						barui.NativeQRCode(st.res.QR.Value, sz)
+						if st.res.QR.Label != "" {
+							ui.Text(st.res.QR.Label).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+						}
+						if footerReserve > 0 {
+							a.renderCardActions(p, sc, st.res.Actions, nil, st.res.Pager)
+						}
+					})
+					break
+				}
+				if st.res.Tiles != nil {
+					available := h - 2*padding - 2
+					if showTitle {
+						available -= 24 + 6*s
+					}
+					a.tileBoard(sc, st, meta, innerW, available, false)
+					break
+				}
 				if isCalendar(st.res.Chart) {
 					a.calendarHomeCard(size, s, availCalH, innerW)
 					break
@@ -663,92 +703,99 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 						a.imageCarousel(sc, st.res, inline, innerW, 120*s)
 					}
 				}
-				switch size {
-				case 0:
-					if comp != nil && ((hasPB && len(pb.Items) > 0) || isBento(viewRes.Chart)) {
-						comp.RenderCard(ComponentRenderReq{
-							App: a, Script: sc, Result: viewRes, Style: subStyle,
-							Size: 0, Width: innerW, Limit: 1, Now: a.now(),
-						})
-					}
-				case 1:
-					if hasPB {
-						comp.RenderCard(ComponentRenderReq{
-							App: a, Script: sc, Result: viewRes, Style: subStyle,
-							Size: 1, Width: innerW, Limit: 2, Now: a.now(),
-						})
-						for _, in := range inputs {
-							a.quickEntryWidth(sc.ID, in, innerW)
+				renderBody := func() {
+					switch size {
+					case 0:
+						if comp != nil && ((hasPB && len(pb.Items) > 0) || isBento(viewRes.Chart)) {
+							comp.RenderCard(ComponentRenderReq{
+								App: a, Script: sc, Result: viewRes, Style: subStyle,
+								Size: 0, Width: innerW, Limit: 1, Now: a.now(),
+							})
 						}
-						break
-					}
-					if comp == nil || !hasChart || (len(inputs) > 0 && b.Height-inputReserve < 152) {
-						for _, in := range inputs {
-							a.quickEntryWidth(sc.ID, in, innerW)
+					case 1:
+						if hasPB {
+							comp.RenderCard(ComponentRenderReq{
+								App: a, Script: sc, Result: viewRes, Style: subStyle,
+								Size: 1, Width: innerW, Limit: 2, Now: a.now(),
+							})
+							for _, in := range inputs {
+								a.quickEntryWidth(sc.ID, in, innerW)
+							}
+							break
 						}
-						break
-					}
-					if !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
-						ui.Spacer()
-					}
-					sparkH := max(32, b.Height-154-inputReserve)*s + lift
-					if !compSpec.Capabilities.TopAligned && len(st.res.Stats) > 0 && !isCalendar(viewRes.Chart) {
-						// The stat strip takes the room a curve would have had.
-						sparkH = max(24, b.Height-210-inputReserve)*s + lift
-					}
-					comp.RenderCard(ComponentRenderReq{
-						App: a, Script: sc, Result: viewRes, Style: subStyle,
-						Size: 1, Width: innerW, Height: sparkH, Limit: 3, Now: a.now(),
-					})
-					for _, in := range inputs {
-						a.quickEntryWidth(sc.ID, in, innerW)
-					}
-				case 2, 3:
-					if hasPB {
-						a.dimRow(idx, meta.Dims)
-						a.varRow(sc, meta)
-						comp.RenderCard(ComponentRenderReq{
-							App: a, Script: sc, Result: viewRes, Style: subStyle,
-							Size: size, Width: innerW, Limit: 0, Now: a.now(),
-						})
-						for _, in := range inputs {
-							a.quickEntryWidth(sc.ID, in, innerW)
+						if comp == nil || !hasChart || (len(inputs) > 0 && b.Height-inputReserve < 152) {
+							for _, in := range inputs {
+								a.quickEntryWidth(sc.ID, in, innerW)
+							}
+							break
 						}
-						break
-					}
-					// A completion chart or widget sits right under the summary; a curve is
-					// pushed down to fill the card.
-					if !hasChart || !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
-						ui.Spacer()
-					}
-					if !isBento(viewRes.Chart) || viewRes.Chart.Bento.DetailTable == nil {
-						a.dimRow(idx, meta.Dims)
-					}
-					a.varRow(sc, meta)
-					// A wide card is a strip: its chart is shorter than a large card's.
-					chartH := max(96, b.Height-210-inputReserve)*s + lift
-					if size == 3 {
-						chartH = wideChart
-					}
-					if comp != nil && hasChart {
-						sel := a.selOf("card:" + sc.ID)
-						comp.RenderCard(ComponentRenderReq{
-							App: a, Script: sc, Result: viewRes, Style: subStyle,
-							Size: size, Width: innerW, Height: chartH, Selected: sel, Now: a.now(), Legend: showLegend,
-						})
-						if compSpec.Capabilities.HasDetail && !isCalendar(viewRes.Chart) {
-							Detail(viewRes.Chart, sel)
-						}
-						if showLegend && compSpec.Capabilities.Plot {
-							legendRow(viewRes.Chart)
-						}
-						if isProgress(viewRes.Chart) && ringVAlign(viewRes.Chart) != "bottom" {
+						if !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
 							ui.Spacer()
 						}
+						sparkH := max(32, b.Height-154-inputReserve-actionReserve)*s + lift
+						if !compSpec.Capabilities.TopAligned && len(st.res.Stats) > 0 && !isCalendar(viewRes.Chart) {
+							// The stat strip takes the room a curve would have had.
+							sparkH = max(24, b.Height-210-inputReserve-actionReserve)*s + lift
+						}
+						comp.RenderCard(ComponentRenderReq{
+							App: a, Script: sc, Result: viewRes, Style: subStyle,
+							Size: 1, Width: innerW, Height: sparkH, Limit: actionListLimit, Now: a.now(),
+						})
+						for _, in := range inputs {
+							a.quickEntryWidth(sc.ID, in, innerW)
+						}
+					case 2, 3:
+						if hasPB {
+							a.dimRow(idx, meta.Dims)
+							a.varRow(sc, meta)
+							comp.RenderCard(ComponentRenderReq{
+								App: a, Script: sc, Result: viewRes, Style: subStyle,
+								Size: size, Width: innerW, Limit: 0, Now: a.now(),
+							})
+							for _, in := range inputs {
+								a.quickEntryWidth(sc.ID, in, innerW)
+							}
+							break
+						}
+						// A completion chart or widget sits right under the summary; a curve is
+						// pushed down to fill the card.
+						if !hasChart || !compSpec.Capabilities.TopAligned || ringVAlign(viewRes.Chart) == "middle" || ringVAlign(viewRes.Chart) == "bottom" {
+							ui.Spacer()
+						}
+						if !isBento(viewRes.Chart) || viewRes.Chart.Bento.DetailTable == nil {
+							a.dimRow(idx, meta.Dims)
+						}
+						a.varRow(sc, meta)
+						// A wide card is a strip: its chart is shorter than a large card's.
+						chartH := max(96, b.Height-210-inputReserve-actionReserve)*s + lift
+						if size == 3 {
+							chartH = wideChart
+						}
+						if comp != nil && hasChart {
+							sel := a.selOf("card:" + sc.ID)
+							comp.RenderCard(ComponentRenderReq{
+								App: a, Script: sc, Result: viewRes, Style: subStyle,
+								Size: size, Width: innerW, Height: chartH, Selected: sel, Now: a.now(), Legend: showLegend,
+							})
+							if compSpec.Capabilities.HasDetail && !isCalendar(viewRes.Chart) {
+								Detail(viewRes.Chart, sel)
+							}
+							if showLegend && compSpec.Capabilities.Plot {
+								legendRow(viewRes.Chart)
+							}
+							if isProgress(viewRes.Chart) && ringVAlign(viewRes.Chart) != "bottom" {
+								ui.Spacer()
+							}
+						}
+						for _, in := range inputs {
+							a.quickEntryWidth(sc.ID, in, innerW)
+						}
 					}
-					for _, in := range inputs {
-						a.quickEntryWidth(sc.ID, in, innerW)
-					}
+				}
+				if actionReserve > 0 {
+					ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Overflow(style.Clip)).Children(renderBody)
+				} else {
+					renderBody()
 				}
 				// The stats are their own block at the foot of the card, when the
 				// layout keeps them. A medium card with bars or widgets has no room for them;
@@ -800,12 +847,6 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
-	// Right click on this card: a menu in the window with its sizes, legend,
-	// menu bar toggle, and compatible visual view swaps. On touch screens, a
-	// long press opens a native bottom action sheet instead.
-	if a.store != nil {
-		a.cardContextMenu(sc, meta, st, viewRes, compSpec, el)
-	}
 	if !a.editing {
 		el.OnLongPress(func() {
 			a.hapticMedium()
@@ -887,20 +928,6 @@ func splitHeroUnit(raw string) (num, unit string, ok bool) {
 		}
 	}
 	return num, unit, true
-}
-
-func (a *app) cardContextMenu(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, el ui.Element) {
-	p := pal()
-	open := a.cardMenuOpen(sc.ID)
-	openSig := bindOpenSig(open, a.bump)
-	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		paperPopoverPanel(p, panel, 184).Children(func() {
-			a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, func() {
-				*open = false
-				a.bump()
-			})
-		})
-	})
 }
 
 func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
@@ -1219,7 +1246,6 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
-	a.barCardContextMenu(sc, el)
 	if !a.editing {
 		el.OnLongPress(func() {
 			a.hapticMedium()
@@ -1241,20 +1267,6 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		if !a.editing && hasDetailEntry {
 			a.router.Push("/full/" + sc.ID)
 		}
-	})
-}
-
-func (a *app) barCardContextMenu(sc store.Script, el ui.Element) {
-	p := pal()
-	open := a.cardMenuOpen(sc.ID)
-	openSig := bindOpenSig(open, a.bump)
-	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		paperPopoverPanel(p, panel, 180).Children(func() {
-			a.renderBarCardMenuItems(sc, func() {
-				*open = false
-				a.bump()
-			})
-		})
 	})
 }
 

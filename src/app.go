@@ -44,10 +44,14 @@ import (
 // main thread. Scripts run off the main thread and post their results back
 // with post, so the view never waits for the network.
 type app struct {
-	boardStatus boardStatusState
-	stage       componentEditorStage
-	monitor     monitorUI
-	rev         *ui.Signal[uint64] // reactive revision bumped on state changes
+	boardStatus      boardStatusState
+	actionRunner     ActionRunner
+	fabricFormDrafts map[string]map[string]string
+	fabricJSONMode   map[string]bool
+	tileSettings     map[string]bool
+	stage            componentEditorStage
+	monitor          monitorUI
+	rev              *ui.Signal[uint64] // reactive revision bumped on state changes
 	// barRev is the global revision of .bar surfaces (explicit refreshes,
 	// settings/offline changes, imports/deletes). barItemRevs tracks updates
 	// per component ID so a component's background refresh only wakes its own
@@ -71,7 +75,8 @@ type app struct {
 	live liveState
 	// shown is what each run key last showed, kept when the run is dropped to run
 	// again, so that its card keeps it meanwhile (see startState).
-	shown map[string]engine.Result
+	shown          map[string]engine.Result
+	dynamicOptions sync.Map
 	// settingsWin is the settings window, while it is open (settings_window.go).
 	settingsWin *mygo.Window
 	// detailWins holds standalone component detail windows opened from the menu bar
@@ -128,7 +133,6 @@ type app struct {
 	editorLastRoute   string
 	editorSearch      string
 	editorKind        int // 0: all, 1: script, 2: table, 3: .bar, 4: data, 5: SBA
-	editorCatOpen     map[string]*bool
 	editorRailWidth   float32
 	editorFormPercent float32
 	createOpen        bool
@@ -171,17 +175,16 @@ type app struct {
 	langIdx            int    // the language row of the settings: 0 auto, 1 中文, 2 English
 	skinIdx            int    // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
-	cardMenus map[string]*bool
-	themeIdx  int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
-	lastDark  bool // resolved dark mode from the most recent rendered frame
+	cardMenus       map[string]*bool
+	ctxMenuSigs     map[string]*ui.Signal[bool]
+	editorGroupSigs map[string]*ui.Signal[bool]
+	themeIdx        int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
+	lastDark        bool // resolved dark mode from the most recent rendered frame
 
 	// The home page in edit mode: whether it is on, the card being resized, the
 	// columns and the width of one column, and the cards in the order shown.
 	editing          bool
 	scalePopoverOpen bool
-	homeAddMenuOpen  bool
-	homeAddCtxOpen   bool
-	homeCanvasMenu   bool
 	homePreviewID    string
 	fullSwitcherOpen bool
 	homeImportOpen   bool
@@ -194,7 +197,6 @@ type app struct {
 	homeLayout       homeLayoutCache
 	cardRenderedH    map[string]float32
 	viewEdit         homeViewEditor
-	viewTabMenus     map[string]*bool
 	// confirmReset is the script whose reset button was clicked once.
 	confirmReset string
 	// aboutOpen is whether the full view shows a script's details.
@@ -411,7 +413,12 @@ func newApp(dir string, offline bool) (*app, error) {
 		sels:              map[string]*int{},
 		scrolls:           map[string]*ui.ScrollState{},
 		cardSize:          1, // medium cards to start with
-		viewTabMenus:      map[string]*bool{},
+		ctxMenuSigs:       map[string]*ui.Signal[bool]{},
+		editorGroupSigs:   map[string]*ui.Signal[bool]{},
+		fabricStageBusy:   map[string]bool{},
+		fabricFormDrafts:  map[string]map[string]string{},
+		fabricJSONMode:    map[string]bool{},
+		tileSettings:      map[string]bool{},
 		barInsts:          map[string]*bar.Instance{},
 		barSpecs:          map[string]bar.Spec{},
 		barTrays:          map[string]*mygo.Tray{},
@@ -439,6 +446,9 @@ func newApp(dir string, offline bool) (*app, error) {
 	a.cmdRunner = cmdrun.NewRunner(a.cmdHistory, a.allowCommandExec)
 	hadExistingStore := st.Seeded()
 	a.initCredentials()
+	if vs, err := engine.NewVaultStorage(a.dataDir, nil); err == nil {
+		engine.SetDefaultStorageBackend(vs)
+	}
 	if err := a.seed(); err != nil {
 		return nil, err
 	}
@@ -919,6 +929,10 @@ func (a *app) startState(sc store.Script, key string, meta engine.Meta) *runStat
 // one when the run is done; if the run fails, the last result stays, marked as
 // old.
 func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runState {
+	return a.ensureSources(key, sc, vals, nil)
+}
+
+func (a *app) ensureSources(key string, sc store.Script, vals map[string]float64, forceOnly map[string]bool) *runState {
 	if !a.componentConfig(sc).Enabled {
 		return &runState{err: fmt.Errorf("%s", tr("已停用"))}
 	}
@@ -938,19 +952,29 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 	sc.Table = sc.Table.Clone()
 	force := a.forced[sc.ID]
 	delete(a.forced, sc.ID)
+	if force {
+		forceOnly = nil
+	}
 	saved := st.res
 	page := a.pageIndexOf(sc.ID)
 	// Read the inputs on the same UI turn as the run key; a background run
 	// must never store a newer edit's result under an earlier snapshot key.
-	params := a.varsOf(sc, meta)
+	input := pageRun{params: a.varsOf(sc, meta), force: force, forceOnly: forceOnly}
 	run := func() {
-		res, err := a.executePageWithParams(sc, vals, force, page, params)
+		res, err := a.executePageWithParams(sc, vals, page, &input)
 		if err == nil {
 			a.saveResult(sc, key, meta, res)
 		}
 		a.post(func() {
 			if a.runs[key] != st {
 				return // superseded by a newer run
+			}
+			if err == nil && !strings.HasPrefix(key, draftKey) {
+				if len(input.options) > 0 {
+					a.dynamicOptions.Store(sc.ID, input.options)
+				} else {
+					a.dynamicOptions.Delete(sc.ID)
+				}
 			}
 			st.loading, st.updating = false, false
 			st.finished = time.Now()
@@ -1048,7 +1072,7 @@ func (a *app) keepShown(key string, st *runState) {
 // hasResult says whether a result has real content worth keeping on screen or
 // on disk, not an empty run or a "--" placeholder from a failed source.
 func hasResult(r engine.Result) bool {
-	return (r.Big != "" && r.Big != "--") || r.Chart != nil || r.ProgressBar != nil || len(r.Images) > 0 || len(r.Stats) > 0
+	return (r.Big != "" && r.Big != "--") || r.Tiles != nil || r.QR != nil || r.Chart != nil || r.ProgressBar != nil || len(r.Images) > 0 || len(r.Stats) > 0
 }
 
 // cardMenuOpen is the open state of a card's right-click menu.
@@ -1129,9 +1153,18 @@ func (a *app) executeOpt(sc store.Script, vals map[string]float64, force bool) (
 }
 
 func (a *app) executePage(sc store.Script, vals map[string]float64, force bool, page int) (engine.Result, error) {
-	return a.executePageWithParams(sc, vals, force, page, nil)
+	return a.executePageWithParams(sc, vals, page, &pageRun{force: force})
 }
-func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, force bool, page int, vars map[string]string) (engine.Result, error) {
+
+type pageRun struct {
+	params    map[string]string
+	force     bool
+	forceOnly map[string]bool
+	options   map[string][]engine.VarOption
+}
+
+func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, page int, run *pageRun) (engine.Result, error) {
+	vars, force := run.params, run.force
 	if sc.IsTable() {
 		return a.tableResult(sc), nil
 	}
@@ -1154,10 +1187,11 @@ func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, fo
 	if err != nil {
 		return engine.Result{}, err
 	}
+	s = s.BindScriptID(sc.ID)
 	now := a.now()
 	_, tz := now.Zone()
 	set := a.currentSettings()
-	opt := engine.FetchOptions{TTL: sourceTTL, Offline: set.Offline, Force: force, Lang: curLang()}
+	opt := engine.FetchOptions{TTL: sourceTTL, Offline: set.Offline, Force: force, ForceOnly: run.forceOnly, Lang: curLang()}
 	opt.LiveTTL = s.Meta.LiveTTL()
 	if a.cache != nil {
 		opt.Cache = cacheAdapter{a.cache}
@@ -1180,11 +1214,11 @@ func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, fo
 	keys := make(map[string]string, len(s.Meta.Sources))
 	for name, src := range s.Meta.Sources {
 		r := src.Request(now, vars)
+		r.ScriptID = sc.ID
 		for k, v := range expandedHeaders[name] {
 			r.Headers[k] = v
 		}
 		reqs[name] = r
-		keys[name] = r.CacheKey()
 	}
 	httpClient := a.client
 	if a.credMgr != nil && len(s.Meta.Credentials) > 0 {
@@ -1205,7 +1239,6 @@ func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, fo
 				}
 			}
 			reqs[name] = r
-			keys[name] = r.CacheKey()
 		}
 		for name, hdrs := range expandedHeaders {
 			for k, v := range hdrs {
@@ -1243,6 +1276,12 @@ func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, fo
 			}
 		}
 	}
+	for name, request := range reqs {
+		keys[name] = request.CacheKey()
+	}
+	opt.CustomFetcher = func(ctx context.Context, fn string, args map[string]any) ([]byte, error) {
+		return s.InvokeCustomSource(ctx, fn, args, vars, now, opt.Lang, httpClient)
+	}
 	sources, info := engine.FetchRequests(context.Background(), httpClient, reqs, now, opt)
 	var credRuntime map[string]cred.RuntimeData
 	if a.credMgr != nil && len(s.Meta.Credentials) > 0 {
@@ -1262,6 +1301,7 @@ func (a *app) executePageWithParams(sc store.Script, vals map[string]float64, fo
 	if a.store != nil && (len(s.Meta.Inputs) > 0 || strings.Contains(sc.Source, "metrics")) {
 		metrics = a.store.Metrics()
 	}
+	run.options = dynamicVarOptions(s.Meta.Vars, sources)
 	res, err := s.Run(context.Background(), engine.Input{
 		Now:         now,
 		Lang:        curLang(),
@@ -1329,6 +1369,9 @@ func buildSourceFetchLogs(reqs map[string]engine.Request, info map[string]engine
 		r := reqs[name]
 		in := info[name]
 		uStr := sanitizeScriptLogURL(r.URL)
+		if r.CustomFetch != nil {
+			uStr = r.CustomFetch.Fetch + "()"
+		}
 		if strings.TrimSpace(in.Error) != "" {
 			suffix := ""
 			if in.Cached {

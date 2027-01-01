@@ -442,7 +442,7 @@ func kvViewWith(a *app, items []engine.KVItem, width float32, limit int, full bo
 				}
 				ui.Column().Style(style.Gap(1), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(func() {
 					ui.Text(it.Label).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))
-					if it.Sub != "" && (full || len(shown) <= 2) {
+					if it.Sub != "" && (full || (limit != 1 && len(shown) <= 2)) {
 						ui.Text(it.Sub).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.SingleLine(true), style.Ellipsis("…"))
 					}
 				})

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -17,6 +20,85 @@ import (
 // the script's default.
 func (a *app) varsOf(sc store.Script, m engine.Meta) map[string]string {
 	return engine.ResolveVars(m.Vars, a.runtimeParams(sc.ID))
+}
+
+// metaWithDynamicOptions fills Var.Options from fetched source bodies for vars
+// declaring optionsFrom (e.g. home list or device list -> selectable options).
+func (a *app) metaWithDynamicOptions(sc store.Script, m engine.Meta) engine.Meta {
+	cached, ok := a.dynamicOptions.Load(sc.ID)
+	if !ok {
+		return m
+	}
+	options := cached.(map[string][]engine.VarOption)
+	m.Vars = slices.Clone(m.Vars)
+	for index, field := range m.Vars {
+		if values, found := options[field.Key]; found && field.OptionsFrom != nil {
+			m.Vars[index].Options = values
+		}
+	}
+	return m
+}
+
+func dynamicVarOptions(fields []engine.Var, bodies map[string]json.RawMessage) map[string][]engine.VarOption {
+	var options map[string][]engine.VarOption
+	for _, v := range fields {
+		of := v.OptionsFrom
+		if of == nil || of.Source == "" {
+			continue
+		}
+		decoder := json.NewDecoder(bytes.NewReader(bodies[of.Source]))
+		decoder.UseNumber()
+		var root any
+		if decoder.Decode(&root) != nil {
+			continue
+		}
+		items := unwrapDynamicList(root)
+		if items == nil {
+			continue
+		}
+		merged := slices.Clone(v.Options)
+		seen := map[string]bool{}
+		for _, o := range v.Options {
+			seen[o.Value] = true
+		}
+		vField := firstNonEmpty(of.Value, "id")
+		lField := firstNonEmpty(of.Label, "name")
+		for _, it := range items {
+			mv, ok := it.(map[string]any)
+			if !ok || mv[vField] == nil {
+				continue
+			}
+			val := strings.TrimSpace(fmt.Sprint(mv[vField]))
+			if val == "" || seen[val] {
+				continue
+			}
+			lbl := val
+			if lv, exists := mv[lField]; exists && lv != nil {
+				lbl = strings.TrimSpace(fmt.Sprint(lv))
+			}
+			merged = append(merged, engine.VarOption{Value: val, Label: firstNonEmpty(lbl, val)})
+			seen[val] = true
+		}
+		if options == nil {
+			options = make(map[string][]engine.VarOption)
+		}
+		options[v.Key] = merged
+	}
+	return options
+}
+
+func unwrapDynamicList(root any) []any {
+	switch v := root.(type) {
+	case []any:
+		return v
+	case map[string]any:
+		for _, k := range []string{"items", "list", "devices", "homes", "scenes", "values"} {
+			if arr, ok := v[k].([]any); ok {
+				return arr
+			}
+		}
+	}
+	return nil
 }
 
 // varSuffix tells the runs of a script apart by the values of its variables, so
@@ -48,7 +130,20 @@ func (a *app) runKeyOf(id string, sc store.Script, m engine.Meta, vals map[strin
 // setVar keeps the user's choice of a variable, and runs the script again with
 // it.
 func (a *app) setVar(sc store.Script, key, value string) {
-	a.writeComponentParam(sc, key, value, false)
+	if a.writeComponentParam(sc, key, value, false) {
+		a.syncMenuBar()
+	}
+}
+
+func (a *app) toggleMultiValue(sc store.Script, key, value string) {
+	meta, _ := a.metaOf(sc)
+	selected := engine.MultiValues(a.varsOf(sc, meta)[key])
+	if index := slices.Index(selected, value); index >= 0 {
+		selected = slices.Delete(selected, index, index+1)
+	} else {
+		selected = append(selected, value)
+	}
+	a.setVar(sc, key, strings.Join(selected, ","))
 }
 
 type inputDraft struct {
@@ -210,7 +305,8 @@ func varsSchemaKey(vars []engine.Var) string {
 // variables: a city, a currency pair, or a cookie/token. A script with none
 // draws nothing.
 func (a *app) varRow(sc store.Script, m engine.Meta) {
-	a.componentParameterForm(sc, scriptParamFields(m), func() map[string]string { return engine.ResolveVars(m.Vars, a.componentConfig(sc).Params) })
+	dm := a.metaWithDynamicOptions(sc, m)
+	a.componentParameterForm(sc, scriptParamFields(dm), func() map[string]string { return engine.ResolveVars(dm.Vars, a.componentConfig(sc).Params) })
 }
 
 // resetData forgets what the script has read and kept: the responses and the
@@ -230,13 +326,15 @@ func (a *app) resetData(sc store.Script) error {
 		for _, vals := range combos {
 			for name, src := range m.Sources {
 				r := src.Request(now, vals)
+				r.ScriptID = sc.ID
 				for k, v := range m.SourceHeaders[name] {
 					r.Headers[k] = engine.ExpandVars(v, now, vals)
 				}
-				if err := a.cache.Forget(r.CacheKey()); err != nil {
+				key := r.CacheKey()
+				if err := a.cache.Forget(key); err != nil {
 					return err
 				}
-				if r.URL != r.CacheKey() {
+				if r.URL != "" && r.URL != key {
 					_ = a.cache.Forget(r.URL)
 				}
 			}

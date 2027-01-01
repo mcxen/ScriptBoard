@@ -945,6 +945,23 @@ func (a *app) renderScriptMenuCardWidth(sc store.Script, st *runState, meta engi
 			case st.err != nil:
 				ui.Text(st.err.Error()).Style(s.FontSize(12), s.TextColor(th.Danger))
 			default:
+				if st.res.Tiles != nil {
+					a.tileBoard(sc, st, meta, width-32, 600, true)
+					if len(st.res.Actions) > 0 {
+						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+							for ai, act := range st.res.Actions {
+								act := act
+								b := btn(act.Label).Key(fmt.Sprintf("tray-flyout-act:%s:%d", sc.ID, ai))
+								if act.Disabled {
+									b.Disabled(true)
+								} else {
+									b.OnClick(func() { a.dispatchCardAction(sc, act, nil, nil) })
+								}
+							}
+						})
+					}
+					return
+				}
 				comp, viewRes, subStyle := resolveComponent(st.res, a.styles[sc.ID])
 				selfHero := isSelfHeroResult(comp, viewRes, -1)
 				if !selfHero {

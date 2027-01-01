@@ -10,7 +10,7 @@ import (
 	"scriptboard/src/internal/store"
 )
 
-// A script's menu entries become the items they say: a submenu of one level,
+// A script's menu entries become the items they say: nested submenus,
 // text to copy, an action, a badge and a subtitle, a check mark; and what the
 // app will not act on is shown disabled.
 func TestMenuEntriesMakeTheirItems(t *testing.T) {
@@ -41,8 +41,22 @@ func TestMenuEntriesMakeTheirItems(t *testing.T) {
 	if copied != "abc" {
 		t.Errorf("copied %q", copied)
 	}
-	if len(sub[1].Submenu) != 0 || !sub[1].Disabled {
-		t.Errorf("a submenu in a submenu is shown as one: %+v", sub[1])
+	if nested := sub[1].Submenu; len(nested) != 1 || nested[0].Label != "更深" || !nested[0].Disabled {
+		t.Errorf("expected a disabled text item in the nested submenu: %+v", nested)
+	}
+	deep := engine.MenuEntry{Label: "leaf", Action: "refresh"}
+	for range 5 {
+		deep = engine.MenuEntry{Label: "level", Items: []engine.MenuEntry{deep}}
+	}
+	branch := a.menuEntryItems(sc, []engine.MenuEntry{deep}, 0)[0]
+	for depth := range 4 {
+		if len(branch.Submenu) != 1 {
+			t.Fatalf("missing submenu at depth %d", depth+1)
+		}
+		branch = branch.Submenu[0]
+	}
+	if len(branch.Submenu) > 0 || !branch.Disabled {
+		t.Fatal("a fifth submenu must not be actionable")
 	}
 	if items[1].Subtitle != "3 次" || items[1].Badge != "3" || items[1].Type != mygo.MenuItemCheckbox || !items[1].Checked {
 		t.Errorf("subtitle, badge and check: %+v", items[1])

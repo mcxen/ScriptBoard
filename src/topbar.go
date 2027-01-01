@@ -92,7 +92,16 @@ func (a *app) topBarScenes() []topBarScene {
 func (a *app) topBarMainContent(p palette, path string) {
 	for _, sc := range a.topBarScenes() {
 		if sc.match(path) {
-			sc.build(a, p, path)
+			if path == "/" {
+				// Home top bar keeps its mounted subtree across bump()s so its
+				// view-tab and "+" context menus retain their popup owners.
+				sc.build(a, p, path)
+			} else {
+				ui.Dynamic(func() {
+					a.trackUI()
+					sc.build(a, p, path)
+				})
+			}
 			return
 		}
 	}
@@ -273,55 +282,62 @@ func (a *app) topBarOfflineToggle(p palette) {
 // --- Scene 1: Home ("/") ---
 
 func (a *app) topBarHomeScene(p palette, _ string) {
-	c := ui.Current()
-	scripts := a.activeHomeScripts()
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
 		a.homeViewTabs(p, true)
-		if a.width >= 1160 {
-			cntAttrs := []style.Attr{style.Align(style.Center), style.NoShrink(true)}
-			if isMac() {
-				cntAttrs = append(cntAttrs, style.Background(macChrome), style.Padding(2, 6))
+		ui.Dynamic(func() {
+			a.trackUI()
+			scripts := a.activeHomeScripts()
+			if a.width >= 1160 {
+				cntAttrs := []style.Attr{style.Align(style.Center), style.NoShrink(true)}
+				if isMac() {
+					cntAttrs = append(cntAttrs, style.Background(macChrome), style.Padding(2, 6))
+				}
+				ui.Row().Style(cntAttrs...).Children(func() {
+					ui.Text(fmt.Sprintf(tr("%d 个组件"), len(scripts))).
+						Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
+				})
 			}
-			ui.Row().Style(cntAttrs...).Children(func() {
-				ui.Text(fmt.Sprintf(tr("%d 个组件"), len(scripts))).
-					Style(style.FontSize(11.5), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoWrap(true))
-			})
-		}
-		ui.Spacer()
+			ui.Spacer()
+		})
 	})
-	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		paperSegmented(&a.cardSize, func() {
-			a.switchSizePreset(a.cardSize)
-		}, tr("小"), tr("中"), tr("大"))
-		topBarDivider(p)
-		a.homeScaleControl(false)
-		if isMac() {
-			toolbarIconBtn("home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).OnClick(func() {
-				a.refreshAllHome(scripts)
-			})
-		} else {
-			a.refreshIconButton("home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
-				a.refreshAllHome(scripts)
-			})
-		}
-		topBarDivider(p)
-		if a.editing {
-			paperToolbarBtn(tr("重置本尺寸"), false).OnClick(func() {
-				a.resetActivePresetSizes()
-				c.Toast(tr("已重置布局"))
-				a.bump()
-			})
-			paperToolbarBtn(tr("完成"), true).OnClick(func() {
-				a.editing = false
-				a.rz = nil
-				a.bump()
-			})
-		} else {
-			paperToolbarBtn(tr("编辑布局"), false).OnClick(func() {
-				a.editing = true
-				a.bump()
-			})
-		}
+	ui.Dynamic(func() {
+		a.trackUI()
+		c := ui.Current()
+		scripts := a.activeHomeScripts()
+		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			paperSegmented(&a.cardSize, func() {
+				a.switchSizePreset(a.cardSize)
+			}, tr("小"), tr("中"), tr("大"))
+			topBarDivider(p)
+			a.homeScaleControl(false)
+			if isMac() {
+				toolbarIconBtn("home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).OnClick(func() {
+					a.refreshAllHome(scripts)
+				})
+			} else {
+				a.refreshIconButton("home-bar-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
+					a.refreshAllHome(scripts)
+				})
+			}
+			topBarDivider(p)
+			if a.editing {
+				paperToolbarBtn(tr("重置本尺寸"), false).OnClick(func() {
+					a.resetActivePresetSizes()
+					c.Toast(tr("已重置布局"))
+					a.bump()
+				})
+				paperToolbarBtn(tr("完成"), true).OnClick(func() {
+					a.editing = false
+					a.rz = nil
+					a.bump()
+				})
+			} else {
+				paperToolbarBtn(tr("编辑布局"), false).OnClick(func() {
+					a.editing = true
+					a.bump()
+				})
+			}
+		})
 	})
 }
 

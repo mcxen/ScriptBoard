@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -101,7 +102,6 @@ func defaultImageInteractions(shown []engine.Image, idx int) (engine.Pager, []en
 
 // dispatchCardAction executes a generic declarative CardAction verb.
 func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg *engine.Image, pager *engine.Pager) {
-	c := ui.Current()
 	raw := strings.TrimSpace(act.Action)
 	if raw == "" || act.Disabled {
 		return
@@ -124,7 +124,7 @@ func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg 
 		txt := strings.TrimPrefix(raw, "copy:")
 		copyText(txt)
 		a.status = tr("已复制")
-		if c != nil {
+		if c := ui.Current(); c != nil {
 			c.Toast(tr("已复制"))
 		}
 		a.bump()
@@ -146,11 +146,47 @@ func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg 
 		}
 	case raw == "refresh":
 		a.refreshScript(sc)
+	case raw == "detail":
+		a.openTrayDetail(sc.ID)
+	case strings.HasPrefix(raw, "detail:"):
+		target := strings.TrimSpace(strings.TrimPrefix(raw, "detail:"))
+		if _, exists := a.store.Script(target); exists {
+			a.openTrayDetail(target)
+		}
+	case raw == "set_vars" || strings.HasPrefix(raw, "set_vars:"):
+		updates := map[string]string{}
+		if raw == "set_vars" {
+			for key, value := range act.Params {
+				key = strings.TrimSpace(key)
+				if key == "" {
+					continue
+				}
+				updates[key] = ""
+				if value != nil {
+					updates[key] = fmt.Sprint(value)
+				}
+			}
+		} else {
+			query, err := url.ParseQuery(strings.TrimPrefix(raw, "set_vars:"))
+			if err != nil {
+				return
+			}
+			for key := range query {
+				if strings.TrimSpace(key) != "" {
+					updates[strings.TrimSpace(key)] = query.Get(key)
+				}
+			}
+		}
+		if a.writeComponentParams(sc, updates, false) {
+			a.syncMenuBar()
+		}
 	case strings.HasPrefix(raw, "set_var:"):
 		kv := strings.TrimPrefix(raw, "set_var:")
 		if k, v, ok := strings.Cut(kv, "="); ok {
 			a.setVar(sc, strings.TrimSpace(k), strings.TrimSpace(v))
 		}
+	case strings.HasPrefix(raw, "fabric:") || strings.HasPrefix(raw, "command:"):
+		a.dispatchTriggerAction(sc, raw, act.Params, act.Input)
 	case strings.HasPrefix(raw, "set_view:"):
 		kv := strings.TrimPrefix(raw, "set_view:")
 		if k, v, ok := strings.Cut(kv, "="); ok {
@@ -245,7 +281,7 @@ func (a *app) renderCardActions(p palette, sc store.Script, actions []engine.Car
 	if len(actions) == 0 {
 		return
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Gap(5)).Children(func() {
 		for i, act := range actions {
 			act := act
 			if strings.TrimSpace(act.Label) == "" {
@@ -254,9 +290,9 @@ func (a *app) renderCardActions(p palette, sc store.Script, actions []engine.Car
 			key := fmt.Sprintf("cact:%s:%d:%s", sc.ID, i, act.ID)
 			var b ui.Element
 			if act.Style == "primary" {
-				b = primaryBtn(act.Label).Key(key)
+				b = primaryBtn(act.Label).Key(key).Style(s.Height(26), s.Padding(0, 8), s.NoShrink(true))
 			} else {
-				b = btn(act.Label).Key(key)
+				b = btn(act.Label).Key(key).Style(s.Height(26), s.Padding(0, 8), s.NoShrink(true))
 			}
 			if !act.Disabled {
 				b.OnClick(func() {

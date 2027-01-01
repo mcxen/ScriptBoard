@@ -297,6 +297,25 @@ export function meta() {
 - **平台模拟**：开发时可通过 `SCRIPTBOARD_OS=windows` 或 `SCRIPTBOARD_PLATFORM=mobile` 模拟目标平台规则。
 - **`.bar` 平台与本机能力**：`.bar` 根节点使用 `platforms="macos"` 等属性声明平台；需要相机时声明 `<permissions><camera-preview /></permissions>`。它与 JS `meta().platforms` / `needs` 走统一能力契约，社区组件的本机摄像头预览必须由用户单独授权。
 
+
+---
+
+## 卡片与菜单的一次性触发动作（`fabric:` / `command:`）
+
+普通 JS 卡片的 `render()` 与 `sources` 适合展示数据，不适合执行开关机等副作用：把写 URL 放进 `sources` 会在定时刷新或重启恢复时重复执行。为此，宿主支持由用户点击显式触发的声明式动作，仅执行一次，不持久化参数：
+
+- **卡片按钮**（`render()` 返回的 `actions`）与**菜单项**（`menu` 项）支持：
+  - `action: "fabric:self/<operation>"`：调用本组件 `data()` 中声明的操作。推荐写 `self` 或 `data().id`，不能跨组件调用其他组件的操作。通过 `params` 传参数对象，可通过 `input` 传完整 input 对象。
+  - `action: "command:<cmdId>"`：执行一个已在「命令任务」中保存的本机命令。参数可通过 `params` 覆盖。
+  - 参数模板：字符串里的 `{key}` 替换为当前 `ctx.vars[key]` 的文本，`{{key}}`（整值）解析为布尔或数字（如 `"value": "{{count}}"`）。
+- **权限与执行语义**：
+  - 仅在用户点击按钮或选择菜单项时执行，绝不由 `render()`、定时器或自动刷新触发。
+  - `fabric:` 仅允许执行本组件自己的 `data()` 操作；参数通过 `InvokeOptions.Vars` 传入当前组件 `vars`，不会覆盖其他组件或全局持久化变量。
+  - `command:` 需要满足：脚本 `meta().needs` 声明 `"exec"`、用户在编辑页为该脚本授权 `exec`（内置可信命令如 `net-ping` 除外）、设置里开启「允许 exec」且平台为桌面端。离线模式下直接拒绝。
+  - 执行在后台 goroutine 异步运行（超时最长 30 秒或命令超时 + 5 秒），完成后弹出 Toast 回执，并强制刷新卡片只读数据源以反映最新状态（不重放 `meta.commands`）。
+- **向后兼容**：`render(ctx)` 的 `ctx.features.triggerActions === true` 表示宿主支持该机制。社区包可通过此字段在新版客户端输出控制按钮、在旧版客户端回退为纯只读展示。
+- **数据详情参数表单**：在 `data().operations` 的操作声明中配置 `inputFields`（数组项含 `key`、`label`、`type: "string"|"number"|"boolean"|"password"`、`default`、`required`、`placeholder`），数据详情页会自动渲染表单与「执行操作」按钮，将一次性参数传入 `Invoke`；未声明 `inputFields` 的写操作则显示 JSON 参数输入框。写操作不再只是「仅展示已有结果」。
+
 ---
 
 ## Kubai 图标数据
@@ -352,3 +371,42 @@ export function meta() {
 - 数据源健康状态仅存内存；`file://` 与 `tcp://` 可访问本机与内网，请仅用于本人配置的数据源。
 - 界面内置中文、英语、日语和俄语。社区脚本的语言由其作者自行决定。
 - 本地插件目录采用每秒轮询而非操作系统原生文件监听；Android 后台周期轮询（WorkManager）尚未接入。
+
+
+### 彩色磁贴卡片布局（`tiles`）
+
+参考「晴彩天气」的分层布局，普通 JS 脚本可在 `render(ctx)` 返回 `tiles` 对象（需 `ctx.features.tileBoard === true`）：
+- `hero: {title, value, note, icon, tone, progress, action}`：顶部大读数卡（色调支持 `amber` / `mint` / `rose` / `sky` / `lilac` / `blue` / `green` / `neutral`；`progress` 为 0–100 进度条，`action` 为右上角快捷按钮）。
+- `items: [...]`：两列彩色磁贴网格（宽屏 4 列），磁贴结构同 `hero`，点击整个磁贴触发其 `action`。
+- `shortcuts: [...]`：底部实心色快捷操作条。
+- `ranges: [{label, unit, min, max, step, value, param, action}]`：滑块调节区。拖动只更新本地预览读数，点击「应用」才把当前滑块值写入 `action.params[param]` 后单次触发 `action`。
+- 小尺寸卡片自动折叠为只显示 `hero`；首页、桌面浮窗、详情页共用同一渲染器。未提供 `tiles` 或不支持该特性的宿主继续使用普通图表/KV 渲染。
+
+### 通用加密原语（`crypto`）、加密存储（`kv`）、函数数据源与原生二维码
+
+这四项都是面向所有脚本的通用基础能力，不含任何特定厂商协议。脚本侧特征检测：`ctx.features.crypto`、`ctx.features.secureStorage`、`ctx.features.customSources`、`ctx.features.nativeQR` 均为 `true`。
+
+- **`crypto`（沙箱内置，同步 API，`meta()` / `render()` / 数据源 / 写操作均可用）**：
+  - `crypto.sha1 / sha256 / sha512(msg, inputEnc?, outFmt?)`：`inputEnc` 支持 `"utf8"`（默认）、`"base64"`、`"hex"`；`outFmt` 默认 hex，传 `"base64"` 输出标准 base64。
+  - `crypto.hmac(alg, key, msg, keyEnc?, msgEnc?, outFmt?)`：HMAC-SHA1/256/512。
+  - `crypto.rc4(key, payload, keyEnc="base64", inEnc="utf8", outEnc="base64")`：内置跳过前 1024 字节密钥流（兼容 MIoT 等协议的 RC4-drop1024）。
+  - `crypto.randomBytes(n)`（返回 base64）、`crypto.gunzip(base64)`（gzip 解压为 UTF-8 文本）、`crypto.base64Encode(str)` / `crypto.base64Decode(b64)`。
+- **`kv`（加密键值存储，AES-256-GCM 加密落盘，主密钥以 0600 权限存于本机数据目录，零系统钥匙串弹窗阻塞）**：
+  - API：`kv.get(key)`、`kv.getJSON(key, fallback)`、`kv.set(key, value)` / `kv.setJSON`、`kv.delete(key)`。
+  - 命名空间按宿主脚本的 store ID 自动隔离，不同组件即使传相同 `data().id` 也不会互相覆盖或读取凭据。
+  - `render()` 与 `meta()` 沙箱为只读（防止绘制循环写盘）；自定义函数数据源与 `data()` 写操作沙箱可写。单次值上限 512KB，键长 ≤128 字符。
+- **自定义函数数据源 `sources: { name: { fetch: "fnName", args: {...}, ttl: 秒 } }`**：
+  - 用于标准 HTTP URL 表达不了的数据读取（如先加密签名再 POST、protobuf、多步取 token 等）。
+  - 脚本导出 `export async function fnName(args, ctx)`，沙箱内提供 `fetch`（单请求超时 20 秒）、`crypto`、可写 `kv`，无文件/命令执行能力。返回任意可 JSON 序列化值，作为 `ctx.sources.name` 交给 `render()`。
+  - 宿主统一负责缓存、`ttl` 过期、离线模式回退、`sourceInfo` 标记和按 `scriptID + fn + args` 隔离缓存键；`args` 字符串里的 `{varKey}` 会自动用当前变量展开。
+- **原生二维码 `result.qr`**：返回 `qr: { value: "https://…", label: "扫码说明", sub: "副标题", expires: 毫秒时间戳 }`，宿主直接用原生矢量矩阵绘制二维码（无需图片服务、无需 `network` 拉取二维码图片）。当 `qr.value` 非空时优先于普通图表/`tiles` 展示。
+
+- **`tiles` 配件面板扩展（HomeKit 风格通用控件）**：
+  - `Tile` 新增 `state`（`on` / `off` / `offline`，驱动状态圆点与明暗底色）、`detail`（磁贴右上角独立按钮动作，如切换调节目标而不触发主开关）、`options`（`[{label, checked, action}]` 模式/档位胶囊按钮组，点击立即触发 `action`）。
+  - `TileBoard.groups`：`[{title, items}]` 分组磁贴（如按房间分组），固定高度首页卡片自动按剩余空间显示完整行不裁切，详情视图/浮动面板完整滚动展开。
+  - 新增通用 `CardAction.Action`：`"detail"`（打开当前组件独立详情窗口）或 `"detail:<脚本ID>"`（打开指定组件独立详情窗口）；`set_var:` 点击后立即重绘并同步菜单栏。
+  - 菜单栏多级下拉：`MenuEntry.items` 支持最多 4 层嵌套子菜单（原生 NSMenu），`fabric:` 菜单项支持 `params` 参数下发；新增菜单动作 `"panel"`（弹出该组件的菜单栏浮动配件面板），`menubar.click: "panel"` 时左键弹面板、右键打开完整多级菜单。
+
+- **参数变量增强（`boolean` 与 `multi`）**：`meta().vars` 的 `type: "boolean"` 渲染为开关，在菜单栏变量子菜单中提供「开启/关闭」勾选；`type: "multi"` 以逗号分隔值保存多项，在组件参数表单渲染为可多选的胶囊按钮，在菜单栏变量子菜单中显示原生复选框列表（含「清空选择」项）。`Combinations` 不会展开这两类参数。通用动作新增 `action: "set_vars"`（一次批量更新 `params` 里的多个变量并立即持久化刷新）。
+
+- **细粒度写操作锁与定向回读（防全卡连带刷新）**：单次触发动作（`fabric:`）互斥锁粒度默认精确到 `targetDid + propName`（或 `sceneId`，也可在 `params.lockKey` 自定义），点击一个设备的开关只锁该设备该属性，其他按钮在后台刷新期间依然可点击（不再因 `state.updating` 全卡变灰）。写完成后回读只刷新 `meta().refreshSources` 指定的数据源（通过 `FetchOptions.ForceOnly` 定向强制拉取，其他源走正常 TTL 缓存；未声明时只刷新短 TTL 或 live 的非 auth 源），绝不再重拉扫码长轮询等无关源。脚本可将写后最新值做短暂乐观缓存（如存入 `kv`），实现点击即时变色。

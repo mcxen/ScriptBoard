@@ -145,6 +145,20 @@ func lucideChevronsDownUp() *ui.SVG {
 // lucideByName returns a built-in local Lucide SVG by icon name, or nil if unknown.
 func lucideByName(name string) *ui.SVG {
 	switch name {
+	case "sliders-horizontal":
+		return loadLucide(name, `<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>`)
+	case "fan":
+		return loadLucide(name, `<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z"/><circle cx="12" cy="12" r="2"/>`)
+	case "lightbulb":
+		return loadLucide(name, `<path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9H9Zm0 3h6m-5 3h4"/>`)
+	case "plug":
+		return loadLucide(name, `<path d="M9 2v6m6-6v6M5 8h14M6 8v3a6 6 0 0 0 12 0V8m-6 9v5"/>`)
+	case "speaker":
+		return loadLucide(name, `<rect x="5" y="2" width="14" height="20" rx="3"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/>`)
+	case "lamp":
+		return loadLucide(name, `<path d="M8 3h8l4 10H4L8 3Zm4 10v8m-5 0h10m0-8v4"/>`)
+	case "snowflake":
+		return loadLucide(name, `<path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-.5L7 5.5m10 13-1-4 4-.5M4 14l4 .5-1 4m10-13-1 4 4 .5"/>`)
 	case "chevron-down":
 		return lucideChevronDown()
 	case "chevron-up":

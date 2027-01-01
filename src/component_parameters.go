@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,6 +70,30 @@ func (a *app) componentParameterForm(sc store.Script, fields []componentParam, v
 				}
 			})
 			switch {
+			case field.kind == "boolean":
+				a.boundSwitch(key, func() bool {
+					a.trackUI()
+					return engine.BoolValue(values()[field.key])
+				}, func(on bool) {
+					a.setVar(sc, field.key, strconv.FormatBool(on))
+				}).Label(parameterControlLabel(field.label))
+			case field.kind == "multi" || field.kind == "multiselect":
+				selected := engine.MultiValues(values()[field.key])
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+					for _, opt := range field.options {
+						on := slices.Contains(selected, opt.Value)
+						bg, fg, bc := p.chip, p.text, p.hairline
+						if on {
+							bg, fg, bc = p.text, p.card, p.text
+						}
+						b := ui.ButtonBase().Key("multi-chip:"+key+":"+opt.Value).Label(trMeta(opt.Label)).
+							Style(s.Height(28), s.Padding(0, 11), s.Radius(14), s.Background(bg), s.BorderWidth(1), s.BorderColor(bc), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Opacity(.85)))
+						b.Children(func() {
+							ui.Text(trMeta(opt.Label)).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
+						})
+						b.OnClick(func() { a.toggleMultiValue(sc, field.key, opt.Value) })
+					}
+				})
 			case len(field.options) > 0:
 				labels := make([]string, len(field.options))
 				for i, opt := range field.options {
@@ -140,33 +165,45 @@ func (a *app) runtimeParams(id string) map[string]string {
 	return a.currentSettings().ParamsFor(id)
 }
 func (a *app) writeComponentParam(sc store.Script, key, value string, text bool) bool {
-	if sc.ID == "" || key == "" {
+	if key == "" {
+		return false
+	}
+	return a.writeComponentParams(sc, map[string]string{key: value}, text)
+}
+
+func (a *app) writeComponentParams(sc store.Script, updates map[string]string, text bool) bool {
+	if sc.ID == "" || len(updates) == 0 {
 		return false
 	}
 	if _, ok := a.store.Script(sc.ID); !ok {
 		return false
 	}
 	before := a.componentConfig(sc).Params
-	if v, ok := before[key]; ok && v == value {
+	params := make(map[string]string, len(before)+len(updates))
+	maps.Copy(params, before)
+	maps.Copy(params, updates)
+	if maps.Equal(params, before) {
 		return true
 	}
 	next := a.set
-	if _, ok := next.Components[sc.ID]; !ok {
-		base := a.componentConfig(sc)
-		next.UpdateComponent(sc, func(c *store.ComponentConfig) { *c = base })
-	}
-	next.SetParam(sc, key, value)
+	base := a.componentConfig(sc)
+	base.Params = params
+	next.UpdateComponent(sc, func(config *store.ComponentConfig) {
+		*config = base
+	})
 	if !a.commitSurfaceSettings(next) {
 		return false
-	}
-	if a.barInputDrafts[sc.ID] != nil {
-		a.barInputDrafts[sc.ID][key] = value
 	}
 	scope := "var:"
 	if sc.IsBar() {
 		scope = "bar:"
 	}
-	a.syncInputDraft(scope+sc.ID+":"+key, value)
+	for key, value := range updates {
+		if a.barInputDrafts[sc.ID] != nil {
+			a.barInputDrafts[sc.ID][key] = value
+		}
+		a.syncInputDraft(scope+sc.ID+":"+key, value)
+	}
 	if prev := a.pendingComponentParam(sc.ID); prev != nil {
 		before = prev.before
 		if prev.cancel != nil {

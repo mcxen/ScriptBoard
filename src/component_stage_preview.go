@@ -430,6 +430,11 @@ func (a *app) stageDraftCard(sc store.Script, m componentWindowModel, w float32,
 			return
 		}
 		res := st.res
+		if res.Tiles != nil {
+			label(res.Title)
+			a.tileBoard(sc, st, m.Meta, w-24, box.Height-52, false)
+			return
+		}
 		comp, view, style := resolveComponent(res, a.styles[sc.ID])
 		if !isSelfHeroResult(comp, view, classOf(box)) {
 			if res.Title != "" {

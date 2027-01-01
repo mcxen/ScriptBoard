@@ -98,8 +98,8 @@ export function publish() { throw new Error("unexpected write"); }
 	requireText(t, tester, `"online": 58`)
 	absent(t, tester, "Device 20", "没有匹配的缓存条目", "表格视图", "条目视图")
 	click(t, tester, "publish")
-	requireText(t, tester, "写入操作仅展示已有结果")
-	absent(t, tester, "运行并缓存")
+	requireText(t, tester, "执行操作")
+	requireText(t, tester, "手动写操作")
 	click(t, tester, "inventory")
 	requireText(t, tester, "SN-20")
 	var copied string
