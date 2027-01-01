@@ -171,9 +171,11 @@ type app struct {
 	langIdx            int    // the language row of the settings: 0 auto, 1 中文, 2 English
 	skinIdx            int    // the appearance row of the settings: 0 default, 1 Mac OS 9
 	// cardMenus are the open states of the cards' right-click menus, by script.
-	cardMenus map[string]*bool
-	themeIdx  int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
-	lastDark  bool // resolved dark mode from the most recent rendered frame
+	cardMenus       map[string]*bool
+	ctxMenuSigs     map[string]*ui.Signal[bool]
+	editorGroupSigs map[string]*ui.Signal[bool]
+	themeIdx        int  // the light and dark row of the settings: 0 system, 1 light, 2 dark
+	lastDark        bool // resolved dark mode from the most recent rendered frame
 
 	// The home page in edit mode: whether it is on, the card being resized, the
 	// columns and the width of one column, and the cards in the order shown.

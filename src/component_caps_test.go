@@ -220,8 +220,11 @@ func TestEditorCardContextMenuEditSource(t *testing.T) {
 	settle(tt)
 
 	// Open the right-click context menu on the gold-kv card in Component Manager.
-	*a.cardMenuOpen("edit:gold-kv") = true
-	a.bump()
+	cardTitle, ok := tt.Find(tr("门市金价"))
+	if !ok {
+		t.Fatal("card title not found")
+	}
+	tt.RightClickAt(ui.Point{X: cardTitle.X + 30, Y: cardTitle.Y + 10})
 	settle(tt)
 	requireText(t, tt, "编辑源码")
 	requireText(t, tt, "菜单栏显示")
@@ -229,6 +232,40 @@ func TestEditorCardContextMenuEditSource(t *testing.T) {
 	settle(tt)
 	if a.router.Path() != "/edit/gold-kv" || a.editMode != 1 {
 		t.Fatalf("after clicking 编辑源码: path=%q editMode=%d, want /edit/gold-kv and 1", a.router.Path(), a.editMode)
+	}
+}
+
+func TestEditorCardContextMenuOpensAtPointer(t *testing.T) {
+	setLang(langZH)
+	t.Cleanup(func() { setLang(langZH) })
+	a := newTestApp(t)
+	seedOptionalBuiltin(t, a, "gold-kv")
+	tt := ui.NewTester(a.view, 1280, 860)
+	a.router.Push("/edit")
+	settle(tt)
+
+	cardRect, ok := tt.Find(tr("门市金价"))
+	if !ok {
+		t.Fatal("card title not found")
+	}
+	at := ui.Point{X: cardRect.X + 30, Y: cardRect.Y + 10}
+	tt.RightClickAt(at)
+	settle(tt)
+
+	itemRect, ok := tt.Find(tr("编辑源码"))
+	if !ok {
+		t.Fatal("context menu item not found after right-click")
+	}
+	if itemRect.X < at.X || itemRect.Y < at.Y {
+		t.Fatalf("context menu item at (%v, %v) is not near right-click point (%v, %v)", itemRect.X, itemRect.Y, at.X, at.Y)
+	}
+	menuSig := a.contextMenuSignal("edit:gold-kv", a.cardMenuOpen("edit:gold-kv"))
+	if !menuSig.Peek() {
+		t.Fatal("context menu open flag was reset")
+	}
+	click(t, tt, tr("编辑源码"))
+	if menuSig.Peek() {
+		t.Fatal("context menu stayed open after choosing an item")
 	}
 }
 

@@ -455,7 +455,7 @@ func (a *app) componentListPage(compact bool) {
 			}
 		})
 		dirMenuOpen := a.cardMenuOpen("edit:canvas")
-		dirMenuSig := bindBoolSig(dirMenuOpen, func() { a.bump() })
+		dirMenuSig := a.contextMenuSignal("edit:canvas", dirMenuOpen)
 		scrollEl := a.pageFullTracked("edit:list", false, func() {
 			// On desktop, the fused traffic-light top control bar owns the page title,
 			// component count, + Script / + Table / + .bar / Import actions, and (on
@@ -503,19 +503,19 @@ func (a *app) componentListPage(compact bool) {
 				})
 			})
 
-			ui.Dynamic(func() {
+			ui.DynamicOn(func() bool {
 				a.trackUI()
-				if c != nil {
-					if sz := c.Size().Get(); sz.Width > 0 {
-						a.width, a.height = sz.Width, sz.Height
-					}
-				}
-				if a.store.ScriptCount() == 0 {
+				return a.store.ScriptCount() == 0
+			}, func(emptyStore bool) {
+				if emptyStore {
 					a.emptyComponentLibrary()
-					return
 				}
-				groups := a.categorizeScripts(a.filteredComponents())
-				if len(groups) == 0 {
+			})
+			ui.DynamicOn(func() bool {
+				a.trackUI()
+				return a.store.ScriptCount() > 0 && len(a.categorizeScripts(a.filteredComponents())) == 0
+			}, func(noMatch bool) {
+				if noMatch {
 					card().Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(14)).Children(func() {
 							empty("search", tr("没有匹配的组件"), "")
@@ -527,69 +527,28 @@ func (a *app) componentListPage(compact bool) {
 							})
 						})
 					})
-					return
 				}
-
-				marketByID := a.communityWidgetMap()
-				installedByComm := a.installedCommunityMap()
-				avail := a.width - a.sidebarW() - padPage*2
-				cols := 3
-				if avail < 960 {
-					cols = 2
-				}
-				if avail < 600 {
-					cols = 1
-				}
-
-				ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-					for _, g := range groups {
-						g := g
-						openPtr := catOpenPtr(&a.editorCatOpen, g.key, true)
-						if strings.TrimSpace(a.editorSearch) != "" {
-							always := true
-							openPtr = &always
-						}
-						openSig := bindBoolSig(openPtr, func() { a.bump() })
-						disc := ui.CollapsibleBase(openSig)
-						disc.Trigger.Key("ecat:"+g.key).Style(
-							s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
-							s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
-							s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
-							s.Hover(s.Background(p.hover)),
-						).Children(func() {
-							deg := float32(0)
-							if openSig.Peek() {
-								deg = 90
-							}
-							ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.muted), s.Rotate(deg))
-							ui.Text(tr(g.label)).Style(s.FontSize(fsSmall), s.FontWeight(650), s.TextColor(p.text))
-							ui.Textf("%d", len(g.scripts)).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
-							ui.Spacer()
-						})
-						disc.Panel(func(panel ui.Element) {
-							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
-								for i := 0; i < len(g.scripts); i += cols {
-									i := i
-									ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
-										for j := 0; j < cols; j++ {
-											if i+j < len(g.scripts) {
-												a.componentGridCard(p, g.scripts[i+j], marketByID, installedByComm)
-											} else {
-												ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
-											}
-										}
-									})
-								}
-							})
-						})
+			})
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+				ui.For(func() []string {
+					a.trackUI()
+					if a.store.ScriptCount() == 0 {
+						return nil
 					}
+					groups := a.categorizeScripts(a.filteredComponents())
+					keys := make([]string, 0, len(groups))
+					for _, g := range groups {
+						keys = append(keys, g.key)
+					}
+					return keys
+				}, func(k string) string { return k }, func(groupKey string) {
+					a.editorGroupSection(c, groupKey, searchSig)
 				})
 			})
 		})
 		ui.ContextMenuBase(scrollEl, dirMenuSig).Popup(func(panel ui.Element) {
 			paperPopoverPanel(p, panel, 204).Children(func() {
 				closeDirMenu := func() {
-					*dirMenuOpen = false
 					dirMenuSig.Set(false)
 				}
 				ui.Dynamic(func() {
@@ -628,6 +587,154 @@ func (a *app) componentListPage(compact bool) {
 						})
 					}
 				})
+			})
+		})
+	})
+}
+
+func (a *app) editorGroupSection(c *ui.Context, groupKey string, searchSig *ui.Signal[string]) {
+	p := pal()
+	openSig := a.editorGroupOpenSignal(groupKey)
+	disc := ui.CollapsibleBase(openSig)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		disc.Trigger.Key("ecat:"+groupKey).Style(
+			s.Width(s.Fill), s.Padding(5, 8), s.Radius(radControl),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline),
+			s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(p.hover)),
+		).Children(func() {
+			ui.Dynamic(func() {
+				ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.muted), s.Rotate(degForOpen(openSig.Get())))
+				label, count := groupKey, 0
+				for _, g := range a.categorizeScripts(a.filteredComponents()) {
+					if g.key == groupKey {
+						label, count = tr(g.label), len(g.scripts)
+						break
+					}
+				}
+				ui.Text(label).Style(s.FontSize(fsSmall), s.FontWeight(650), s.TextColor(p.text))
+				ui.Textf("%d", count).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.faint))
+			})
+			ui.Spacer()
+		})
+		disc.Panel(func(panel ui.Element) {
+			ui.DynamicOn(func() int {
+				a.trackUI()
+				if c != nil {
+					if sz := c.Size().Get(); sz.Width > 0 {
+						a.width, a.height = sz.Width, sz.Height
+					}
+				}
+				avail := a.width - a.sidebarW() - padPage*2
+				switch {
+				case avail < 600:
+					return 1
+				case avail < 960:
+					return 2
+				default:
+					return 3
+				}
+			}, func(cols int) {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
+					ui.For(func() []string {
+						a.trackUI()
+						var scripts []store.Script
+						for _, g := range a.categorizeScripts(a.filteredComponents()) {
+							if g.key == groupKey {
+								scripts = g.scripts
+								break
+							}
+						}
+						keys := make([]string, 0, (len(scripts)+cols-1)/cols)
+						for i := 0; i < len(scripts); i += cols {
+							end := min(i+cols, len(scripts))
+							ids := make([]string, 0, end-i)
+							for _, sc := range scripts[i:end] {
+								ids = append(ids, sc.ID)
+							}
+							keys = append(keys, strings.Join(ids, "\x1f"))
+						}
+						return keys
+					}, func(rowKey string) string { return rowKey }, func(rowKey string) {
+						ids := strings.Split(rowKey, "\x1f")
+						ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
+							for j := 0; j < cols; j++ {
+								if j >= len(ids) {
+									ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0))
+									continue
+								}
+								a.editorCardSlot(ids[j])
+							}
+						})
+					})
+				})
+			})
+		})
+	})
+}
+
+func degForOpen(open bool) float32 {
+	if open {
+		return 90
+	}
+	return 0
+}
+
+func (a *app) editorGroupOpenSignal(groupKey string) *ui.Signal[bool] {
+	if a.editorGroupSigs == nil {
+		a.editorGroupSigs = map[string]*ui.Signal[bool]{}
+	}
+	openSig, ok := a.editorGroupSigs[groupKey]
+	if !ok {
+		openSig = ui.NewSignal(*catOpenPtr(&a.editorCatOpen, groupKey, true))
+		a.editorGroupSigs[groupKey] = openSig
+	}
+	ui.Watch(openSig.Get, func(cur, prev bool) {
+		if cur != prev {
+			*catOpenPtr(&a.editorCatOpen, groupKey, true) = cur
+			a.bump()
+		}
+	})
+	ui.Watch(a.ensureRev().Get, func(_, _ uint64) {
+		want := *catOpenPtr(&a.editorCatOpen, groupKey, true)
+		if strings.TrimSpace(a.editorSearch) != "" {
+			want = true
+		}
+		if openSig.Peek() != want {
+			openSig.Set(want)
+		}
+	})
+	return openSig
+}
+
+func (a *app) editorCardSlot(cardID string) {
+	slot := ui.Row().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Position(s.Relative))
+	slot.Children(func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			for _, sc := range a.filteredComponents() {
+				if sc.ID == cardID {
+					a.componentGridCard(pal(), sc, a.communityWidgetMap(), a.installedCommunityMap())
+					return
+				}
+			}
+		})
+	})
+	open := a.cardMenuOpen("edit:" + cardID)
+	openSig := a.contextMenuSignal("edit:"+cardID, open)
+	ui.ContextMenuBase(slot, openSig).Popup(func(panel ui.Element) {
+		p := pal()
+		paperPopoverPanel(p, panel, 216).Children(func() {
+			ui.Dynamic(func() {
+				a.trackUI()
+				for _, sc := range a.store.Scripts() {
+					if sc.ID == cardID {
+						a.renderEditorCardMenuItems(p, sc, a.communityWidgetMap(), a.installedCommunityMap(), func() {
+							openSig.Set(false)
+						})
+						return
+					}
+				}
 			})
 		})
 	})
@@ -683,7 +790,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 	moreOpen := a.cardMenuOpen("edit-more:" + sc.ID)
 	moreSig := bindBoolSig(moreOpen, func() { a.bump() })
 	wrap := ui.Box().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Position(s.Relative))
-	el := wrap.Children(func() {
+	wrap.Children(func() {
 		b := ui.ButtonBase().Key("ecard:" + sc.ID).Label(a.scriptDisplayName(sc)).Style(cardAttrs...)
 		if isMac() {
 			b = macBevel(b, false)
@@ -789,7 +896,6 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 			})
 		})
 	})
-	a.editorCardContextMenu(sc, el, marketByID, installedByComm)
 }
 
 func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID map[string]community.Widget, installedByComm map[string]store.Script, closeMenu func()) {
@@ -932,19 +1038,4 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 			a.askDelete(sc)
 		})
 	}
-}
-
-func (a *app) editorCardContextMenu(sc store.Script, el ui.Element, marketByID map[string]community.Widget, installedByComm map[string]store.Script) {
-	p := pal()
-	open := a.cardMenuOpen("edit:" + sc.ID)
-	openSig := bindBoolSig(open, func() { a.bump() })
-	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		pop := paperPopoverPanel(p, panel, 216)
-		pop.Children(func() {
-			a.renderEditorCardMenuItems(p, sc, marketByID, installedByComm, func() {
-				*open = false
-				openSig.Set(false)
-			})
-		})
-	})
 }

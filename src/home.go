@@ -243,9 +243,12 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 						})
 					}
 				})
-				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-					a.homeViewTabs(p, false)
-					ui.Spacer()
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				a.homeViewTabs(p, false)
+				ui.Spacer()
+				ui.Dynamic(func() {
+					a.trackUI()
 					ui.Row().Style(style.NoShrink(true)).Children(func() {
 						paperSegmented(&a.cardSize, func() {
 							a.switchSizePreset(a.cardSize)
@@ -279,7 +282,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 		a.homeGrid(c)
 	})
 	if a.store != nil {
-		canvasMenuSig := bindOpenSig(&a.homeCanvasMenu, a.bump)
+		canvasMenuSig := a.contextMenuSignal("home:canvas", &a.homeCanvasMenu)
 		ui.ContextMenuBase(scrollEl, canvasMenuSig).Popup(func(panel ui.Element) {
 			paperPopoverPanel(p, panel, 188).Children(func() {
 				ui.Dynamic(func() {
@@ -800,12 +803,6 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
-	// Right click on this card: a menu in the window with its sizes, legend,
-	// menu bar toggle, and compatible visual view swaps. On touch screens, a
-	// long press opens a native bottom action sheet instead.
-	if a.store != nil {
-		a.cardContextMenu(sc, meta, st, viewRes, compSpec, el)
-	}
 	if !a.editing {
 		el.OnLongPress(func() {
 			a.hapticMedium()
@@ -887,20 +884,6 @@ func splitHeroUnit(raw string) (num, unit string, ok bool) {
 		}
 	}
 	return num, unit, true
-}
-
-func (a *app) cardContextMenu(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, el ui.Element) {
-	p := pal()
-	open := a.cardMenuOpen(sc.ID)
-	openSig := bindOpenSig(open, a.bump)
-	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		paperPopoverPanel(p, panel, 184).Children(func() {
-			a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, func() {
-				*open = false
-				a.bump()
-			})
-		})
-	})
 }
 
 func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
@@ -1230,7 +1213,6 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		}
 	})
 	a.recordCardRenderedH(sc.ID, h/s)
-	a.barCardContextMenu(sc, el)
 	if !a.editing {
 		el.OnLongPress(func() {
 			a.hapticMedium()
@@ -1252,20 +1234,6 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		if !a.editing && hasDetailEntry {
 			a.router.Push("/full/" + sc.ID)
 		}
-	})
-}
-
-func (a *app) barCardContextMenu(sc store.Script, el ui.Element) {
-	p := pal()
-	open := a.cardMenuOpen(sc.ID)
-	openSig := bindOpenSig(open, a.bump)
-	ui.ContextMenuBase(el, openSig).Popup(func(panel ui.Element) {
-		paperPopoverPanel(p, panel, 180).Children(func() {
-			a.renderBarCardMenuItems(sc, func() {
-				*open = false
-				a.bump()
-			})
-		})
 	})
 }
 

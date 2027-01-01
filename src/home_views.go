@@ -436,20 +436,58 @@ func (a *app) deleteHomeView(id string) {
 // homeViewTabs draws the switchable view pills plus quick "+" action menu and
 // "customize" modal trigger, reused seamlessly in the fused desktop top bar and compact header.
 func (a *app) homeViewTabs(p palette, inTitleBar bool) {
-	activeID := ""
-	if v := a.activeHomeView(); v != nil {
-		activeID = v.ID
-	}
 	tabH := float32(28)
 	if !inTitleBar {
 		tabH = 30
 	}
 	iconBtnSize := tabH
 
-	renderTabsRow := func() {
-		for _, v := range a.set.HomeViews {
-			v := v
-			active := v.ID == activeID
+	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Shrink(1)).Children(func() {
+		ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.MinWidth(0), s.Shrink(1)).Scrollbars(false).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+				ui.For(func() []string {
+					ids := make([]string, 0, len(a.set.HomeViews))
+					for _, v := range a.set.HomeViews {
+						ids = append(ids, v.ID)
+					}
+					return ids
+				}, func(id string) string { return id }, func(id string) {
+					a.homeViewTab(id, tabH)
+				})
+			})
+		})
+
+		a.homeAddMenuButton(iconBtnSize, tabH)
+		ui.Dynamic(func() {
+			a.trackUI()
+			a.homeCustomizeButton(iconBtnSize, tabH)
+		})
+	})
+}
+
+// homeViewTab mounts each view tab in a keyed ui.For row so its ContextMenuBase
+// popup owner survives a.bump() refreshes; the tab look stays reactive inside.
+func (a *app) homeViewTab(id string, tabH float32) {
+	p := pal()
+	slot := ui.Row().Style(s.Align(s.Center), s.Shrink(0))
+	slot.Children(func() {
+		ui.Dynamic(func() {
+			a.trackUI()
+			vIdx := -1
+			for i, v := range a.set.HomeViews {
+				if v.ID == id {
+					vIdx = i
+					break
+				}
+			}
+			if vIdx < 0 {
+				return
+			}
+			v := a.set.HomeViews[vIdx]
+			active := false
+			if cur := a.activeHomeView(); cur != nil {
+				active = v.ID == cur.ID
+			}
 			title := homeViewTitle(v)
 			fg, weight := p.muted, s.Weight(500)
 			var tab ui.Element
@@ -498,124 +536,199 @@ func (a *app) homeViewTabs(p palette, inTitleBar bool) {
 					a.selectHomeView(v.ID)
 				})
 			}
-			open := a.viewTabMenuOpen(v.ID)
-			openSig := bindOpenSig(open, a.bump)
-			ui.ContextMenuBase(tab, openSig).Popup(func(panel ui.Element) {
-				paperPopoverPanel(p, panel, 168).Children(func() {
-					paperMenuRow("pencil-line", nil, tr("编辑视图"), false, false).OnClick(func() {
-						*open = false
-						openSig.Set(false)
-						a.openEditHomeViewEditor(v.ID)
-					})
-					paperMenuRow("plus", nil, tr("新建视图"), false, false).OnClick(func() {
-						*open = false
-						openSig.Set(false)
-						a.openNewHomeViewEditor()
-					})
-					if !v.All {
-						paperMenuDivider(p)
-						paperMenuRow("trash-2", nil, tr("删除视图"), false, true).OnClick(func() {
-							*open = false
-							openSig.Set(false)
-							a.deleteHomeView(v.ID)
-						})
-					}
-				})
-			})
-		}
-	}
-
-	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Shrink(1)).Children(func() {
-		ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.MinWidth(0), s.Shrink(1)).Scrollbars(false).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(renderTabsRow)
 		})
+	})
+	open := a.viewTabMenuOpen(id)
+	openSig := a.contextMenuSignal("home-view-tab:"+id, open)
+	ui.ContextMenuBase(slot, openSig).Popup(func(panel ui.Element) {
+		paperPopoverPanel(p, panel, 168).Children(func() {
+			ui.Dynamic(func() {
+				a.trackUI()
+				var v *store.HomeView
+				for i := range a.set.HomeViews {
+					if a.set.HomeViews[i].ID == id {
+						v = &a.set.HomeViews[i]
+						break
+					}
+				}
+				if v == nil {
+					return
+				}
+				paperMenuRow("pencil-line", nil, tr("编辑视图"), false, false).OnClick(func() {
+					openSig.Set(false)
+					a.openEditHomeViewEditor(id)
+				})
+				paperMenuRow("plus", nil, tr("新建视图"), false, false).OnClick(func() {
+					openSig.Set(false)
+					a.openNewHomeViewEditor()
+				})
+				if !v.All {
+					paperMenuDivider(p)
+					paperMenuRow("trash-2", nil, tr("删除视图"), false, true).OnClick(func() {
+						openSig.Set(false)
+						a.deleteHomeView(id)
+					})
+				}
+			})
+		})
+	})
+}
 
-		addOpen := a.homeAddMenuOpen || a.homeAddCtxOpen
-		var addBtn ui.Element
-		if isMac() {
-			addBtn = macBevel(ui.ButtonBase().Key("hview-add").
-				Style(
+func (a *app) homeAddMenuButton(iconBtnSize, tabH float32) {
+	p := pal()
+	menuOpenSig := ui.NewSignal(a.homeAddMenuOpen)
+	ctxOpenSig := a.contextMenuSignal("home-add-ctx", &a.homeAddCtxOpen)
+	ui.Watch(menuOpenSig.Get, func(cur, prev bool) {
+		if cur != prev {
+			a.homeAddMenuOpen = cur
+			if cur && ctxOpenSig.Peek() {
+				ctxOpenSig.Set(false)
+			}
+		}
+	})
+	ui.Watch(ctxOpenSig.Get, func(cur, prev bool) {
+		if cur && menuOpenSig.Peek() {
+			menuOpenSig.Set(false)
+		}
+	})
+	ui.Watch(a.ensureRev().Get, func(_, _ uint64) {
+		if a.homeAddMenuOpen != menuOpenSig.Peek() {
+			menuOpenSig.Set(a.homeAddMenuOpen)
+		}
+	})
+
+	// Mount the button inside a keyed ui.For row so its popover/context-menu
+	// popup owners are not rebuilt when a.bump() refreshes the surrounding bar.
+	ui.For(func() []string { return []string{"hview-add"} }, func(k string) string { return k }, func(_ string) {
+		addBtn := ui.ButtonBase().Key("hview-add").Label(tr("添加")).Tooltip(tr("新建视图或添加组件"))
+		addBtn.Style(s.Dynamic(func() s.Attr {
+			active := menuOpenSig.Get() || ctxOpenSig.Get()
+			if isMac() {
+				bg := macFace
+				if active {
+					bg = macWhite
+				}
+				shadowCol1, shadowCol2 := macWhite, macShade
+				if active {
+					shadowCol1, shadowCol2 = macShade, macWhite
+				}
+				return s.Of(
 					s.Width(26), s.Height(26), s.NoShrink(true), s.Radius(0),
-					s.Background(macFace), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-				).Label(tr("添加")).Tooltip(tr("新建视图或添加组件")), addOpen)
-		} else {
-			addAttrs := []s.Attr{
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(macBlack),
+					s.Shadow(
+						s.BoxShadow{X: 1, Y: 1, Inset: true, Color: shadowCol1},
+						s.BoxShadow{X: -1, Y: -1, Inset: true, Color: shadowCol2},
+					),
+					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+				)
+			}
+			if active {
+				return s.Of(
+					s.Width(iconBtnSize), s.Height(iconBtnSize), s.NoShrink(true),
+					s.Radius(radControl), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+					s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.accent),
+				)
+			}
+			return s.Of(
 				s.Width(iconBtnSize), s.Height(iconBtnSize), s.NoShrink(true),
 				s.Radius(radControl), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-			}
-			if addOpen {
-				addAttrs = append(addAttrs, s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.accent))
-			} else {
-				addAttrs = append(addAttrs, s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline))))
-			}
-			addBtn = ui.ButtonBase().Key("hview-add").Style(addAttrs...).Label(tr("添加")).Tooltip(tr("新建视图或添加组件"))
-		}
+				s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline))),
+			)
+		}))
 		addBtn.Children(func() {
-			fg := p.muted
-			if addOpen {
-				fg = p.accent
-			}
-			ui.Icon(icon("plus")).Style(s.FontSize(14), s.TextColor(fg))
+			ui.Dynamic(func() {
+				col := p.muted
+				if menuOpenSig.Get() || ctxOpenSig.Get() {
+					col = p.accent
+				}
+				ui.Icon(icon("plus")).Style(s.FontSize(14), s.TextColor(col))
+			})
 		})
 		addBtn.OnClick(func() {
-			a.homeAddMenuOpen = !a.homeAddMenuOpen
+			next := !menuOpenSig.Peek()
+			menuOpenSig.Set(next)
+			a.homeAddMenuOpen = next
+			if next {
+				ctxOpenSig.Set(false)
+			}
 			a.bump()
 		})
-		addMenuSig := bindOpenSig(&a.homeAddMenuOpen, a.bump)
-		ui.PopoverBase(addBtn, addMenuSig, func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 208).Children(func() {
-				a.renderHomeAddMenuRows(p, activeID, func() {
-					a.homeAddMenuOpen = false
-					addMenuSig.Set(false)
-					a.bump()
+		ui.PopoverBase(addBtn, menuOpenSig, func(panel ui.Element) {
+			paperPopoverPanel(pal(), panel, 208).Children(func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					activeID := ""
+					if v := a.activeHomeView(); v != nil {
+						activeID = v.ID
+					}
+					a.renderHomeAddMenuRows(pal(), activeID, func() {
+						menuOpenSig.Set(false)
+						a.bump()
+					})
 				})
 			})
 		})
-		addCtxSig := bindOpenSig(&a.homeAddCtxOpen, a.bump)
-		ui.ContextMenuBase(addBtn, addCtxSig).Popup(func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 208).Children(func() {
-				a.renderHomeAddMenuRows(p, activeID, func() {
-					a.homeAddCtxOpen = false
-					addCtxSig.Set(false)
-					a.bump()
+		ui.ContextMenuBase(addBtn, ctxOpenSig).Popup(func(panel ui.Element) {
+			paperPopoverPanel(pal(), panel, 208).Children(func() {
+				ui.Dynamic(func() {
+					a.trackUI()
+					activeID := ""
+					if v := a.activeHomeView(); v != nil {
+						activeID = v.ID
+					}
+					a.renderHomeAddMenuRows(pal(), activeID, func() {
+						ctxOpenSig.Set(false)
+						a.bump()
+					})
 				})
 			})
 		})
+	})
+}
 
-		editActive := a.viewEdit.open && !a.viewEdit.creating
-		var cfgBtn ui.Element
-		if isMac() {
-			cfgBtn = macBevel(ui.ButtonBase().Key("hview-edit").
-				Style(
-					s.Width(26), s.Height(26), s.NoShrink(true), s.Radius(0),
-					s.Background(macFace), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-				).Label(tr("管理组件")).Tooltip(tr("自定义当前视图组件")), editActive)
-		} else {
-			cfgAttrs := []s.Attr{
-				s.Width(iconBtnSize), s.Height(iconBtnSize), s.NoShrink(true),
-				s.Radius(radControl), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-			}
-			if editActive {
-				cfgAttrs = append(cfgAttrs, s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.accent))
-			} else {
-				cfgAttrs = append(cfgAttrs, s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline))))
-			}
-			cfgBtn = ui.ButtonBase().Key("hview-edit").Style(cfgAttrs...).Label(tr("管理组件")).Tooltip(tr("自定义当前视图组件"))
+func (a *app) homeCustomizeButton(iconBtnSize, tabH float32) {
+	p := pal()
+	editActive := a.viewEdit.open && !a.viewEdit.creating
+	iconBtnSize = max(iconBtnSize, 26)
+	if tabH > iconBtnSize {
+		iconBtnSize = tabH
+	}
+	var cfgBtn ui.Element
+	if isMac() {
+		cfgBtn = macBevel(ui.ButtonBase().Key("hview-edit").
+			Style(
+				s.Width(26), s.Height(26), s.NoShrink(true), s.Radius(0),
+				s.Background(macFace), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			).Label(tr("管理组件")).Tooltip(tr("自定义当前视图组件")), editActive)
+	} else {
+		cfgAttrs := []s.Attr{
+			s.Width(iconBtnSize), s.Height(iconBtnSize), s.NoShrink(true),
+			s.Radius(radControl), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		}
-		cfgBtn.Children(func() {
-			fg := p.muted
-			if editActive {
-				fg = p.accent
+		if editActive {
+			cfgAttrs = append(cfgAttrs, s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.accent))
+		} else {
+			cfgAttrs = append(cfgAttrs, s.Hover(s.Of(s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline))))
+		}
+		cfgBtn = ui.ButtonBase().Key("hview-edit").Style(cfgAttrs...).Label(tr("管理组件")).Tooltip(tr("自定义当前视图组件"))
+	}
+	cfgBtn.Children(func() {
+		fg := p.muted
+		if editActive {
+			fg = p.accent
+		}
+		ui.Icon(icon("pencil-line")).Style(s.FontSize(13.5), s.TextColor(fg))
+	}).OnClick(func() {
+		if editActive {
+			a.viewEdit.open = false
+			a.bump()
+		} else {
+			activeID := ""
+			if v := a.activeHomeView(); v != nil {
+				activeID = v.ID
 			}
-			ui.Icon(icon("pencil-line")).Style(s.FontSize(13.5), s.TextColor(fg))
-		}).OnClick(func() {
-			if editActive {
-				a.viewEdit.open = false
-				a.bump()
-			} else {
-				a.openEditHomeViewEditor(activeID)
-			}
-		})
+			a.openEditHomeViewEditor(activeID)
+		}
 	})
 }
 

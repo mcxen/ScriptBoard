@@ -181,9 +181,16 @@ func (a *app) view() {
 			shell := skinBackground(ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)))
 			shell.Children(func() {
 				if !compact {
-					ui.Dynamic(func() {
+					type topBarShellKey struct {
+						path             string
+						sidebarCollapsed bool
+						lang, skin, mode string
+					}
+					ui.DynamicOn(func() topBarShellKey {
 						a.trackUI()
-						path := a.router.Path()
+						return topBarShellKey{a.router.Path(), a.set.SidebarCollapsed, langSig.Get(), skinSig.Get(), themeModeSig.Get()}
+					}, func(k topBarShellKey) {
+						path := k.path
 						p := pal()
 						a.lastDark = p.dark
 						a.syncSystemBars(p.dark)

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
 
@@ -126,6 +127,46 @@ func (a *app) setCardBoxForActivePreset(id string, box store.CardBox) {
 		}
 		entry.Boxes[preset] = box
 		c.Home.Views[v.ID] = entry
+	})
+}
+
+// homeCardContextMenu mounts a card's right-click menu in the keyed For-row's
+// stable owner with the persistent slot as its target, so background bumps
+// (data refresh, surface toggles, canvas edits) never close or displace it.
+func (a *app) homeCardContextMenu(id string, slot ui.Element) {
+	open := a.cardMenuOpen(id)
+	openSig := a.contextMenuSignal("home-card:"+id, open)
+	ui.ContextMenuBase(slot, openSig).Popup(func(panel ui.Element) {
+		ui.Dynamic(func() {
+			a.trackUI()
+			sc, ok := a.store.Script(id)
+			if !ok {
+				return
+			}
+			closeMenu := func() { openSig.Set(false) }
+			if sc.IsBar() {
+				paperPopoverPanel(pal(), panel, 180).Children(func() {
+					a.renderBarCardMenuItems(sc, closeMenu)
+				})
+				return
+			}
+			m := a.presentComponent(sc, componentWindowRequest{Surface: "home"})
+			meta, st := m.Meta, m.Run
+			if st == nil {
+				return
+			}
+			var viewRes engine.Result
+			compSpec := engine.WidgetSpec{}
+			if st.err == nil && !st.loading {
+				if comp, res, _ := resolveComponent(st.res, a.styles[sc.ID]); comp != nil {
+					viewRes, compSpec = res, comp.Spec()
+				}
+			}
+			p := pal()
+			paperPopoverPanel(p, panel, 184).Children(func() {
+				a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, closeMenu)
+			})
+		})
 	})
 }
 
@@ -498,6 +539,7 @@ func (a *app) homeCardSlot(c *ui.Context, id string) {
 			a.resizeHandle(c, id)
 		})
 	})
+	a.homeCardContextMenu(id, slot)
 }
 
 // cardRef is what a card carries while it is dragged to a new place.
