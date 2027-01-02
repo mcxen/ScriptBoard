@@ -139,7 +139,7 @@ func barTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"source":            str(".bar XML source (optional if id is provided)"),
 				"id":                str("saved .bar component id (optional if source is provided)"),
-				"lang":              str("zh or en (default zh)"),
+				"lang":              str("zh, en, ja, or ru (default zh)"),
 				"theme":             str("both (default), light, or dark"),
 				"surface":           map[string]any{"type": "string", "enum": []string{"panel", "card", "detail"}, "description": "panel (default), card (Home, falls back to panel), or detail (full-window detail view)"},
 				"scale":             intProp("render scale factor 1..3 (default 2)"),
@@ -166,6 +166,7 @@ func barTools() []Tool {
 				"actionArg":         map[string]any{"description": "optional argument for actionID (e.g. tab value or switch boolean)"},
 				"offline":           boolProp("skip remote image/icon downloads during preview (default false)"),
 				"renderTrayIcon":    boolProp("also render the menubar tray icon PNG to trayIconPath and validate it (default true)"),
+				"includeImage":      boolProp("also return rendered PNG(s) as standard MCP image content blocks (default false)"),
 			}),
 		},
 		{
@@ -174,15 +175,16 @@ func barTools() []Tool {
 				"remote image URL, or data URL into a Retina menubar-ready PNG data URL (with optional macOS monochrome template conversion) " +
 				"and write a PNG preview file for visual inspection.",
 			InputSchema: obj(map[string]any{
-				"svg":        str("raw inline <svg>...</svg> or data:image/svg+xml string"),
-				"filePath":   str("absolute path to a local PNG/JPEG/WebP/GIF/SVG icon file"),
-				"url":        str("remote http(s):// icon URL to download and convert"),
-				"dataUrl":    str("existing data:image/... base64 URL to resize/normalize"),
-				"icon":       str("Lucide or Kubai icon name such as film, lucide:film or kubai:camera to rasterize at rest"),
-				"referer":    str("optional Referer header when fetching url"),
-				"template":   boolProp("convert to monochrome alpha mask for macOS menubar auto dark/light tinting (default true)"),
-				"size":       intProp("target square pixel size 16..128 (default 36 = 2x Retina 18pt menubar)"),
-				"outputPath": str("optional PNG file path to write the visual preview (defaults to temp dir)"),
+				"svg":          str("raw inline <svg>...</svg> or data:image/svg+xml string"),
+				"filePath":     str("absolute path to a local PNG/JPEG/WebP/GIF/SVG icon file"),
+				"url":          str("remote http(s):// icon URL to download and convert"),
+				"dataUrl":      str("existing data:image/... base64 URL to resize/normalize"),
+				"icon":         str("Lucide or Kubai icon name such as film, lucide:film or kubai:camera to rasterize at rest"),
+				"referer":      str("optional Referer header when fetching url"),
+				"template":     boolProp("convert to monochrome alpha mask for macOS menubar auto dark/light tinting (default true)"),
+				"size":         intProp("target square pixel size 16..128 (default 36 = 2x Retina 18pt menubar)"),
+				"outputPath":   str("optional PNG file path to write the visual preview (defaults to temp dir)"),
+				"includeImage": boolProp("also return the rendered PNG as a standard MCP image content block (default false)"),
 			}),
 		},
 		{
@@ -263,6 +265,10 @@ func savedBarAvailability(script store.Script, component bar.Spec) map[string]an
 }
 
 func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
+	return s.callBarCtx(context.Background(), name, a)
+}
+
+func (s Server) callBarCtx(ctx context.Context, name string, a map[string]any) (string, bool, error) {
 	str := func(key string) string {
 		v, _ := a[key].(string)
 		return v
@@ -542,10 +548,10 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 
 	case "bar_preview":
 		surface, _ := a["surface"].(string)
-		return s.callBarPreview(a, surface)
+		return s.callBarPreviewCtx(ctx, a, surface)
 
 	case "bar_icon_prepare":
-		return s.callBarIconPrepare(a)
+		return s.callBarIconPrepareCtx(ctx, a)
 
 	case "bar_cookies_get":
 		id := strings.TrimSpace(str("id"))
@@ -727,7 +733,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 		s.notifyChange()
 		return fmt.Sprintf("已清空 %s 的全部存储", id), true, nil
 	}
-	if out, handled, err := s.callBarDetail(name, a); handled {
+	if out, handled, err := s.callBarDetailCtx(ctx, name, a); handled {
 		return out, true, err
 	}
 	return "", false, nil
@@ -1530,12 +1536,17 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 }
 
 func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, error) {
+	return s.callBarPreviewCtx(context.Background(), a, surface)
+}
+
+func (s Server) callBarPreviewCtx(ctx context.Context, a map[string]any, surface string) (string, bool, error) {
 	if surface == "" {
 		surface = "panel"
 	}
 	if surface != "panel" && surface != "card" && surface != "detail" {
 		return "", true, fmt.Errorf("unknown preview surface %q (panel, card, or detail)", surface)
 	}
+	includeImage, _ := a["includeImage"].(bool)
 	themeMode := strings.ToLower(strings.TrimSpace(fmt.Sprint(orVal(a["theme"], "both"))))
 	var themes []string
 	switch themeMode {
@@ -1625,6 +1636,8 @@ func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, 
 
 	var primaryRes barui.PreviewResult
 	var primarySnap bar.Snapshot
+	var imageOrder []string
+	var imageWarnings []string
 	payload := map[string]any{"darkPath": "", "lightPath": ""}
 	for index, theme := range themes {
 		sb.Instance.SetAppearance(theme, false)
@@ -1644,6 +1657,13 @@ func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, 
 			return "", true, err
 		}
 		payload[theme+"Path"] = path
+		if includeImage {
+			if ok, warn := emitMCPImage(ctx, "image/png", res.PNG); ok {
+				imageOrder = append(imageOrder, theme)
+			} else if warn != "" {
+				imageWarnings = append(imageWarnings, theme+": "+warn)
+			}
+		}
 		if index == 0 || (surface != "detail" && primarySnap.Panel == nil) {
 			primaryRes = res
 			primarySnap = snap
@@ -1682,17 +1702,32 @@ func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, 
 		}
 		renderIcon, specified := a["renderTrayIcon"].(bool)
 		if !specified || renderIcon {
-			payload["trayIconPath"], payload["trayIcon"] = previewTrayIcon(sb.Spec.Icon, primarySnap, opts, filepath.Join(outDir, safeID+"-tray.png"), &audit)
+			iconPath, trayPNG, iconInfo := previewTrayIcon(sb.Spec.Icon, primarySnap, opts, filepath.Join(outDir, safeID+"-tray.png"), &audit)
+			payload["trayIconPath"], payload["trayIcon"] = iconPath, iconInfo
+			if includeImage && len(trayPNG) > 0 {
+				if ok, warn := emitMCPImage(ctx, "image/png", trayPNG); ok {
+					imageOrder = append(imageOrder, "trayIcon")
+				} else if warn != "" {
+					imageWarnings = append(imageWarnings, "trayIcon: "+warn)
+				}
+			}
 		} else {
 			payload["trayIconPath"], payload["trayIcon"] = "", nil
 		}
 		payload["audit"] = audit
 	}
+	if includeImage {
+		payload["imagesIncluded"] = len(imageOrder)
+		payload["imageOrder"] = imageOrder
+		if len(imageWarnings) > 0 {
+			payload["imageWarnings"] = imageWarnings
+		}
+	}
 	encoded, err := json.MarshalIndent(payload, "", "  ")
 	return string(encoded), true, err
 }
 
-func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, path string, audit *barui.VisualAudit) (string, map[string]any) {
+func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, path string, audit *barui.VisualAudit) (string, []byte, map[string]any) {
 	template := true
 	if snap.Tray != nil {
 		if strings.TrimSpace(snap.Tray.Icon) != "" {
@@ -1701,7 +1736,7 @@ func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, 
 		template = snap.Tray.IconTemplate
 	}
 	if strings.TrimSpace(icon) == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -1726,12 +1761,16 @@ func previewTrayIcon(icon string, snap bar.Snapshot, opts barui.PreviewOptions, 
 		audit.Warnings = append(audit.Warnings, fmt.Sprintf("tray.icon (%s) failed to render: %v", result.Kind, result.Err))
 		audit.OK = false
 	} else if len(result.PNG) > 0 && os.WriteFile(path, result.PNG, 0o644) == nil {
-		return path, info
+		return path, result.PNG, info
 	}
-	return "", info
+	return "", nil, info
 }
 
 func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {
+	return s.callBarIconPrepareCtx(context.Background(), a)
+}
+
+func (s Server) callBarIconPrepareCtx(ctx context.Context, a map[string]any) (string, bool, error) {
 	strArg := func(k string) string {
 		if v, ok := a[k].(string); ok {
 			return strings.TrimSpace(v)
@@ -1886,6 +1925,13 @@ func (s Server) callBarIconPrepare(a map[string]any) (string, bool, error) {
 		"byteLength":  len(pngBytes),
 		"dataUrl":     "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes),
 		"previewPath": outputPath,
+	}
+	if includeImage, _ := a["includeImage"].(bool); includeImage {
+		ok, warn := emitMCPImage(ctx, "image/png", pngBytes)
+		payload["imageIncluded"] = ok
+		if warn != "" {
+			payload["imageWarning"] = warn
+		}
 	}
 	if cleanSVG != "" {
 		payload["svg"] = cleanSVG

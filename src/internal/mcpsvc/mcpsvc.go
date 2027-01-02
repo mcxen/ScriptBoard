@@ -10,12 +10,14 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -117,6 +119,54 @@ func (s Server) notifyChange() {
 	if s.OnChange != nil {
 		s.OnChange()
 	}
+}
+
+const maxInlineImageBytes = 3 << 20
+
+type imageSinkKey struct{}
+
+type imageSink struct {
+	mu     sync.Mutex
+	blocks []map[string]any
+}
+
+func withImageSink(ctx context.Context) (context.Context, *imageSink) {
+	sink := &imageSink{}
+	return context.WithValue(ctx, imageSinkKey{}, sink), sink
+}
+
+func (s *imageSink) snapshot() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.blocks) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, len(s.blocks))
+	copy(out, s.blocks)
+	return out
+}
+
+// emitMCPImage appends a standard MCP image content block for the current tools/call.
+// It enforces maxInlineImageBytes to prevent oversized JSON-RPC responses.
+func emitMCPImage(ctx context.Context, mimeType string, raw []byte) (bool, string) {
+	if ctx == nil || len(raw) == 0 {
+		return false, ""
+	}
+	sink, _ := ctx.Value(imageSinkKey{}).(*imageSink)
+	if sink == nil {
+		return false, "MCP image sink unavailable"
+	}
+	if len(raw) > maxInlineImageBytes {
+		return false, fmt.Sprintf("inline image skipped: %d bytes exceeds %d byte limit (use file path or lower scale)", len(raw), maxInlineImageBytes)
+	}
+	sink.mu.Lock()
+	sink.blocks = append(sink.blocks, map[string]any{
+		"type":     "image",
+		"data":     base64.StdEncoding.EncodeToString(raw),
+		"mimeType": mimeType,
+	})
+	sink.mu.Unlock()
+	return true, ""
 }
 
 // Serve reads JSON-RPC messages from in, one per line, and writes the replies
@@ -226,7 +276,7 @@ func (s Server) handleCtx(ctx context.Context, req request) (any, *rpcError) {
 				"prompts": map[string]any{"listChanged": false},
 			},
 			"serverInfo":   map[string]any{"name": "scriptboard", "version": "0.1.11"},
-			"instructions": "Use sba_create to build and update components as one .sba package. Omit kind for a unified render(env) module. Return title, big, sub and lines, plus optional card, panel and detail h() trees. Set install=true only for a requested installation when app_info.componentPackage.canInstall is true. Offline, deliver the decoded packageBase64 as filename. Reserve plugin_save and bar_save for legacy maintenance.",
+			"instructions": "Use sba_create to build and update components as one .sba package. Omit kind for a unified render(env) module. Return title, big, sub and lines, plus optional card, panel and detail h() trees. Use sba_preview (or bar_preview / bar_detail_preview) with includeImage=true to receive rendered PNG screenshots as MCP image content blocks. Set install=true only for a requested installation when app_info.componentPackage.canInstall is true. Offline, deliver the decoded packageBase64 as filename. Reserve plugin_save and bar_save for legacy maintenance.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -255,15 +305,20 @@ func (s Server) handleCtx(ctx context.Context, req request) (any, *rpcError) {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return nil, &rpcError{-32602, "bad params"}
 		}
-		text, err := s.callCtx(ctx, p.Name, p.Arguments)
+		callCtx, sink := withImageSink(ctx)
+		text, err := s.callCtx(callCtx, p.Name, p.Arguments)
 		if err != nil {
 			return map[string]any{
 				"content": []map[string]any{{"type": "text", "text": err.Error()}},
 				"isError": true,
 			}, nil
 		}
+		images := sink.snapshot()
+		content := make([]map[string]any, 0, 1+len(images))
+		content = append(content, map[string]any{"type": "text", "text": text})
+		content = append(content, images...)
 		return map[string]any{
-			"content": []map[string]any{{"type": "text", "text": text}},
+			"content": content,
 		}, nil
 	}
 	if strings.HasPrefix(req.Method, "notifications/") {
@@ -386,10 +441,11 @@ func Tools() []Tool {
 			Name:        "kubai_preview",
 			Description: "Render a Kubai hover animation as a local GIF. Returns previewPath, icon and frame count.",
 			InputSchema: obj(map[string]any{
-				"icon":    str("Kubai ID, e.g. kubai:camera or kubai:color:folder"),
-				"variant": str("line, duotone, color, soft"),
-				"dark":    map[string]any{"type": "boolean"},
-				"size":    map[string]any{"type": "integer", "minimum": 16, "maximum": 128},
+				"icon":         str("Kubai ID, e.g. kubai:camera or kubai:color:folder"),
+				"variant":      str("line, duotone, color, soft"),
+				"dark":         map[string]any{"type": "boolean"},
+				"size":         map[string]any{"type": "integer", "minimum": 16, "maximum": 128},
+				"includeImage": boolProp("also return the rendered GIF as a standard MCP image content block (default false)"),
 			}, "icon"),
 		},
 	}...)
@@ -538,7 +594,7 @@ func (s Server) callCtx(ctx context.Context, name string, raw json.RawMessage) (
 		}
 		return catalogText(str("category")), nil
 	case "kubai_preview":
-		return previewKubai(a)
+		return previewKubaiCtx(ctx, a)
 	case "icon_add":
 		path, err := plugins.AddIcon(dataDir, str("plugin"), str("name"), []byte(str("svg")))
 		if err != nil {

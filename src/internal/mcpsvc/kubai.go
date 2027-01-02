@@ -1,6 +1,7 @@
 package mcpsvc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -25,9 +26,14 @@ func kubaiCatalog(args map[string]any) (string, error) {
 }
 
 func previewKubai(args map[string]any) (string, error) {
+	return previewKubaiCtx(context.Background(), args)
+}
+
+func previewKubaiCtx(ctx context.Context, args map[string]any) (string, error) {
 	name, _ := args["icon"].(string)
 	variant, _ := args["variant"].(string)
 	dark, _ := args["dark"].(bool)
+	includeImage, _ := args["includeImage"].(bool)
 	size, _ := args["size"].(float64)
 	if size == 0 {
 		size = 72
@@ -44,6 +50,20 @@ func previewKubai(args map[string]any) (string, error) {
 		os.Remove(file.Name())
 		return "", err
 	}
-	raw, err := json.Marshal(map[string]any{"icon": name, "previewPath": file.Name(), "frames": frames, "size": int(size), "dark": dark})
+	payload := map[string]any{"icon": name, "previewPath": file.Name(), "frames": frames, "size": int(size), "dark": dark}
+	if includeImage {
+		gifBytes, rErr := os.ReadFile(file.Name())
+		if rErr != nil {
+			payload["imageIncluded"] = false
+			payload["imageWarning"] = rErr.Error()
+		} else {
+			ok, warn := emitMCPImage(ctx, "image/gif", gifBytes)
+			payload["imageIncluded"] = ok
+			if warn != "" {
+				payload["imageWarning"] = warn
+			}
+		}
+	}
+	raw, err := json.Marshal(payload)
 	return string(raw), err
 }

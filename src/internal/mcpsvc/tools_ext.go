@@ -964,7 +964,7 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		return string(b), true, nil
 	}
-	if out, handled, err := s.callBar(name, a); handled {
+	if out, handled, err := s.callBarCtx(ctx, name, a); handled {
 		return out, true, err
 	}
 	if out, handled, err := s.callDesktop(name, a); handled {

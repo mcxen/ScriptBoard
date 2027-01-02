@@ -1,6 +1,7 @@
 package mcpsvc
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -71,7 +72,7 @@ func barDetailTools() []Tool {
 			InputSchema: obj(map[string]any{
 				"source":            str(".bar XML source (optional if id is provided)"),
 				"id":                str("saved .bar component id (optional if source is provided)"),
-				"lang":              strEnum("render language (default zh)", "zh", "en"),
+				"lang":              strEnum("render language (default zh)", "zh", "en", "ja", "ru"),
 				"theme":             strEnum("color theme(s) to render (default both)", "both", "light", "dark"),
 				"viewport":          strEnum("preset viewport size: desktop (uses detailSize), narrow (390x844 phone for Split collapse check), or custom (uses width/height)", "desktop", "narrow", "custom"),
 				"width":             intRange("optional width override in DIP (320..1440)", 320, 1440),
@@ -97,6 +98,7 @@ func barDetailTools() []Tool {
 				"steps":             steps,
 				"actionArg":         map[string]any{"description": "optional argument for actionID"},
 				"offline":           boolProp("skip remote image downloads during preview (default false)"),
+				"includeImage":      boolProp("also return rendered PNG(s) as standard MCP image content blocks (default false)"),
 			}),
 		},
 		{
@@ -106,7 +108,7 @@ func barDetailTools() []Tool {
 				"Prefers the live desktop instance when available; otherwise evaluates offline with saved inputs, cookies, and storage without mutating disk.",
 			InputSchema: obj(map[string]any{
 				"id":          str("saved .bar component id"),
-				"lang":        strEnum("render language when evaluated offline (default zh)", "zh", "en"),
+				"lang":        strEnum("render language when evaluated offline (default zh)", "zh", "en", "ja", "ru"),
 				"theme":       strEnum("render theme when evaluated offline (default dark)", "dark", "light"),
 				"includeTree": boolProp("include full detail VDOM JSON tree (default true)"),
 			}, "id"),
@@ -115,13 +117,17 @@ func barDetailTools() []Tool {
 }
 
 func (s Server) callBarDetail(name string, a map[string]any) (string, bool, error) {
+	return s.callBarDetailCtx(context.Background(), name, a)
+}
+
+func (s Server) callBarDetailCtx(ctx context.Context, name string, a map[string]any) (string, bool, error) {
 	switch name {
 	case "bar_detail_schema":
 		return s.callBarDetailSchema(a)
 	case "bar_detail_validate":
 		return s.callBarDetailValidate(a)
 	case "bar_detail_preview":
-		return s.callBarPreview(a, "detail")
+		return s.callBarPreviewCtx(ctx, a, "detail")
 	case "bar_detail_snapshot":
 		return s.callBarDetailSnapshot(a)
 	default:
