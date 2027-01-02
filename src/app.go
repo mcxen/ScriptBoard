@@ -315,6 +315,11 @@ type app struct {
 	barCookieURL          string
 	barCookieInput        string
 	barCookieNote         string
+	floatingBarWin          *mygo.Window
+	floatingBarW            int
+	floatingBarLastDefaultX int
+	floatingBarFlyout       *mygo.Window
+	floatingBarFlyoutID     *ui.Signal[string]
 	desktopWins           map[string]*mygo.Window
 	desktopWinSig         map[string]string
 
@@ -438,6 +443,7 @@ func newApp(dir string, offline bool) (*app, error) {
 		desktopWinSig:     map[string]string{},
 		detailWins:        map[string]*mygo.Window{},
 	}
+	a.floatingBarFlyoutID = ui.NewSignal("")
 	a.dataDir = filepath.Dir(st.Path())
 	a.initMonitor()
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
@@ -560,6 +566,7 @@ func (a *app) attach(w *mygo.Window) {
 		a.applyMCP()
 		a.syncMenuBar()
 		a.syncDesktopWidgets()
+		a.syncFloatingBar()
 		if runtime.GOOS == "windows" {
 			a.setupThumbBar(w)
 		}

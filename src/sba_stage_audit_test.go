@@ -327,7 +327,7 @@ func TestUpgradedBuiltinsAndDeadSurfaceRemoval(t *testing.T) {
 	}
 	setLang(langZH)
 
-	// 4. Dead floating bar and sidebar dock UI are completely absent.
+	// 4. Retired sidebar dock UI is absent; the desktop floating capsule is supported.
 	for _, o := range stageOutlets {
 		if o.key == "dock" {
 			t.Fatal("stageOutlets must not include removed dock outlet")
@@ -335,12 +335,13 @@ func TestUpgradedBuiltinsAndDeadSurfaceRemoval(t *testing.T) {
 	}
 	stWin := ui.NewTester(a.settingsView, 780, 640)
 	settle(stWin)
-	absent(t, stWin, "桌面悬浮条", "停靠栏")
+	requireText(t, stWin, "桌面悬浮条")
+	absent(t, stWin, "停靠栏")
 
 	a.router.Push(componentEditorURL("sb-weather", "panel"))
 	tt := ui.NewTester(a.view, 1280, 900)
 	settle(tt)
-	absent(t, tt, "停靠栏", "左侧栏", "右侧栏", "底部栏", "桌面悬浮条")
+	absent(t, tt, "停靠栏", "左侧栏", "右侧栏", "底部栏")
 
 	// 5. Upgrading an existing v1.0.0 sb-weather SBA placeholder refreshes CommunityVersion to 1.1.0 and preserves Home.
 	if err := a.store.DeleteScript("sb-weather"); err != nil {
@@ -551,5 +552,3 @@ func TestComponentManagerUIAndContextMenuPolish(t *testing.T) {
 	absent(t, tt, tr("取消桌面固定"), tr("从菜单栏移除"))
 	savePNG(t, tt, "polish-home-bar-menu")
 }
-
-

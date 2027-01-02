@@ -111,6 +111,7 @@ func (a *app) syncBarMenuBar() {
 			a.removeBarTray(id)
 		}
 	}
+	a.syncFloatingBar()
 }
 
 // syncBarMenuBarFor refreshes the menu bar item of one component after it
@@ -129,9 +130,15 @@ func (a *app) syncBarMenuBarFor(id string) {
 	pl := a.placementFor(sc)
 	if !pl.Enabled || !pl.MenuBar {
 		a.removeBarTray(id)
+		if a.floatingBarWin != nil {
+			a.floatingBarWin.Update(func() {})
+		}
 		return
 	}
 	a.showBarInMenuBar(sc, pl)
+	if a.floatingBarWin != nil {
+		a.floatingBarWin.Update(func() {})
+	}
 }
 
 func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {

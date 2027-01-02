@@ -172,6 +172,7 @@ func (a *app) syncMenuBar() {
 			a.removeBarTray(id)
 		}
 	}
+	a.syncFloatingBar()
 }
 
 // showInBar shows a card's icon with its title, tooltip and menu. An icon whose
@@ -782,6 +783,9 @@ func (a *app) menuBarRan(id string) {
 	if a.win != nil && a.menuBarOn(id) {
 		if sc, st, ok := a.menuBarCard(id); ok {
 			a.showInBar(sc, st)
+			if a.floatingBarWin != nil {
+				a.floatingBarWin.Update(func() {})
+			}
 		}
 	}
 }

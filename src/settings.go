@@ -290,6 +290,21 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				})
 			}},
 		}
+		if !isMobile() {
+			appearRows = append(appearRows, row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows / Linux 默认开启，macOS 也可启用）"), control: func() {
+				on := a.floatingBarEnabled()
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					if on && a.set.FloatingBarHasXY {
+						btn(tr("重置位置")).OnClick(func() {
+							a.resetFloatingBarPosition()
+						})
+					}
+					toggle(&on, func() {
+						a.setFloatingBarEnabled(on)
+					})
+				})
+			}})
+		}
 		group(singleTitle("外观"), compact, appearRows...)
 
 	case "data":

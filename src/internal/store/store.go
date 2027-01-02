@@ -140,7 +140,7 @@ type Settings struct {
 	// SidebarCollapsed folds the sidebar into a narrow rail of icons.
 	SidebarCollapsed bool `json:"sidebarCollapsed"`
 	// FloatingBar controls the always-on-top desktop status capsule (nil = auto:
-	// enabled on Windows where system trays do not show text titles, off elsewhere).
+	// enabled on Windows and Linux where system trays do not show text titles, off on macOS).
 	FloatingBar      *bool `json:"floatingBar,omitempty"`
 	FloatingBarX     int   `json:"floatingBarX,omitempty"`
 	FloatingBarY     int   `json:"floatingBarY,omitempty"`
