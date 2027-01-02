@@ -22,7 +22,7 @@ import (
 // Spec is the parsed manifest and script of a .bar component.
 type Spec struct {
 	SBAWindows        sba.WindowSet `json:"sbaWindows,omitempty"`
-	sourceHash        [32]byte
+	rawSource         string
 	sourceLen         int
 	ProtocolVersion   string       `json:"protocolVersion,omitempty"`
 	Version           string       `json:"version,omitempty"`
@@ -62,7 +62,7 @@ func (sp Spec) MatchesSource(source string) bool {
 	if sp.sourceLen <= 0 || len(source) != sp.sourceLen {
 		return false
 	}
-	return sha256.Sum256([]byte(source)) == sp.sourceHash
+	return source == sp.rawSource
 }
 
 // InputSpec describes one configurable input parameter declared in <inputs>.
@@ -229,7 +229,7 @@ func Parse(source string) (Spec, error) {
 		if strings.TrimSpace(body) == "" {
 			return Spec{}, errors.New("empty SBA module")
 		}
-		spec := Spec{ID: m.ID, Title: m.Name, Version: m.Version, Script: body, sourceHash: sha256.Sum256([]byte(source)), sourceLen: len(source), SBAWindows: m.Definition.WindowSet()}
+		spec := Spec{ID: m.ID, Title: m.Name, Version: m.Version, Script: body, rawSource: source, sourceLen: len(source), SBAWindows: m.Definition.WindowSet()}
 		for _, window := range m.Definition.WindowNames() {
 			switch window {
 			case "home":
@@ -296,7 +296,7 @@ func Parse(source string) (Spec, error) {
 		bgTint = strings.TrimSpace(doc.BackgroundTintAlt)
 	}
 	spec := Spec{
-		sourceHash:      sha256.Sum256([]byte(source)),
+		rawSource:       source,
 		sourceLen:       len(source),
 		ProtocolVersion: doc.ProtocolVersion,
 		Version:         doc.Version,

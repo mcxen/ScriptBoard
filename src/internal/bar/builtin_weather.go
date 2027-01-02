@@ -414,7 +414,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
             { key: x.t, height: 26, alignItems: "center", gap: 8 },
             h("Text", { width: dayColW, fontSize: 13, fontWeight: i === 0 ? 600 : 500, singleLine: true }, dayText(x.t, i, lang)),
             h("Row", { width: 22, justify: "center" }, iconNode(cond.icon, 16, cond.tint)),
-            h("Text", { width: 30, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
+            h("Text", { width: 38, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
             h("Text", { width: 34, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.lo)),
             h(
               "Box",

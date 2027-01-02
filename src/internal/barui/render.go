@@ -1048,7 +1048,7 @@ func renderText(n *bar.Node, th Theme, st renderState) {
 		}
 		txt = strings.Join(parts, "")
 	}
-	var attrs []mygostyle.Attr
+	attrs := make([]mygostyle.Attr, 0, 8)
 	fontSize := float32(13)
 	if fs, ok := PropFloat(props, "fontSize"); ok && fs > 0 {
 		fontSize = fs
