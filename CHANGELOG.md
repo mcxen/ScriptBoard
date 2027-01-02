@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.17-beta.3
+
+### 简体中文
+
+- **组件编辑器分栏与交互优化**：宽屏「源码」模式新增左侧实时分栏预览（支持收起/展开），并在分栏工具栏中对齐「组件参数」与「数据源与权限」快捷跳转；顶部栏新增组件切换器、`未保存` 状态与「放弃修改」确认弹窗，支持 `Cmd/Ctrl+S` 保存与 `Cmd/Ctrl+Enter` / `Cmd/Ctrl+R` 原地运行预览。
+- **配置面板与可视化编辑器整理**：停用组件显示快捷「立即启用」提示并在隔离草稿下保留预览；菜单栏主题切换覆盖 JS `panel`/`menubar`；详情缩放栏在 `100%` 高亮、自适应拉伸模式下禁用缩放按钮；桌面与包信息采用更平铺的键值行布局并折叠「包详情」；可视化编辑器增加 Lucide 图标搜索弹窗、自定义 `#RRGGBB` 色值输入、清单/倒计时/Bento 等卡片显示样式自动展开，以及宽表横向滚动和列删除。
+- **列表视觉降噪与缺陷修复**：组件卡片移除重复说明与默认状态彩签，仅保留异常或状态提示；运行草稿后右侧参数与数据源同步刷新；修复分组开关行可访问标签、体重快速录入输入框与测试剪贴板阻塞问题。
+- **磁贴卡片、社区版本过滤与性能优化**：优化 Paper & Ink `tileBoard` 布局并按 `minAppVersion` 过滤社区组件；修复 `barui` 文本属性、内置组件排版裁切与天气 `100%` 截断问题，消除 `MatchesSource` SHA-256 额外分配并预分配 `renderText` 属性切片。
+
+### English
+
+- **Component editor split preview & workflow polish**: Wide desktop `Source` mode now shows a collapsible live split preview alongside the editor, with aligned `Parameters` and `Sources & access` jump controls. Added a top-bar component switcher, `Unsaved` status next to `Save`, a `Discard changes` confirmation flow, and `Cmd/Ctrl+S` / `Cmd/Ctrl+Enter` / `Cmd/Ctrl+R` shortcuts.
+- **Cleaner inspector & visual editor controls**: Disabled components show a quick `Enable now` banner while still previewing unsaved drafts in isolation. Menu bar theme switching now works for JS `panel`/`menubar` scripts too, detail zoom controls highlight `100%` and disable during stretch mode, and inspector/package details use flatter key-value rows with collapsible package metadata. The visual editor adds a searchable Lucide icon popover, custom `#RRGGBB` color inputs, auto-opened card styling sections, and horizontal scrolling with column removal for wide tables.
+- **Calmer card chrome & fixes**: Removed redundant descriptions and default green/rainbow badges on component cards. Running drafts now syncs previewed parameters and data sources into the inspector; also improved accessible labels on switch rows, replaced weight quick-entry steppers with a plain text input, and updated README/website copy.
+- **TileBoard layout, community version filtering & performance**: Refined Paper & Ink `tileBoard` layout and filtered community widgets by `minAppVersion`. Fixed `barui` text properties, built-in layout clipping, and weather `100%` truncation; removed SHA-256 allocations in `MatchesSource` and pre-sized `renderText` attributes.
+
+### 日本語
+
+- **コンポーネントエディタの分割プレビューと操作性改善**：ワイド画面のソース編集で折りたたみ可能なライブ分割プレビューに対応し、パラメーター・データソースへのジャンプ操作を整列しました。トップバーにコンポーネント切替、「未保存」表示、「変更を破棄」確認ダイアログ、`Cmd/Ctrl+S` と `Cmd/Ctrl+Enter` / `Cmd/Ctrl+R` ショートカットを追加しました。
+- **インスペクターとビジュアルエディタの整理**：無効化されたコンポーネントに「今すぐ有効化」バーを表示し、下書きのプレビューも継続できます。JS `panel`/`menubar` のメニューバーテーマ切替、詳細ズームの `100%` 強調とストレッチ時の無効化、パッケージ詳細の折りたたみ、Lucide アイコン検索ポップオーバー、`#RRGGBB` 色入力、横スクロール可能なテーブル編集と列削除を追加しました。
+- **一覧表示の整理と不具合修正**：コンポーネントカードの重複説明と既定状態バッジを削減しました。下書き実行後のパラメーター・データソース同期、スイッチ行のアクセシビリティラベル、体重クイック入力の改善、README と公式サイト文言の更新を行いました。
+- **タイルレイアウト・バージョン絞り込み・性能改善**：Paper & Ink の `tileBoard` レイアウトを調整し、コミュニティウィジェットの `minAppVersion` フィルタリングを追加しました。`barui` のテキスト属性や内蔵レイアウトの見切れ、天気 `100%` の切り詰めを修正し、`MatchesSource` の SHA-256 割り当て削減と `renderText` の事前確保を行いました。
+
+### Русский
+
+- **Раздельный предпросмотр и удобство редактора компонентов**: в широком режиме исходного кода добавлен сворачиваемый живой предпросмотр с выровненными кнопками перехода к параметрам и источникам данных. В верхней панели появились переключатель компонентов, индикатор несохранённых изменений, подтверждение сброса и горячие клавиши `Cmd/Ctrl+S`, `Cmd/Ctrl+Enter` и `Cmd/Ctrl+R`.
+- **Инспектор и визуальный редактор**: для отключённых компонентов добавлена панель быстрого включения с сохранением изолированного предпросмотра черновика. Переключение темы строки меню теперь доступно и для JS `panel`/`menubar`; масштабирование превью подсвечивает `100%` и отключается в режиме растягивания; детали пакета свёрнуты в раскрывающийся блок. В визуальном редакторе появились поиск иконок Lucide, ввод `#RRGGBB` и горизонтальная прокрутка широких таблиц с удалением столбцов.
+- **Спокойное оформление карточек и исправления**: убраны дублирующиеся описания и лишние стандартные бейджи. После запуска черновика параметры и источники данных синхронизируются в инспекторе; улучшены подписи строк переключателей, поле быстрого ввода веса и тексты README/сайта.
+- **Плиточная раскладка, фильтрация версий и производительность**: доработана раскладка Paper & Ink `tileBoard` и добавлена фильтрация виджетов сообщества по `minAppVersion`. Исправлены свойства текста `barui`, обрезка встроенных макетов и усечение `100%` в погоде; устранены лишние выделения памяти SHA-256 в `MatchesSource` и добавлено предварительное выделение атрибутов `renderText`.
+
 ## 0.3.17-beta.2
 
 ### 简体中文
