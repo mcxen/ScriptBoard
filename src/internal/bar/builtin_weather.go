@@ -415,7 +415,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
             h("Text", { width: dayColW, fontSize: 13, fontWeight: i === 0 ? 600 : 500, singleLine: true }, dayText(x.t, i, lang)),
             h("Row", { width: 22, justify: "center" }, iconNode(cond.icon, 16, cond.tint)),
             h("Text", { width: 30, fontSize: 11, fontWeight: 500, textColor: "accent", fontFeatures: "tnum", singleLine: true }, x.rain >= 30 ? Math.round(x.rain) + "%" : ""),
-            h("Text", { width: 28, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.lo)),
+            h("Text", { width: 34, fontSize: 13, textColor: "textMuted", textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.lo)),
             h(
               "Box",
               { grow: 1, height: 4, radius: 2, background: "surfaceHover" },
@@ -429,7 +429,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
                 widthPercent: Math.max(((x.hi - x.lo) / span) * 100, 4),
               })
             ),
-            h("Text", { width: 28, fontSize: 13, fontWeight: 600, textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.hi))
+            h("Text", { width: 34, fontSize: 13, fontWeight: 600, textAlign: "end", fontFeatures: "tnum", singleLine: true }, fmtDeg(x.hi))
           );
         })
       );
@@ -443,7 +443,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
         ),
         h("Row", { gap: 14 }, [0, 1, 2, 3].map(() => skelBox(44, 14))),
         h("Row", { justify: "spaceBetween", padding: [0, 6] }, [0, 1, 2, 3, 4, 5, 6].map(() => skelBox(24, 52, { radius: 6 }))),
-        h("Column", { gap: 12 }, [0, 1, 2, 3, 4, 5].map(() => skelBox(268, 16))),
+        h("Column", { gap: 12, fillWidth: true }, [0, 1, 2, 3, 4, 5].map(() => h("Box", { fillWidth: true, height: 16, radius: 4, background: "surfaceHover" }))),
       ];
     }
 
@@ -492,9 +492,9 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
         h("Row", { alignItems: "center", gap: 10 },
           h("Column", { grow: 1, minWidth: 0, gap: 2 },
             h("Text", { fontSize: 38, fontWeight: 300, letterSpacing: -1.5, fontFeatures: "tnum", contentTransition: { numeric: true } }, fmtDeg(d.temp)),
-            mutedText(
-              fmtDeg(today.hi) + " / " + fmtDeg(today.lo) + " · " + tl(lang, "体感", "Feels", "体感", "Ощущ.") + " " + fmtDeg(d.feels),
-              { fontSize: 11.5, fontFeatures: "tnum", singleLine: true }
+            h("Row", { gap: 8, alignItems: "center" },
+              mutedText(fmtDeg(today.hi) + " / " + fmtDeg(today.lo), { fontSize: 11, fontFeatures: "tnum", singleLine: true }),
+              mutedText(tl(lang, "体感", "Feels", "体感", "Ощущ.") + " " + fmtDeg(d.feels), { fontSize: 11, fontFeatures: "tnum", singleLine: true })
             )
           ),
           iconNode(cond.icon, 40, cond.tint)
@@ -503,7 +503,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
         h("Row", { fillWidth: true, gap: 4 }, miniHours.map((x, i) => {
           const hc = conditionFor(x.code, x.day, lang);
           return h("Column", { grow: 1, basis: 0, minWidth: 0, alignItems: "center", gap: 4 },
-            mutedText(i === 0 ? tl(lang, "现在", "Now", "現在", "Сейчас") : hourText(x.t), { fontSize: 10.5, fontFeatures: "tnum", singleLine: true }),
+            mutedText(i === 0 ? tl(lang, "现在", "Now", "現在", "Сейчас") : hourText(x.t), { fontSize: 11, fontFeatures: "tnum", singleLine: true }),
             iconNode(hc.icon, 16, hc.tint),
             h("Text", { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", singleLine: true }, fmtDeg(x.temp))
           );
@@ -516,7 +516,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
       if (d) {
         body = h("Column", { fillWidth: true, gap: 16 },
           lastError
-            ? h("Row", { gap: 6, alignItems: "center", padding: [6, 10], radius: 8, background: "surfaceHover" },
+            ? h("Row", { gap: 6, alignItems: "center", padding: [6, 10], radius: 8, background: "dangerSurface" },
                 iconNode(GLYPHS.alert, 12, "danger"),
                 h("Text", { fontSize: 12, textColor: "danger", wrap: true, shrink: 1 }, lastError))
             : null,
@@ -565,7 +565,7 @@ const BuiltinWeatherBar = `<bar protocol-version="0" version="1.1.0" id="sb-weat
         if (state) {
           sections = [
             lastError
-              ? h("Row", { gap: 6, alignItems: "center", padding: [6, 8], radius: 8, background: "surfaceHover" },
+              ? h("Row", { gap: 6, alignItems: "center", padding: [6, 8], radius: 8, background: "dangerSurface" },
                   iconNode(GLYPHS.alert, 12, "danger"),
                   h("Text", { fontSize: 12, textColor: "danger", wrap: true, shrink: 1 }, lastError))
               : null,

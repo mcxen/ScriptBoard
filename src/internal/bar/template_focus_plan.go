@@ -50,12 +50,12 @@ const focusPlanSource = `<bar id="focus-plan" title="Focus Plan" version="1.0.0"
             $ui.topBar({icon:"clock", title}),
             $ui.input({key:"task", placeholder:t("本次任务", "Session name"), maxLength:60,
               value:task, onChange:value => { task = value; status = ""; }, onSubmit:value => { task = value; return save(); }}),
-            h("Row", {gap:10, fillWidth:true, align:"center"},
+            h("Row", {gap:10, fillWidth:true, alignItems:"center"},
               $ui.select({key:"mode", label:t("类型", "Category"), value:mode, fillWidth:false, grow:1, basis:0,
                 options:[{label:t("工作","Work"), value:"work"}, {label:t("学习","Study"), value:"study"}],
                 onChange:value => { mode = value; status = ""; }}),
               $ui.numberInput({key:"minutes", label:t("专注（分钟）","Focus (min)"), value:minutes, min:1, max:120, step:1,
-                width:150, onChange:value => { minutes = value; selected = ""; status = ""; }})),
+                grow:1, basis:0, onChange:value => { minutes = value; selected = ""; status = ""; }})),
             $ui.slider({key:"rest", label:t("休息 ","Break ") + rest + " min", value:rest, min:1, max:15, step:1,
               onChange:value => { rest = value; selected = ""; status = ""; }}),
             $ui.divider(),
@@ -67,8 +67,8 @@ const focusPlanSource = `<bar id="focus-plan" title="Focus Plan" version="1.0.0"
                 selected = id; minutes = preset.minutes; rest = preset.rest; status = "";
               }}),
             $ui.checkbox({key:"notify", label:t("保存时发送系统通知","Notify me on save"), checked:enabled, onChange:value => { enabled = value; status = ""; }}),
-            h("Row", {fillWidth:true, align:"center"}, h("Text", {fontSize:11, textColor:"textMuted"}, status), $ui.spacer(),
-              h("Button", {key:"save", variant:"soft", onClick:save}, t("保存计划","Save plan"))))
+            h("Row", {fillWidth:true, alignItems:"center", gap:8}, h("Text", {fontSize:11, textColor:"textMuted", grow:1, minWidth:0, singleLine:true}, status),
+              h("Button", {key:"save", variant:"soft", shrink:0, onClick:save}, t("保存计划","Save plan"))))
         };
       }
     };

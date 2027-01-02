@@ -423,11 +423,10 @@ var builtinTemplates = []Template{
                 color: tone,
                 toColor: "cyan",
                 label: pct + "%",
-                sublabel: "USED"
+                sublabel: "Used"
               }),
               h("Column", { grow: 1, minWidth: 0, gap: 6 },
                 $ui.kv("Monthly Credits", d.used + " / " + d.limit),
-                $ui.kv("Fast Requests", (d.fastUsed || 0) + " / " + (d.fastLimit || 500)),
                 $ui.kv("Resets In", d.resetIn || "--", { valueColor: "accent" })
               )
             ),
@@ -449,9 +448,8 @@ var builtinTemplates = []Template{
             cookieCount === 0 && !errMsg
               ? h("Text", { fontSize: 11, textColor: "textMuted", wrap: true }, "Import cookies in Manage Cookies or via MCP bar_cookies_set to fetch live data.")
               : null,
-            $ui.footer((d.plan || "Pro Session") + (live ? "" : " · Preview"),
-              h("Button", { variant: "ghost", onClick: () => $metrix.copy("Quota " + pct + "%") }, "Copy"),
-              h("Button", { variant: "soft", onClick: refresh }, "Refresh")
+            $ui.footer(d.plan || "Pro Session",
+              h("Button", { variant: "ghost", onClick: () => $metrix.copy("Quota " + pct + "%") }, "Copy")
             )
           )
         };
@@ -642,9 +640,9 @@ var builtinTemplates = []Template{
 
         return {
           tray: {
-            title: alertCount > 0 ? alertCount + " WARN" : "ALL OK",
+            title: alertCount > 0 ? alertCount + " Alert" : "All OK",
             icon: "lucide:server",
-            tooltip: SERVICES.length + " services · " + alertCount + " warnings",
+            tooltip: SERVICES.length + " services, " + alertCount + " alerts",
             menu: [{ label: "Show Warnings", onClick: () => { filter = "warn"; $metrix.invalidate(); } }]
           },
           panel: h("Column", {
@@ -677,7 +675,6 @@ var builtinTemplates = []Template{
               h("Column", { fillWidth: true, gap: 2 },
                 rows.map(s => h("ListRow", {
                   dot: s.tone,
-                  pulse: s.status !== "up",
                   title: s.name,
                   subtitle: s.host,
                   value: s.ms,
@@ -1266,16 +1263,16 @@ var builtinTemplates = []Template{
     function permitRow(zh, enLabel, val, emphasize, enMode) {
       return h("Row", { fillWidth: true, alignItems: "center", gap: 6 },
         enMode
-          ? h("Text", { fontSize: 10.5, fontFamily: "mono", textColor: "textMuted", singleLine: true, shrink: 0 }, enLabel)
+          ? h("Text", { fontSize: 10.5, font: "mono", textColor: "textMuted", singleLine: true, shrink: 0 }, enLabel)
           : h("Column", { shrink: 0, gap: 0 },
               h("Text", { fontSize: 10.5, fontWeight: 600, textColor: "text", singleLine: true }, zh),
-              h("Text", { fontSize: 10, fontFamily: "mono", textColor: "textMuted", singleLine: true }, enLabel)
+              h("Text", { fontSize: 10, font: "mono", textColor: "textMuted", singleLine: true }, enLabel)
             ),
         h("Spacer"),
         h("Text", {
           fontSize: emphasize ? 13 : 11,
           fontWeight: emphasize ? 700 : 600,
-          fontFamily: "mono",
+          font: "mono",
           fontFeatures: "tnum",
           textColor: "text",
           singleLine: true
@@ -1356,7 +1353,7 @@ var builtinTemplates = []Template{
                   pressed: { background: "surfacePressed" },
                   tooltip: t("切换二维码内容：纯文本信息 / 标准 Wi-Fi 连网码", "Toggle QR payload: Plain text / Standard Wi-Fi join"),
                   onClick: toggleQrMode
-                }, h("Text", { fontSize: 10.5, fontFamily: "mono", fontWeight: 600, textColor: "textMuted", singleLine: true }, qrMode === "text" ? "TEXT QR" : "WIFI QR")),
+                }, h("Text", { fontSize: 10.5, font: "mono", fontWeight: 600, textColor: "textMuted", singleLine: true }, qrMode === "text" ? "TEXT QR" : "WIFI QR")),
                 $ui.iconButton({
                   icon: copied ? "check" : "copy",
                   color: copied ? "success" : "textMuted",
@@ -1390,9 +1387,9 @@ var builtinTemplates = []Template{
                   gap: 6
                 },
                   h("Column", { fillWidth: true, alignItems: "center", gap: 1 },
-                    h("Text", { fontSize: 10.5, fontWeight: 700, fontFamily: "mono", letterSpacing: 0.4, textColor: "text", align: "center", singleLine: true },
+                    h("Text", { fontSize: 10.5, fontWeight: 700, font: "mono", letterSpacing: 0.4, textColor: "text", textAlign: "center", singleLine: true },
                       "LOCAL AREA NETWORK AUTHORITY"),
-                    h("Text", { fontSize: 10, fontWeight: 600, fontFamily: "mono", letterSpacing: 0.4, textColor: "textMuted", align: "center", singleLine: true },
+                    h("Text", { fontSize: 10, fontWeight: 600, font: "mono", letterSpacing: 0.4, textColor: "textMuted", textAlign: "center", singleLine: true },
                       "IEEE 802.11 WIRELESS TERRITORY")
                   ),
                   signalFlagEmblem(bars),
@@ -1401,7 +1398,7 @@ var builtinTemplates = []Template{
                     h("Text", {
                       fontSize: 15.5,
                       fontWeight: 700,
-                      fontFamily: "mono",
+                      font: "mono",
                       letterSpacing: 1.0,
                       textColor: "text",
                       singleLine: true
@@ -1422,7 +1419,7 @@ var builtinTemplates = []Template{
                       borderColor: "text",
                       padding: [4, 8, 4, 8]
                     },
-                      h("Text", { fontSize: 10, fontWeight: 700, fontFamily: "mono", fontFeatures: "tnum", textColor: "text", singleLine: true },
+                      h("Text", { fontSize: 10, fontWeight: 700, font: "mono", fontFeatures: "tnum", textColor: "text", singleLine: true },
                         "GW " + info.gateway + " · " + info.iface)
                     )
                   )
@@ -1439,18 +1436,18 @@ var builtinTemplates = []Template{
                     h("Row", { alignItems: "center", gap: 6 },
                       h("Icon", { name: "wifi", fontSize: 18, textColor: "surface" }),
                       h("Column", { gap: 1 },
-                        h("Text", { fontSize: 10, fontWeight: 700, fontFamily: "mono", letterSpacing: 0.5, textColor: "surface", singleLine: true },
+                        h("Text", { fontSize: 10, fontWeight: 700, font: "mono", letterSpacing: 0.5, textColor: "surface", singleLine: true },
                           qrMode === "text" ? "SCAN PLAIN TEXT" : "SCAN TO JOIN"),
-                        h("Text", { fontSize: 10, fontFamily: "mono", textColor: "textFaint", singleLine: true },
+                        h("Text", { fontSize: 10, font: "mono", textColor: "surface", opacity: 0.72, singleLine: true },
                           info.phy + " · " + info.txRate + "M")
                       )
                     ),
                     h("Column", { gap: 1 },
-                      h("Text", { fontSize: 10, fontFamily: "mono", letterSpacing: 0.6, textColor: "textFaint", singleLine: true },
+                      h("Text", { fontSize: 10, font: "mono", letterSpacing: 0.6, textColor: "surface", opacity: 0.72, singleLine: true },
                         "DEVICE-MAC"),
-                      h("Text", { fontSize: 10.5, fontWeight: 700, fontFamily: "mono", fontFeatures: "tnum", textColor: "surface", singleLine: true },
+                      h("Text", { fontSize: 10.5, fontWeight: 700, font: "mono", fontFeatures: "tnum", textColor: "surface", singleLine: true },
                         info.mac),
-                      h("Text", { fontSize: 10, fontFamily: "mono", textColor: "textFaint", singleLine: true },
+                      h("Text", { fontSize: 10, font: "mono", textColor: "surface", opacity: 0.72, singleLine: true },
                         info.host)
                     )
                   ),
@@ -1491,7 +1488,7 @@ var builtinTemplates = []Template{
                     radius: 8,
                     padding: [8, 10]
                   },
-                    h("Text", { fontSize: 10.5, fontFamily: "mono", fontFeatures: "tnum", textColor: "text" }, qrPayload)
+                    h("Text", { fontSize: 10.5, font: "mono", fontFeatures: "tnum", textColor: "text" }, qrPayload)
                   )
                 ),
                 $ui.divider(),

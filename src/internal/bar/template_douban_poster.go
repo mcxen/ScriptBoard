@@ -565,7 +565,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
       const list = visibleList();
       const m = currentMovie();
       const countTag = list.length > 0 ? ((currentIndex + 1) + "/" + list.length) : "";
-      const sub = usingSample ? tr("离线示例", "Offline sample") : (poolLabel(activePool) + (countTag ? " · " + countTag : ""));
+      const sub = usingSample ? tr("离线示例", "Offline sample") : poolLabel(activePool);
 
       const children = [
         $ui.topBar({
@@ -641,7 +641,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
             radius: 10,
             fit: "cover",
             borderWidth: 1,
-            borderColor: "borderSubtle",
+            borderColor: "border",
             onClick: function () {
               ensureMovieDetail(m);
               nav.push("detail", { id: m.id });
@@ -793,7 +793,7 @@ const DoubanDailyPosterBar = `<bar protocol-version="0"
             radius: 10,
             fit: "cover",
             borderWidth: 1,
-            borderColor: "borderSubtle"
+            borderColor: "border"
           }),
           h("Column", { grow: 1, shrink: 1, minWidth: 0, gap: 6 },
             h("Text", { fontSize: 16, fontWeight: 650, textColor: "text", maxLines: 2 }, m.title),

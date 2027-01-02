@@ -214,7 +214,7 @@ var agyResetsDesktopTemplate = Template{
 
     function kindTone(kind) {
       if (kind === "weekly") return "accent";
-      if (kind === "rate_limit") return "warn";
+      if (kind === "rate_limit") return "warning";
       return "success";
     }
 
@@ -336,14 +336,14 @@ var agyResetsDesktopTemplate = Template{
       const legendItem = function(kind, label) {
         return h("Row", { gap: 4, alignItems: "center" },
           h("Box", { width: 7, height: 7, radius: 2, background: kindHex(kind, dark) }),
-          h("Text", { fontSize: 10, color: "textMuted" }, label)
+          h("Text", { fontSize: 10, textColor: "textMuted" }, label)
         );
       };
 
       return h("Column", { fillWidth: true, gap: 7 },
         h("Row", { fillWidth: true, alignItems: "center" },
-          h("Text", { fontSize: 11, fontWeight: "semibold", color: "textMuted" },
-            tl(lang, weeks + " 周重置热力图", weeks + "-WEEK HEATMAP", weeks + "週間ヒートマップ", "КАРТА ЗА " + weeks + " НЕД.")
+          h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" },
+            tl(lang, weeks + " 周重置热力图", weeks + "-week heatmap", weeks + "週間ヒートマップ", "Карта за " + weeks + " нед.")
           ),
           $ui.spacer(),
           h("Row", { gap: 8, alignItems: "center" },
@@ -352,7 +352,7 @@ var agyResetsDesktopTemplate = Template{
             legendItem("unspecified", tl(lang, "其他", "Other", "その他", "Другое"))
           )
         ),
-        h("Row", { gap: cellGap, alignItems: "start" },
+        h("Row", { gap: cellGap, alignItems: "start", fillWidth: true, justify: "center" },
           ...cols.map(function(col, ci) {
             return h("Column", { key: "w-" + ci, gap: cellGap },
               ...col.map(function(cell, ri) {
@@ -366,7 +366,7 @@ var agyResetsDesktopTemplate = Template{
                   radius: cellRadius,
                   background: bg,
                   borderWidth: cell.isFuture ? 1 : (cell.count > 1 ? 1 : 0),
-                  borderColor: cell.isFuture ? "border" : "text"
+                  borderColor: cell.isFuture ? "border" : "borderStrong"
                 });
               })
             );
@@ -411,7 +411,7 @@ var agyResetsDesktopTemplate = Template{
           fontSize: 34,
           fontWeight: 300,
           letterSpacing: -1.3,
-          label: tl(lang, "最近重置 · ", "Latest · ", "最新リセット · ", "Последний · ") + formatLocalDateTime(latest.announced_at, lang),
+          label: tl(lang, "最近重置 ", "Latest reset ", "最新リセット ", "Последний сброс ") + formatLocalDateTime(latest.announced_at, lang),
           secondary: latest.source && latest.source.author ? ("@" + latest.source.author) : "agyresets.com",
           metrics: [
             { icon: "layers", value: tl(lang, "累计 " + dashboard.total + " 次", "Total " + dashboard.total, "合計 " + dashboard.total + " 回", "Всего " + dashboard.total) },
@@ -435,8 +435,8 @@ var agyResetsDesktopTemplate = Template{
         $ui.divider(),
         h("Column", { fillWidth: true, gap: 4 },
           h("Row", { fillWidth: true, alignItems: "center" },
-            h("Text", { fontSize: 11, fontWeight: "semibold", color: "textMuted" },
-              tl(lang, "近期重置公告", "RECENT RESETS", "最近のリセット告知", "ПОСЛЕДНИЕ СБРОСЫ")
+            h("Text", { fontSize: 11, fontWeight: 600, textColor: "textMuted" },
+              tl(lang, "近期重置公告", "Recent resets", "最近のリセット告知", "Последние сбросы")
             ),
             $ui.spacer(),
             h("Button", {
@@ -468,7 +468,7 @@ var agyResetsDesktopTemplate = Template{
           onBack: function() { nav.pop(); }
         }),
         $ui.divider(),
-        h("Scroll", { maxHeight: 280 },
+        h("Scroll", { maxHeight: 320, fillWidth: true },
           h("Column", { fillWidth: true, gap: 4 },
             ...list.slice(0, 20).map(function(item, idx) {
               return $ui.navRow({
@@ -499,7 +499,7 @@ var agyResetsDesktopTemplate = Template{
         $ui.metricRow(tl(lang, "公告时间", "Announced", "告知日時", "Объявлено"), formatLocalDateTime(item.announced_at, lang), { mono: true }),
         $ui.metricRow(tl(lang, "距今", "Relative", "経過", "Давность"), formatRelative(item.announced_at, nowMs, lang), { mono: true }),
         item.source && item.source.author ? $ui.metricRow(tl(lang, "来源", "Source", "ソース", "Источник"), "@" + item.source.author) : null,
-        item.notes ? h("Text", { fontSize: 12, color: "textSecondary", wrap: true }, item.notes) : null,
+        item.notes ? h("Text", { fontSize: 12, textColor: "textMuted", wrap: true }, item.notes) : null,
         h("Row", { fillWidth: true, gap: 8, padding: [4, 0, 0, 0] },
           h("Button", {
             variant: "soft",
@@ -531,7 +531,7 @@ var agyResetsDesktopTemplate = Template{
             detail: function(p) { return renderDetail(env, p); }
           }, {
             preferredWidth: 344,
-            padding: [12, 16, 14, 16],
+            padding: [10, 16, 16, 16],
             gap: 10
           })
         };

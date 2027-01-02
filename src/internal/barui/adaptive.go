@@ -46,15 +46,19 @@ func renderSummary(n *bar.Node, th Theme, opts RenderOptions) {
 	sub, _ := PropString(n.Props, "sub")
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padding), s.Gap(gap)).Children(func() {
 		room := opts.CardHeight - 2*padding
-		line := func(text string, font float32, color s.Color, weight int) {
+		line := func(text string, font float32, color s.Color, weight int, extra ...s.Attr) {
 			if text == "" {
 				return
 			}
-			ui.Text(text).Style(s.FontSize(font), s.FontWeight(weight), s.TextColor(color), s.MaxWidth(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
+			attrs := append([]s.Attr{
+				s.FontSize(font), s.FontWeight(weight), s.TextColor(color),
+				s.MaxWidth(s.Fill), s.SingleLine(true), s.Ellipsis("…"),
+			}, extra...)
+			ui.Text(text).Style(attrs...)
 			room -= font*1.4 + gap
 		}
 		line(title, 13, th.TextMuted, 550)
-		line(big, size, th.Text, 700)
+		line(big, size, th.Text, 650, s.FontFeatures("tnum"), s.LineHeight(1.15))
 		if opts.CardHeight <= 0 || room >= 18 {
 			line(sub, 13, th.TextMuted, 400)
 		}
@@ -65,7 +69,7 @@ func renderSummary(n *bar.Node, th Theme, opts RenderOptions) {
 			if opts.CardHeight > 0 {
 				line(item.Text, 13, th.Text, 400)
 			} else {
-				ui.Text(item.Text).Style(s.FontSize(13), s.TextColor(th.Text), s.Width(s.Fill))
+				ui.Text(item.Text).Style(s.FontSize(13), s.TextColor(th.Text), s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.LineHeight(1.45))
 			}
 		}
 	})

@@ -212,7 +212,7 @@ func (th Theme) semanticColor(s string) (mygostyle.Color, bool) {
 		return th.SurfacePressed, true
 	case "text", "foreground":
 		return th.Text, true
-	case "textMuted", "muted", "secondary":
+	case "textMuted", "muted", "secondary", "textSecondary":
 		return th.TextMuted, true
 	case "textFaint", "faint":
 		return th.TextFaint, true
@@ -224,7 +224,7 @@ func (th Theme) semanticColor(s string) (mygostyle.Color, bool) {
 		return th.Success, true
 	case "successSurface":
 		return th.SuccessSurface, true
-	case "warning":
+	case "warning", "warn":
 		return th.Warning, true
 	case "warningSurface":
 		return th.WarningSurface, true
@@ -240,7 +240,7 @@ func (th Theme) semanticColor(s string) (mygostyle.Color, bool) {
 		return th.Cyan, true
 	case "cyanSurface":
 		return th.CyanSurface, true
-	case "border", "divider":
+	case "border", "divider", "borderSubtle":
 		return th.Border, true
 	case "borderStrong":
 		return th.BorderStrong, true
@@ -1049,18 +1049,45 @@ func renderText(n *bar.Node, th Theme, st renderState) {
 		txt = strings.Join(parts, "")
 	}
 	var attrs []mygostyle.Attr
+	fontSize := float32(13)
 	if fs, ok := PropFloat(props, "fontSize"); ok && fs > 0 {
-		attrs = append(attrs, mygostyle.FontSize(fs))
-	} else {
-		attrs = append(attrs, mygostyle.FontSize(13))
+		fontSize = fs
+	}
+	attrs = append(attrs, mygostyle.FontSize(fontSize))
+	if lh, ok := PropFloat(props, "lineHeight"); ok && lh > 0 {
+		mult := lh
+		// Community widgets sometimes pass lineHeight in DIPs (>4) rather than a multiplier.
+		if mult > 4 && fontSize > 0 {
+			mult = lh / fontSize
+		}
+		if mult >= 0.8 && mult <= 4 {
+			attrs = append(attrs, mygostyle.LineHeight(mult))
+		}
 	}
 	if fw, ok := PropFloat(props, "fontWeight"); ok && fw > 0 {
 		attrs = append(attrs, mygostyle.FontWeight(mygostyle.Weight(int(fw))))
+	} else if fws, ok := PropString(props, "fontWeight"); ok {
+		switch strings.ToLower(strings.TrimSpace(fws)) {
+		case "light":
+			attrs = append(attrs, mygostyle.FontWeight(300))
+		case "normal", "regular":
+			attrs = append(attrs, mygostyle.FontWeight(400))
+		case "medium":
+			attrs = append(attrs, mygostyle.FontWeight(500))
+		case "semibold":
+			attrs = append(attrs, mygostyle.FontWeight(600))
+		case "bold":
+			attrs = append(attrs, mygostyle.FontWeight(700))
+		}
 	}
 	if ls, ok := PropFloat(props, "letterSpacing"); ok {
 		attrs = append(attrs, mygostyle.LetterSpacing(ls))
 	}
-	if ff, ok := PropString(props, "font"); ok && ff != "" {
+	ff, okFF := PropString(props, "font")
+	if !okFF || ff == "" {
+		ff, okFF = PropString(props, "fontFamily")
+	}
+	if okFF && ff != "" {
 		switch strings.ToLower(strings.TrimSpace(ff)) {
 		case "mono", "monospace":
 			attrs = append(attrs, mygostyle.Font("monospace"))
@@ -1073,7 +1100,11 @@ func renderText(n *bar.Node, th Theme, st renderState) {
 		attrs = append(attrs, mygostyle.FontFeatures(strings.Join(feats, ",")))
 	}
 	col := st.pal.Text
-	if tc, ok := PropString(props, "textColor"); ok {
+	tc, okTC := PropString(props, "textColor")
+	if !okTC || tc == "" {
+		tc, okTC = PropString(props, "color")
+	}
+	if okTC && tc != "" {
 		col = th.Resolve(tc, colortheme.RoleText, st.pal, st.rawColor, st.pal.Text)
 	}
 	attrs = append(attrs, mygostyle.TextColor(col))
@@ -1094,7 +1125,11 @@ func renderText(n *bar.Node, th Theme, st renderState) {
 		}
 		attrs = append(attrs, ui.TextShadow(x, y, blur, sc))
 	}
-	if ta, ok := PropString(props, "textAlign"); ok {
+	ta, okTA := PropString(props, "textAlign")
+	if !okTA || ta == "" {
+		ta, okTA = PropString(props, "align")
+	}
+	if okTA && ta != "" {
 		switch ta {
 		case "center":
 			attrs = append(attrs, mygostyle.TextAlign(mygostyle.Center))
@@ -1106,6 +1141,12 @@ func renderText(n *bar.Node, th Theme, st renderState) {
 	}
 	if propBool(props, "singleLine", false) {
 		attrs = append(attrs, mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
+	} else if ml, ok := PropFloat(props, "maxLines"); ok && ml >= 1 {
+		if int(ml) == 1 {
+			attrs = append(attrs, mygostyle.SingleLine(true), mygostyle.Ellipsis("…"))
+		} else {
+			attrs = append(attrs, mygostyle.MaxLines(int(ml)), mygostyle.Ellipsis("…"))
+		}
 	} else if w, ok := props["wrap"].(bool); ok && !w {
 		attrs = append(attrs, mygostyle.NoWrap(true))
 	}

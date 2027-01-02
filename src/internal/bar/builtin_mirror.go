@@ -22,10 +22,10 @@ const BuiltinMirrorBar = `<bar protocol-version="0" version="1.0.0" id="sb-mirro
         })[env.lang] || ["Makeup Mirror", "Click the mirror in the Mac menu bar to start the local camera. Closing the panel stops it."];
         return {
           tray: { icon: "kubai:mirror", iconTemplate: true, tooltip: title },
-          panel: h("Column", { padding: 18, gap: 12 },
+          panel: h("Column", { preferredWidth: 300, padding: [10, 16, 16, 16], gap: 12, alignItems: "center", fillWidth: true, safeArea: true },
             h("Icon", { name: "kubai:mirror", size: 28 }),
-            h("Text", { fontSize: 16, fontWeight: 600 }, title),
-            h("Text", { fontSize: 13, textColor: "textMuted" }, hint))
+            h("Text", { fontSize: 16, fontWeight: 600, textAlign: "center" }, title),
+            h("Text", { fontSize: 13, textColor: "textMuted", textAlign: "center", wrap: true, lineHeight: 1.5 }, hint))
         };
       }
     };

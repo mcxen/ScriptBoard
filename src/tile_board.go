@@ -222,7 +222,7 @@ func (host *app) tileBoard(script store.Script, state *runState, meta engine.Met
 							if heroHeight >= 90 && width >= 245 {
 								fontSize = 32
 							}
-							tileText(hero.Value, fontSize, 650, ink.foreground)
+							tileText(hero.Value, fontSize, 650, ink.foreground).Style(s.NoShrink(true))
 							if width >= 242 && hero.Note != "" {
 								tileText(hero.Note, 12, 500, ink.accent)
 							}
@@ -242,11 +242,11 @@ func (host *app) tileBoard(script store.Script, state *runState, meta engine.Met
 					})
 				}
 			})
-			remainingH -= heroHeight
+			remainingH -= heroHeight + gap
 			if len(hero.Options) > 0 && (detail || len(board.Groups) == 0) {
 				renderOptionPills(hero.Options, "hero-pills:"+script.ID, !detail)
 				if !detail {
-					remainingH -= 28
+					remainingH -= 28 + gap
 				}
 			}
 		}
@@ -268,24 +268,24 @@ func (host *app) tileBoard(script store.Script, state *runState, meta engine.Met
 				host.dispatchCardAction(script, action, nil, nil)
 			}
 			if detail {
-				// HomeKit accessory slider card: icon + label header, wide slider, value pill
-				ui.Column().Key(fmt.Sprintf("tile-range-card:%s:%d", script.ID, index)).Style(s.Width(s.Fill), s.Radius(14), s.Background(palette.card), s.BorderWidth(1), s.BorderColor(palette.hairline), s.Padding(10, 13), s.Gap(6)).Children(func() {
+				// HomeKit accessory slider card: label header, value readout, wide slider
+				ui.Column().Key(fmt.Sprintf("tile-range-card:%s:%d", script.ID, index)).Style(s.Width(s.Fill), s.Radius(14), s.Background(palette.card), s.BorderWidth(1), s.BorderColor(palette.hairline), s.Padding(12, 14), s.Gap(8)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-						tileText(control.Label, 12, 600, palette.muted).Style(s.Grow(1))
+						tileText(control.Label, 12.5, 600, palette.muted).Style(s.Grow(1))
 						ui.Dynamic(func() {
-							tileText(strconv.FormatFloat(value.Get(), 'f', -1, 64)+control.Unit, 14, 650, palette.text)
+							tileText(strconv.FormatFloat(value.Get(), 'f', -1, 64)+control.Unit, 14, 650, palette.text).Style(s.NoShrink(true))
 						})
-						b := btn(tr("应用")).Label(control.Action.Label).Disabled(disabled).Style(s.Height(24), s.Padding(0, 9), s.Radius(6))
-						b.OnClick(apply)
+						b := btn(tr("应用")).Label(control.Action.Label).Disabled(disabled).Style(s.NoShrink(true))
+						b.OnClick(func() {
+							if value.Peek() != control.Value {
+								apply()
+							}
+						})
 					})
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-						if index%2 == 0 {
-							widgetIcon("sun", 15, palette.muted)
-						} else {
-							widgetIcon("thermometer", 15, palette.muted)
-						}
+						tileText(strconv.FormatFloat(control.Min, 'f', -1, 64)+control.Unit, 11, 500, palette.faint).Style(s.NoShrink(true))
 						ui.StepSlider(value, control.Min, control.Max, control.Step).Label(control.Label).Disabled(disabled).Style(s.Grow(1), s.MinWidth(60))
-						widgetIcon("sun", 20, palette.muted)
+						tileText(strconv.FormatFloat(control.Max, 'f', -1, 64)+control.Unit, 11, 500, palette.faint).Style(s.NoShrink(true))
 					})
 				})
 			} else {
@@ -354,9 +354,9 @@ func (host *app) tileBoard(script store.Script, state *runState, meta engine.Met
 											}
 											ui.Box().Style(s.Width(5), s.Height(5), s.Radius(2.5), s.Background(dotColor), s.NoShrink(true))
 										}
-										tileText(tile.Value, 11.5, 500, colors.accent)
+										tileText(tile.Value, 11.5, 500, colors.accent).Style(s.NoShrink(true))
 										if tile.Note != "" && cellWidth >= 210 {
-											tileText("· "+tile.Note, 10.5, 450, colors.accent.Alpha(.8))
+											tileText(tile.Note, 11, 450, colors.accent.Alpha(.8))
 										}
 									})
 								})

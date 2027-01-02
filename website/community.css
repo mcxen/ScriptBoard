@@ -269,6 +269,8 @@ dialog .close {
   align-items: start;
   gap: 16px;
   padding: 48px 24px 28px;
+  max-height: 90dvh;
+  overflow-y: auto;
 }
 
 .widget-copy h2,

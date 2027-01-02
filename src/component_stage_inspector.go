@@ -342,11 +342,11 @@ func (a *app) stageDraftAccess(sc store.Script) {
 	if err == nil {
 		sources := slices.Sorted(maps.Keys(meta.Sources))
 		if len(sources) > 0 {
-			hint(tr("数据源") + " · " + strings.Join(sources, ", "))
+			hint(tr("数据源") + "：" + strings.Join(sources, ", "))
 		}
 		for _, provider := range meta.Credentials {
 			providers := credDisplayName(provider)
-			hint(tr("凭据提供器") + " · " + providers)
+			hint(tr("凭据提供器") + "：" + providers)
 		}
 	}
 	if d, _, _ := a.scriptDataCap(sc); d != nil && len(d.Operations) > 0 {

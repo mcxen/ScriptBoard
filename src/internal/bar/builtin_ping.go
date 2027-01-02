@@ -442,7 +442,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.3.0" id="sb-ping" t
             h("Text", { fontSize: 11, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, tl(lang, "抖动", "Jitter", "ジッター", "Джиттер") + " " + jitStr),
             h("Text", { fontSize: 11, textColor: ext.lossPct > 0 ? "danger" : "textMuted", fontFeatures: "tnum", singleLine: true }, tl(lang, "丢包", "Loss", "損失", "Потери") + " " + lossStr),
             h("Spacer"),
-            h("Text", { fontSize: 10.5, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, latestRec ? fmtTime(latestRec.t) : "--")
+            h("Text", { fontSize: 11, textColor: "textMuted", fontFeatures: "tnum", singleLine: true }, latestRec ? fmtTime(latestRec.t) : "--")
           )
         );
 
@@ -461,7 +461,7 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.3.0" id="sb-ping" t
                 onChange: v => { draftHost = String(v == null ? "" : v); },
                 onSubmit: onSubmitHost,
               }),
-              h("Button", { variant: "primary", shrink: 0, width: 68, disabled: !!pending, onClick: () => onSubmitHost(draftHost) }, "Ping")
+              h("Button", { variant: "primary", shrink: 0, padding: [0, 14], disabled: !!pending, onClick: () => onSubmitHost(draftHost) }, "Ping")
             )
           ),
           errBanner,
@@ -538,38 +538,42 @@ const BuiltinPingBar = `<bar protocol-version="0" version="1.3.0" id="sb-ping" t
               h("Button", {
                 variant: "primary",
                 shrink: 0,
-                width: 62,
+                padding: [0, 14],
                 disabled: !!pending,
                 onClick: () => onSubmitHost(draftHost),
               }, "Ping")
             ),
-            errBanner,
-            $ui.hero(heroProps),
-            extraVariantBar,
-            pts.length >= 2 ? h("Column", { fillWidth: true, gap: 4 },
-              $ui.divider(),
-              h("Chart", {
-                type: "area",
-                height: 44,
-                fillWidth: true,
-                axes: false,
-                grid: false,
-                hover: false,
-                curve: "monotone",
-                strokeWidth: 2,
-                series: [{
-                  name: "RTT",
-                  color: "accent",
-                  fill: { from: 0.22, to: 0 },
-                  points: pts,
-                }],
-              })
-            ) : null,
-            $ui.divider(),
-            $ui.section(tl(lang, "最近记录", "Recent runs", "最近の履歴", "Последние запуски"),
-              recentRows.length > 0
-                ? recentRows
-                : h("Text", { fontSize: 12, textColor: "textMuted" }, tl(lang, "点击 Ping 或刷新按钮开始检测本机网络", "Click Ping or refresh to test connectivity", "Ping または更新を押して接続を計測", "Нажмите Ping или «Обновить» для проверки"))
+            h("Scroll", { grow: 1, minHeight: 0, fillWidth: true },
+              h("Column", { fillWidth: true, gap: 10 },
+                errBanner,
+                $ui.hero(heroProps),
+                extraVariantBar,
+                pts.length >= 2 ? h("Column", { fillWidth: true, gap: 4 },
+                  $ui.divider(),
+                  h("Chart", {
+                    type: "area",
+                    height: 44,
+                    fillWidth: true,
+                    axes: false,
+                    grid: false,
+                    hover: false,
+                    curve: "monotone",
+                    strokeWidth: 2,
+                    series: [{
+                      name: "RTT",
+                      color: "accent",
+                      fill: { from: 0.22, to: 0 },
+                      points: pts,
+                    }],
+                  })
+                ) : null,
+                $ui.divider(),
+                $ui.section(tl(lang, "最近记录", "Recent runs", "最近の履歴", "Последние запуски"),
+                  recentRows.length > 0
+                    ? recentRows
+                    : h("Text", { fontSize: 12, textColor: "textMuted" }, tl(lang, "点击 Ping 或刷新按钮开始检测本机网络", "Click Ping or refresh to test connectivity", "Ping または更新を押して接続を計測", "Нажмите Ping или «Обновить» для проверки"))
+                )
+              )
             )
           ),
           card: cardNode,
