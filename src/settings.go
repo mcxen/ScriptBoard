@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -26,7 +25,7 @@ type settingsTabItem struct {
 // settingsTabs are the sections shown in the left tab list of Settings.
 var settingsTabs = []settingsTabItem{
 	{key: "appearance", icon: "sun", label: "外观"},
-	{key: "data", icon: "file-spreadsheet", label: "数据"},
+	{key: "data", icon: "database", label: "数据"},
 	{key: "feeds", icon: "globe", label: "数据源"},
 	{key: "fabric", icon: "server", label: "数据网关"},
 	{key: "mcp", icon: "bot", label: "MCP 服务器"},
@@ -137,7 +136,7 @@ func (a *app) settingsBody(compact, titled bool) {
 					if titled {
 						header(tr("设置"), "", nil)
 					}
-					a.settingsTabContent(tab, paneCompact)
+					a.settingsTabContent(tab, paneCompact, true)
 				}).Key("settings-pane:" + tab.key)
 			})
 		})
@@ -153,7 +152,7 @@ func (a *app) settingsBody(compact, titled bool) {
 		}
 		a.settingsTabStrip(p, tab.key)
 		a.pageTracked("settings:"+tab.key, true, func() {
-			a.settingsTabContent(tab, true)
+			a.settingsTabContent(tab, true, false)
 		}).Key("settings-pane:" + tab.key)
 	})
 }
@@ -225,18 +224,20 @@ func (a *app) settingsTabStrip(p palette, activeKey string) {
 }
 
 // settingsTabContent renders the groups belonging to tab.
-func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
+func (a *app) settingsTabContent(tab settingsTabItem, compact, showHeading bool) {
 	c := ui.Current()
+	p := pal()
 	inputW := float32(260)
 	if compact {
 		inputW = 180
 	}
 
 	// Default skin shows a crisp tab heading once at the top of the right pane
-	// so single-group tabs do not repeat the label directly underneath it.
+	// on desktop so single-group tabs do not repeat the label underneath. On
+	// narrow/phone screens the active tab strip pill already labels the tab.
 	// Mac OS 9 keeps its classic category bar on every group.
 	groupTitled := isMac()
-	if !isMac() {
+	if !isMac() && showHeading {
 		ui.Text(tr(tab.label)).Style(s.FontSize(18), s.FontWeight(650), s.LetterSpacing(-0.3), s.Padding(0, 4))
 	}
 	singleTitle := func(name string) string {
@@ -245,11 +246,23 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 		}
 		return ""
 	}
+	copyPathBtn := func(key, path, msg string) {
+		ui.ButtonBase().Key(key).Style(
+			s.Width(28), s.Height(28), s.Radius(radControl),
+			s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(p.hover)),
+		).Tooltip(tr("复制路径")).Label(tr("复制路径")).Children(func() {
+			ui.Icon(icon("copy")).Style(s.FontSize(14), s.TextColor(p.muted))
+		}).OnClick(func() {
+			copyText(path)
+			c.Toast(msg)
+		})
+	}
 
 	switch tab.key {
 	case "appearance":
-		appearRows := []row{
-			{stack: true, title: tr("风格"), note: tr("切换后所有页面立即换成所选的风格。"), control: func() {
+		themeRows := []row{
+			{stack: true, title: tr("风格"), control: func() {
 				choose(&a.skinIdx, func() {
 					a.set.Skin = skinNames[a.skinIdx]
 					setSkin(a.set.Skin)
@@ -257,7 +270,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.syncAppearance()
 				}, tr("默认"), "Mac OS 9")
 			}},
-			{stack: true, title: tr("明暗"), note: tr("跟随系统，或固定为浅色或深色。"), control: func() {
+			{stack: true, title: tr("明暗"), control: func() {
 				choose(&a.themeIdx, func() {
 					a.set.ThemeMode = themeModes[a.themeIdx]
 					setThemeMode(a.set.ThemeMode)
@@ -265,9 +278,15 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.syncAppearance()
 				}, tr("跟随系统"), tr("浅色"), tr("深色"))
 			}},
-			{stack: true, title: tr("强调色"), note: tr("设置默认风格下的品牌强调色与主按钮色调。"), control: func() {
+		}
+		if !isMac() {
+			themeRows = append(themeRows, row{stack: true, title: tr("强调色"), control: func() {
 				a.accentColorRow(false)
-			}},
+			}})
+		}
+		group(singleTitle("外观"), compact, themeRows...)
+
+		uiRows := []row{
 			{stack: true, title: tr("语言"), control: func() {
 				pick := choose
 				if compact {
@@ -277,21 +296,16 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					a.applyLangChoice([]string{"", langZH, langEN, langJA, langRU}[a.langIdx])
 				}, tr("自动"), "中文", "English", "日本語", "Русский")
 			}},
-			{stack: true, title: tr("内容宽度"), note: tr("自动：首页和详情页铺满窗口，设置等文字页保持易读的宽度；也可以固定为舒适、宽，或始终铺满。"), control: func() {
+			{stack: true, title: tr("内容宽度"), note: tr("自动仅在首页与详情铺满窗口"), control: func() {
 				idx := widthIndex(a.set.ContentWidth)
 				choose(&idx, func() {
 					a.set.ContentWidth = widthModes[idx]
 					a.persistSettings()
 				}, tr("自动"), tr("舒适"), tr("宽"), tr("铺满"))
 			}},
-			{title: tr("引导设置"), note: tr("重新体验主题配色、精选组件与外观配置向导。"), control: func() {
-				btn(tr("打开欢迎引导")).Key("settings-open-welcome").OnClick(func() {
-					a.openWelcomeGuide()
-				})
-			}},
 		}
 		if !isMobile() {
-			appearRows = append(appearRows, row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示精简胶囊条，实时展示已开启的菜单栏组件（Windows / Linux 默认开启，macOS 也可启用）"), control: func() {
+			uiRows = append(uiRows, row{title: tr("桌面悬浮条"), note: tr("在桌面置顶显示已开启的菜单栏组件"), control: func() {
 				on := a.floatingBarEnabled()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					if on && a.set.FloatingBarHasXY {
@@ -305,17 +319,32 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				})
 			}})
 		}
-		group(singleTitle("外观"), compact, appearRows...)
+		uiRows = append(uiRows, row{title: tr("欢迎引导"), control: func() {
+			btn(tr("打开欢迎引导")).Key("settings-open-welcome").OnClick(func() {
+				a.openWelcomeGuide()
+			})
+		}})
+		group(tr("界面与语言"), compact, uiRows...)
 
 	case "data":
 		cb := a.cacheStats()
 		group(singleTitle("数据"), compact,
-			row{title: tr("离线模式"), note: tr("不请求网络，用缓存的数据，没有缓存就显示示例"), swOn: &a.set.Offline, swChange: func() {
+			row{title: tr("离线模式"), note: tr("仅使用本地缓存，不发起网络请求"), swOn: &a.set.Offline, swChange: func() {
 				a.saveSettings()
 			}},
-			row{title: tr("本地缓存"), note: fmt.Sprintf(tr("本机缓存总占用 %s；支持自动清理过期与超限文件"), formatBytes(cb.totalBytes)), control: func() {
-				btn(tr("全部清除")).OnClick(func() {
-					if err := a.clearCache(); err != nil {
+		)
+		clearBtn := func(label string, size int64, fn func() error) func() {
+			return func() {
+				ui.Text(formatBytes(size)).Style(
+					s.MinWidth(58), s.TextAlign(s.End), s.FontSize(fsSmall),
+					s.FontFeatures("tnum"), s.TextColor(p.muted), s.NoWrap(true),
+				)
+				b := btn(label).Style(s.MinWidth(80))
+				if size == 0 {
+					b.Disabled(true)
+				}
+				b.OnClick(func() {
+					if err := fn(); err != nil {
 						a.status = err.Error()
 						c.Toast(a.status)
 					} else {
@@ -324,69 +353,39 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					}
 					a.bump()
 				})
-			}},
-			row{title: tr("脚本与结果缓存"), note: fmt.Sprintf(tr("接口响应、历史与卡片快照（上限 64 MB），当前占用 %s"), formatBytes(cb.scriptBytes)), control: func() {
-				btn(tr("清除")).OnClick(func() {
-					if err := a.clearScriptCache(); err != nil {
-						c.Toast(err.Error())
-					} else {
-						c.Toast(tr("已清除"))
-					}
-					a.bump()
-				})
-			}},
-			row{title: tr("社区市场缓存"), note: fmt.Sprintf(tr("组件源码与明暗缩略图（30 天 / 32 MB 自动清理），当前占用 %s"), formatBytes(cb.communityBytes)), control: func() {
-				btn(tr("清除")).OnClick(func() {
-					if err := a.clearCommunityCache(); err != nil {
-						c.Toast(err.Error())
-					} else {
-						c.Toast(tr("已清除"))
-					}
-					a.bump()
-				})
-			}},
-			row{title: tr("媒体与图片缓存"), note: fmt.Sprintf(tr(".bar 图片与鉴权视频缓存（7 天 / 24h 自动清理），当前占用 %s"), formatBytes(cb.mediaBytes)), control: func() {
-				btn(tr("清除")).OnClick(func() {
-					if err := a.clearMediaCache(); err != nil {
-						c.Toast(err.Error())
-					} else {
-						c.Toast(tr("已清除"))
-					}
-					a.bump()
-				})
-			}},
-			row{title: tr("数据源历史"), note: fmt.Sprintf(tr("curl / tcp / 命令采样记录（自动保留近 35 天），当前占用 %s"), formatBytes(cb.feedBytes)), control: func() {
-				btn(tr("清除")).OnClick(func() {
-					if err := a.clearFeedHistory(); err != nil {
-						c.Toast(err.Error())
-					} else {
-						c.Toast(tr("已清除"))
-					}
-					a.bump()
-				})
-			}},
+			}
+		}
+		group(tr("缓存与历史"), compact,
+			row{title: tr("本地缓存"), note: tr("自动清理过期与超限文件"), control: clearBtn(tr("全部清除"), cb.totalBytes, a.clearCache)},
+			row{title: tr("脚本与结果缓存"), note: tr("上限 64 MB"), control: clearBtn(tr("清除"), cb.scriptBytes, a.clearScriptCache)},
+			row{title: tr("社区市场缓存"), note: tr("30 天 / 32 MB"), control: clearBtn(tr("清除"), cb.communityBytes, a.clearCommunityCache)},
+			row{title: tr("媒体与图片缓存"), note: tr("7 天 / 24 小时"), control: clearBtn(tr("清除"), cb.mediaBytes, a.clearMediaCache)},
+			row{title: tr("数据源历史"), note: tr("保留 35 天"), control: clearBtn(tr("清除"), cb.feedBytes, a.clearFeedHistory)},
 		)
 
 	case "feeds":
 		group(singleTitle("数据源"), compact,
-			row{title: tr("允许 exec 协议"), note: tr("数据源可以运行本机程序取数（exec:）。只在你信任的数据源上开启"), swOn: &a.set.AllowExec, swChange: func() {
+			row{title: tr("允许 exec 协议"), note: tr("允许运行本机命令取数，仅在可信数据源开启"), swOn: &a.set.AllowExec, swChange: func() {
 				a.saveSettings()
 			}},
-			row{title: tr("curl 数据源"), note: tr("每隔一段时间请求接口，存下数字，画按小时或按天的曲线") + "（" + tr("支持的协议：") + strings.Join(feed.Schemes(), " ") + "）", control: func() {
-				btn(tr("管理")).OnClick(func() {
-					a.openFeeds()
-				})
-			}},
-			row{title: tr("命令任务"), note: tr("配置 macOS / Linux Shell 或 PSH 命令，提取字段并支持手动或定时运行"), control: func() {
-				btn(tr("管理")).OnClick(func() {
-					a.openCommands()
-				})
-			}},
-			row{title: tr("凭据管理"), note: tr("统一管理登录态、Cookie 与 Token，使用系统钥匙串加密并支持 401/403 自动登录刷新"), control: func() {
-				btn(tr("管理")).OnClick(func() {
-					a.openCredentials()
-				})
-			}},
+		)
+		group(tr("管理"), compact,
+			row{
+				title:   tr("curl 数据源"),
+				note:    tr("定时请求接口并记录历史曲线"),
+				tooltip: tr("支持的协议：") + strings.Join(feed.Schemes(), " "),
+				onClick: a.openFeeds,
+			},
+			row{
+				title:   tr("命令任务"),
+				note:    tr("Shell 或 PSH 定时与手动任务"),
+				onClick: a.openCommands,
+			},
+			row{
+				title:   tr("凭据管理"),
+				note:    tr("钥匙串加密存储与自动刷新"),
+				onClick: a.openCredentials,
+			},
 		)
 
 	case "fabric":
@@ -397,7 +396,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 
 	case "community":
 		group(singleTitle("社区"), compact,
-			row{title: tr("社区地址"), note: tr("留空默认连接官方开放 GitHub 市场；也可填写自建网关或 GitHub 仓库地址"), control: func() {
+			row{stack: true, title: tr("社区地址"), note: tr("留空使用官方市场"), control: func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					textInput(&a.set.CommunityURL, "https://scriptboard.pages.dev", func() {
 						a.comm.loaded = false
@@ -417,7 +416,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					}
 				})
 			}},
-			row{title: tr("默认发布署名"), note: tr("免登录发布组件时默认显示的作者昵称（可选）"), control: func() {
+			row{title: tr("默认发布署名"), note: tr("免登录发布时显示（可选）"), control: func() {
 				textInput(&a.set.Username, tr("匿名开发者"), func() {
 					a.persistSettings()
 				}).
@@ -431,8 +430,7 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 		if logDir, err := mygo.App.Path(mygo.PathLogs); err == nil && logDir != "" {
 			crashLogPath = filepath.Join(logDir, "crash.log")
 		}
-		p := pal()
-		brandCard := card().Style(s.Padding(14, 16)).Children(func() {
+		card().Style(s.Padding(12, 14)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
 				badgeR := float32(10)
 				badgeBG, badgeBorder, badgeInk := p.sidebar, p.hairline, p.text
@@ -441,11 +439,11 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 					badgeBG, badgeBorder, badgeInk = macFace, macBlack, macBlack
 				}
 				ui.Box().Style(
-					s.Width(42), s.Height(42), s.Radius(badgeR),
+					s.Width(40), s.Height(40), s.Radius(badgeR),
 					s.Background(badgeBG), s.BorderWidth(1), s.BorderColor(badgeBorder),
 					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				).Children(func() {
-					brandMark(24, badgeInk)
+					brandMark(22, badgeInk)
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Text(appName()).Style(s.FontSize(fsHeading), s.FontWeight(650), s.TextColor(p.text), s.NoWrap(true))
@@ -453,28 +451,30 @@ func (a *app) settingsTabContent(tab settingsTabItem, compact bool) {
 				})
 			})
 		})
-		_ = brandCard
+		a.updateGroup(compact)
+		dataPath := a.store.Path()
+		pluginPath := plugins.PluginDir(a.dataDir)
 		aboutRows := []row{
-			{title: tr("数据文件"), note: a.store.Path()},
-			{title: tr("插件目录"), note: plugins.PluginDir(a.dataDir)},
+			{title: tr("数据文件"), note: dataPath, control: func() {
+				copyPathBtn("copy-data-path", dataPath, tr("已复制路径"))
+			}},
+			{title: tr("插件目录"), note: pluginPath, control: func() {
+				copyPathBtn("copy-plugin-path", pluginPath, tr("已复制路径"))
+			}},
 			{title: tr("崩溃日志"), note: crashLogPath, control: func() {
-				btn(tr("复制路径")).OnClick(func() {
-					copyText(crashLogPath)
-					c.Toast(tr("已复制崩溃日志路径"))
-				})
+				copyPathBtn("copy-crash-path", crashLogPath, tr("已复制崩溃日志路径"))
 			}},
 		}
 		if a.pluginNote != "" {
 			aboutRows = append(aboutRows, row{title: tr("有插件没能加载"), note: a.pluginNote})
 		}
 		if !isMobile() {
-			aboutRows = append(aboutRows, row{title: tr("退出"), note: tr("关闭窗口只是最小化，应用继续在后台运行；从这里、菜单栏的「退出」或快捷键才会真的退出。"), control: func() {
+			aboutRows = append(aboutRows, row{title: tr("退出"), note: tr("关闭窗口后应用将在后台继续运行"), control: func() {
 				btn(tr("退出应用")).OnClick(func() {
 					quitApp()
 				})
 			}})
 		}
 		group(singleTitle("关于"), compact, aboutRows...)
-		a.updateGroup(compact)
 	}
 }

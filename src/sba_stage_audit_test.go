@@ -524,16 +524,16 @@ func TestComponentManagerUIAndContextMenuPolish(t *testing.T) {
 	}
 
 	click(t, tt, fmt.Sprintf(tr("更多操作：%s"), weatherName))
-	requireText(t, tt, tr("编辑"))
+	requireText(t, tt, tr("编辑组件"))
 	requireText(t, tt, tr("编辑源码"))
 	requireText(t, tt, tr("启用组件"))
 	requireText(t, tt, tr("显示在总览"))
 	requireText(t, tt, tr("固定到桌面"))
 	requireText(t, tt, tr("导出安装时的原包 (.sba)"))
 	requireText(t, tt, tr("清理缓存"))
-	requireText(t, tt, tr("复制"))
-	requireText(t, tt, tr("还原"))
-	absent(t, tt, tr("配置菜单栏"), tr("配置桌面悬浮窗"))
+	requireText(t, tt, tr("创建副本"))
+	requireText(t, tt, tr("还原内置版本"))
+	absent(t, tt, tr("配置菜单栏"), tr("配置桌面悬浮窗"), tr("导出组件包 (.sba)"))
 	if _, dupExport := tt.AccessNamed(tr("导出")); dupExport {
 		t.Fatalf("unexpected duplicate %q menu item alongside .sba export", tr("导出"))
 	}

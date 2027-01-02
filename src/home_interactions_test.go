@@ -23,9 +23,11 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 		t.Fatal("missing weight card on Home")
 	}
 
-	// 1. Entering layout edit mode must NOT shift the cards down via a top banner.
+	// 1. Entering layout edit mode must NOT shift the cards down via a top banner,
+	//    and the Add Component button stays visible during layout editing.
 	click(t, tt, "编辑布局")
 	settle(tt)
+	requireText(t, tt, "添加组件")
 	weightCardEdit, ok := tt.Find("体重 · kg")
 	if !ok {
 		t.Fatal("missing weight card in edit mode")
@@ -36,20 +38,22 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 	click(t, tt, "完成")
 	settle(tt)
 
-	// 2. Clicking "+" opens a floating menu (not inline top expansion), and right-clicking "+" opens it too.
-	click(t, tt, "添加")
+	// 2. Clicking "添加组件" opens a floating menu focused on adding/creating components.
+	click(t, tt, "添加组件")
 	settle(tt)
-	for _, item := range []string{"新建视图", "管理当前视图组件", "新建 SBA 组件", "新建数据表", "导入脚本 / .bar", "去社区市场"} {
+	for _, item := range []string{"从组件库添加", "新建组件", "导入脚本 / .bar", "去社区市场"} {
 		requireText(t, tt, item)
 	}
 	savePNG(t, tt, "37-home-add-menu")
 
-	// 3. Choosing "管理当前视图组件" opens the centered floating View Editor Modal.
-	click(t, tt, "管理当前视图组件")
+	// 3. Choosing "从组件库添加" on Overview opens the picker modal focused on components.
+	click(t, tt, "从组件库添加")
 	settle(tt)
 	if !a.viewEdit.open {
 		t.Fatal("expected view editor modal to open")
 	}
+	requireText(t, tt, "添加组件到「总览」")
+	absent(t, tt, "视图名称", "视图图标")
 	savePNG(t, tt, "37-home-view-modal-light")
 
 	// Escape closes the modal cleanly without leaving Home.
@@ -59,15 +63,9 @@ func TestHomeAddMenuAndCenteredViewModal(t *testing.T) {
 		t.Fatalf("expected Escape to close modal and stay on /, got open=%v path=%q", a.viewEdit.open, a.router.Path())
 	}
 
-	// Right-clicking "+" opens the context menu with the same creation options.
-	if err := tt.RightClick("添加"); err != nil {
-		t.Fatalf("right click +: %v", err)
-	}
+	// Re-open "添加组件" menu and verify "导入脚本 / .bar" opens the centered Import Modal.
+	click(t, tt, "添加组件")
 	settle(tt)
-	requireText(t, tt, "新建视图")
-	requireText(t, tt, "导入脚本 / .bar")
-
-	// Choosing "导入脚本 / .bar" opens the centered Import Modal.
 	click(t, tt, "导入脚本 / .bar")
 	settle(tt)
 	if !a.homeImportOpen {
@@ -153,13 +151,13 @@ func TestHomeUpgradedInteractionsEnglishAndPhone(t *testing.T) {
 	a.set.Lang = langEN
 	setLang(langEN)
 
-	// Desktop EN parity on "+" menu and centered preview modal.
+	// Desktop EN parity on "Add widget" menu and centered preview modal.
 	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
-	click(t, tt, "Add")
+	click(t, tt, "Add widget")
 	settle(tt)
-	requireText(t, tt, "New view")
-	requireText(t, tt, "New SBA component")
+	requireText(t, tt, "Add from library")
+	requireText(t, tt, "New component")
 	onlyEnglish(t, tt, "home-add-menu-en")
 	tt.Key(0, ui.KeyEscape)
 	settle(tt)
@@ -170,14 +168,16 @@ func TestHomeUpgradedInteractionsEnglishAndPhone(t *testing.T) {
 	onlyEnglish(t, tt, "home-preview-modal-en")
 	a.homePreviewID = ""
 
-	// Phone (390x844) Light check on Home + View Modal.
+	// Phone (390x844) Light check on Home + Add menu + View Modal.
 	setLang(langZH)
 	a.set.Lang = langZH
 	a.invalidateAll()
 	ttPhone := ui.NewTester(a.view, 390, 844)
 	settle(ttPhone)
 	savePNG(t, ttPhone, "37-home-phone")
-	click(t, ttPhone, "管理组件")
+	click(t, ttPhone, "添加组件")
+	settle(ttPhone)
+	click(t, ttPhone, "从组件库添加")
 	settle(ttPhone)
 	savePNG(t, ttPhone, "37-home-phone-modal")
 }

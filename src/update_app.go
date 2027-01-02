@@ -56,18 +56,18 @@ func updateLine() string {
 	return tr("还没有检查过。")
 }
 
-// updateGroup is the settings group for updates: the version, a check now,
-// where updates come from, and the daily check.
+// updateGroup is the settings group for updates: a check now, where updates
+// come from, beta channel, and the daily check.
 func (a *app) updateGroup(compact bool) {
 	onBeta := a.betaUpdates()
-	betaRow := row{title: tr("接收 Beta 版更新"), note: tr("提前体验新功能，可能不稳定。关闭后只检查正式版，不会降级。"), swOn: &onBeta, swChange: func() {
+	betaRow := row{title: tr("接收 Beta 版更新"), note: tr("关闭后仅检查正式版，不会降级"), swOn: &onBeta, swChange: func() {
 		a.setBetaUpdates(onBeta)
 	}}
 	if isAndroid() {
 		// A phone has no updater of its own: it finds the newest APK, and the
 		// user installs it.
 		group(tr("更新"), compact, row{title: tr("检查更新"),
-			note: a.androidUpdateLine() + " · " + tr("当前版本 ") + versionString(),
+			note: a.androidUpdateLine(),
 			control: func() {
 				btn(tr("立即检查")).OnClick(func() {
 					a.checkAPK()
@@ -81,7 +81,7 @@ func (a *app) updateGroup(compact bool) {
 		return
 	}
 	rows := []row{
-		{title: tr("检查更新"), note: updateLine() + " · " + tr("当前版本 ") + versionString(), control: func() {
+		{title: tr("检查更新"), note: updateLine(), control: func() {
 			btn(tr("立即检查")).OnClick(func() {
 				updater.CheckForUpdates()
 			})
@@ -90,8 +90,10 @@ func (a *app) updateGroup(compact bool) {
 	if mygo.Updater.Enabled() {
 		autoCheck := updater.AutomaticChecks()
 		rows = append(rows,
-			row{title: tr("更新来源"),
-				note: tr("自动：系统语言是中文时走 tvv.tw 镜像，否则走 GitHub。镜像下载失败或被改动时自动改用 GitHub；更新都用内置的公钥验证签名。"),
+			row{
+				title:   tr("更新来源"),
+				note:    tr("自动按语言选择镜像或 GitHub，并验证签名"),
+				tooltip: tr("自动：系统语言是中文时走 tvv.tw 镜像，否则走 GitHub。镜像下载失败或被改动时自动改用 GitHub；更新都用内置的公钥验证签名。"),
 				control: func() {
 					names := make([]string, len(updateChoices))
 					cur := 0
@@ -106,9 +108,10 @@ func (a *app) updateGroup(compact bool) {
 						a.persistSettings()
 						applyUpdateSource(a.set.UpdateSource)
 					}, names...)
-				}},
+				},
+			},
 			betaRow,
-			row{title: tr("自动检查更新"), note: tr("每天看一次，装之前会先问你。"), swOn: &autoCheck, swChange: func() {
+			row{title: tr("自动检查更新"), note: tr("每天检查一次，安装前会先确认"), swOn: &autoCheck, swChange: func() {
 				updater.SetAutomaticChecks(autoCheck)
 				a.bump()
 			}},

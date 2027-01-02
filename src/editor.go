@@ -1005,7 +1005,7 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 	}
 
 	// Group 1: Open & Edit
-	item("pencil-line", nil, tr("编辑"), false, false, func() {
+	item("pencil-line", nil, tr("编辑组件"), false, false, func() {
 		a.openEditor(sc.ID)
 		a.editorRouteID = sc.ID
 		a.router.Push("/edit/" + sc.ID)
@@ -1033,7 +1033,7 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 		a.setComponentSurface(sc, "master", !enabled)
 	})
 	if !sc.IsTable() && enabled {
-		item("refresh-cw", nil, tr("立即刷新"), false, false, func() {
+		item("refresh-cw", nil, tr("刷新数据"), false, false, func() {
 			if sc.IsBar() {
 				a.refreshBar(sc.ID)
 			} else {
@@ -1089,14 +1089,13 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 			a.pushToast(tr("已回退到上一版"), a.scriptDisplayName(sc), "success", "", nil)
 		})
 	}
-	if sba.IsModule(sc.Source) {
-		item("package", nil, componentExportLabel(sc), false, false, func() { a.exportComponent(sc) })
-	}
 	if sc.SBAPackage != "" && !isMobile() {
 		item("download", nil, tr("导出安装时的原包 (.sba)"), false, false, func() {
 			a.exportInstalledSBA(sc, false)
 		})
-	} else if !sba.IsModule(sc.Source) {
+	} else if sba.IsModule(sc.Source) {
+		item("package", nil, componentExportLabel(sc), false, false, func() { a.exportComponent(sc) })
+	} else {
 		item("download", nil, tr("导出"), false, false, func() {
 			a.exportComponent(sc)
 		})
@@ -1111,13 +1110,13 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 			a.pushToast(tr("已清理组件缓存"), "", "success", "", nil)
 		}
 	})
-	item("copy", nil, tr("复制"), false, false, func() {
+	item("copy", nil, tr("创建副本"), false, false, func() {
 		a.openEditor(sc.ID)
 		a.duplicateDraft()
 		c.Toast(tr("已复制"))
 	})
 	if a.canRestoreBuiltin(sc) {
-		item("rotate-ccw", nil, tr("还原"), false, false, func() {
+		item("rotate-ccw", nil, tr("还原内置版本"), false, false, func() {
 			if a.restoreComponent(sc) {
 				c.Toast(tr("已还原"))
 			}
@@ -1125,9 +1124,6 @@ func (a *app) renderEditorCardMenuItems(p palette, sc store.Script, marketByID m
 	}
 	if a.canDelete(sc) {
 		item("trash-2", nil, tr("删除组件"), false, true, func() {
-			// Through the same confirmation as every other delete: the
-			// old one deleted at once and left the menu bar, the home
-			// views and the caches pointing at a script that was gone.
 			a.askDelete(sc)
 		})
 	}

@@ -198,8 +198,12 @@ func (a *app) mcpGroups(compact, titled bool) {
 		w = 170
 	}
 
+	mcpNote := tr("允许 AI 助手读写本地插件，需携带密钥")
+	if m.Enabled || a.mcp.err != "" {
+		mcpNote = a.mcp.status(m)
+	}
 	rows := []row{
-		{title: tr("开启 MCP 服务器"), note: tr("让 AI 助手创建和修改本地插件与图标；默认关闭，每次请求都要带密钥。") + a.mcp.status(m), swOn: &on, swChange: func() {
+		{title: tr("开启 MCP 服务器"), note: mcpNote, swOn: &on, swChange: func() {
 			m.Enabled = on
 			if on && m.Key == "" {
 				m.Key = mcpsvc.NewKey()
@@ -210,7 +214,7 @@ func (a *app) mcpGroups(compact, titled bool) {
 	// The rest matters once the server is on.
 	if m.Enabled {
 		rows = append(rows,
-			row{title: tr("端口"), note: tr("改完按回车保存"), control: func() {
+			row{title: tr("端口"), note: tr("修改后按回车保存"), control: func() {
 				textInput(&a.mcpPort, "").
 					Keyboard(ui.KeyboardNumber).
 					ReturnKey(ui.ReturnDone).
@@ -230,15 +234,15 @@ func (a *app) mcpGroups(compact, titled bool) {
 					}).
 					Style(style.Width(96))
 			}},
-			row{title: tr("允许局域网访问"), note: tr("关闭时只有这台电脑能连；打开后其他电脑和代理也能连，仍然需要密钥"), swOn: &lan, swChange: func() {
+			row{title: tr("允许局域网访问"), note: tr("允许局域网设备携带密钥连接"), swOn: &lan, swChange: func() {
 				m.LAN = lan
 				a.saveMCP(m)
 			}},
-			row{title: tr("只读"), note: tr("助手只能读取，不能保存或删除插件和图标"), swOn: &ro, swChange: func() {
+			row{title: tr("只读"), note: tr("仅允许读取，禁止修改或删除"), swOn: &ro, swChange: func() {
 				m.ReadOnly = ro
 				a.saveMCP(m)
 			}},
-			row{title: tr("公开地址"), note: tr("可选，经代理访问时填写，如 https://example.com/mcp，会写进复制的配置；按回车保存"), control: func() {
+			row{title: tr("公开地址"), note: tr("经代理访问时填写，按回车保存"), control: func() {
 				textInput(&a.mcpPublic, "https://…").
 					Keyboard(ui.KeyboardURL).
 					Capitalize(ui.CapitalizeNone).
@@ -264,24 +268,6 @@ func (a *app) mcpGroups(compact, titled bool) {
 					a.saveMCP(m)
 				})
 			}},
-			row{stack: true, title: tr("连接助手"), note: tr("复制后粘贴给助手。stdio 配置由本应用以 --mcp-stdio 运行，不需要密钥，直接读写数据目录。"), control: func() {
-				copyBtn := func(label string, text func() string) {
-					btn(label).OnClick(func() {
-						if m.Key == "" && label != tr("复制 stdio 配置") {
-							a.mcpNote = tr("先开启 MCP 服务器，生成密钥")
-							a.bump()
-							return
-						}
-						copyText(text())
-						a.mcpNote = tr("已复制：") + label
-						a.bump()
-					})
-				}
-				copyBtn(tr("复制提示词"), func() string { return mcpPrompt(m) })
-				copyBtn(tr("复制 Claude Code 命令"), func() string { return claudeCodeCommand(m) })
-				copyBtn(tr("复制 JSON 配置"), func() string { return httpConfig(m) })
-				copyBtn(tr("复制 stdio 配置"), stdioConfig)
-			}},
 		)
 	}
 	title := ""
@@ -289,6 +275,33 @@ func (a *app) mcpGroups(compact, titled bool) {
 		title = tr("MCP 服务器")
 	}
 	group(title, compact, rows...)
+	if m.Enabled {
+		group(tr("连接助手"), compact,
+			row{
+				stack:   true,
+				title:   tr("连接配置"),
+				tooltip: tr("复制后粘贴给助手。stdio 配置由本应用以 --mcp-stdio 运行，不需要密钥，直接读写数据目录。"),
+				control: func() {
+					copyBtn := func(label string, text func() string) {
+						btn(label).OnClick(func() {
+							if m.Key == "" && label != tr("复制 stdio 配置") {
+								a.mcpNote = tr("先开启 MCP 服务器，生成密钥")
+								a.bump()
+								return
+							}
+							copyText(text())
+							a.mcpNote = tr("已复制：") + label
+							a.bump()
+						})
+					}
+					copyBtn(tr("复制提示词"), func() string { return mcpPrompt(m) })
+					copyBtn(tr("复制 Claude Code 命令"), func() string { return claudeCodeCommand(m) })
+					copyBtn(tr("复制 JSON 配置"), func() string { return httpConfig(m) })
+					copyBtn(tr("复制 stdio 配置"), stdioConfig)
+				},
+			},
+		)
+	}
 	if a.mcpNote != "" {
 		notice(a.mcpNote, alertInfo)
 	}

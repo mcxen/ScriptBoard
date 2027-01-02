@@ -83,7 +83,7 @@ func TestMobileCardLongPressActionSheet(t *testing.T) {
 	}
 	requireText(t, tt, "刷新数据")
 	requireText(t, tt, "分享脚本")
-	requireText(t, tt, "从首页移除")
+	requireText(t, tt, "从总览移除")
 
 	click(t, tt, "分享脚本")
 	if a.sheetOpen {
@@ -174,7 +174,7 @@ export function render(ctx) { return { title: "必应壁纸", big: "2", sub: "",
 	settle(ttEn)
 	requireText(t, ttEn, "Refresh data")
 	requireText(t, ttEn, "Share script")
-	requireText(t, ttEn, "Remove from home")
+	requireText(t, ttEn, "Remove from Overview")
 	if mobile.Current() == mobile.Cupertino {
 		requireText(t, ttEn, "Cancel")
 	}

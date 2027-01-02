@@ -8,7 +8,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"scriptboard/src/internal/engine"
 	"scriptboard/src/internal/store"
 )
 
@@ -143,27 +142,9 @@ func (a *app) homeCardContextMenu(id string, slot ui.Element) {
 				return
 			}
 			closeMenu := func() { openSig.Set(false) }
-			if sc.IsBar() {
-				paperPopoverPanel(pal(), panel, 180).Children(func() {
-					a.renderBarCardMenuItems(sc, closeMenu)
-				})
-				return
-			}
-			m := a.presentComponent(sc, componentWindowRequest{Surface: "home"})
-			meta, st := m.Meta, m.Run
-			if st == nil {
-				return
-			}
-			var viewRes engine.Result
-			compSpec := engine.WidgetSpec{}
-			if st.err == nil && !st.loading {
-				if comp, res, _ := resolveComponent(st.res, a.styles[sc.ID]); comp != nil {
-					viewRes, compSpec = res, comp.Spec()
-				}
-			}
 			p := pal()
-			paperPopoverPanel(p, panel, 184).Children(func() {
-				a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, closeMenu)
+			paperPopoverPanel(p, panel, 228).Children(func() {
+				a.renderHomeCardMenuItems(sc, closeMenu)
 			})
 		})
 	})

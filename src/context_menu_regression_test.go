@@ -69,18 +69,6 @@ func TestContextMenusStayAtPointerAcrossBumps(t *testing.T) {
 		return a.contextMenuSignal("home-view-tab:" + v.ID)
 	}})
 
-	addRect, ok := tt.Find(tr("添加"))
-	if !ok {
-		t.Fatal("add button not found")
-	}
-	cases = append(cases, struct {
-		name string
-		at   ui.Point
-		sig  func() *ui.Signal[bool]
-	}{"home add ctx", addRect.Center(), func() *ui.Signal[bool] {
-		return a.contextMenuSignal("home-add-ctx")
-	}})
-
 	for _, tc := range cases {
 		tt.RightClickAt(tc.at)
 		settle(tt)

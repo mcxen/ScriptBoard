@@ -311,18 +311,22 @@ func (a *app) fabricGroups(compact, titled bool) {
 			activeMounts++
 		}
 	}
-	summary := fmt.Sprintf(tr("已注册 %d 个数据组件、%d 条 Pipeline、%d 个已挂载适配器；"), len(cat.Components), len(cat.Pipelines), activeMounts)
 
 	firstPipe := ""
 	if len(cat.Pipelines) > 0 {
 		firstPipe = cat.Pipelines[0]
 	}
 
+	gatewayNote := tr("默认仅监听 127.0.0.1，对外提供 /v1 数据接口")
+	if f.Enabled || a.fabricSrv.err != "" {
+		gatewayNote = a.fabricSrv.status(f)
+	}
 	rows := []row{
 		{
-			title: tr("开启数据网关"),
-			note:  tr("统一对外暴露 /v1/data、/v1/pipelines 与可插拔协议适配器；默认仅监听 127.0.0.1。") + summary + a.fabricSrv.status(f),
-			swOn:  &on,
+			title:   tr("开启数据网关"),
+			note:    gatewayNote,
+			tooltip: fmt.Sprintf(tr("已注册 %d 个数据组件、%d 条 Pipeline、%d 个已挂载适配器"), len(cat.Components), len(cat.Pipelines), activeMounts),
+			swOn:    &on,
 			swChange: func() {
 				f.Enabled = on
 				if on && f.Key == "" {
@@ -338,19 +342,21 @@ func (a *app) fabricGroups(compact, titled bool) {
 		for _, ad := range cat.Adapters {
 			protoNames = append(protoNames, ad.Protocol)
 		}
-		adapterNote := tr("可通过 MCP 工具 fabric_adapter_save 按需挂载；当前可用协议：") + strings.Join(protoNames, ", ")
+		adapterNote := ""
 		if activeMounts > 0 {
 			var mounted []string
 			for _, m := range f.Adapters {
 				if m.Enabled {
-					mounted = append(mounted, fmt.Sprintf("%s(%s→%s)", m.ID, m.Protocol, m.Pipeline))
+					mounted = append(mounted, fmt.Sprintf("%s (%s)", m.ID, m.Protocol))
 				}
 			}
-			adapterNote = tr("已挂载：") + strings.Join(mounted, " · ") + " · " + adapterNote
+			adapterNote = strings.Join(mounted, ", ")
+		} else if len(protoNames) > 0 {
+			adapterNote = tr("可用协议：") + strings.Join(protoNames, ", ")
 		}
 
 		rows = append(rows,
-			row{title: tr("端口"), note: tr("默认 47831（与 MCP 复用同一本地网关），改完按回车保存"), control: func() {
+			row{title: tr("端口"), note: tr("修改后按回车保存"), control: func() {
 				textInput(&a.fabricPort, "").
 					Keyboard(ui.KeyboardNumber).
 					ReturnKey(ui.ReturnDone).
@@ -370,11 +376,11 @@ func (a *app) fabricGroups(compact, titled bool) {
 					}).
 					Style(style.Width(96))
 			}},
-			row{title: tr("允许局域网访问"), note: tr("关闭时仅 127.0.0.1 可达；打开后允许局域网内其他应用访问，仍须携带独立密钥"), swOn: &lan, swChange: func() {
+			row{title: tr("允许局域网访问"), note: tr("允许局域网设备携带独立密钥访问"), swOn: &lan, swChange: func() {
 				f.LAN = lan
 				a.saveFabric(f)
 			}},
-			row{title: tr("允许写操作 (Sink)"), note: tr("source/transform/router 默认只读；仅在需要 Webhook 或本地文件输出时开启"), swOn: &allowWrite, swChange: func() {
+			row{title: tr("允许写操作 (Sink)"), note: tr("仅在需要外部写入或本地文件输出时开启"), swOn: &allowWrite, swChange: func() {
 				f.AllowWrite = allowWrite
 				a.saveFabric(f)
 			}},
@@ -395,7 +401,17 @@ func (a *app) fabricGroups(compact, titled bool) {
 			row{title: tr("协议适配器"), note: adapterNote, control: func() {
 				ui.Text(fmt.Sprintf("%d", activeMounts)).Style(style.FontSize(fsCaption), style.FontFeatures("tnum"), style.TextColor(pal().muted))
 			}},
-			row{stack: true, title: tr("接入示例"), note: tr("数据面根地址：") + fabricBaseURL(f) + "/v1", control: func() {
+		)
+	}
+
+	title := ""
+	if titled {
+		title = tr("数据网关")
+	}
+	group(title, compact, rows...)
+	if f.Enabled {
+		group(tr("接入示例"), compact,
+			row{stack: true, title: fabricBaseURL(f) + "/v1", control: func() {
 				copyBtn := func(label string, fn func() string) {
 					btn(label).OnClick(func() {
 						if f.Key == "" {
@@ -414,12 +430,6 @@ func (a *app) fabricGroups(compact, titled bool) {
 			}},
 		)
 	}
-
-	title := ""
-	if titled {
-		title = tr("数据网关")
-	}
-	group(title, compact, rows...)
 	if a.fabricNote != "" {
 		notice(a.fabricNote, alertInfo)
 	}

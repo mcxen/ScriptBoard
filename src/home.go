@@ -231,6 +231,7 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 					a.refreshIconButton("mob-home-ref", "__home_view__", tr("刷新当前视图"), 28, 14, true, p.hover, p.muted, p.accent, p.down, p.up, func() {
 						a.refreshAllHome(scripts)
 					})
+					a.homeAddComponentButton(p, true)
 					if a.editing {
 						paperToolbarBtn(tr("完成"), true).OnClick(func() {
 							a.editing = false
@@ -266,15 +267,19 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 					return
 				}
 				activeView := a.activeHomeView()
+				activeID := ""
+				ic := "layout-grid"
+				if activeView != nil {
+					activeID = activeView.ID
+					ic = homeViewIcon(*activeView)
+				}
 				card().Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(28)).Children(func() {
-						if activeView == nil || activeView.All {
-							empty("layout-grid", tr("当前视图还没有组件"), "")
-							btn(tr("管理组件")).OnClick(func() { a.router.Push("/edit") })
-							return
-						}
-						empty(homeViewIcon(*activeView), tr("当前视图还没有组件"), tr("点击「选择组件」挑选要在此视图中显示的脚本、菜单组件或数据表。"))
-						btn(tr("选择组件")).OnClick(func() { a.openEditHomeViewEditor(activeView.ID) })
+						empty(ic, tr("当前视图还没有组件"), "")
+						ui.Row().Style(style.Align(style.Center), style.Wrap(true), style.Gap(8)).Children(func() {
+							primaryBtn(tr("添加组件")).OnClick(func() { a.openEditHomeViewEditor(activeID) })
+							btn(tr("新建组件")).OnClick(a.openComponentCreator)
+						})
 					})
 				})
 			})
@@ -285,35 +290,59 @@ func (a *app) homeWithContext(c *ui.Context, compact bool) {
 	if a.store != nil {
 		canvasMenuSig := a.contextMenuSignal("home:canvas")
 		ui.ContextMenuBase(scrollEl, canvasMenuSig).Popup(func(panel ui.Element) {
-			paperPopoverPanel(p, panel, 188).Children(func() {
+			paperPopoverPanel(p, panel, 208).Children(func() {
 				ui.Dynamic(func() {
 					a.trackUI()
-					activeID := ""
-					if activeView := a.activeHomeView(); activeView != nil {
-						activeID = activeView.ID
-					}
-					a.renderHomeAddMenuRows(p, activeID, func() {
+					closeCanvas := func() {
 						canvasMenuSig.Set(false)
 						a.bump()
+					}
+					activeID := ""
+					isAll := true
+					if activeView := a.activeHomeView(); activeView != nil {
+						activeID = activeView.ID
+						isAll = activeView.All
+					}
+					paperMenuRow("refresh-cw", nil, tr("刷新当前视图"), false, false).OnClick(func() {
+						closeCanvas()
+						a.refreshAllHome(a.activeHomeScripts())
 					})
-					paperMenuDivider(p)
 					editLbl := tr("编辑布局")
 					if a.editing {
-						editLbl = tr("完成布局编辑")
+						editLbl = tr("完成")
 					}
 					paperMenuRow("layout-grid", nil, editLbl, a.editing, false).OnClick(func() {
-						canvasMenuSig.Set(false)
 						a.editing = !a.editing
 						if !a.editing {
 							a.rz = nil
 						}
-						a.bump()
+						closeCanvas()
 					})
-					paperMenuRow("refresh-cw", nil, tr("刷新当前视图"), false, false).OnClick(func() {
-						canvasMenuSig.Set(false)
-						a.refreshAllHome(a.activeHomeScripts())
-						a.bump()
+					paperMenuDivider(p)
+					paperMenuRow("layout-grid", nil, tr("从组件库添加"), false, false).OnClick(func() {
+						closeCanvas()
+						a.openEditHomeViewEditor(activeID)
 					})
+					paperMenuRow("", lucideFilePlus2(), tr("新建组件"), false, false).OnClick(func() {
+						closeCanvas()
+						a.openComponentCreator()
+					})
+					paperMenuRow("upload", nil, tr("导入脚本 / .bar"), false, false).OnClick(func() {
+						a.homeImportErr = ""
+						a.homeImportOpen = true
+						closeCanvas()
+					})
+					paperMenuDivider(p)
+					paperMenuRow("", lucideFolderPlus(), tr("新建视图"), false, false).OnClick(func() {
+						closeCanvas()
+						a.openNewHomeViewEditor()
+					})
+					if !isAll {
+						paperMenuRow("pencil-line", nil, tr("编辑视图"), false, false).OnClick(func() {
+							closeCanvas()
+							a.openEditHomeViewEditor(activeID)
+						})
+					}
 				})
 			})
 		})
@@ -562,7 +591,7 @@ func (a *app) cardIn(sc store.Script, b store.CardBox, span int, w float32, desk
 	touchInline := a.touchUI() && (!narrow || cv != nil)
 	alwaysShow := !a.editing && (*moreOpen || lay.Actions == "always" || touchInline || a.refreshActive(sc.ID))
 	cardMenuItems := func(closeMenu func()) {
-		a.renderCardMenuItems(sc, meta, st, viewRes, compSpec, closeMenu)
+		a.renderHomeCardMenuItems(sc, closeMenu)
 	}
 	// A card is its content: its name is in a row of its own only when the layout
 	// asks (title: "show"), and shows over it, with the buttons, on hover. The
@@ -930,44 +959,122 @@ func splitHeroUnit(raw string) (num, unit string, ok bool) {
 	return num, unit, true
 }
 
-func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runState, viewRes engine.Result, compSpec engine.WidgetSpec, closeMenu func()) {
+// renderHomeCardMenuItems draws the single unified menu shared by right-click,
+// hover "..." popover, and cover cards for JS, table, and .bar widgets on Home.
+func (a *app) renderHomeCardMenuItems(sc store.Script, closeMenu func()) {
 	p := pal()
 	curSize := classOf(a.boxOf(sc.ID))
-	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
-		closeMenu()
-		a.openHomePreview(sc.ID)
-	})
+
+	// Group 1: Inspect, refresh, and edit (consistent order for every card kind).
 	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
 		paperMenuRow("", lucideExternalLink(), menuLabel, false, false).OnClick(func() {
 			closeMenu()
 			a.router.Push("/full/" + sc.ID)
 		})
 	}
+	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
+		closeMenu()
+		a.openHomePreview(sc.ID)
+	})
 	a.dataDetailMenuItem(sc, closeMenu)
+	if !sc.IsTable() {
+		paperMenuRow("refresh-cw", nil, tr("刷新数据"), false, false).OnClick(func() {
+			closeMenu()
+			if sc.IsBar() {
+				a.refreshBar(sc.ID)
+			} else {
+				a.refreshScript(sc)
+			}
+		})
+	}
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		closeMenu()
 		a.router.Push("/edit/" + sc.ID)
 	})
-	paperMenuRow("refresh-cw", nil, tr("刷新数据"), false, false).OnClick(func() {
-		closeMenu()
-		a.refreshScript(sc)
-	})
-	a.widgetShareMenuItem(sc.CommunityID, closeMenu)
+
+	// Group 2: Compact horizontal size selector (replaces 5 vertical menu rows).
 	paperMenuDivider(p)
-	for i, name := range sizeNames() {
-		i := i
-		paperMenuRow("", nil, name, i == curSize, false).OnClick(func() {
-			a.setSize(sc.ID, i)
-			closeMenu()
+	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 8, 5, 8), style.Gap(5)).Children(func() {
+		ui.Text(tr("卡片尺寸")).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(p.muted))
+		ui.Row().Style(style.Width(style.Fill), style.Gap(3)).Children(func() {
+			for i, name := range sizeNames() {
+				i, name := i, name
+				selected := i == curSize
+				fg, bg, bc := p.muted, p.chip, style.Transparent
+				if selected {
+					fg, bg, bc = p.accent, p.accentSoft, p.accent.Alpha(0.45)
+				}
+				if isMac() {
+					fg, bg, bc = macBlack, macFace, macShade
+					if selected {
+						fg, bg, bc = macWhite, macAccent, macBlack
+					}
+				}
+				rad := float32(6)
+				if isMac() {
+					rad = 0
+				}
+				ui.ButtonBase().Key(fmt.Sprintf("hcard-sz:%s:%d", sc.ID, i)).Style(
+					style.Grow(1), style.MinWidth(0), style.Height(24), style.Padding(0, 2),
+					style.Radius(rad), style.Background(bg), style.BorderWidth(1), style.BorderColor(bc),
+					style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(func() style.Color {
+						if selected {
+							return bg
+						}
+						if isMac() {
+							return macWhite
+						}
+						return p.hover
+					}())),
+				).Label(name).Children(func() {
+					ui.Text(name).Style(style.FontSize(11), style.FontWeight(550), style.TextColor(fg), style.NoWrap(true))
+				}).OnClick(func() {
+					a.setSize(sc.ID, i)
+					closeMenu()
+				})
+			}
 		})
+	})
+
+	// Group 3: Placements, chart display options, and share.
+	var hasLegend bool
+	var viewRes engine.Result
+	var compSpec engine.WidgetSpec
+	var runSt *runState
+	if !sc.IsBar() {
+		m := a.presentComponent(sc, componentWindowRequest{Surface: "home"})
+		runSt = m.Run
+		if runSt != nil && runSt.err == nil && !runSt.loading {
+			if comp, res, _ := resolveComponent(runSt.res, a.styles[sc.ID]); comp != nil {
+				viewRes, compSpec = res, comp.Spec()
+				hasLegend = compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
+			}
+		}
 	}
-	hasLegend := compSpec.Capabilities.Plot && viewRes.Chart != nil && len(viewRes.Chart.Series) > 1
-	hasBar := menuBarOffered(meta) && !isMobile() && a.supported(sc)
-	hasDesktop := a.supportsDesktopWidget(sc)
-	if hasLegend || hasBar || hasDesktop {
+	hasMenu := !isMobile() && a.componentSurfaceReason(sc, "menubar") == ""
+	hasDesktop := !isMobile() && a.componentSurfaceReason(sc, "desktop") == ""
+	var swaps []string
+	if runSt != nil {
+		swaps = visualSwapOptions(runSt.res)
+	}
+	if hasMenu || hasDesktop || hasLegend || sc.CommunityID != "" {
 		paperMenuDivider(p)
 	}
-	// The legend of this card: only offered when the chart actually has multiple series.
+	if hasMenu {
+		inBar := a.componentSurfaceOn(sc, "menubar")
+		paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
+			closeMenu()
+			a.setComponentSurface(sc, "menubar", !inBar)
+		})
+	}
+	if hasDesktop {
+		deskOn := a.componentSurfaceOn(sc, "desktop")
+		paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
+			closeMenu()
+			a.setComponentSurface(sc, "desktop", !deskOn)
+		})
+	}
 	if hasLegend {
 		legend := tr("隐藏图例")
 		if a.componentConfig(sc).Home.LegendHidden {
@@ -978,28 +1085,10 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 			closeMenu()
 		})
 	}
-	// The menu bar: offered when the script asks for it, and the user
-	// chooses whether the card is there.
-	if hasBar {
-		// A fixed label with a check: ✓ next to "从菜单栏移除" read as if the
-		// item would remove it when ticked.
-		inBar := a.componentInMenuBar(sc)
-		paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
-			a.setComponentInMenuBar(sc, !inBar)
-			closeMenu()
-		})
-	}
-	if hasDesktop {
-		deskOn := a.isDesktopWidgetEnabled(sc.ID)
-		paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
-			a.toggleDesktopWidget(sc.ID)
-			closeMenu()
-		})
-	}
-	// Runtime component swapping directly from the card's context menu.
-	if swaps := visualSwapOptions(st.res); len(swaps) > 1 {
+	a.widgetShareMenuItem(sc.CommunityID, closeMenu)
+	if len(swaps) > 1 && runSt != nil {
 		paperMenuDivider(p)
-		baseType := engine.ResultWidgetType(st.res)
+		baseType := engine.ResultWidgetType(runSt.res)
 		for _, target := range swaps {
 			target := target
 			if target == compSpec.Type {
@@ -1016,17 +1105,20 @@ func (a *app) renderCardMenuItems(sc store.Script, meta engine.Meta, st *runStat
 			})
 		}
 	}
+
+	// Group 4: Reversible removal (neutral) separated from permanent deletion (danger).
 	paperMenuDivider(p)
+	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, false).OnClick(func() {
+		closeMenu()
+		a.removeFromHome(sc)
+	})
 	if a.canDelete(sc) {
+		paperMenuDivider(p)
 		paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
 			closeMenu()
 			a.askDelete(sc)
 		})
 	}
-	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
-		closeMenu()
-		a.removeFromHome(sc)
-	})
 }
 
 // dimRow shows a row of options for each dimension, such as the range of
@@ -1159,7 +1251,7 @@ func (a *app) removeFromHomeLabel() string {
 	if v := a.activeHomeView(); v != nil && !v.All {
 		return tr("从当前视图移除")
 	}
-	return tr("从首页移除")
+	return tr("从总览移除")
 }
 
 // removeFromHome takes a script off the active Home view (or Overview home=false).
@@ -1225,7 +1317,7 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 	touchInline := a.touchUI() && w >= 220
 	alwaysShow := !a.editing && (*moreOpen || touchInline || a.refreshActive(sc.ID))
 	barMenuItems := func(closeMenu func()) {
-		a.renderBarCardMenuItems(sc, closeMenu)
+		a.renderHomeCardMenuItems(sc, closeMenu)
 	}
 	el.Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Overflow(style.Clip)).Children(func() {
@@ -1276,82 +1368,6 @@ func (a *app) barHomeCard(sc store.Script, b store.CardBox, span int, w, s float
 		if !a.editing && hasDetailEntry {
 			a.router.Push("/full/" + sc.ID)
 		}
-	})
-}
-
-func (a *app) renderBarCardMenuItems(sc store.Script, closeMenu func()) {
-	p := pal()
-	curSize := classOf(a.boxOf(sc.ID))
-	a.dataDetailMenuItem(sc, closeMenu)
-	if ok, _, _, menuLabel, _ := a.detailEntryMeta(sc); ok {
-		paperMenuRow("", lucideExternalLink(), menuLabel, false, false).OnClick(func() {
-			closeMenu()
-			a.router.Push("/full/" + sc.ID)
-		})
-	}
-	paperMenuRow("maximize-2", nil, tr("悬浮大图预览"), false, false).OnClick(func() {
-		closeMenu()
-		a.openHomePreview(sc.ID)
-	})
-	if a.componentSurfaceReason(sc, "panel") == "" {
-		paperMenuRow("", lucideExternalLink(), tr("配置面板"), false, false).OnClick(func() {
-			closeMenu()
-			a.router.Push(componentEditorURL(sc.ID, "panel"))
-		})
-	}
-	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
-		closeMenu()
-		a.router.Push("/edit/" + sc.ID)
-	})
-	paperMenuRow("refresh-cw", nil, tr("刷新数据"), false, false).OnClick(func() {
-		closeMenu()
-		a.refreshBar(sc.ID)
-	})
-	a.widgetShareMenuItem(sc.CommunityID, closeMenu)
-	paperMenuDivider(p)
-	for i, name := range sizeNames() {
-		i := i
-		paperMenuRow("", nil, name, i == curSize, false).OnClick(func() {
-			a.setSize(sc.ID, i)
-			closeMenu()
-		})
-	}
-	// A .bar card is the one people see most, so surface switches live here too,
-	// gated by the same surface capability contract as the directory and stage.
-	hasMenuSurface := a.componentSurfaceReason(sc, "menubar") == ""
-	hasDesktopSurface := a.componentSurfaceReason(sc, "desktop") == ""
-	if !isMobile() && (hasMenuSurface || hasDesktopSurface) {
-		paperMenuDivider(p)
-		if hasMenuSurface {
-			inBar := a.componentInMenuBar(sc)
-			paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
-				closeMenu()
-				a.setComponentInMenuBar(sc, !inBar)
-			})
-		}
-		if hasDesktopSurface {
-			deskOn := a.isDesktopWidgetEnabled(sc.ID)
-			paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
-				a.toggleDesktopWidget(sc.ID)
-				closeMenu()
-			})
-		}
-	}
-	paperMenuDivider(p)
-	exportLbl := componentExportLabel(sc)
-	paperMenuRow("download", nil, exportLbl, false, false).OnClick(func() {
-		closeMenu()
-		a.exportComponent(sc)
-	})
-	if a.canDelete(sc) {
-		paperMenuRow("trash-2", nil, tr("删除组件"), false, true).OnClick(func() {
-			closeMenu()
-			a.askDelete(sc)
-		})
-	}
-	paperMenuRow("x", nil, a.removeFromHomeLabel(), false, true).OnClick(func() {
-		closeMenu()
-		a.removeFromHome(sc)
 	})
 }
 

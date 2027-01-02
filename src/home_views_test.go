@@ -129,8 +129,7 @@ func TestCustomMultiViewCreateEditReorderPersistAndDelete(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 860)
 	settle(tt)
 
-	// 1. Open New View modal from top bar "+" menu, set name & pick weight + fx only.
-	click(t, tt, "添加")
+	// 1. Open New View modal from top bar "+" button, set name & pick weight + fx only.
 	click(t, tt, "新建视图")
 	requireText(t, tt, "包含组件（已选 0 个）")
 	a.viewEdit.name = "桌面精选"
@@ -318,9 +317,11 @@ func TestHomeViewsEnglishParity(t *testing.T) {
 	requireText(t, tt, "39.180.138.19")
 	onlyEnglish(t, tt, "home-views-network-en")
 
-	// Wait a beat cleanly & open Customize widgets panel in English.
+	// Open Edit view modal in English via the Add widget menu on the custom Network view.
 	_ = time.Millisecond
-	click(t, tt, "Customize widgets")
+	click(t, tt, "Add widget")
+	settle(tt)
+	click(t, tt, "Edit view")
 	settle(tt)
 	requireText(t, tt, "Edit view")
 	requireText(t, tt, "Save view")

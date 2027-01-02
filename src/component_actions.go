@@ -104,7 +104,6 @@ func (a *app) menuBarSwitch(on *bool, sc store.Script, key string, onChange func
 // builder keeps the wording and the order the same everywhere, so a user who
 // learnt it on one page finds it on the next.
 func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
-	_, _, isDataOnly := a.scriptDataCap(sc)
 	a.dataDetailMenuItem(sc, close)
 	paperMenuRow("pencil-line", nil, tr("编辑组件"), false, false).OnClick(func() {
 		close()
@@ -118,31 +117,45 @@ func (a *app) componentMoreItems(p palette, sc store.Script, close func()) {
 			a.bump()
 		})
 	}
-	if a.supportsCard(sc) {
-		homeLbl := tr("显示在总览")
-		if sc.Home {
-			homeLbl = tr("从总览移除")
-		}
-		paperMenuRow("layout-grid", nil, homeLbl, false, false).OnClick(func() {
+	enabled := a.componentSurfaceOn(sc, "master")
+	hasHome := a.componentSurfaceReason(sc, "home") == ""
+	hasMenu := !isMobile() && a.componentSurfaceReason(sc, "menubar") == ""
+	hasDesktop := !isMobile() && a.componentSurfaceReason(sc, "desktop") == ""
+	paperMenuDivider(p)
+	paperMenuRow("power", nil, tr("启用组件"), enabled, false).OnClick(func() {
+		close()
+		a.setComponentSurface(sc, "master", !enabled)
+		a.bump()
+	})
+	if hasHome || hasMenu || hasDesktop {
+		paperMenuDivider(p)
+	}
+	if hasHome {
+		on := a.componentSurfaceOn(sc, "home")
+		paperMenuRow("layout-grid", nil, tr("显示在总览"), on, false).OnClick(func() {
 			close()
-			a.toggleScriptHome(sc)
+			a.setComponentSurface(sc, "home", !on)
+			a.bump()
+		})
+	}
+	if hasMenu {
+		inBar := a.componentSurfaceOn(sc, "menubar")
+		paperMenuRow("", barMenuBarSVG, tr("在菜单栏显示"), inBar, false).OnClick(func() {
+			close()
+			a.setComponentSurface(sc, "menubar", !inBar)
+			a.bump()
+		})
+	}
+	if hasDesktop {
+		deskOn := a.componentSurfaceOn(sc, "desktop")
+		paperMenuRow("", desktopPinSVG, tr("固定到桌面"), deskOn, false).OnClick(func() {
+			close()
+			a.setComponentSurface(sc, "desktop", !deskOn)
 			a.bump()
 		})
 	}
 
-	if !isDataOnly && !isMobile() && a.supported(sc) && sc.SBAWindows.Allows("menuBar") {
-		inBar := a.componentInMenuBar(sc)
-		barLbl := tr("在菜单栏显示")
-		if inBar {
-			barLbl = tr("从菜单栏移除")
-		}
-		paperMenuRow("", barMenuBarSVG, barLbl, false, false).OnClick(func() {
-			close()
-			a.setComponentInMenuBar(sc, !inBar)
-			a.bump()
-		})
-	}
-
+	paperMenuDivider(p)
 	a.widgetShareMenuItem(sc.CommunityID, close)
 	exportLbl := componentExportLabel(sc)
 	paperMenuRow("download", nil, exportLbl, false, false).OnClick(func() {

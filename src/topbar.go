@@ -243,41 +243,6 @@ func (a *app) topBarRefreshControl(p palette, key, stateKey, tip string, onClick
 	}
 }
 
-func (a *app) topBarQuickThemeBtn(p palette) {
-	dark := p.dark
-	name := "moon"
-	tip := tr("切换为深色")
-	if dark {
-		name = "sun"
-		tip = tr("切换为浅色")
-	}
-	toolbarIconBtn("tb-quick-theme", name, tip, false, false).OnClick(func() {
-		if dark {
-			a.themeIdx = 1
-			a.set.ThemeMode = themeLight
-		} else {
-			a.themeIdx = 2
-			a.set.ThemeMode = themeDark
-		}
-		setThemeMode(a.set.ThemeMode)
-		a.saveSettings()
-		a.syncAppearance()
-	})
-}
-
-func (a *app) topBarOfflineToggle(p palette) {
-	name := "wifi"
-	tip := tr("切换为离线模式")
-	if a.set.Offline {
-		name = "wifi-off"
-		tip = tr("关闭离线模式")
-	}
-	toolbarIconBtn("tb-quick-offline", name, tip, false, a.set.Offline).OnClick(func() {
-		a.set.Offline = !a.set.Offline
-		a.saveSettings()
-		a.invalidateAll()
-	})
-}
 
 // --- Scene 1: Home ("/") ---
 
@@ -309,7 +274,9 @@ func (a *app) topBarHomeScene(p palette, _ string) {
 				a.switchSizePreset(a.cardSize)
 			}, tr("小"), tr("中"), tr("大"))
 			topBarDivider(p)
-			a.homeScaleControl(false)
+			if a.width == 0 || a.width >= 1060 {
+				a.homeScaleControl(false)
+			}
 			if isMac() {
 				toolbarIconBtn("home-bar-ref", "refresh-cw", tr("刷新当前视图"), false, false).OnClick(func() {
 					a.refreshAllHome(scripts)
@@ -320,6 +287,7 @@ func (a *app) topBarHomeScene(p palette, _ string) {
 				})
 			}
 			topBarDivider(p)
+			a.homeAddComponentButton(p, false)
 			if a.editing {
 				paperToolbarBtn(tr("重置本尺寸"), false).OnClick(func() {
 					a.resetActivePresetSizes()
@@ -957,12 +925,5 @@ func (a *app) topBarSettingsScene(p palette, _ string) {
 			ui.Text(tr("设置")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
 		}
 		ui.Spacer()
-	})
-	ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-		a.topBarOfflineToggle(p)
-		a.topBarQuickThemeBtn(p)
-		if v := versionString(); v != "" {
-			ui.Text(v).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Padding(0, 4), style.NoWrap(true))
-		}
 	})
 }

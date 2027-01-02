@@ -312,7 +312,7 @@ func TestSettingsPage(t *testing.T) {
 	tt := ui.NewTester(a.view, 960, 640)
 	click(t, tt, "设置")
 	click(t, tt, "数据")
-	requireText(t, tt, "不请求网络，用缓存的数据，没有缓存就显示示例")
+	requireText(t, tt, "仅使用本地缓存，不发起网络请求")
 	absent(t, tt, "体重单位", "AI 用量")
 	savePNG(t, tt, "3-settings")
 }

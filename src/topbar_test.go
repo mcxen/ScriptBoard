@@ -123,15 +123,10 @@ func TestTopBarDynamicScenes(t *testing.T) {
 		t.Errorf("expected credForm.open to be true after clicking top-bar + 新建凭据")
 	}
 
-	// 7. Settings (/settings): top bar shows active tab context and quick theme/offline toggles.
+	// 7. Settings (/settings): top bar stays minimal without duplicate theme/offline toggles.
 	a.router.Push("/settings")
 	settle(tt)
-	if _, ok := tt.AccessNamed("切换为深色"); !ok {
-		t.Errorf("expected quick theme toggle in /settings top bar")
-	}
-	if _, ok := tt.AccessNamed("关闭离线模式"); !ok {
-		t.Errorf("expected quick offline toggle in /settings top bar")
-	}
+	absent(t, tt, "切换为深色", "关闭离线模式")
 }
 
 func TestTopBarNoDuplicateElements(t *testing.T) {

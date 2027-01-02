@@ -503,6 +503,11 @@ type row struct {
 	// its accessible label, and clicking the row text toggles it too.
 	swOn     *bool
 	swChange func()
+	// onClick makes the entire row clickable as a navigation item (with a
+	// trailing chevron when control and swOn are omitted).
+	onClick func()
+	// tooltip puts secondary help text in a hover tooltip instead of on-page prose.
+	tooltip string
 }
 
 // group draws a small heading and a soft panel of rows with hairlines between
@@ -543,7 +548,7 @@ func group(title string, compact bool, rows ...row) {
 							ui.Text(r.note).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.LineHeight(1.4))
 						}
 					})
-					if r.swOn != nil || r.control != nil && !(compact && r.stack) {
+					if r.swOn != nil || (r.control != nil && !(compact && r.stack)) {
 						ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 							if r.swOn != nil {
 								sw(r.swOn, r.swChange).Label(r.title)
@@ -551,16 +556,27 @@ func group(title string, compact bool, rows ...row) {
 								r.control()
 							}
 						})
+					} else if r.onClick != nil && r.control == nil {
+						ui.Icon(icon("chevron-right")).Style(s.FontSize(14), s.TextColor(p.faint), s.NoShrink(true))
 					}
 				}
-				if compact && r.stack && r.control != nil {
-					ui.Column().Style(s.Gap(10), s.Padding(12, 0)).Children(func() {
+				var line ui.Element
+				if r.onClick != nil && r.control == nil && r.swOn == nil {
+					line = ui.ButtonBase().Style(
+						s.Width(s.Fill), s.Align(s.Center), s.Gap(16), s.Padding(12, 4), s.Radius(radControl),
+						s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
+					).Label(r.title).OnClick(r.onClick).Children(body)
+				} else if compact && r.stack && r.control != nil {
+					line = ui.Column().Style(s.Gap(10), s.Padding(12, 0)).Children(func() {
 						ui.Row().Children(body)
 						ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(r.control)
 					})
-					continue
+				} else {
+					line = ui.Row().Style(s.Align(s.Center), s.Gap(16), s.Padding(12, 0)).Children(body)
 				}
-				ui.Row().Style(s.Align(s.Center), s.Gap(16), s.Padding(12, 0)).Children(body)
+				if r.tooltip != "" {
+					line.Tooltip(r.tooltip)
+				}
 			}
 		})
 	})
