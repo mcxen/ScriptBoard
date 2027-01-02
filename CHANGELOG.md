@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.17-beta.4
+
+### 简体中文
+
+- **首页添加组件入口重做**：桌面端顶栏右侧（编辑布局模式下也常驻）与手机端顶部新增带文字的「添加组件」/「添加」按钮；标签栏旁的 `+` 专用于「新建视图」，移除含义模糊的铅笔图标。在「总览」选择「从组件库添加」时直奔组件搜索与勾选列表，底部左侧保留「新建组件」入口；空状态不再跳转离开首页。
+- **统一首页与组件右键菜单**：首页画布右键调整为「刷新 / 编辑布局 → 添加组件 → 视图」；合并 JS、数据表与 `.bar` 卡片菜单为统一实现，五档尺寸收拢为紧凑横向分段行，并将可逆的「从总览移除」与红色的「删除组件」分开分级。同步统一组件目录卡片菜单与共享菜单的勾选模型与文案（「编辑组件」「刷新数据」「创建副本」「还原内置版本」），避免 `.sba` 双重导出项。
+- **设置界面精简与桌面悬浮条恢复**：移除设置顶栏重复的离线/明暗开关与版本号，按功能重新分组、对齐缓存容量列并改用整行可点击导航与复制路径图标，Mac OS 9 下隐藏强调色选项；恢复跨平台桌面悬浮状态胶囊条（「桌面悬浮条」开关并入「界面与语言」）。
+
+### English
+
+- **Clearer Add widget flow on Home**: Added a visibly labeled `Add widget` (`Add` on phone) button in the Home toolbar—kept visible during layout editing—while separating the tab-bar `+` button strictly for `New view`. Picking widgets for `Overview` now opens straight to the searchable checklist without view name/icon fields, and empty states open the picker in place instead of navigating away.
+- **Unified Home & component context menus**: Reordered the Home canvas menu around refresh/layout actions first, then adding widgets and managing views. Consolidated JS, table, and `.bar` card menus into one builder with a compact 5-size horizontal row, consistent surface checkmarks, and neutral `Remove from Overview` separated from destructive `Delete component`. Aligned directory and shared menu labels (`Edit widget`, `Refresh data`, `Duplicate`, `Restore built-in`) and removed duplicate `.sba` export rows.
+- **Streamlined Settings & desktop status capsule**: Removed duplicate quick toggles and version text from the Settings top bar, split groups cleanly, aligned cache byte columns with disabled zero-byte clear buttons, switched source links to clickable chevron rows, added copy-path icon buttons in About, and hid accent swatches under Mac OS 9. Restored the cross-platform desktop floating status bar toggle under `Interface & language`.
+
+### 日本語
+
+- **ホームのウィジェット追加導線を改善**：デスクトップのツールバー（レイアウト編集モード中も表示）とモバイル上部に「ウィジェットを追加」ボタンを追加し、タブ横の `+` を「新規ビュー」専用に分離しました。「概要」の選択モーダルは名前・アイコン設定を省いて一覧を即表示し、空状態からもその場で追加できます。
+- **ホームとコンポーネントの右クリックメニューを統一**：キャンバスメニューは更新・レイアウト編集・追加・ビュー操作の順に整理し、JS / テーブル / `.bar` カードメニューを共通実装へ統合。5 段階サイズを横並びセグメントにまとめ、「概要から削除」（通常色）と「コンポーネントを削除」（危険色）を明確に分離しました。一覧メニューの文言と `.sba` 重複エクスポートも整理しました。
+- **設定画面の簡素化とフローティングバー復活**：設定トップバーの重複トグルとバージョン表示を削除し、キャッシュ容量列の整列、クリック可能な行、パスコピーアイコン、Mac OS 9 でのアクセント非表示を実施。クロスプラットフォームのフローティングバー設定を「インターフェースと言語」に配置しました。
+
+### Русский
+
+- **Удобное добавление виджетов на главную**: на панели главной страницы (включая режим редактирования макета) и на телефоне появилась кнопка с подписью «Добавить виджет», а `+` рядом с вкладками теперь создаёт только «Новый вид». Для «Обзора» окно выбора открывается сразу со списком виджетов без полей имени и иконки; пустые состояния открывают выбор прямо на месте.
+- **Единые контекстные меню**: меню пустого холста сгруппировано по действиям обновления, макета, добавления и видов. Меню карточек JS, таблиц и `.bar` объединены в общую реализацию с компактной строкой из 5 размеров, едиными отметками поверхностей и разделением обратимого «Убрать из обзора» и опасного «Удалить компонент». Выровнены подписи в каталоге и убран дублирующийся экспорт `.sba`.
+- **Упрощённые настройки и плавающая панель**: из верхней панели настроек убраны дублирующиеся переключатели и версия, выровнены размеры кэша, ссылки источников данных сделаны кликабельными строками, добавлены кнопки копирования пути и скрыт выбор акцента в Mac OS 9. Восстановлен переключатель плавающей строки состояния для настольных ОС.
+
 ## 0.3.17-beta.3
 
 ### 简体中文
