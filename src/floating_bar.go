@@ -563,6 +563,13 @@ func (a *app) openFloatingBarFlyout(item floatingBarItem, anchor mygo.Rectangle)
 		vib = barPanelVibrancy(sp.Material, barui.PanelBlurRadius(inst.Snapshot(), sp.BlurRadius))
 		view = a.barFlyoutViewport(inst, sp.Material, barui.DefaultPanelHeight)
 	}
+	view, build := a.withDesktopControl(id, view, func(inner barViewport) {
+		if item.IsBar {
+			a.barFlyoutView(id, inner, nil)
+		} else {
+			a.scriptFlyoutView(id, inner.width)
+		}
+	})
 	work := floatingBarWorkArea(connectedDisplays(), anchor)
 	bounds := floatingPanelBounds(anchor, work, view.width, view.height)
 	view.width, view.height = bounds.Width, bounds.Height
@@ -575,11 +582,7 @@ func (a *app) openFloatingBarFlyout(item floatingBarItem, anchor mygo.Rectangle)
 	})
 	content := func() {
 		ui.Shortcut(0, ui.KeyEscape, win.Close)
-		if item.IsBar {
-			a.barFlyoutView(id, view, nil)
-		} else {
-			a.scriptFlyoutView(id, view.width)
-		}
+		build(view)
 	}
 	opts := trayPanelWindowOptions(pos, bounds.Width, bounds.Height, vib, ui.View(content))
 	opts.Position = &pos

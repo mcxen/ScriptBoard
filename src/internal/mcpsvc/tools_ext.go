@@ -91,13 +91,15 @@ func extraTools() []Tool {
 		{
 			Name: "tray_set",
 			Description: "Configure a widget's Menu Bar / Tray and display placement: pin or unpin, " +
-				"set click mode (panel/menu/open), target display (cursor/internal/external), dock locations " +
+				"set click mode (panel/menu/open), optional desktopControl (off by default, button or switch), target display (cursor/internal/external), dock locations " +
 				"(leftSidebar/rightSidebar/bottomBar/shortcut), and .bar inputs.",
 			InputSchema: obj(map[string]any{
-				"id":           str("widget, script, or plugin id (use plugin-<id> for local plugins)"),
-				"enabled":      boolProp("true to show in menu bar, false to remove"),
-				"paused":       boolProp("pause or resume a .bar component across all positions, keeping its configuration"),
-				"mode":         str("menu bar click mode: panel (floating popover), menu (dropdown menu), or open (open detail)"),
+				"id":             str("widget, script, or plugin id (use plugin-<id> for local plugins)"),
+				"enabled":        boolProp("true to show in menu bar, false to remove"),
+				"paused":         boolProp("pause or resume a .bar component across all positions, keeping its configuration"),
+				"mode":           str("menu bar click mode: panel (floating popover), menu (dropdown menu), or open (open detail)"),
+				"desktopControl": desktopControlSchema(),
+
 				"display":      str("target monitor for dropdown panel: cursor (follow click), internal (built-in), or external (external monitor)"),
 				"leftSidebar":  boolProp("dock in window left sidebar"),
 				"rightSidebar": boolProp("dock in window right sidebar"),
@@ -109,7 +111,7 @@ func extraTools() []Tool {
 		{
 			Name: "menubar_show",
 			Description: "Render and return the current Menu Bar display payload (title, tooltip, icon, " +
-				"mode, target display, menu entries, panel VDOM/texts, logs, cookieCount, storageKeys) for one widget or all active menubar items.",
+				"mode, desktopControl, desktopPinned, menu entries, panel VDOM/texts, logs, cookieCount, storageKeys) for one widget or all active menubar items.",
 			InputSchema: obj(map[string]any{
 				"id":   str("optional widget/script/plugin id; omit to inspect all active menubar items"),
 				"lang": str("zh, en, ja, or ru (default zh)"),
@@ -119,19 +121,20 @@ func extraTools() []Tool {
 			Name:        "bar_save",
 			Description: "Legacy loose .bar maintenance. Use sba_create for new components and SBA updates. Use tray_set for placement.",
 			InputSchema: obj(map[string]any{
-				"id":            str("optional widget id (defaults to <bar id=\"...\">)"),
-				"source":        str("the .bar XML document"),
-				"home":          boolProp("show as a card on the home page (default false)"),
-				"enabled":       boolProp("pin in menu bar (default true)"),
-				"paused":        boolProp("pause or resume the component without losing saved positions"),
-				"mode":          str("panel (default), menu or open"),
-				"display":       str("cursor (default), internal, or external"),
-				"leftSidebar":   boolProp("dock in window left sidebar"),
-				"rightSidebar":  boolProp("dock in window right sidebar"),
-				"bottomBar":     boolProp("dock in window bottom bar"),
-				"shortcut":      boolProp("enable Alt+W quick overlay shortcut"),
-				"inputs":        map[string]any{"type": "object", "description": "optional input values map"},
-				"desktopWidget": map[string]any{"description": "optional boolean (true to pin as floating desktop widget) or config object {enabled, width, height, x, y, alwaysOnTop, panel, allWorkspaces, clickThrough, material, opacity, locked, display, resetPosition}"},
+				"id":             str("optional widget id (defaults to <bar id=\"...\">)"),
+				"source":         str("the .bar XML document"),
+				"home":           boolProp("show as a card on the home page (default false)"),
+				"enabled":        boolProp("pin in menu bar (default true)"),
+				"paused":         boolProp("pause or resume the component without losing saved positions"),
+				"mode":           str("panel (default), menu or open"),
+				"display":        str("cursor (default), internal, or external"),
+				"leftSidebar":    boolProp("dock in window left sidebar"),
+				"rightSidebar":   boolProp("dock in window right sidebar"),
+				"bottomBar":      boolProp("dock in window bottom bar"),
+				"shortcut":       boolProp("enable Alt+W quick overlay shortcut"),
+				"inputs":         map[string]any{"type": "object", "description": "optional input values map"},
+				"desktopWidget":  map[string]any{"description": "optional boolean (true to pin as floating desktop widget) or config object {enabled, width, height, x, y, alwaysOnTop, panel, allWorkspaces, clickThrough, material, opacity, locked, display, resetPosition}"},
+				"desktopControl": desktopControlSchema(),
 			}, "source"),
 		},
 		{
@@ -457,6 +460,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 		}
 		set := st.Settings()
 		type candidate struct {
+			DesktopControl   string `json:"desktopControl"`
+			DesktopSupported bool   `json:"desktopSupported"`
+			DesktopPinned    bool   `json:"desktopPinned"`
+
 			ID      string            `json:"id"`
 			Name    string            `json:"name"`
 			Kind    string            `json:"kind"`
@@ -503,6 +510,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					inputs = bar.MaskInputs(sp, bar.MergeInputs(sp, saved))
 				}
 				eligible = append(eligible, candidate{
+					DesktopControl:   orStr(pl.DesktopControl, "off"),
+					DesktopSupported: resolved.SupportsDesktopControl(caps.OS()),
+					DesktopPinned:    desktopPinned(set, sc.ID),
+
 					ID:      sc.ID,
 					Name:    name,
 					Kind:    "bar",
@@ -536,6 +547,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					kind = "plugin"
 				}
 				eligible = append(eligible, candidate{
+					DesktopControl:   orStr(pl.DesktopControl, "off"),
+					DesktopSupported: resolved.SupportsDesktopControl(caps.OS()),
+					DesktopPinned:    desktopPinned(set, sc.ID),
+
 					ID:      sc.ID,
 					Name:    sc.Name,
 					Kind:    kind,
@@ -570,6 +585,10 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 						disp = "cursor"
 					}
 					eligible = append(eligible, candidate{
+						DesktopControl:   orStr(pl.DesktopControl, "off"),
+						DesktopSupported: resolved.SupportsDesktopControl(caps.OS()),
+						DesktopPinned:    desktopPinned(set, pid),
+
 						ID:      pid,
 						Name:    p.Manifest.Name,
 						Kind:    "plugin",
@@ -600,14 +619,15 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			displays = s.Displays()
 		}
 		payload := map[string]any{
-			"pinned":       allPinned,
-			"eligible":     eligible,
-			"displays":     displays,
-			"displayModes": []string{"cursor", "internal", "external"},
-			"menuBarModes": []string{"panel", "menu", "open"},
-			"actions":      engine.MenuActions,
-			"paramPrefix":  []string{"set_var:<key>=<value>", "set_dim:<key>=<value>"},
-			"icons":        engine.MenuBarIcons,
+			"pinned":          allPinned,
+			"eligible":        eligible,
+			"displays":        displays,
+			"displayModes":    []string{"cursor", "internal", "external"},
+			"menuBarModes":    []string{"panel", "menu", "open"},
+			"desktopControls": []string{"off", "button", "switch"},
+			"actions":         engine.MenuActions,
+			"paramPrefix":     []string{"set_var:<key>=<value>", "set_dim:<key>=<value>"},
+			"icons":           engine.MenuBarIcons,
 		}
 		b, _ := json.MarshalIndent(payload, "", "  ")
 		return string(b), true, nil
@@ -713,13 +733,17 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			}
 			if sc.IsBar() {
 				pl := mcpPlacementFor(sc.ID, true, set)
-				if component, err := bar.Parse(sc.Source); err == nil && !supportsTray(spec.Resolve(spec.BarMeta(component)).ForScript(sc)) {
+				component, parseErr := bar.Parse(sc.Source)
+				resolved := spec.Resolve(spec.BarMeta(component)).ForScript(sc)
+				if parseErr == nil && !supportsTray(resolved) {
 					continue
 				}
 				if idFilter == "" && (!pl.Enabled || !pl.MenuBar) {
 					continue
 				}
-				items = append(items, s.renderBarMCPShow(sc, pl, set, lang))
+				item := s.renderBarMCPShow(sc, pl, set, lang)
+				addDesktopControlInfo(item, set, sc.ID, resolved)
+				items = append(items, item)
 				continue
 			}
 			pinned := set.Placement(sc.ID, false).MenuBar
@@ -727,7 +751,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 				continue
 			}
 			if meta, err := plugins.CheckSource(sc.ID+".js", sc.Source); err == nil && supportsTray(spec.Resolve(meta).ForScript(sc)) && (meta.Menubar || idFilter != "") {
-				items = append(items, s.renderScriptMCPShow(sc.ID, sc.Name, sc.Source, set, lang))
+				item := s.renderScriptMCPShow(sc.ID, sc.Name, sc.Source, set, lang)
+				addDesktopControlInfo(item, set, sc.ID, spec.Resolve(meta).ForScript(sc))
+				items = append(items, item)
 			}
 		}
 		if plist, err := plugins.List(s.DataDir); err == nil {
@@ -744,7 +770,9 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 					continue
 				}
 				if meta, err := plugins.CheckSource(p.Manifest.ID+".js", p.Source); err == nil && supportsTray(spec.Resolve(meta)) && (meta.Menubar || idFilter != "") {
-					items = append(items, s.renderScriptMCPShow(pid, p.Manifest.Name, p.Source, set, lang))
+					item := s.renderScriptMCPShow(pid, p.Manifest.Name, p.Source, set, lang)
+					addDesktopControlInfo(item, set, pid, spec.Resolve(meta))
+					items = append(items, item)
 				}
 			}
 		}
@@ -887,23 +915,29 @@ func (s Server) callExtraCtx(ctx context.Context, name string, a map[string]any)
 			displays = s.Displays()
 		}
 		payload := map[string]any{
-			"name":                     "ScriptBoard",
-			"protocolVersion":          protocolVersion,
-			"componentPackage":         map[string]any{"format": "scriptboard.package", "formatVersion": 1, "create": "sba_create", "adapters": []string{"sba", "js", "bar", "table", "model-js"}, "canInstall": s.SBAHost != nil && !s.readOnly()},
-			"readOnly":                 s.readOnly(),
-			"allowExec":                allowExec,
-			"platform":                 map[string]string{"os": caps.OS(), "kind": caps.Platform()},
-			"widgetTypes":              engine.ChartTypes,
-			"barVDOMNodes":             []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "TextArea", "NumberInput", "Checkbox", "Select", "Slider", "Table", "Spacer", "Divider"},
-			"barRuntimeAPIs":           []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$ui.input", "$ui.textArea", "$ui.numberInput", "$ui.select", "$ui.checkbox", "$ui.slider", "$ui.table", "$metrix.notify", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
-			"liveBarActions":           s.LiveBar != nil && !s.readOnly(),
-			"monitorProtocol":          1,
-			"monitorGuide":             "monitor_guide",
-			"componentNotifications":   s.NotifyComponent != nil && !s.readOnly(),
-			"cookieSupport":            true,
-			"storageSupport":           true,
-			"commandSupport":           true,
-			"desktopWidgetSupport":     true,
+			"name":                   "ScriptBoard",
+			"protocolVersion":        protocolVersion,
+			"componentPackage":       map[string]any{"format": "scriptboard.package", "formatVersion": 1, "create": "sba_create", "adapters": []string{"sba", "js", "bar", "table", "model-js"}, "canInstall": s.SBAHost != nil && !s.readOnly()},
+			"readOnly":               s.readOnly(),
+			"allowExec":              allowExec,
+			"platform":               map[string]string{"os": caps.OS(), "kind": caps.Platform()},
+			"widgetTypes":            engine.ChartTypes,
+			"barVDOMNodes":           []string{"Column", "Row", "Box", "Scroll", "Text", "Icon", "Button", "Badge", "Progress", "Ring", "Chart", "WorldMap", "QRCode", "StampCard", "StatusDot", "Segmented", "Switch", "ListRow", "Image", "Input", "TextArea", "NumberInput", "Checkbox", "Select", "Slider", "Table", "Spacer", "Divider"},
+			"barRuntimeAPIs":         []string{"fetch", "Headers", "Request", "Response", "URL", "URLSearchParams", "ReadableStream", "AbortController", "setTimeout", "setInterval", "console", "localStorage", "h", "$ui", "$ui.createNav", "$ui.navStack", "$ui.navBar", "$ui.navRow", "$ui.worldMap", "$ui.input", "$ui.textArea", "$ui.numberInput", "$ui.select", "$ui.checkbox", "$ui.slider", "$ui.table", "$metrix.notify", "$metrix.invalidate", "$metrix.openURL", "$metrix.copy", "$metrix.log", "$metrix.storage", "$metrix.cookies", "$metrix.command"},
+			"liveBarActions":         s.LiveBar != nil && !s.readOnly(),
+			"monitorProtocol":        1,
+			"monitorGuide":           "monitor_guide",
+			"componentNotifications": s.NotifyComponent != nil && !s.readOnly(),
+			"cookieSupport":          true,
+			"storageSupport":         true,
+			"commandSupport":         true,
+			"desktopWidgetSupport":   caps.Platform() == caps.Desktop,
+			"desktopControl": map[string]any{
+				"tool": "tray_set", "values": []string{"off", "button", "switch"}, "default": "off",
+				"action": bar.DesktopAction, "targets": []string{"tray.menu", "Button", "Switch", "menu", "actions"},
+				"state": "menubar_show", "set": "desktop_widget_set",
+			},
+
 			"desktopWidgetMaterials":   []string{"paper", "vibrancy", "glass"},
 			"commandDisplayVariants":   cmdrun.ValidDisplayVariants(),
 			"commandDisplayAnimations": cmdrun.ValidDisplayAnimations(),
@@ -959,7 +993,39 @@ func supportsTray(resolved spec.Resolved) bool {
 	return resolved.SupportsTray(caps.OS())
 }
 
+func desktopControlSchema() map[string]any {
+	return map[string]any{"type": "string", "enum": []string{"off", "button", "switch"},
+		"description": "Optional per-component desktop pin control in the tray menu and panel. Off by default. Adding it does not pin the widget. Use desktop_widget_set for explicit placement."}
+}
+
+func desktopPinned(set store.Settings, id string) bool {
+	cfg, ok := set.DesktopFor(id)
+	return ok && cfg.Enabled
+}
+
+func addDesktopControlInfo(item map[string]any, set store.Settings, id string, resolved spec.Resolved) {
+	if _, live := item["desktopSupported"]; live {
+		return
+	}
+	supported := resolved.SupportsDesktopControl(caps.OS())
+	item["desktopSupported"] = supported
+	item["desktopPinned"] = desktopPinned(set, id)
+	item["desktopControl"] = "off"
+	if supported {
+		item["desktopControl"] = orStr(set.Components[id].MenuBar.DesktopControl, "off")
+	}
+}
+
 func validatePlacement(resolved spec.Resolved, args map[string]any) error {
+	if raw, exists := args["desktopControl"]; exists {
+		mode, ok := raw.(string)
+		if !ok || (mode != "off" && mode != "switch" && mode != "button") {
+			return fmt.Errorf("desktopControl 必须是 off、button 或 switch")
+		}
+		if mode != "off" && !resolved.SupportsDesktopControl(caps.OS()) {
+			return fmt.Errorf("此组件需要同时支持菜单栏和桌面悬浮窗")
+		}
+	}
 	if args["enabled"] == true && !supportsTray(resolved) {
 		return fmt.Errorf("此设备不支持该组件的系统菜单栏")
 	}
@@ -1000,6 +1066,12 @@ func applyPlacementArgs(pl *store.BarPlacement, a map[string]any) error {
 	}
 	if enabled, ok := a["enabled"].(bool); ok {
 		pl.MenuBar = enabled
+	}
+	if mode, ok := a["desktopControl"].(string); ok {
+		pl.DesktopControl = mode
+		if mode == "off" {
+			pl.DesktopControl = ""
+		}
 	}
 	if a["enabled"] == true || a["leftSidebar"] == true || a["rightSidebar"] == true || a["bottomBar"] == true || a["shortcut"] == true {
 		pl.Enabled = true
@@ -1060,6 +1132,9 @@ func (s Server) renderBarMCPShow(sc store.Script, pl store.BarPlacement, set sto
 	jar, _ := bar.NewCookieJar(bar.CookiesPath(s.DataDir, sc.ID))
 	kv, _ := bar.NewKVStore(bar.StoragePath(s.DataDir, sc.ID))
 	inst, err := bar.NewInstance(sp, bar.Options{
+		DesktopPinned:         desktopPinned(set, sc.ID),
+		DisableDesktopControl: !spec.Resolve(spec.BarMeta(sp)).ForScript(sc).SupportsDesktopControl(caps.OS()),
+
 		Inputs:  inputs,
 		Lang:    lang,
 		Offline: true,

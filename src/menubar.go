@@ -187,6 +187,9 @@ func (a *app) showInBar(sc store.Script, st *runState) {
 		varSig = a.runKeyOf(sc.ID, sc, meta, vals)
 	}
 	sig := kind + fmt.Sprintf("%q|%q|%q|%q|%q|%v|%v", title, tip, st.res.Title, st.res.Sub, varSig, a.set.Offline, st.res.Menu)
+	if mode := a.menuDesktopControl(sc); mode != "" || hasDesktopMenuEntry(st.res.Menu) {
+		sig += fmt.Sprintf("|desktop:%s:%t", mode, a.isDesktopWidgetEnabled(sc.ID))
+	}
 	if t, ok := a.bars[sc.ID]; ok {
 		if !strings.HasPrefix(a.barSig[sc.ID], kind) {
 			t.Destroy()
@@ -384,6 +387,9 @@ func (a *app) menuBarMenu(sc store.Script, st *runState) *mygo.Menu {
 	}
 	items := []*mygo.MenuItem{{Label: name, Subtitle: st.res.Sub, Disabled: true}}
 	items = append(items, a.menuEntryItemsWithState(sc, st, st.res.Menu, 0)...)
+	if mode := a.menuDesktopControl(sc); mode != "" && !hasDesktopMenuEntry(st.res.Menu) {
+		items = append(items, a.desktopMenuItem(sc, mode, "", false))
+	}
 	if meta, err := a.metaOf(sc); err == nil {
 		items = append(items, a.menuVarDimItems(sc, meta)...)
 	}
@@ -509,6 +515,9 @@ func (a *app) menuEntryItemsWithState(sc store.Script, st *runState, entries []e
 		switch {
 		case len(e.Items) > 0 && depth < engine.MaxSubmenuDepth:
 			it.Submenu = a.menuEntryItemsWithState(sc, st, e.Items, depth+1)
+		case e.Action == "toggle_desktop":
+			it = a.desktopMenuItem(sc, "switch", e.Label, e.Disabled)
+			it.Subtitle, it.Badge = e.Sub, e.Badge
 		case e.Action != "":
 			if click := a.menuEntryAction(sc, st, e.Action, e.Params); click != nil {
 				it.Click = click
@@ -554,6 +563,8 @@ func (a *app) menuEntryAction(sc store.Script, st *runState, action string, para
 		return nil
 	}
 	switch kind {
+	case "toggle_desktop":
+		return a.desktopMenuItem(sc, "switch", "", false).Click
 	case "refresh":
 		return func(*mygo.MenuItem, *mygo.Window) { a.refreshScript(sc) }
 	case "refresh_all":

@@ -84,6 +84,10 @@ func (r Resolved) SupportsFloatingBar(system string) bool {
 	return !r.MenuOnly && r.SupportsTray(system)
 }
 
+func (r Resolved) SupportsDesktopControl(system string) bool {
+	return r.SupportsTray(system) && r.SupportsDesktopWidget(system)
+}
+
 func (r Resolved) canFloat(system string) bool {
 	return caps.GroupOf(system) == caps.Desktop && !r.MenuOnly && r.SupportsOS(system)
 }
@@ -101,6 +105,9 @@ func (r Resolved) SupportsTray(system string) bool {
 }
 
 func (r Resolved) Placement(system string, saved store.BarPlacement) store.BarPlacement {
+	if saved.DesktopControl != "" && !r.SupportsDesktopControl(system) {
+		saved.DesktopControl = ""
+	}
 	if !r.SupportsTray(system) {
 		saved.MenuBar = false
 	}

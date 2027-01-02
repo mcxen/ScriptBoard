@@ -128,6 +128,12 @@ func (a *app) stageInspector(sc store.Script, surface string, saved, split bool)
 					}, func(i int) { change(func(pl *store.BarPlacement) { pl.MenuBarMode = modes[i] }) })
 				}
 			}
+			if a.supportsDesktopControl(sc) {
+				controls := []string{"", "button", "switch"}
+				choice("desktop-control", tr("桌面悬浮入口"), []string{tr("不显示"), tr("按钮"), tr("开关")}, func() int {
+					return max(0, slices.Index(controls, read().DesktopControl))
+				}, func(index int) { change(func(pl *store.BarPlacement) { pl.DesktopControl = controls[index] }) })
+			}
 			slot(func() { field(tr("显示器"), "", func() { a.barDisplaySelect(sc.ID, read) }) })
 			a.barDisplayNote(p)
 			a.stageMenuOrder(sc)

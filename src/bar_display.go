@@ -369,6 +369,7 @@ func (a *app) openTrayPanelWindowWithMaterial(id string, t *mygo.Tray, pref stri
 }
 
 func (a *app) openTrayPanelWindowWithBackdrop(id string, t *mygo.Tray, pref string, view barViewport, material string, blurRadius *float64, build func(barViewport)) *mygo.Window {
+	view, build = a.withDesktopControl(id, view, build)
 	displays := connectedDisplays()
 	cursor := mygo.Screen.CursorScreenPoint()
 	trayBounds := t.Bounds()

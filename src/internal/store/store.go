@@ -203,6 +203,8 @@ type HomeView struct {
 
 // BarPlacement records where a .bar component is enabled and displayed.
 type BarPlacement struct {
+	DesktopControl string `json:"desktopControl,omitempty"`
+
 	Enabled      bool   `json:"enabled"`
 	MenuBar      bool   `json:"menuBar,omitempty"`
 	MenuBarMode  string `json:"menuBarMode,omitempty"` // "panel" (default), "menu", or "open"

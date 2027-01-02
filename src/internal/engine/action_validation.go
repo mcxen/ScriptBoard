@@ -16,7 +16,7 @@ func CardActionProblems(actions []CardAction) []string {
 		}
 		raw := strings.TrimSpace(a.Action)
 		switch {
-		case raw == "refresh", raw == "page:prev", raw == "page:next", raw == "save_image", raw == "share_image",
+		case raw == "refresh", raw == "toggle_desktop", raw == "page:prev", raw == "page:next", raw == "save_image", raw == "share_image",
 			raw == "detail", strings.HasPrefix(raw, "detail:") && len(raw) > len("detail:"),
 			raw == "set_vars" && len(a.Params) > 0, strings.HasPrefix(raw, "set_vars:") && strings.Contains(raw, "="),
 			strings.HasPrefix(raw, "page:set:") && len(raw) > len("page:set:"),
@@ -28,7 +28,7 @@ func CardActionProblems(actions []CardAction) []string {
 		case IsTriggerAction(raw):
 			continue
 		default:
-			out = append(out, fmt.Sprintf("按钮 %q 的 action %q 无效（支持 refresh、detail、page:*、copy:、open_url:、set_var:、set_vars、set_view:、fabric:<组件>/<操作>、command:<命令ID>）", a.Label, raw))
+			out = append(out, fmt.Sprintf("按钮 %q 的 action %q 无效（支持 refresh、detail、toggle_desktop、page:*、copy:、open_url:、set_var:、set_vars、set_view:、fabric:<组件>/<操作>、command:<命令ID>）", a.Label, raw))
 		}
 	}
 	return out

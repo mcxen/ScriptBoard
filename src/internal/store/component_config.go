@@ -33,6 +33,8 @@ type HomeViewPlacement struct {
 	Boxes    map[string]CardBox `json:"boxes,omitempty"`
 }
 type MenuSurface struct {
+	DesktopControl string `json:"desktopControl,omitempty"`
+
 	Visible bool   `json:"visible"`
 	Mode    string `json:"mode,omitempty"`
 	Display string `json:"display,omitempty"`

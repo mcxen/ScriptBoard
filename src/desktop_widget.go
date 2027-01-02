@@ -87,6 +87,7 @@ func (a *app) setDesktopWidget(id string, cfg store.DesktopWidget) {
 	if !a.commitSurfaceSettings(next) {
 		return
 	}
+	a.syncDesktopControl(id)
 	a.syncDesktopWidgets()
 	a.bump()
 }
@@ -365,6 +366,7 @@ func (a *app) syncOneDesktopWidget(id string, cfg store.DesktopWidget, displays 
 				cur.Enabled = false
 				a.set.SetDesktop(a.configScript(id), cur)
 				a.persistSettings()
+				a.syncDesktopControl(id)
 				a.bump()
 			}
 		}

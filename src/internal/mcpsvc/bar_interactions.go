@@ -70,11 +70,27 @@ func (s Server) menubarAction(args map[string]any) (string, bool, error) {
 	if err != nil {
 		return "", true, err
 	}
-	data, err := json.Marshal(map[string]any{
+	if action.HostAction == bar.DesktopAction && s.MenuBarSnapshot != nil {
+		live, ok := s.MenuBarSnapshot(id)
+		pinned, known := live["desktopPinned"].(bool)
+		if !ok || !known || inst.DesktopPinned() != pinned {
+			return "", true, errors.New("desktop state changed; check desktop_widget_list before retrying")
+		}
+		inst.WaitIdle(250 * time.Millisecond)
+		snap = inst.Snapshot()
+		if snap.Retired() || snap.DesktopPinned != pinned {
+			return "", true, errors.New("desktop control has not refreshed; check desktop_widget_list before retrying")
+		}
+	}
+	payload := map[string]any{
 		"id": id, "invoked": action, "actions": bar.CollectActions(snap), "panelTexts": bar.CollectTexts(snap.Panel),
 		"card": snap.Card, "cardTexts": bar.CollectTexts(snap.Card),
 		"tray": snap.Tray, "panel": snap.Panel, "detail": snap.Detail, "updatedAt": snap.UpdatedAt, "error": snap.Error,
-	})
+	}
+	if action.HostAction == bar.DesktopAction {
+		payload["desktopPinned"] = snap.DesktopPinned
+	}
+	data, err := json.Marshal(payload)
 	return string(data), true, err
 }
 
@@ -97,7 +113,7 @@ func runBarAction(inst *bar.Instance, args map[string]any, live bool, deadline t
 		if (id != "" && action.ID != id) || (key != "" && action.Key != key) || (event != "" && action.Event != event) {
 			continue
 		}
-		if match.ID != "" {
+		if match.ID != "" && match.ID != action.ID {
 			return match, snap, errors.New("ambiguous action; supply a unique key and event or actionID")
 		}
 		match = action

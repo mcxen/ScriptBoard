@@ -13,7 +13,7 @@ func (s Settings) Placement(id string, isBar bool) BarPlacement {
 		sc.Kind = KindBar
 	}
 	c := s.Config(sc)
-	return BarPlacement{Enabled: c.Enabled, MenuBar: c.MenuBar.Visible, MenuBarMode: c.MenuBar.Mode, Display: c.MenuBar.Display, LeftSidebar: c.Dock.hasSlot("left"), RightSidebar: c.Dock.hasSlot("right"), BottomBar: c.Dock.hasSlot("bottom"), Shortcut: c.Dock.Shortcut, ShortcutKey: c.Dock.ShortcutKey}
+	return BarPlacement{Enabled: c.Enabled, MenuBar: c.MenuBar.Visible, MenuBarMode: c.MenuBar.Mode, DesktopControl: c.MenuBar.DesktopControl, Display: c.MenuBar.Display, LeftSidebar: c.Dock.hasSlot("left"), RightSidebar: c.Dock.hasSlot("right"), BottomBar: c.Dock.hasSlot("bottom"), Shortcut: c.Dock.Shortcut, ShortcutKey: c.Dock.ShortcutKey}
 }
 func (placement BarPlacement) ClickMode(menu *engine.MenuBar) string {
 	switch placement.MenuBarMode {
@@ -40,6 +40,7 @@ func (s *Settings) SetPlacement(id string, isBar bool, p BarPlacement) {
 	s.UpdateComponent(sc, func(c *ComponentConfig) {
 		c.Enabled = p.Enabled
 		c.MenuBar.Visible, c.MenuBar.Mode, c.MenuBar.Display = p.MenuBar, p.MenuBarMode, p.Display
+		c.MenuBar.DesktopControl = p.DesktopControl
 		if p.MenuBar && c.MenuBar.Order == 0 {
 			c.MenuBar.Order = rank + 1
 		}

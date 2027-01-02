@@ -36,6 +36,8 @@ type Snapshot struct {
 	UpdatedAt    time.Time         `json:"updatedAt,omitempty"`
 	Error        string            `json:"error,omitempty"`
 	Logs         []string          `json:"logs,omitempty"`
+
+	DesktopPinned bool `json:"desktopPinned,omitempty"`
 }
 
 func (snap Snapshot) CardNode() *Node {
@@ -253,6 +255,9 @@ type TraySpec struct {
 
 // MenuItemSpec describes one tray menu item or separator.
 type MenuItemSpec struct {
+	Key       string `json:"key,omitempty"`
+	Action    string `json:"action,omitempty"`
+	Checked   bool   `json:"checked,omitempty"`
 	Label     string `json:"label,omitempty"`
 	ActionID  string `json:"actionID,omitempty"`
 	Separator bool   `json:"separator,omitempty"`
@@ -289,6 +294,8 @@ func (node *Node) InputValue() string {
 }
 
 type actionCollector struct {
+	desktop desktopBinding
+	rt      *moejs.Runtime
 	seq     int
 	actions map[string]*moejs.Object
 }
@@ -558,7 +565,7 @@ func parseChromeActions(raw any, ac *actionCollector) []ChromeActionSpec {
 	return out
 }
 
-func extractSnapshot(rt *moejs.Runtime, val moejs.Value, spec Spec) (Snapshot, map[string]*moejs.Object, error) {
+func extractSnapshot(rt *moejs.Runtime, val moejs.Value, spec Spec, desktop desktopBinding) (Snapshot, map[string]*moejs.Object, error) {
 	if val.IsUndefined() || val.IsNull() {
 		if spec.SBAWindows != "" {
 			return Snapshot{}, nil, fmt.Errorf("SBA render(env) must return a record")
@@ -577,8 +584,9 @@ func extractSnapshot(rt *moejs.Runtime, val moejs.Value, spec Spec) (Snapshot, m
 		return Snapshot{}, map[string]*moejs.Object{}, nil
 	}
 
-	ac := &actionCollector{actions: map[string]*moejs.Object{}}
-	var snap Snapshot
+	desktop.disabled = desktop.disabled || spec.MenuOnly || spec.CameraPreviewPerm || !spec.SBAWindows.Allows("desktop") || !spec.SBAWindows.Allows("menuBar")
+	ac := &actionCollector{actions: map[string]*moejs.Object{}, rt: rt, desktop: desktop}
+	snap := Snapshot{DesktopPinned: desktop.pinned}
 
 	if h, ok := rootMap["health"].(map[string]any); ok {
 		snap.Health = boardhealth.NewReport(asString(h["status"]), asString(h["message"]))
@@ -659,10 +667,18 @@ func parseTray(m map[string]any, ac *actionCollector) *TraySpec {
 					continue
 				}
 				mi := MenuItemSpec{
+					Key:      asString(v["key"]),
 					Label:    asString(v["label"]),
 					Disabled: asBool(v["disabled"], false),
 				}
-				if !mi.Disabled {
+				if asString(v["action"]) == DesktopAction {
+					mi.Action = DesktopAction
+					mi.Checked = ac.desktop.pinned
+					mi.Disabled = mi.Disabled || ac.desktop.disabled
+					if !mi.Disabled {
+						mi.ActionID = ac.registerDesktop(false)
+					}
+				} else if !mi.Disabled {
 					if aid, ok := ac.register(v["onClick"]); ok {
 						mi.ActionID = aid
 					} else if aid, ok := ac.register(v["action"]); ok {
@@ -706,7 +722,18 @@ func parseNode(raw any, ac *actionCollector) *Node {
 					props[k] = clean
 				}
 			}
-			if !asBool(pm["disabled"], false) {
+			if (typ == "Button" || typ == "Switch") && asString(pm["action"]) == DesktopAction {
+				if typ == "Switch" {
+					props["checked"] = ac.desktop.pinned
+				}
+				if ac.desktop.disabled || asBool(pm["disabled"], false) {
+					props["disabled"] = true
+				} else if typ == "Switch" {
+					n.OnChangeID = ac.registerDesktop(true)
+				} else {
+					n.OnClickID = ac.registerDesktop(false)
+				}
+			} else if !asBool(pm["disabled"], false) {
 				if id, ok := ac.register(pm["onClick"]); ok {
 					n.OnClickID = id
 				} else if id, ok := ac.register(pm["onAction"]); ok {
@@ -1021,6 +1048,8 @@ func formatNum(f float64) string {
 // ActionInfo describes a clickable panel node or tray menu item collected from
 // a rendered Snapshot.
 type ActionInfo struct {
+	HostAction string `json:"hostAction,omitempty"`
+
 	ID      string `json:"id"`
 	Type    string `json:"type"`
 	Text    string `json:"text,omitempty"`
@@ -1049,7 +1078,7 @@ func (snap Snapshot) currentAction(current Snapshot, id string) string {
 	}
 	var match string
 	for _, action := range CollectActions(current) {
-		if action.scope != previous.scope || action.Type != previous.Type || action.Key != previous.Key {
+		if action.scope != previous.scope || action.Type != previous.Type || action.Key != previous.Key || action.HostAction != previous.HostAction {
 			continue
 		}
 		if action.Key == "" && (action.ID != id || action.Text != previous.Text || action.Tooltip != previous.Tooltip) {
@@ -1186,11 +1215,13 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		for _, m := range snap.Tray.Menu {
 			if m.ActionID != "" {
 				out = append(out, ActionInfo{
-					ID:      m.ActionID,
-					Type:    "MenuItem",
-					Event:   "click",
-					Surface: "tray",
-					Text:    m.Label,
+					ID:         m.ActionID,
+					Key:        m.Key,
+					HostAction: m.Action,
+					Type:       "MenuItem",
+					Event:      "click",
+					Surface:    "tray",
+					Text:       m.Label,
 				})
 			}
 		}
@@ -1213,7 +1244,11 @@ func CollectActions(snap Snapshot) []ActionInfo {
 		}
 		add := func(id, event, suffix string) {
 			if id != "" {
-				out = append(out, ActionInfo{ID: id, Type: n.Type + suffix, Text: label, Tooltip: tip, Key: asString(n.Props["key"]), Event: event, Surface: surface, node: n, scope: scope})
+				info := ActionInfo{ID: id, Type: n.Type + suffix, Text: label, Tooltip: tip, Key: asString(n.Props["key"]), Event: event, Surface: surface, node: n, scope: scope}
+				if (n.Type == "Button" || n.Type == "Switch") && n.Props["action"] == DesktopAction {
+					info.HostAction = DesktopAction
+				}
+				out = append(out, info)
 			}
 		}
 		add(n.OnClickID, "click", "")

@@ -185,11 +185,14 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 		}
 		isTemplate = snap.Tray.IconTemplate
 		for _, m := range snap.Tray.Menu {
-			menuSig.WriteString(fmt.Sprintf("%v|%s|%s|%v;", m.Separator, m.Label, m.ActionID, m.Disabled))
+			menuSig.WriteString(fmt.Sprintf("%v|%s|%s|%v|%s|%s|%v;", m.Separator, m.Label, m.ActionID, m.Disabled, m.Action, m.Key, m.Checked))
 		}
 	}
 
 	kind := mode + "\x00"
+	if pl.DesktopControl != "" && !barSnapshotHasDesktopAction(snap) {
+		menuSig.WriteString(fmt.Sprintf("desktop:%s:%t", pl.DesktopControl, a.isDesktopWidgetEnabled(sc.ID)))
+	}
 	sig := fmt.Sprintf("%s%q|%q|%q|%v|%s|%v", kind, title, tip, iconName, isTemplate, menuSig.String(), a.set.Offline)
 	// iconSig covers the icon alone: a component whose title or tooltip follows
 	// its data (a rating, a quote) would otherwise rebuild the status item's
@@ -259,21 +262,17 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 	if !ok {
 		return mygo.NewMenu(nil)
 	}
-	sp, _ := a.barSpecOf(sc)
+	sp, snap, _ := a.menuBarSnapshot(sc)
 	heading := sp.Title
 	if heading == "" {
 		heading = sc.Name
 	}
 	var menu []bar.MenuItemSpec
-	var dispatch func(string, any)
-	if inst := a.barInsts[id]; inst != nil {
-		snap := inst.Snapshot()
-		if tray := snap.Tray; tray != nil {
-			menu = tray.Menu
-			dispatch = inst.ActionsFor(snap)
-			if tray.Tooltip != "" {
-				heading = tray.Tooltip
-			}
+	dispatch := a.barActionHandler(id, snap)
+	if tray := snap.Tray; tray != nil {
+		menu = tray.Menu
+		if tray.Tooltip != "" {
+			heading = tray.Tooltip
 		}
 	}
 	items = append(items, &mygo.MenuItem{Label: heading, Disabled: true})
@@ -286,9 +285,15 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 	if len(menu) > 0 {
 		items = append(items, mygo.Separator())
 	}
+	hasDesktop := false
 	for _, item := range menu {
 		if item.Separator {
 			items = append(items, mygo.Separator())
+			continue
+		}
+		if item.Action == bar.DesktopAction {
+			hasDesktop = true
+			items = append(items, a.desktopMenuItem(sc, "switch", item.Label, item.Disabled))
 			continue
 		}
 		items = append(items, &mygo.MenuItem{
@@ -298,6 +303,9 @@ func (a *app) barTrayMenu(id string, t *mygo.Tray, includeOpenPanel bool) *mygo.
 		})
 	}
 
+	if mode := a.menuDesktopControl(sc); mode != "" && !hasDesktop {
+		items = append(items, a.desktopMenuItem(sc, mode, "", false))
+	}
 	items = append(items,
 		mygo.Separator(),
 		&mygo.MenuItem{

@@ -118,7 +118,7 @@ Export default object:
 
 ## 3.5. Tray Spec & Menubar Icon Formats
 
-§render(env)§ returns a §tray§ object that controls the macOS/Linux menubar item (and the desktop floating capsule):
+§render(env)§ returns a §tray§ object that controls the macOS, Windows and Linux menu bar or tray item and the desktop status capsule.
 
 §§§js
 tray: {
@@ -129,6 +129,25 @@ tray: {
   menu: [{ label: "刷新", onClick: () => refresh() }]
 }
 §§§
+
+### Optional desktop controls
+
+Add §action: "toggle_desktop"§ only where the component needs it. Choose a keyed tray entry, an inline button or a switch. The switch reads the actual pin state. Its §change§ event sets a boolean, while a button or menu §click§ toggles it. The host handles the event for this component only. Omit custom callbacks on that control.
+
+§§§js
+tray: {title: "12", menu: [{key: "float-menu", label: "Desktop widget", action: "toggle_desktop"}]},
+panel: h("Column", {padding: 12},
+  h("Switch", {key: "float-switch", label: "Show on desktop", action: "toggle_desktop"})),
+desktop: h("Text", {}, "12 tasks")
+§§§
+
+For a link-style button use §h("Button", {key:"float-button", variant:"ghost", action:"toggle_desktop"}, "Toggle desktop widget")§. For an installed component, §tray_set({id, desktopControl:"button"})§ or §"switch"§ adds a host control without source changes. Its default is §"off"§. Changing this option leaves the desktop pin state alone. The user chooses when to pin. SBA packages need §menuBar§ and §desktop§ in their windows, plus §panel§ for a panel control. Mobile and menu-only components cannot pin.
+
+Check §tray_list§ or §menubar_show§ for §desktopSupported§, §desktopControl§ and §desktopPinned§. Use §bar_run§ or §bar_preview§ with §steps:[{key:"float-switch",event:"change",actionArg:true}]§ to simulate a pin in memory. For a real authored control, use §menubar_action§ with the same fields and §id§ on the writable desktop host. For explicit placement use §desktop_widget_set({id,enabled:true})§. Verify the window with §desktop_widget_list({id})§.
+
+An authored desktop action in the menu or panel takes precedence over the configured host control, including when disabled. §desktopControl:"off"§ removes only the host control.
+
+### Tray icon formats
 
 §icon§ accepts five formats:
 - **Kubai**: §"kubai:camera"§ or a style-qualified name like §"kubai:duotone:folder"§. The native tray uses a still PNG. The floating bar and in-app preview animate on hover.

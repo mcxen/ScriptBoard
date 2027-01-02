@@ -247,6 +247,36 @@ tray: {
 }
 ```
 
+### 可选的单组件桌面悬浮入口
+
+在「组件 → 配置 → 显示位置 → 菜单栏」中，**桌面悬浮入口**默认为「不显示」。选择「按钮」或「开关」可以为当前组件添加入口。用户点击后才会创建独立的 MyGo 桌面挂件。再次点击会关闭该挂件，保留位置、尺寸和材质。添加或移除入口不会改变当前固定状态，也不会控制整条悬浮胶囊。
+
+开发者可直接在所需位置声明 `action: "toggle_desktop"`，自行设置文案、顺序、图标和样式。菜单或面板已声明这个动作时，宿主会省略额外入口，即使作者暂时禁用了控件。配置中的「不显示」仅控制宿主提供的入口。下面的例子提供了菜单项和面板开关，可按需保留其中一种。
+
+```js
+export default {
+  render() {
+    return {
+      tray: {
+        title: "12",
+        menu: [{key: "float-menu", label: "桌面悬浮", action: "toggle_desktop"}]
+      },
+      panel: h("Column", {padding: 12, gap: 8},
+        h("Text", {}, "待办 12 项"),
+        h("Switch", {key: "float-switch", label: "在桌面显示", action: "toggle_desktop"})
+      ),
+      desktop: h("Text", {}, "待办 12 项")
+    }
+  }
+}
+```
+
+链接样式可用 `h("Button", {key: "float-button", variant: "ghost", action: "toggle_desktop"}, "切换桌面悬浮")`。开关由宿主管理 `checked`，无需另写 `onChange`。普通 JS 脚本需声明 `meta().menubar: true`，在返回的 `menu` 数组中加入 `{label: "桌面悬浮", action: "toggle_desktop"}`。SBA 的窗口列表需包含 `menuBar` 和 `desktop`，使用自绘面板时还需包含 `panel`。移动端、仅限菜单栏的组件和未声明桌面窗口的 SBA 不支持此操作。
+
+MCP 可用 `tray_set({"id":"tasks","desktopControl":"switch"})` 配置入口，取值为 `off`、`button`、`switch`。用 `menubar_show` 查看 `desktopSupported`、`desktopControl`、`desktopPinned` 和可执行的 `actions`。组件声明的开关可通过 `menubar_action({"id":"tasks","key":"float-switch","event":"change","actionArg":true})` 操作，菜单项和按钮使用 `event:"click"`。在 `bar_run` 或 `bar_preview` 中用相同的 `steps` 模拟交互，仅改变沙箱状态。直接设置固定状态用 `desktop_widget_set`，再用 `desktop_widget_list` 检查 `live.open`。
+
+### 托盘图标格式
+
 | `tray.icon` 格式 | 示例 | 说明 |
 | --- | --- | --- |
 | Lucide 名称 | `"lucide:film"` / `"film"` | 使用 `icon_catalog` 中已内置的图标 |

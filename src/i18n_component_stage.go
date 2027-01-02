@@ -4,6 +4,10 @@ package main
 // translations take precedence when the same term is also used by other views.
 func init() {
 	for key, t := range map[string][3]string{
+		"桌面悬浮入口": {"Desktop widget control", "デスクトップ表示の操作", "Управление виджетом на рабочем столе"},
+		"按钮": {"Button", "ボタン", "Кнопка"},
+		"开关": {"Switch", "スイッチ", "Переключатель"},
+
 		"主数值":          {"Main value", "メインの値", "Главное значение"},
 		"摘要文字":         {"Summary text", "概要テキスト", "Текст сводки"},
 		"新建组件":         {"New component", "新規コンポーネント", "Новый компонент"},

@@ -68,6 +68,7 @@ func getPrompt(name string, args map[string]string) (map[string]any, *rpcError) 
 		b.WriteString("Step 2 — Ask the user 2-4 concise clarifying questions (offer short numbered options, do not dump code yet):\n")
 		b.WriteString("  1. Purpose & Data Source: public JSON API (`sources`), authenticated session (`CookieJar`/credentials), local CLI command (`cmd_save`), or interactive local state (`$metrix.storage`)?\n")
 		b.WriteString("  2. Target Surfaces: Menu bar floating panel (`menuBar`), Home Bento card (`home`), Floating desktop widget (`desktop`), and/or Dedicated wide detail page (`detail`)?\n")
+		b.WriteString("     For an optional desktop pin action, declare menuBar and desktop, then use action: 'toggle_desktop' on a tray menu item, Button or Switch. Leave the widget unpinned until the user chooses it.\n")
 		b.WriteString("  3. UI Layout & Visual Style: Minimal hero single-metric, Bento multi-tile grid, Split master-detail (`detail-layout=\"split\"`), and Material (`glass` vs `paper` Paper & Ink vs `hud`)?\n")
 		b.WriteString("Step 3 — Default to a unified SBA render(env) module with optional card, panel and detail trees. For legacy JS use `plugin_guide`, `script_check` and `script_run`. For bar use `bar_guide`, `bar_templates`, `bar_template_get`, `bar_check`, `bar_run` and `bar_preview` in Light and Dark. Build one .sba with `sba_create`. For a requested app installation set install=true. Use `sba_install` for existing archives.")
 		return map[string]any{

@@ -119,6 +119,10 @@ type CommandBridge interface {
 
 // Options configures a running .bar Instance.
 type Options struct {
+	DesktopPinned         bool
+	DisableDesktopControl bool
+	OnDesktopChange       func(bool)
+
 	BoardStatus    *boardhealth.Snapshot
 	Client         *http.Client
 	Inputs         map[string]string
@@ -168,6 +172,7 @@ type Instance struct {
 	onNotify       func(context.Context, notify.Message) <-chan error
 
 	mu             sync.RWMutex
+	desktop        desktopBinding
 	boardStatus    *boardhealth.Snapshot
 	inputs         map[string]string
 	lang           string
@@ -300,6 +305,7 @@ func NewInstance(spec Spec, opts Options) (*Instance, error) {
 
 	instCtx, cancel := context.WithCancel(context.Background())
 	inst := &Instance{
+		desktop:        desktopBinding{pinned: opts.DesktopPinned, disabled: opts.DisableDesktopControl, change: opts.OnDesktopChange},
 		boardStatus:    opts.BoardStatus,
 		spec:           storedSpec,
 		rt:             rt,
@@ -2594,7 +2600,17 @@ func (inst *Instance) renderNow(r *moejs.Runtime) {
 		inst.setErrorSnapshot(err.Error())
 		return
 	}
-	snap, actions, err := extractSnapshot(r, res, inst.spec)
+	inst.mu.RLock()
+	desktop := inst.desktop
+	inst.mu.RUnlock()
+	if desktop.change == nil {
+		desktop.change = func(pinned bool) {
+			inst.mu.Lock()
+			inst.desktop.pinned = pinned
+			inst.mu.Unlock()
+		}
+	}
+	snap, actions, err := extractSnapshot(r, res, inst.spec, desktop)
 	stats := r.Stats()
 	snap.RenderStats = boardhealth.Measure(start, stats.AllocatedBytes-before)
 	snap.RenderStats.Retained = stats.LiveBytes
@@ -2853,7 +2869,7 @@ func CheckRender(source, lang string) (Spec, Snapshot, []string, error) {
 	if err != nil {
 		return sp, Snapshot{}, warnings, fmt.Errorf("initial render(env) failed: %w", err)
 	}
-	snap, _, err := extractSnapshot(rt, resVal, sp)
+	snap, _, err := extractSnapshot(rt, resVal, sp, desktopBinding{})
 	if err != nil {
 		return sp, Snapshot{}, warnings, fmt.Errorf("invalid render(env) return value: %w", err)
 	}

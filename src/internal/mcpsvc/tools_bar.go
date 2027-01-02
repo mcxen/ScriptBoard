@@ -42,7 +42,7 @@ func barTools() []Tool {
 	return append([]Tool{
 		{
 			Name:        "menubar_action",
-			Description: "Invoke a live .bar action in the desktop app. May cause real side effects. Use menubar_show first and prefer key + event.",
+			Description: "Invoke a live .bar action in the desktop app. Use menubar_show first. For toggle_desktop use event click for a keyed menu/button or change with a boolean actionArg for Switch. Verify with desktop_widget_list.",
 			InputSchema: obj(live, "id"),
 		},
 		{
@@ -245,12 +245,13 @@ func barTools() []Tool {
 func barAvailability(resolved spec.Resolved) map[string]any {
 	system := caps.OS()
 	return map[string]any{
-		"platforms":     resolved.Platforms,
-		"menuOnly":      resolved.MenuOnly,
-		"supported":     resolved.SupportsOS(system),
-		"home":          resolved.SupportsCard(system),
-		"tray":          resolved.SupportsTray(system),
-		"desktopWidget": resolved.SupportsDesktopWidget(system),
+		"platforms":      resolved.Platforms,
+		"menuOnly":       resolved.MenuOnly,
+		"supported":      resolved.SupportsOS(system),
+		"home":           resolved.SupportsCard(system),
+		"tray":           resolved.SupportsTray(system),
+		"desktopWidget":  resolved.SupportsDesktopWidget(system),
+		"desktopControl": resolved.SupportsDesktopControl(system),
 	}
 }
 
@@ -460,7 +461,7 @@ func (s Server) callBar(name string, a map[string]any) (string, bool, error) {
 			warnings = append(warnings, fmt.Sprintf("detail %s (%s): %s", issue.Path, issue.Code, issue.Message))
 		}
 		payload := map[string]any{
-			"availability":     barAvailability(spec.Resolve(spec.BarMeta(sp))),
+			"availability":     savedBarAvailability(store.Script{SBAWindows: sp.SBAWindows}, sp),
 			"ok":               true,
 			"spec":             sp,
 			"surfaces":         snap.SurfacesSummary(sp),
@@ -1220,6 +1221,8 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	source := str("source")
 	id := strings.TrimSpace(str("id"))
 	var savedInputs map[string]string
+	var savedScript store.Script
+	var pinned bool
 	if source == "" && id != "" {
 		st, err := store.Open(s.DataDir)
 		if err != nil {
@@ -1231,6 +1234,7 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 		}
 		source = sc.Source
 		set := st.Settings()
+		savedScript, pinned = sc, desktopPinned(set, id)
 		savedInputs = set.ParamsFor(id)
 	}
 	if strings.TrimSpace(source) == "" {
@@ -1361,6 +1365,9 @@ func (s Server) startBarSandbox(a map[string]any, initialTheme string) (*barSand
 	}
 
 	inst, err := bar.NewInstance(sp, bar.Options{
+		DesktopPinned:         pinned,
+		DisableDesktopControl: !spec.Resolve(spec.BarMeta(sp)).ForScript(savedScript).SupportsDesktopControl(caps.OS()),
+
 		MockTask: mockTask,
 		Client:   &http.Client{Timeout: timeout, Transport: tr},
 		Inputs:   inputs,
@@ -1496,6 +1503,7 @@ func (s Server) callBarRun(a map[string]any) (string, bool, error) {
 		"id":            sb.Spec.ID,
 		"settled":       sb.Settled,
 		"actionInvoked": sb.ActionInvoked,
+		"desktopPinned": sb.Instance.DesktopPinned(),
 		"tray":          snap.Tray,
 		"trayIcon":      runTrayIcon,
 		"panelSize":     barui.PanelSizing(snap),
@@ -1646,6 +1654,7 @@ func (s Server) callBarPreview(a map[string]any, surface string) (string, bool, 
 	payload["surface"] = surface
 	payload["settled"] = sb.Settled
 	payload["actionInvoked"] = sb.ActionInvoked
+	payload["desktopPinned"] = sb.Instance.DesktopPinned()
 	payload["width"] = primaryRes.Width
 	payload["height"] = primaryRes.Height
 	payload["measuredHeight"] = primaryRes.MeasuredHeight

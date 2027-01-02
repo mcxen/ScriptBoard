@@ -112,6 +112,8 @@ func (a *app) dispatchCardAction(sc store.Script, act engine.CardAction, curImg 
 		wrap = pager.Wrap
 	}
 	switch {
+	case raw == "toggle_desktop":
+		a.setDesktopFromMenu(sc, !a.isDesktopWidgetEnabled(sc.ID))
 	case raw == "page:prev":
 		a.stepPageIndex(sc.ID, -1, total, wrap)
 	case raw == "page:next":

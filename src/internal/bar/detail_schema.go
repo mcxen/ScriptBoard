@@ -2066,6 +2066,7 @@ func DetailNodeSchemas() []NodeSchema {
 			Type: "Switch", Category: "interactive", Helper: "$ui.switch / $ui.toggle",
 			Summary: "Keyboard-accessible boolean toggle switch; renders inline pill or full labeled settings row when label/description is set.",
 			Props: []PropSchema{
+				{Name: "action", Type: "string", Enum: []string{"toggle_desktop"}, Description: "Optional host control. Uses the current component's desktop pin state and accepts a boolean change."},
 				{Name: "key", Type: "string", Description: "Unique action key for MCP/test targeting."},
 				{Name: "checked", Type: "boolean", Default: false, Description: "Current on/off state."},
 				{Name: "label", Type: "string", Description: "Optional row label (renders a full-width setting row when provided)."},
@@ -2185,6 +2186,7 @@ func DetailNodeSchemas() []NodeSchema {
 			Type: "Button", Category: "interactive", Helper: "h('Button', ...)",
 			Summary: "Tactile action button with semantic variants and optional icon.",
 			Props: []PropSchema{
+				{Name: "action", Type: "string", Enum: []string{"toggle_desktop"}, Description: "Optional host action to pin or unpin this component on click."},
 				{Name: "key", Type: "string", Description: "Unique action key."},
 				{Name: "variant", Type: "string", Default: "default", Enum: []string{"default", "primary", "soft", "ghost", "danger"}, Description: "Visual variant."},
 				{Name: "icon", Type: "string", Description: "Optional leading Lucide or Kubai icon."},

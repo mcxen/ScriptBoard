@@ -295,6 +295,7 @@ func (a *app) barPlacement(id string) store.BarPlacement {
 func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 	sc, exists := a.store.Script(id)
 	isBar := sc.IsBar() || !exists && a.draft.ID == id && a.draft.IsBar()
+	currentControl := a.set.Placement(id, isBar).DesktopControl
 	if isBar && pl.MenuBarMode == "" {
 		pl.MenuBarMode = "panel"
 	}
@@ -308,6 +309,9 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 	next.SetPlacement(id, isBar, pl)
 	if !a.commitSurfaceSettings(next) {
 		return
+	}
+	if currentControl != pl.DesktopControl {
+		a.closeComponentFlyout(id)
 	}
 	if isBar {
 		if !pl.Enabled {
@@ -379,6 +383,15 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 	}
 	var inst *bar.Instance
 	inst, err = bar.NewInstance(sp, bar.Options{
+		DesktopPinned:         a.isDesktopWidgetEnabled(id),
+		DisableDesktopControl: !a.supportsDesktopControl(sc),
+		OnDesktopChange: func(on bool) {
+			a.postQuiet(func() {
+				if a.barInsts[id] == inst {
+					a.setDesktopFromMenu(sc, on)
+				}
+			})
+		},
 		BoardStatus: a.boardSnapshot(sc),
 		Storage:     sqliteStore,
 		Client:      client,

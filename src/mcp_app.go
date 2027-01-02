@@ -415,6 +415,9 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 					"kind":                 "bar",
 					"enabled":              pl.Enabled,
 					"pinned":               pl.Enabled && pl.MenuBar,
+					"desktopPinned":        a.isDesktopWidgetEnabled(sc.ID),
+					"desktopSupported":     a.supportsDesktopControl(sc),
+					"desktopControl":       firstNonEmpty(a.placementFor(sc).DesktopControl, "off"),
 					"mode":                 pl.MenuBarMode,
 					"display":              disp,
 					"inputs":               bar.MaskInputs(sp, a.barInputs(sc.ID, sp)),
@@ -462,6 +465,11 @@ func (a *app) mcpMenuBarSnapshot(id string) (map[string]any, bool) {
 				"kind":    "script",
 				"enabled": pl.Enabled,
 				"pinned":  a.menuBarOn(sc.ID),
+
+				"desktopPinned":    a.isDesktopWidgetEnabled(sc.ID),
+				"desktopSupported": a.supportsDesktopControl(sc),
+				"desktopControl":   firstNonEmpty(a.placementFor(sc).DesktopControl, "off"),
+
 				"mode":    mode,
 				"display": disp,
 				"title":   st.res.Title,
@@ -486,6 +494,11 @@ func (a *app) reloadFromMCP() {
 	}
 	a.set = a.store.Settings()
 	a.syncPlugins()
+	for id := range a.barFlyouts {
+		if previousSettings.Components[id].MenuBar.DesktopControl != a.set.Components[id].MenuBar.DesktopControl {
+			a.closeComponentFlyout(id)
+		}
+	}
 
 	for _, previous := range before {
 		if _, exists := a.store.Script(previous.ID); !exists {
@@ -508,6 +521,7 @@ func (a *app) reloadFromMCP() {
 			continue
 		}
 		if sp, err := a.barSpecOf(sc); err == nil {
+			inst.SetDesktopState(a.isDesktopWidgetEnabled(id), a.supportsDesktopControl(sc))
 			cookies, storage := inst.Cookies().List(), inst.Storage().All()
 			inst.SetOffline(a.set.Offline)
 			_ = inst.ReloadState()

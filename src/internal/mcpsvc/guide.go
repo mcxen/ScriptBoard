@@ -156,7 +156,7 @@ func Guide() string {
 	w("3. Use `sba_create` with `manifest: {id, name, version, kind: \"js\", presentation: {windows: [\"home\", \"detail\"]}}` and `source`. For a requested install set `install: true`. Otherwise deliver the decoded .sba archive. Use `tray_set` to adjust placement.")
 	w("4. Only use `plugin_save` to maintain a legacy local plugin. A folder plugin is marked \"Local plugin\" and is read-only in the app; change it here.")
 	w("- Use `menubar: true, menuOnly: true` for a JS utility that only belongs in the desktop tray. Use `menubar: true` alone to keep the card available.")
-	w("- **Desktop floating widgets:** `desktop_widget_list` reports compatible cards on this computer. `desktop_widget_set` pins them and configures material, size, position and window behavior. Menu-only components are excluded.")
+	w("- **Desktop floating widgets:** Add `{label:'Show on desktop',action:'toggle_desktop'}` to a JS script's `menu` or a .bar component's `tray.menu`. For a .bar panel use `h('Switch',{key:'float',label:'Show on desktop',action:'toggle_desktop'})` or a Button. For existing widgets use `tray_set({id,desktopControl:'switch'})`, choosing off (default), button or switch. Adding a control leaves placement alone. `menubar_show` reports desktopSupported, desktopControl and desktopPinned. `desktop_widget_set` sets placement. `desktop_widget_list` verifies it. Menu-only components are excluded.")
 	w("")
 	return b.String()
 }

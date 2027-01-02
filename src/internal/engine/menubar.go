@@ -13,7 +13,7 @@ import (
 // addition, parameterized actions "set_var:<key>=<value>", "set_dim:<key>=<value>",
 // "fabric:<component>/<operation>" and "command:<commandId>" run directly.
 var MenuActions = []string{
-	"refresh", "refresh_all", "open", "detail", "panel", "window", "settings", "toggle_offline", "copy_headline",
+	"refresh", "refresh_all", "open", "detail", "panel", "window", "settings", "toggle_offline", "copy_headline", "toggle_desktop",
 }
 
 // MenuBarIcons are the supported built-in tray glyph shapes for menubar.icon.

@@ -222,6 +222,7 @@ Chart(c, ChartProps{
 | `app_info` / `widget_catalog` / `script_run` | 查看宿主能力和组件类型，试运行普通脚本 |
 | `table_list` / `table_get` / `table_save` / `table_append` | 查看、保存数据表或追加行 |
 | `tray_list` / `desktop_widget_list` / `desktop_widget_set` | 检查菜单栏和桌面挂件，调整挂件设置 |
+| `tray_set` 的 `desktopControl` | 为单个组件选择悬浮入口，默认 `off`，可选 `button`、`switch`。自定义菜单项和开关见[开发示例](bar-design-guide.md#可选的单组件桌面悬浮入口) |
 | `bar_list` / `bar_get` / `bar_delete` / `bar_template_get` / `bar_icon_prepare` | 管理 `.bar` 组件、读取模板和准备托盘图标 |
 | `bar_cookies_get` / `bar_cookies_clear` / `bar_storage_get` / `bar_storage_set` / `bar_storage_clear` | 管理组件会话与本地存储 |
 | `bar_detail_schema` / `bar_detail_validate` / `bar_detail_preview` / `bar_detail_snapshot` | 查询节点约束，校验、渲染并检查详情快照 |

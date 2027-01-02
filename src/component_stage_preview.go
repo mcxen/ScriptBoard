@@ -241,7 +241,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 									var entries []engine.MenuEntry
 									if tray := m.BarSnapshot.Tray; tray != nil {
 										for _, e := range tray.Menu {
-											entries = append(entries, engine.MenuEntry{Label: e.Label, Separator: e.Separator})
+											entries = append(entries, engine.MenuEntry{Label: e.Label, Separator: e.Separator, Action: e.Action})
 										}
 									}
 									if len(entries) == 0 {
@@ -250,12 +250,25 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 											entries = append(entries, engine.MenuEntry{Label: tr("打开组件详情")})
 										}
 									}
-									renderMenuEntriesPreview(p, entries)
+									renderMenuEntriesPreview(p, desktopPreviewEntries(entries, a.menuDesktopControl(sc), k.desktop.Enabled))
 								} else {
-									renderMenuEntriesPreview(p, a.resolveScriptMenuBar(sc, m.Meta, m.Run).Entries)
+									entries := a.resolveScriptMenuBar(sc, m.Meta, m.Run).Entries
+									renderMenuEntriesPreview(p, desktopPreviewEntries(entries, a.menuDesktopControl(sc), k.desktop.Enabled))
 								}
 							default:
-								renderContent("panel", w, h-54)
+								panelWidth := float32(300)
+								if sc.IsBar() {
+									if width := barui.NodeSizing(m.BarSnapshot.Panel).Width; width > 0 {
+										panelWidth = width
+									}
+								}
+								panelWidth = min(w, panelWidth)
+								renderContent("panel", panelWidth, h-54)
+								if !useDraft && k.enabled && a.menuDesktopControl(sc) != "" {
+									ui.Column().Style(s.Width(panelWidth), s.Radius(10), s.Overflow(s.Clip)).Children(func() {
+										a.desktopControlRow(sc, k.placement.DesktopControl)
+									})
+								}
 							}
 						})
 					})
