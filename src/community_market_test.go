@@ -183,8 +183,8 @@ func TestCommunityMarketEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Click 详情 -> should navigate router to dedicated /community/comm-ping-demo detail page.
-	click(t, tt, "详情")
+	// Click the card body -> should navigate router to dedicated /community/comm-ping-demo detail page.
+	click(t, tt, "社区 Ping")
 	settle(tt)
 	settle(tt)
 	if got := a.router.Path(); got != "/community/comm-ping-demo" {
@@ -466,7 +466,7 @@ func TestAgyResetsPreviewMockChangelogAndZipBundle(t *testing.T) {
 	}
 
 	// Open detail page -> interactive sandbox runs offline with mock.json (real data, not "数据获取失败").
-	click(t, tt, "详情")
+	click(t, tt, "Antigravity Resets")
 	settle(tt)
 	settle(tt)
 	requireText(t, tt, "离线演示数据")

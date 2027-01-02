@@ -104,6 +104,7 @@ type commState struct {
 	detailScreenshot  *communityScreenshot
 	detailImgTheme    int  // 0=跟随当前明暗, 1=浅色, 2=深色
 	detailLiveNet     bool // user opt-in for live network during detail preview
+	detailPkgOpen     bool // collapsible package metadata (SHA-256) on detail sidebar
 
 	// Isolated interactive sandbox on /community/{id}.
 	sandboxKey       string
@@ -1191,17 +1192,17 @@ func (a *app) community(compact bool) {
 
 	scrollEl := a.pageTracked("community:list", compact, func() {
 		if compact {
-			header(tr("社区市场"), tr("开放 GitHub 仓库托管，免登录浏览、安装与发布"), func() {
+			header(tr("社区市场"), "", func() {
 				if a.comm.batchUpdating {
 					btn(fmt.Sprintf(tr("更新中 %d/%d"), a.comm.batchDone, a.comm.batchTotal))
 					btn(tr("发布组件")).OnClick(func() {
 						a.openPublishPage()
 					})
 				} else if updatableCount > 0 {
-					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).OnClick(func() {
+					btn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).OnClick(func() {
 						a.updateAllCommunityWidgets()
 					})
-					btn(tr("发布组件")).OnClick(func() {
+					primaryBtn(tr("发布组件")).OnClick(func() {
 						a.openPublishPage()
 					})
 				} else {
@@ -1228,8 +1229,15 @@ func (a *app) community(compact bool) {
 		switch {
 		case a.communityOfflineBlocked() && len(a.comm.items) == 0:
 			card().Children(func() {
-				empty("globe", tr("离线模式"), tr("离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。"))
-				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(0, 0, 14, 0)).Children(func() {
+				empty("globe", tr("离线模式"), tr("离线模式下不连接社区市场"))
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Wrap(true), style.Gap(8), style.Padding(0, 0, 14, 0)).Children(func() {
+					primaryBtn(tr("关闭离线模式")).OnClick(func() {
+						a.set.Offline = false
+						a.saveSettings()
+						a.invalidateAll()
+						a.pushToast(tr("离线模式已关闭，正在连接市场。"), "", "info", "", nil)
+						a.loadCommunity()
+					})
 					btn(tr("浏览离线快照")).OnClick(func() {
 						if !a.hydrateCommunitySnapshot(true) {
 							a.pushToast(tr("当前没有可用的离线快照"), "", "error", "", nil)
@@ -1252,7 +1260,16 @@ func (a *app) community(compact bool) {
 			})
 		case len(filtered) == 0:
 			card().Children(func() {
-				empty("globe", tr("没有匹配的组件"), tr("换个关键词或切换分类与类型筛选试试。"))
+				ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(0, 0, 14, 0)).Children(func() {
+					empty("globe", tr("没有匹配的组件"), tr("换个关键词或切换分类与类型筛选试试。"))
+					btn(tr("重置筛选")).OnClick(func() {
+						a.comm.search = ""
+						a.comm.kindIdx = 0
+						a.comm.category = ""
+						a.comm.statusFilter = 0
+						a.bump()
+					})
+				})
 			})
 		default:
 			cols := 2
@@ -1289,15 +1306,22 @@ func (a *app) community(compact bool) {
 
 func (a *app) communityFilterBar(compact bool, installedCount, updatableCount int) {
 	p := pal()
+	showStatus := installedCount > 0 || updatableCount > 0 || a.comm.statusFilter != 0
 	renderStatusBtns := func() {
-		statusOpts := []struct {
+		if !showStatus {
+			return
+		}
+		type statusOpt struct {
 			idx   int
 			label string
 			warn  bool
-		}{
-			{0, tr("所有状态"), false},
-			{1, fmt.Sprintf(tr("已安装 (%d)"), installedCount), false},
-			{2, fmt.Sprintf(tr("可更新 (%d)"), updatableCount), updatableCount > 0},
+		}
+		statusOpts := []statusOpt{{0, tr("所有状态"), false}}
+		if installedCount > 0 || a.comm.statusFilter == 1 {
+			statusOpts = append(statusOpts, statusOpt{1, fmt.Sprintf(tr("已安装 (%d)"), installedCount), false})
+		}
+		if updatableCount > 0 || a.comm.statusFilter == 2 {
+			statusOpts = append(statusOpts, statusOpt{2, fmt.Sprintf(tr("可更新 (%d)"), updatableCount), updatableCount > 0})
 		}
 		for _, opt := range statusOpts {
 			opt := opt
@@ -1392,30 +1416,16 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 			ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(renderCats)
 			})
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
-				renderStatusBtns()
-				ui.Spacer()
-				if a.comm.batchUpdating {
-					chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
-				} else if updatableCount > 0 {
-					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
-						a.updateAllCommunityWidgets()
-					})
-				}
-			})
+			if showStatus {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(renderStatusBtns)
+			}
 		} else {
 			// Desktop: 2 compact rows so catalog cards sit cleanly above the fold.
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 				textInput(&a.comm.search, tr("搜索组件名称、简介或作者…"), a.bump).Style(style.Width(250))
 				segmented(&a.comm.kindIdx, a.bump, tr("全部"), tr("卡片"), tr("面板"))
 				ui.Spacer()
-				if a.comm.batchUpdating {
-					chip(fmt.Sprintf(tr("正在更新 %d/%d…"), a.comm.batchDone, a.comm.batchTotal), p.accent, p.accentSoft)
-				} else if updatableCount > 0 {
-					primaryBtn(fmt.Sprintf(tr("全部更新 (%d)"), updatableCount)).Key("comm-update-all").OnClick(func() {
-						a.updateAllCommunityWidgets()
-					})
-				} else if a.comm.loading {
+				if a.comm.loading {
 					ui.Row().Style(style.Align(style.Center), style.Gap(5), style.NoShrink(true)).Children(func() {
 						brandLoader(12, p.muted)
 						ui.Text(tr("同步中…")).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
@@ -1424,8 +1434,10 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				renderCats()
-				ui.Spacer()
-				renderStatusBtns()
+				if showStatus {
+					ui.Spacer()
+					renderStatusBtns()
+				}
 			})
 		}
 	})
@@ -1459,16 +1471,14 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 
 		bodyBtn.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
-				// Autonomous locally-rendered & disk-cached thumbnail stage.
+				// Autonomous locally-rendered & disk-cached thumbnail stage (borderless on default skin).
 				stageAttrs := []style.Attr{
 					style.Width(style.Fill), style.Height(148), style.Radius(stageRad),
 					style.Background(stageBG), style.Align(style.Center), style.Justify(style.Center),
-					style.Overflow(style.Clip), style.BorderWidth(1),
+					style.Overflow(style.Clip),
 				}
 				if isMac() {
-					stageAttrs = append(stageAttrs, style.BorderColor(macBlack))
-				} else {
-					stageAttrs = append(stageAttrs, style.BorderColor(p.hairline))
+					stageAttrs = append(stageAttrs, style.BorderWidth(1), style.BorderColor(macBlack))
 				}
 				stage := ui.Box().Style(stageAttrs...)
 				near := stage.InView(ui.InViewOptions{Margin: style.Edges{Top: 96, Bottom: 96}})
@@ -1520,7 +1530,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 							}
 						})
 					})
-					chip(kindTag, p.accent, p.accentSoft)
+					ui.Text(kindTag).Style(style.FontSize(fsTiny), style.FontWeight(500), style.TextColor(p.faint), style.NoWrap(true))
 				})
 
 				if w.Description != "" {
@@ -1531,7 +1541,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 			a.openCommunityDetailPage(w.ID)
 		})
 
-		// Category + exceptions-only alerts & actionable status.
+		// Category (quiet) + exceptions-only alerts & actionable status.
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			chip(categoryLabel(w.Category), p.muted, p.chip)
 			if label := platformLabel(resolved); label != "" && !(resolved.MenuOnly && resolved.Supports(caps.Desktop)) {
@@ -1555,7 +1565,6 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 				}
 				chip(lbl, p.warn, p.warn.Alpha(0.18))
 			case commStatusUpToDate:
-				chip(tr("已最新"), p.down, p.down.Alpha(0.14))
 				if !a.isCommunityComponentEnabled(localSc) {
 					chip(tr("已停用"), p.muted, p.chip)
 				}
@@ -1569,7 +1578,7 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 			ui.Text(fb.msg).Style(style.FontSize(fsTiny), style.TextColor(p.up), style.SingleLine(true), style.Ellipsis("…"))
 		}
 
-		// Action footer (separate from body click target).
+		// Action footer (entire card above already opens detail; no redundant Details button).
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if !available {
 				reason := tr("此设备不支持")
@@ -1610,9 +1619,6 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 					})
 				}
 			}
-			btn(tr("详情")).Key("comm-detail-" + w.ID).OnClick(func() {
-				a.openCommunityDetailPage(w.ID)
-			})
 		})
 	})
 }
@@ -1632,7 +1638,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 			if a.comm.detail != nil && a.comm.detail.Manifest.Name != "" {
 				title = a.comm.detail.Manifest.Name
 			}
-			subheader(a, title, tr("社区组件详情与本地预览"), nil)
+			subheader(a, title, "", nil)
 		}
 
 		if a.comm.detailLoading {
@@ -1670,7 +1676,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 			screenshotTab = tr("效果截图")
 		}
 		showcase := func() {
-			card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 					if compact {
 						ui.ScrollView().Scrollbars(false).Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Children(func() {
@@ -1701,29 +1707,27 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				case 1:
 					a.communityCachedScreenshotView(detail)
 				case 3:
-					a.communityMarkdownDocView(detail)
+					card().Style(style.Width(style.Fill), style.Padding(detailCardPad)).Children(func() {
+						a.communityMarkdownDocView(detail)
+					})
 				default:
-					source := detail.Source
-					if detail.SBA != nil {
-						hint(detail.SBA.Definition.Provider.Entry)
-						source = detail.SBA.ProviderSource
-					}
-					srcCopy := source
-					textArea(&srcCopy, "", 16).
-						Capitalize(ui.CapitalizeNone).
-						Autocorrect(false).
-						Style(style.Font("monospace"), style.FontSize(fsTiny))
-					ui.Row().Style(style.Gap(8)).Children(func() {
-						btn(tr("复制源码")).OnClick(func() {
-							copyText(source)
-							c.Toast(tr("已复制源码"))
-						})
-						if detail.GitHubURL != "" {
-							btn(tr("复制 GitHub 地址")).OnClick(func() {
-								copyText(detail.GitHubURL)
-								c.Toast(tr("已复制 GitHub 源码地址"))
-							})
+					card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(10)).Children(func() {
+						source := detail.Source
+						if detail.SBA != nil {
+							hint(detail.SBA.Definition.Provider.Entry)
+							source = detail.SBA.ProviderSource
 						}
+						srcCopy := source
+						textArea(&srcCopy, "", 16).
+							Capitalize(ui.CapitalizeNone).
+							Autocorrect(false).
+							Style(style.Font("monospace"), style.FontSize(fsTiny))
+						ui.Row().Style(style.Gap(8)).Children(func() {
+							btn(tr("复制源码")).OnClick(func() {
+								copyText(source)
+								c.Toast(tr("已复制源码"))
+							})
+						})
 					})
 				}
 			})
@@ -1731,12 +1735,9 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 		infoSidebar := func() {
 			card().Style(style.Width(style.Fill), style.Padding(detailCardPad), style.Gap(12)).Children(func() {
-				sub := m.Author
-				if sub == "" {
-					sub = tr("匿名开发者")
-				}
-				if m.Version != "" {
-					sub = "v" + m.Version + " · " + sub
+				author := m.Author
+				if author == "" {
+					author = tr("匿名开发者")
 				}
 				if compact {
 					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
@@ -1745,15 +1746,25 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						} else {
 							communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 38)
 						}
-						ui.Column().Style(style.Gap(2), style.Grow(1)).Children(func() {
-							ui.Text(m.Name).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold))
-							ui.Text(sub).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+						ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0)).Children(func() {
+							ui.Text(m.Name).Style(style.FontSize(fsHeading), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
+							ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Wrap(true)).Children(func() {
+								ui.Text(author).Style(style.FontSize(fsSmall), style.TextColor(p.muted))
+								if m.Version != "" {
+									ui.Text("v"+m.Version).Style(style.FontSize(fsTiny), style.FontFeatures("tnum"), style.TextColor(p.faint))
+								}
+							})
 						})
 					})
 				} else {
 					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 						communityIconBadge(m.ID, m.Icon, m.Kind, m.Category, 30)
-						ui.Text(sub).Style(style.FontSize(fsSmall), style.FontWeight(550), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+							ui.Text(author).Style(style.FontSize(fsSmall), style.FontWeight(550), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+							if m.Version != "" {
+								ui.Text("v"+m.Version).Style(style.FontSize(fsTiny), style.FontFeatures("tnum"), style.TextColor(p.faint), style.NoWrap(true))
+							}
+						})
 					})
 				}
 
@@ -1766,8 +1777,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 
 				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 					if compact {
-						kindTag := communityKindLabel(m)
-						chip(kindTag, p.accent, p.accentSoft)
+						ui.Text(communityKindLabel(m)).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.NoWrap(true))
 					}
 					chip(categoryLabel(m.Category), p.muted, p.chip)
 					if label := communityPlatformLabel(m.Platforms); label != "" {
@@ -1776,7 +1786,6 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					if m.MenuOnly {
 						chip(tr("仅菜单栏"), p.muted, p.chip)
 					}
-					chip(tr("本机已缓存"), p.down, p.down.Alpha(0.14))
 				})
 
 				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
@@ -1785,7 +1794,7 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 					ui.Text(tr("权限与安全审查")).Style(style.FontSize(fsSmall), style.FontWeight(600))
 					if len(m.Permissions) == 0 {
-						hint(tr("无特殊权限：仅本地纯前端计算展示"))
+						ui.Text(tr("无特殊权限")).Style(style.FontSize(fsTiny), style.TextColor(p.faint))
 					} else {
 						hasDanger := false
 						ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
@@ -1808,10 +1817,6 @@ func (a *app) communityDetailPage(id string, compact bool) {
 					}
 				})
 
-				if windows := sbaWindowLabels(detail); windows != "" {
-					label(tr("支持的视图"))
-					hint(windows)
-				}
 				placementText := communityPlacementLabel(detail)
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 					ui.Text(tr("安装后位置")).Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
@@ -1819,13 +1824,24 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				})
 
 				if m.SHA256 != "" && len(m.SHA256) >= 12 {
-					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
-						ui.Text("SHA-256").Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
-						ui.Text(m.SHA256[:12]).Style(style.Font("monospace"), style.FontSize(fsTiny), style.TextColor(p.muted))
+					openSig := bindBoolSig(&a.comm.detailPkgOpen, nil)
+					disc := ui.CollapsibleBase(openSig)
+					disc.Trigger.Key("comm-pkg-info:"+m.ID).Label(tr("包信息")).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Padding(2, 0), style.Cursor(style.CursorPointer), style.Hover(style.Background(p.hover)), style.Radius(radControl)).Children(func() {
+						ui.Dynamic(func() {
+							ui.Icon(icon("chevron-right")).Style(style.FontSize(11), style.TextColor(p.muted), style.Rotate(degForOpen(openSig.Get())))
+							ui.Text(tr("包信息")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+						})
+						ui.Spacer()
+					})
+					disc.Panel(func(panel ui.Element) {
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(4, 0, 0, 14)).Children(func() {
+							ui.Text("SHA-256").Style(style.FontSize(fsTiny), style.TextColor(p.faint), style.Grow(1))
+							ui.Text(m.SHA256[:12]).Style(style.Font("monospace"), style.FontSize(fsTiny), style.TextColor(p.muted))
+						})
 					})
 				}
 
-				// Version status & primary actions (available on both desktop sidebar and mobile).
+				// Version status & primary actions (single source on desktop sidebar and mobile).
 				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
 				installedMap := a.installedCommunityMap()
 				wForStatus := m
@@ -1837,39 +1853,34 @@ func (a *app) communityDetailPage(id string, compact bool) {
 				fb, hasFB := a.commItemFeedbackOf(m.ID)
 
 				ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-					// Version comparison status row.
-					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
-						switch status {
-						case commStatusUpdating:
-							chip(tr("更新中…"), p.accent, p.accentSoft)
-						case commStatusUpdateAvailable:
-							verText := tr("可更新")
-							if localVer != "" && wForStatus.Version != "" && localVer != wForStatus.Version {
-								verText = fmt.Sprintf(tr("本地 v%s → 市场 v%s"), localVer, wForStatus.Version)
+					if status == commStatusUpdateAvailable || status == commStatusUpToDate {
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6), style.Wrap(true)).Children(func() {
+							switch status {
+							case commStatusUpdateAvailable:
+								verText := tr("可更新")
+								if localVer != "" && wForStatus.Version != "" && localVer != wForStatus.Version {
+									verText = fmt.Sprintf(tr("本地 v%s → 市场 v%s"), localVer, wForStatus.Version)
+								}
+								chip(verText, p.warn, p.warn.Alpha(0.18))
+								if strings.TrimSpace(detail.Changelog) != "" {
+									ui.Spacer()
+									btn(tr("查看更新日志")).OnClick(func() {
+										a.comm.detailTab = 3
+										a.bump()
+									})
+								}
+							case commStatusUpToDate:
+								verText := tr("已最新")
+								if localVer != "" {
+									verText = fmt.Sprintf(tr("已最新 v%s"), localVer)
+								}
+								ui.Text(verText).Style(style.FontSize(fsTiny), style.FontFeatures("tnum"), style.TextColor(p.muted))
+								if !a.isCommunityComponentEnabled(localSc) {
+									chip(tr("已停用"), p.muted, p.chip)
+								}
 							}
-							chip(verText, p.warn, p.warn.Alpha(0.18))
-						case commStatusUpToDate:
-							verText := tr("已最新")
-							if localVer != "" {
-								verText = fmt.Sprintf(tr("已最新 v%s"), localVer)
-							}
-							chip(verText, p.down, p.down.Alpha(0.14))
-							if !a.isCommunityComponentEnabled(localSc) {
-								chip(tr("已停用"), p.muted, p.chip)
-							}
-						default:
-							if wForStatus.Version != "" {
-								ui.Text(fmt.Sprintf(tr("市场版本 v%s"), wForStatus.Version)).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
-							}
-						}
-						if status == commStatusUpdateAvailable && strings.TrimSpace(detail.Changelog) != "" {
-							ui.Spacer()
-							btn(tr("查看更新日志")).OnClick(func() {
-								a.comm.detailTab = 3
-								a.bump()
-							})
-						}
-					})
+						})
+					}
 
 					if hasFB && fb.status == "error" && fb.msg != "" {
 						ui.Row().Style(style.Width(style.Fill), style.Padding(6, 10), style.Radius(radControl), style.Background(p.up.Alpha(0.12))).Children(func() {
@@ -1877,16 +1888,16 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						})
 					}
 
-					if a.comm.detailUnavailable == "" {
+					if status == commStatusUpToDate {
+						primaryBtn(tr("打开组件")).Style(style.Width(style.Fill)).OnClick(func() {
+							a.router.Push(componentEditorURL(localSc.ID, ""))
+						})
+					} else if a.comm.detailUnavailable == "" {
 						switch status {
 						case commStatusUpdating:
 							btn(tr("更新中…")).Style(style.Width(style.Fill))
 						case commStatusUpdateAvailable:
 							primaryBtn(tr("更新到最新")).Style(style.Width(style.Fill)).OnClick(func() {
-								a.installCommunityWidget(wForStatus)
-							})
-						case commStatusUpToDate:
-							btn(tr("重新安装")).Style(style.Width(style.Fill)).OnClick(func() {
 								a.installCommunityWidget(wForStatus)
 							})
 						default:
@@ -1896,10 +1907,18 @@ func (a *app) communityDetailPage(id string, compact bool) {
 						}
 					}
 					if installed && status != commStatusUpdating {
-						ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-							btn(tr("在组件中打开")).Style(style.Grow(1)).OnClick(func() {
-								a.router.Push(componentEditorURL(localSc.ID, ""))
-							})
+						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true)).Children(func() {
+							if status == commStatusUpToDate {
+								if a.comm.detailUnavailable == "" {
+									btn(tr("重新安装")).Style(style.Grow(1)).OnClick(func() {
+										a.installCommunityWidget(wForStatus)
+									})
+								}
+							} else {
+								btn(tr("打开组件")).Style(style.Grow(1)).OnClick(func() {
+									a.router.Push(componentEditorURL(localSc.ID, ""))
+								})
+							}
 							toggleLbl := tr("停用")
 							if !a.isCommunityComponentEnabled(localSc) {
 								toggleLbl = tr("启用")
@@ -1977,10 +1996,7 @@ func (a *app) communityLiveSandboxView(detail community.WidgetDetail, compact bo
 			})
 		})
 	} else if len(detail.Mock) > 0 {
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			ui.Text(tr("离线演示数据")).Style(style.FontSize(fsTiny), style.TextColor(p.muted), style.Grow(1))
-			chip(tr("可离线交互"), p.down, p.down.Alpha(0.14))
-		})
+		ui.Text(tr("离线演示数据")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 	}
 
 	if a.comm.sandboxJSErr != "" {

@@ -704,7 +704,7 @@ func (a *app) topBarCommunityScene(p palette, _ string) {
 			})
 		}
 		if !isMobile() {
-			toolbarIconBtn("comm-top-zip", "download", tr("导入组件包"), false, false).OnClick(func() {
+			toolbarIconBtn("comm-top-zip", "upload", tr("导入组件包"), false, false).OnClick(func() {
 				a.pickImportWidgetZip()
 			})
 		}
@@ -732,8 +732,7 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 		}
 		ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
 		if w, ok := a.findCommunityWidget(id); ok {
-			tag := communityKindLabel(w)
-			chip(tag, p.accent, p.accentSoft)
+			ui.Text(communityKindLabel(w)).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(p.faint), style.NoWrap(true))
 		}
 		ui.Spacer()
 	})
@@ -742,39 +741,20 @@ func (a *app) topBarCommunityDetailScene(p palette, path string) {
 		if idxW, ok := a.findCommunityWidget(id); ok {
 			w = idxW
 		}
+		status, _, _ := a.communityWidgetState(w, a.installedCommunityMap())
+		installed := status != commStatusNotInstalled
 		ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if a.canShareWidget(id) {
 				actionIcon(lucideShare2(), tr("分享组件"), false).OnClick(func() { a.showWidgetShare(w) })
 			}
-			if !isMobile() && a.comm.detail != nil && a.comm.detail.Manifest.ID == id {
+			// Installed components already expose archive export in the right inspector.
+			if !isMobile() && !installed {
 				toolbarIconBtn("comm-top-expzip:"+id, "download", tr("导出组件包 (.sba / .zip)"), false, false).OnClick(func() {
 					a.exportCommunityWidgetZip(*a.comm.detail)
 				})
 			}
 			if a.comm.detailUnavailable != "" {
-				hint(tr("此设备不支持"))
-				return
-			}
-			status, localSc, _ := a.communityWidgetState(w, a.installedCommunityMap())
-			switch status {
-			case commStatusUpdating:
-				paperToolbarBtn(tr("更新中…"), false).Key("comm-top-busy:" + id)
-			case commStatusUpdateAvailable:
-				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
-					a.router.Push(componentEditorURL(localSc.ID, ""))
-				})
-				paperToolbarBtn(tr("更新"), true).Key("comm-top-update:" + id).OnClick(func() {
-					a.installCommunityWidget(w)
-				})
-			case commStatusUpToDate:
-				chip(tr("已最新"), p.down, p.down.Alpha(0.14))
-				paperToolbarBtn(tr("打开"), false).Key("comm-top-open:" + id).OnClick(func() {
-					a.router.Push(componentEditorURL(localSc.ID, ""))
-				})
-			default:
-				paperToolbarBtn(tr("安装到本地"), true).Key("comm-top-install:" + id).OnClick(func() {
-					a.installCommunityWidget(w)
-				})
+				ui.Text(tr("此设备不支持")).Style(style.FontSize(fsSmall), style.TextColor(p.muted), style.NoWrap(true))
 			}
 		})
 	}

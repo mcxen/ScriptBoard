@@ -31,7 +31,9 @@ func TestPhoneLayout(t *testing.T) {
 	requireText(t, tt, "记录")
 
 	click(t, tt, "社区")
-	requireText(t, tt, "开放 GitHub 仓库托管，免登录浏览、安装与发布")
+	requireText(t, tt, "社区市场")
+	requireText(t, tt, "关闭离线模式")
+	absent(t, tt, "开放 GitHub 仓库托管，免登录浏览、安装与发布")
 	savePNG(t, tt, "4-phone-community")
 }
 
@@ -40,7 +42,8 @@ func TestCommunityPageOffline(t *testing.T) {
 	a := newTestApp(t)
 	tt := ui.NewTester(a.view, 960, 640)
 	click(t, tt, "社区")
-	requireText(t, tt, "离线模式下不连接社区市场；关闭离线模式后即可免登录浏览、安装和发布组件。")
+	requireText(t, tt, "离线模式下不连接社区市场")
+	requireText(t, tt, "关闭离线模式")
 	savePNG(t, tt, "5-community")
 }
 

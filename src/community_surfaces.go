@@ -167,19 +167,6 @@ func (a *app) communityBarStage(d community.WidgetDetail, compact bool) {
 	})
 }
 
-func sbaWindowLabels(d community.WidgetDetail) string {
-	if d.SBA == nil {
-		return ""
-	}
-	var labels []string
-	for _, name := range d.SBA.Listing().Windows {
-		if out, ok := stageOutletFor(strings.ToLower(name)); ok {
-			labels = append(labels, tr(out.label))
-		}
-	}
-	return strings.Join(labels, " · ")
-}
-
 func communityKindLabel(w community.Widget) string {
 	if w.SBAListing != nil {
 		return "SBA"
