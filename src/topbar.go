@@ -619,12 +619,76 @@ func (a *app) topBarEditDetailScene(p palette, path string) {
 		ui.Text(tr("找不到组件")).Style(style.TextColor(p.text))
 		return
 	}
+	allScripts := a.store.Scripts()
+	title := firstNonEmpty(a.scriptDisplayName(a.draft), tr("组件设置"))
+	nameCounts := make(map[string]int, len(allScripts))
+	for _, sc := range allScripts {
+		nameCounts[strings.ToLower(strings.TrimSpace(a.scriptDisplayName(sc)))]++
+	}
 	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.BackButton(a.router)
-		title := firstNonEmpty(a.scriptDisplayName(a.draft), tr("组件设置"))
-		ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"))
-		if a.draftDirty() {
-			chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
+		if len(allScripts) > 1 {
+			var swBtn ui.Element
+			if isMac() {
+				swBtn = macBevel(ui.ButtonBase().Key("edit-sw:"+a.draft.ID).
+					Style(
+						style.Height(26), style.Padding(0, 8), style.Gap(6), style.Radius(0),
+						style.Background(macFace), style.Align(style.Center), style.Shrink(1), style.MinWidth(0),
+						style.Cursor(style.CursorPointer),
+					).Tooltip(tr("切换组件")).Label(title), a.editorSwitcherOpen)
+			} else {
+				swAttrs := []style.Attr{
+					style.Height(28), style.Padding(0, 8), style.Gap(6), style.Radius(radControl),
+					style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Cursor(style.CursorPointer),
+				}
+				if a.editorSwitcherOpen {
+					swAttrs = append(swAttrs, style.Background(p.card), style.BorderWidth(1), style.BorderColor(p.accent))
+				} else {
+					swAttrs = append(swAttrs, style.Hover(style.Background(p.hover)))
+				}
+				swBtn = ui.ButtonBase().Key("edit-sw:" + a.draft.ID).Style(swAttrs...).Tooltip(tr("切换组件")).Label(title)
+			}
+			swBtn.Children(func() {
+				ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Icon(lucideChevronDown()).Style(style.FontSize(12), style.TextColor(p.faint), style.NoShrink(true))
+			})
+			swBtn.OnClick(func() {
+				a.editorSwitcherOpen = !a.editorSwitcherOpen
+				a.bump()
+			})
+			swOpenSig := bindOpenSig(&a.editorSwitcherOpen, a.bump)
+			ui.PopoverBase(swBtn, swOpenSig, func(panel ui.Element) {
+				paperPopoverPanel(p, panel, 236).Children(func() {
+					ui.Text(tr("切换组件")).Style(style.FontSize(fsTiny), style.FontWeight(600), style.TextColor(p.faint), style.Padding(4, 10, 4, 10))
+					ui.ScrollView().Style(style.MaxHeight(340), style.Width(style.Fill)).Children(func() {
+						for _, item := range allScripts {
+							item := item
+							icName := ""
+							if item.IsBar() {
+								if sp, err := a.barSpecOf(item); err == nil {
+									icName = barIconName(sp.Icon)
+								}
+							} else if im, err := a.metaOf(item); err == nil {
+								icName = im.Icon
+							}
+							disp := a.scriptDisplayName(item)
+							if nameCounts[strings.ToLower(strings.TrimSpace(disp))] > 1 {
+								disp = disp + " (" + item.ID + ")"
+							}
+							paperMenuRow(icName, nil, disp, item.ID == a.draft.ID, false).OnClick(func() {
+								a.editorSwitcherOpen = false
+								if item.ID != a.draft.ID {
+									a.requestEditorSwitch(componentEditorURL(item.ID, ""))
+								} else {
+									a.bump()
+								}
+							})
+						}
+					})
+				})
+			})
+		} else {
+			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.MinWidth(0), style.Shrink(1), style.SingleLine(true), style.Ellipsis("…"))
 		}
 		if a.status != "" && a.status != tr("未保存") && a.status != tr("已保存") {
 			ui.Text(a.status).Style(style.FontSize(11.5), style.TextColor(p.muted), style.SingleLine(true), style.Ellipsis("…"))

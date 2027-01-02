@@ -15,11 +15,12 @@ import (
 // around the graph writes a preference, starts a second saved runtime, or
 // copies the source into settings.
 type componentEditorStage struct {
-	id, lastSurface, pendingFocus string
-	visual                        bool
-	previewPercent, visualPercent *ui.Signal[float32]
-	detailZoom                    *ui.Signal[float32]
-	detailPan                     *ui.ScrollState
+	id, lastSurface, pendingFocus                string
+	visual, sourcePreviewHidden                  bool
+	sourceRev                                    uint64
+	previewPercent, visualPercent, sourcePercent *ui.Signal[float32]
+	detailZoom                                   *ui.Signal[float32]
+	detailPan                                    *ui.ScrollState
 }
 
 type stageOutlet struct{ key, label, icon string }
@@ -187,8 +188,9 @@ func (a *app) stagePreviewScript(saved store.Script, savedOK bool) (store.Script
 
 func (a *app) componentDetailPage(compact bool) {
 	type shell struct {
-		id, surface, skin, mode, lang, schema, archive   string
-		compact, source, visual, saved, split, lowerMode bool
+		id, surface, skin, mode, lang, schema, archive                    string
+		sourceRev                                                         uint64
+		compact, source, visual, saved, split, lowerMode, hideSourcePrev bool
 	}
 	c := ui.Current()
 	ui.DynamicOn(func() shell {
@@ -202,10 +204,12 @@ func (a *app) componentDetailPage(compact bool) {
 		sc, saved := a.stageComponent()
 		surface, source := a.stageLocation(sc)
 		key := shell{id: sc.ID, surface: surface, source: source, saved: saved, compact: compact,
-			skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get()}
+			skin: skinSig.Get(), mode: themeModeSig.Get(), lang: langSig.Get(),
+			sourceRev: a.stage.sourceRev, hideSourcePrev: a.stage.sourcePreviewHidden}
 		key.lowerMode = compact || a.editorModeBelowTitle(a.width)
 		key.visual = source && a.stage.id == sc.ID && a.stage.visual && !sc.IsTable() && !sc.IsBar()
-		if !source || key.visual {
+		_, _, pure := a.scriptDataCap(sc)
+		if !source || key.visual || (!sc.IsTable() && !pure && !key.hideSourcePrev) {
 			if !source {
 				key.schema, key.archive = sc.Source, sc.SBAPackage
 			}
@@ -243,11 +247,7 @@ func (a *app) componentDetailPage(compact bool) {
 					}
 					if (k.source || !k.saved || a.draftDirty()) && !isPluginScript(sc.ID) {
 						primaryBtn(tr("保存")).Key("stage-save:" + k.id).OnClick(func() {
-							if sc.IsTable() {
-								a.saveTable()
-							} else {
-								a.saveDraft()
-							}
+							a.saveActiveDraft(c)
 							a.bump()
 						})
 					}
@@ -271,44 +271,44 @@ func (a *app) componentDetailPage(compact bool) {
 			}
 			var params, access ui.Element
 			transfer := func() { ui.Dynamic(func() { a.trackUI(); a.transferPanel() }) }
-			if k.source && !k.visual {
+			_, _, pure := a.scriptDataCap(sc)
+			sourceMode := k.source && !k.visual
+			if sourceMode && (!k.split || sc.IsTable() || pure) {
 				transfer()
-				a.stageSource(sc, compact)
+				a.stageSource(sc, compact, !sc.IsTable() && !pure && !compact && a.contentW() >= 670 && a.height >= 440)
 				return
 			}
 
 			previewSc, isDraft := a.stagePreviewScript(sc, k.saved)
-			showParams := (k.saved || !previewSc.IsTable() && previewSc.ID != "") && !k.visual && a.hasStageParameters(previewSc)
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(6), s.NoShrink(true)).Children(func() {
-				a.stageEffectSelector(sc, k.surface, k.visual)
-				ui.Spacer()
-				ui.Row().Style(s.Align(s.Center), s.Gap(5), s.MaxWidth(s.Fill), s.Wrap(true)).Children(func() {
-					if !k.visual {
-						a.stagePreviewTools(sc, k.surface, compact)
+			showParams := (k.saved || !previewSc.IsTable() && previewSc.ID != "") && !k.visual && !sourceMode && a.hasStageParameters(previewSc)
+			previewToolbar := func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Wrap(true), s.Gap(6), s.NoShrink(true)).Children(func() {
+					a.stageEffectSelector(sc, k.surface, k.visual || sourceMode)
+					if !k.visual && !sourceMode {
 						if d, _, _ := a.scriptDataCap(sc); d != nil {
 							out, _ := stageOutletFor("data")
 							a.stagePreviewButton(out, k.surface, false)
 						}
-						if showParams {
-							toolbarIconBtn("stage-node:parameters", "settings", tr("组件参数"), false, false).OnClick(func() {
-								params.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
-							})
-						}
-						toolbarIconBtn("stage-node:sources", "database", tr("数据源与权限"), false, false).OnClick(func() {
-							access.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
-						})
 					}
+					ui.Spacer()
+					ui.Row().Style(s.Align(s.Center), s.Gap(5), s.MaxWidth(s.Fill), s.Wrap(true)).Children(func() {
+						a.stagePreviewTools(previewSc, k.surface, compact)
+					})
 				})
-			})
+			}
 			preview := func() {
 				script := sc
-				if k.visual {
+				if k.visual || sourceMode {
 					script = a.draft
 				}
 				a.stagePreview(script, k.surface, compact, k.split)
 			}
 			settings := func() {
 				transfer()
+				if sourceMode {
+					a.stageSource(sc, compact, true)
+					return
+				}
 				if k.visual {
 					card().Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
 						type formState struct {
@@ -324,10 +324,23 @@ func (a *app) componentDetailPage(compact bool) {
 					})
 					return
 				}
+				if isDraft {
+					msg := tr("预览为未保存草稿，保存后应用到组件。")
+					if !k.saved {
+						msg = tr("未保存草稿，保存后可设置显示位置与参数。")
+					}
+					notice(msg, alertInfo)
+				}
 				if !a.trusted(sc) {
 					ui.Dynamic(func() { a.trackUI(); a.grantRows(sc) })
 				}
 				card().Key("stage-inspector:"+k.surface).Label(tr("显示位置设置")).Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
+					if !isPluginScript(sc.ID) && k.saved {
+						field(tr("名称"), "", func() {
+							textInput(&a.draft.Name, tr("组件名称")).Key("stage-config-name:" + sc.ID).Label(tr("组件名称"))
+						})
+						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+					}
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 						sectionTitle(tr("显示位置"))
 						ui.Spacer()
@@ -342,6 +355,9 @@ func (a *app) componentDetailPage(compact bool) {
 					// The preview already shows a disabled surface's reason.
 					if a.stageSurfaceReason(sc, k.surface) == "" && a.hasStageInspector(sc, k.surface) {
 						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+						if out, found := stageOutletFor(k.surface); found {
+							label(fmt.Sprintf(tr("%s设置"), tr(out.label)))
+						}
 						a.stageInspector(sc, k.surface, k.saved, k.split)
 					}
 				})
@@ -349,36 +365,74 @@ func (a *app) componentDetailPage(compact bool) {
 				if showParams {
 					params = card().Key("stage-parameters:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
 					params.Children(func() {
-						if isDraft {
-							hint(tr("预览草稿的参数与数据源，保存后应用到组件"))
-						}
-						a.stageParameters(previewSc)
+						a.stageParameters(previewSc, !k.saved)
 					})
 				}
-				access = card().Key("stage-access:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9))
+				access = card().Key("stage-access:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(10))
 				access.Children(func() {
 					if isDraft {
 						a.stageDraftAccess(previewSc)
 					} else {
 						a.stageAccess(sc)
+					}
+				})
+				if k.saved && !isDraft {
+					card().Key("stage-storage:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+						sectionTitle(tr("存储与更新"))
+						a.componentStorageAndCommunityRow(sc)
 						if sc.SBAPackage != "" {
 							a.stageSBAPackageInfo(sc)
 							if !isMobile() || sc.SBAPrevious != "" {
 								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() { a.installedSBAExportButtons(sc) })
 							}
 						}
+						if compact || isMobile() {
+							ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+							a.stageManageSection(sc, compact)
+						}
+					})
+					if !sc.IsTable() {
+						if sc.IsBar() {
+							ui.Dynamic(func() { a.trackBarComponentUI(sc.ID); _ = a.ensureRev().Get(); a.barDebugSection(pal(), sc.ID) })
+						} else {
+							ui.Dynamic(func() {
+								a.trackUI()
+								if !a.componentConfig(sc).Enabled {
+									return
+								}
+								_, st := a.stageScriptResult(sc, false)
+								a.scriptDebugSection(pal(), sc, st)
+							})
+						}
 					}
-					if k.saved {
-						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+				} else if k.saved && (compact || isMobile()) {
+					card().Key("stage-manage:"+k.id).Style(s.Width(s.Fill), s.Padding(14), s.Gap(9)).Children(func() {
 						a.stageManageSection(sc, compact)
-					}
-				})
+					})
+				}
 			}
 			viewport := func() ui.Element {
 				return ui.Column().Key("stage-viewport:"+k.surface).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9))
 			}
+			inspectorJumpBar := func() {
+				if k.visual || sourceMode || !k.saved {
+					return
+				}
+				ui.Row().Style(s.Width(s.Fill), s.MinHeight(28), s.Align(s.Center), s.Gap(6), s.Wrap(true), s.NoShrink(true)).Children(func() {
+					if showParams {
+						paperToolbarIconBtn("stage-node:parameters", "sliders-horizontal", tr("组件参数"), tr("组件参数")).OnClick(func() {
+							params.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+						})
+					}
+					paperToolbarIconBtn("stage-node:sources", "shield", tr("数据源与权限"), tr("数据源与权限")).OnClick(func() {
+						access.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+					})
+				})
+			}
 			if !k.split {
+				previewToolbar()
 				viewport().Children(preview)
+				inspectorJumpBar()
 				settings()
 				return
 			}
@@ -386,27 +440,39 @@ func (a *app) componentDetailPage(compact bool) {
 			// session controls, storage or logs in the inspector.
 			const gap = 18
 			initialShare, share := float32(60), &a.stage.previewPercent
-			if k.visual {
+			limits := ui.SplitLimits{FirstMin: 310, SecondMin: 300, SecondMax: 540}
+			switch {
+			case k.visual:
 				initialShare, share = 48, &a.stage.visualPercent
+			case sourceMode:
+				initialShare, share = 44, &a.stage.sourcePercent
+				limits = ui.SplitLimits{FirstMin: 280, SecondMin: 360}
 			}
 			if *share == nil {
 				*share = ui.NewSignal(initialShare)
 			}
 			var left ui.Element
 			panes := ui.SplitPercent(*share, func() {
-				left = viewport().Style(s.Height(s.Fill)).Children(preview)
+				left = viewport().Style(s.Height(s.Fill)).Children(func() {
+					previewToolbar()
+					preview()
+				})
 			}, func() {
-				ui.ScrollView().TrackScroll(a.scrollState(scrollKey)).
-					Style(s.Width(s.Fill), s.Height(s.Fill)).
-					Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Padding(0, 3, 6, 1), s.Gap(12)).Children(settings)
-					})
-			}).Gap(gap).Reset(initialShare).Limits(ui.SplitLimits{FirstMin: 310, SecondMin: 300, SecondMax: 540})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(9)).Children(func() {
+					inspectorJumpBar()
+					ui.ScrollView().TrackScroll(a.scrollState(scrollKey)).
+						Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).
+						Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Padding(0, 3, 6, 1), s.Gap(12)).Children(settings)
+						})
+				})
+			}).Gap(gap).Reset(initialShare).Limits(limits)
 			panes.Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0))
 			panes.Draw(func(canvas *ui.Painter, r ui.Rect) {
-				// Keep a grip visible between the panes even before hover.
+				// Keep a clear grip visible between the panes even before hover.
 				x := r.X + left.Bounds().W + gap/2
-				canvas.Fill(ui.Rect{X: x - 1.5, Y: r.Y + r.H/2 - 16, W: 3, H: 32}, p.muted.Alpha(.45), 1.5)
+				canvas.Fill(ui.Rect{X: x - 0.5, Y: r.Y + 8, W: 1, H: max(0, r.H-16)}, p.hairline, 0.5)
+				canvas.Fill(ui.Rect{X: x - 2, Y: r.Y + r.H/2 - 18, W: 4, H: 36}, p.muted.Alpha(.5), 2)
 			})
 		}
 		if !k.split {
@@ -414,7 +480,7 @@ func (a *app) componentDetailPage(compact bool) {
 			return
 		}
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(padPage), s.Align(s.Center)).Children(func() {
-			page := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(16))
+			page := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(12))
 			if limit := pageCap(widthMode.Load().(string), true); limit > 0 {
 				page.Style(s.MaxWidth(limit))
 			}
@@ -480,7 +546,7 @@ func (a *app) stageVisibility(sc store.Script, key, title string, available bool
 	decorate(a.boundSwitch(id, read, write))
 }
 
-func (a *app) stageSource(sc store.Script, compact bool) {
+func (a *app) stageSource(sc store.Script, compact, canSplit bool) {
 	if sc.IsTable() {
 		ui.Dynamic(func() {
 			a.trackUI()
@@ -495,12 +561,26 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 		return
 	}
 	barSource := sc.IsBar()
-	card().Style(s.Padding(14), s.Gap(12)).Children(func() {
+	card().Style(s.Width(s.Fill), s.Padding(14), s.Gap(12)).Children(func() {
 		ro := isPluginScript(sc.ID)
 		if ro {
 			hint(tr("本地插件在插件文件夹里修改，此处仅供查看"))
 		}
-		field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("组件名称")).Key("stage-name:" + sc.ID).Disabled(ro) })
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(140)).Children(func() {
+				field(tr("名称"), "", func() { textInput(&a.draft.Name, tr("组件名称")).Key("stage-name:" + sc.ID).Disabled(ro) })
+			})
+			if canSplit {
+				lbl, ic := tr("收起预览"), "maximize-2"
+				if a.stage.sourcePreviewHidden {
+					lbl, ic = tr("分栏预览"), "panel-left"
+				}
+				paperToolbarIconBtn("stage-source-split", ic, lbl, lbl).OnClick(func() {
+					a.stage.sourcePreviewHidden = !a.stage.sourcePreviewHidden
+					a.bump()
+				})
+			}
+		})
 		caption := tr("ES 模块：导出 meta() 与 render(ctx)；log(...) 的输出会显示在预览里")
 		source := &a.draft.Source
 		header := ""
@@ -516,7 +596,10 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 			caption = tr("ES 模块：导出 data() 与操作函数；可选声明 inspect 定制缓存指标与条目筛选")
 		}
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			rows := max(16, int((a.height-268)/17))
+			rows := max(16, int((a.height-280)/17))
+			if canSplit && !a.stage.sourcePreviewHidden {
+				rows = max(14, int((a.height-320)/17))
+			}
 			textArea(source, "", rows, func() {
 				if header != "" {
 					a.draft.Source = header + *source
@@ -524,7 +607,7 @@ func (a *app) stageSource(sc store.Script, compact bool) {
 				// Invalidate only a private draft run; no persistence or live reload
 				// before the user saves the source.
 				a.invalidate(draftKey)
-			}).Capitalize(ui.CapitalizeNone).Autocorrect(false).ReadOnly(ro).Key("stage-source:"+sc.ID).Label(tr("组件源码")).Tooltip(caption).Style(s.Font("monospace"), s.FontSize(fsSmall))
+			}).Capitalize(ui.CapitalizeNone).Autocorrect(false).ReadOnly(ro).OnSubmit(a.runEditorPreviewInPlace).Key("stage-source:"+sc.ID).Label(tr("组件源码")).Tooltip(caption).Style(s.Font("monospace"), s.FontSize(fsSmall))
 		})
 		if compact {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {

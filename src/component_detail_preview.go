@@ -61,7 +61,7 @@ func (a *app) detailPreview(frameW, frameH, nativeW, nativeH float32, draw func(
 				ui.Text(fmt.Sprintf("%.0f × %.0f", w, h)).Style(s.TextColor(p.muted), s.FontSize(fsTiny), s.FontFeatures("tnum"), s.Padding(0, 4))
 			}
 			ui.Spacer()
-			button := func(key, title, tip string, selected bool, value float32) {
+			button := func(key, title, tip string, selected bool, value float32) ui.Element {
 				fg := p.muted
 				b := ui.ButtonBase().Key("detail-"+key).Tooltip(tip).Label(tip).Style(s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Padding(0, 8), s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
 				if selected {
@@ -71,17 +71,20 @@ func (a *app) detailPreview(frameW, frameH, nativeW, nativeH float32, draw func(
 				b.Children(func() {
 					ui.Text(title).Style(s.TextColor(fg), s.FontWeight(500), s.FontSize(fsCaption), s.FontFeatures("tnum"), s.NoWrap(true))
 				}).OnClick(func() { mode.Set(value) })
+				return b
 			}
 			step := func(dir float32) {
 				next := (float32(math.Round(float64(scale*10))) + dir) / 10
 				mode.Set(min(detailMaxZoom, max(detailMinZoom, next)))
 			}
-			stageIconBtn("detail-out", nil, "minus", tr("缩小预览"), false).Disabled(scale <= detailMinZoom).OnClick(func() { step(-1) })
-			button("actual", fmtScale(scale), tr("实际大小"), false, 1)
-			stageIconBtn("detail-in", nil, "plus", tr("放大预览"), false).Disabled(scale >= detailMaxZoom).OnClick(func() { step(1) })
+			stretching := zoom == detailStretch
+			actualSelected := !stretching && zoom != detailFit && math.Abs(float64(zoom-1)) < 0.005
+			stageIconBtn("detail-out", nil, "minus", tr("缩小预览"), false).Disabled(stretching || scale <= detailMinZoom).OnClick(func() { step(-1) })
+			button("actual", fmtScale(scale), tr("实际大小"), actualSelected, 1).Disabled(stretching)
+			stageIconBtn("detail-in", nil, "plus", tr("放大预览"), false).Disabled(stretching || scale >= detailMaxZoom).OnClick(func() { step(1) })
 			ui.Box().Style(s.Width(1), s.Height(13), s.Background(p.border), s.Margin(0, 4))
 			button("fit", tr("适应"), tr("完整显示详情页"), zoom == detailFit, detailFit)
-			button("stretch", tr("拉伸"), tr("按预览框宽度重新布局"), zoom == detailStretch, detailStretch)
+			button("stretch", tr("拉伸"), tr("按预览框宽度重新布局"), stretching, detailStretch)
 		})
 	})
 }

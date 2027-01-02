@@ -119,12 +119,18 @@ func TestSBADetailCapabilitiesRollbackAndDesktopSettings(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 960)
 	a.router.Push(componentEditorURL(sc.ID, "desktop"))
 	settle(tt)
-	requireText(t, tt, tr("SBA 组件包"))
-	requireText(t, tt, tr("已适配展示位置："))
-	requireText(t, tt, tr("删除组件"))
+	requireText(t, tt, tr("存储与更新"))
+	requireText(t, tt, tr("包详情"))
+	click(t, tt, tr("数据源与权限"))
+	click(t, tt, tr("包详情"))
+	requireText(t, tt, tr("支持位置"))
+	click(t, tt, tr("包详情"))
 	requireText(t, tt, tr("回退到上一版"))
 	requireText(t, tt, tr("浮动面板模式"))
 	requireText(t, tt, tr("鼠标穿透"))
+	click(t, tt, tr("更多操作"))
+	requireText(t, tt, tr("删除"))
+	click(t, tt, tr("更多操作"))
 
 	clickSwitch := func(name string) {
 		t.Helper()
@@ -467,7 +473,9 @@ func TestComponentManagerUIAndContextMenuPolish(t *testing.T) {
 		t.Fatalf("expected top-bar %q button on /edit/sb-weather", tr("详情"))
 	}
 	absent(t, tt, tr("打开详情页"), tr("打开全屏详情"), tr("复制组件"), tr("导出源码"))
+	click(t, tt, tr("更多操作"))
 	requireText(t, tt, tr("还原内置版本"))
+	click(t, tt, tr("更多操作"))
 	savePNG(t, tt, "polish-edit-detail-weather")
 
 	a.router.Push(componentEditorURL("sb-weather", "detail"))

@@ -206,7 +206,7 @@ func TestUnifiedStageCompactTableAndSkinLanguageParity(t *testing.T) {
 			if scn.lang == langEN {
 				onlyEnglish(t, tt, "stage table")
 			}
-			absent(t, tt, fmt.Sprintf(tr("预览：%s"), tr("菜单栏")), "Panel")
+			absent(t, tt, fmt.Sprintf(tr("预览：%s"), tr("菜单栏")), tr("应用内面板"))
 			stageClick(t, tt, "detail")
 			stageClick(t, tt, "home")
 			click(t, tt, tr("表格"))
@@ -415,7 +415,7 @@ func TestStageShowsDistinctFormatsAndSeparatePlacementControls(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 820)
 	a.router.Push(componentEditorURL(sc.ID, "home"))
 	settle(tt)
-	for _, title := range []string{"Card", "Panel", "Detail"} {
+	for _, title := range []string{tr("首页卡片"), tr("应用内面板"), tr("详情")} {
 		requireText(t, tt, title)
 	}
 	absent(t, tt, "预览：菜单栏", "预览：桌面悬浮窗")
@@ -436,7 +436,7 @@ func TestStageShowsDistinctFormatsAndSeparatePlacementControls(t *testing.T) {
 	settle(tt)
 	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "Single view")
-	absent(t, tt, "Card", "Detail", "预览：首页卡片", "预览：详情")
+	absent(t, tt, tr("首页卡片"), tr("详情"), "预览：首页卡片", "预览：详情")
 }
 
 func TestCreatorVisualDraftRunsInPlace(t *testing.T) {
@@ -515,5 +515,97 @@ func TestEditorToolbarAtNarrowWidths(t *testing.T) {
 			}
 		}
 		savePNG(t, tt, fmt.Sprintf("editor-narrow-%.0f", width))
+	}
+}
+
+func TestEditorEnhancementsSourceSplitRevertSwitcherAndDisabledPreview(t *testing.T) {
+	a := newTestApp(t, "fx")
+	other := store.Script{
+		ID:     "other-js",
+		Name:   "Other JS",
+		Origin: store.OriginUser,
+		Source: `export function meta(){return {name:"Other JS",icon:"activity"}};export function render(){return {title:"Other Title",big:"42",sub:"ok"}}`,
+	}
+	if err := a.store.SaveScript(other); err != nil {
+		t.Fatal(err)
+	}
+	savedFX, _ := a.store.Script("fx")
+	tt := ui.NewTester(a.view, 1280, 900)
+	a.router.Push(componentEditorURL("other-js", "source"))
+	settle(tt)
+
+	// 1. Source mode on wide desktop shows live split preview alongside code editor.
+	requireText(t, tt, "组件源码")
+	requireText(t, tt, "Other Title")
+	click(t, tt, "收起预览")
+	absent(t, tt, "组件预览窗口")
+	click(t, tt, "分栏预览")
+	requireText(t, tt, "组件预览窗口")
+
+	// 2. Edit source, run in place with Cmd+Enter (stays on source), then verify dirty badge + revert button.
+	if err := tt.Focus(tr("组件源码")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	edited := strings.Replace(other.Source, "Other Title", "Live Split Title", 1)
+	tt.Type(edited)
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	settle(tt)
+	requireText(t, tt, "组件源码")
+	requireText(t, tt, "Live Split Title")
+	requireText(t, tt, "未保存")
+
+	// 3. Component switcher guards unsaved edits; cancel keeps edits, confirm switches.
+	click(t, tt, "Other JS")
+	click(t, tt, a.scriptDisplayName(savedFX))
+	requireText(t, tt, "切换前未保存")
+	click(t, tt, "取消")
+	if a.draft.ID != "other-js" || a.draft.Source != edited {
+		t.Fatal("canceling switch lost unsaved edits")
+	}
+
+	// 4. Revert restores saved source and clears dirty state.
+	click(t, tt, "放弃修改")
+	requireText(t, tt, "放弃未保存修改")
+	click(t, tt, "放弃修改")
+	if a.draft.Source != other.Source || a.draftDirty() {
+		t.Fatal("revert did not restore saved source")
+	}
+
+	// 5. Cmd+S persists edits while remaining in source mode.
+	if err := tt.Focus(tr("组件源码")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	tt.Type(edited)
+	tt.Key(ui.Cmd, ui.KeyS)
+	settle(tt)
+	if got, _ := a.store.Script("other-js"); got.Source != edited {
+		t.Fatal("Cmd+S did not save draft")
+	}
+
+	// 6. Disabled component keeps preview visible with quick-enable button.
+	click(t, tt, "配置")
+	click(t, tt, "切换组件启用状态")
+	requireText(t, tt, "组件已停用，启用后才会出现在设定的位置。")
+	requireText(t, tt, "Live Split Title")
+	click(t, tt, "立即启用")
+	if !a.componentConfig(other).Enabled {
+		t.Fatal("quick enable button did not re-enable component")
+	}
+
+	// 7. Lucide icon search inside popover.
+	click(t, tt, "可视化")
+	click(t, tt, "更换图标")
+	if err := tt.Focus(tr("搜索 Lucide 图标")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("coins")
+	settle(tt)
+	click(t, tt, "金币")
+	if !strings.Contains(a.draft.Source, `"coins"`) && !strings.Contains(a.draft.Source, `'coins'`) {
+		t.Fatalf("expected Lucide icon search to apply coins, got %s", a.draft.Source)
 	}
 }

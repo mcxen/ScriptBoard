@@ -620,56 +620,53 @@ func (a *app) componentDebugSection(p palette, keyPrefix string, hasErr bool, er
 		a.barDebugOpen = v
 	})
 
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		ui.Text(tr("调试日志")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.LetterSpacing(0.3), s.TextColor(p.muted))
-		ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border), s.Padding(12), s.Gap(8)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-				if hasErr {
-					chip(tr("报错"), p.up, p.up.Alpha(0.14))
-				} else {
-					chip(tr("正常"), p.down, p.down.Alpha(0.12))
+	card().Style(s.Width(s.Fill), s.Padding(14), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			sectionTitle(tr("调试日志"))
+			if hasErr {
+				chip(tr("报错"), p.up, p.up.Alpha(0.14))
+			}
+			if len(logs) > 0 {
+				ui.Text(fmt.Sprintf(tr("%d 条日志"), len(logs))).Style(s.FontSize(fsTiny), s.FontFeatures("tnum"), s.TextColor(p.muted))
+			}
+			ui.Spacer()
+			ui.Dynamic(func() {
+				lbl := tr("展开")
+				if openSig.Get() {
+					lbl = tr("收起")
 				}
-				if len(logs) > 0 {
-					chip(fmt.Sprintf(tr("%d 条日志"), len(logs)), p.muted, p.chip)
-				}
-				ui.Spacer()
-				ui.Dynamic(func() {
-					lbl := tr("展开")
-					if openSig.Get() {
-						lbl = tr("收起")
-					}
-					btn(lbl).OnClick(func() {
-						openSig.Set(!openSig.Peek())
-					})
+				btn(lbl).OnClick(func() {
+					openSig.Set(!openSig.Peek())
 				})
 			})
+		})
 
-			ui.Show(openSig.Get, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-					if errMsg != "" {
-						ui.Column().Style(s.Width(s.Fill), s.Radius(8), s.Padding(8, 10), s.Background(p.up.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(p.up.Alpha(0.28)), s.Gap(3)).Children(func() {
-							ui.Text(tr("错误详情")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.up))
-							ui.Text(errMsg).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.up))
-						})
-					}
-					if len(logs) > 0 {
-						ui.Column().Style(s.Width(s.Fill), s.Radius(8), s.Padding(8, 10), s.Background(p.hover), s.BorderWidth(1), s.BorderColor(p.hairline), s.Gap(3)).Children(func() {
-							start := 0
-							if len(logs) > 40 {
-								start = len(logs) - 40
+		ui.Show(openSig.Get, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				if errMsg != "" {
+					ui.Column().Style(s.Width(s.Fill), s.Radius(radControl), s.Padding(8, 10), s.Background(p.up.Alpha(0.08)), s.Gap(3)).Children(func() {
+						ui.Text(tr("错误详情")).Style(s.FontSize(fsTiny), s.FontWeight(600), s.TextColor(p.up))
+						ui.Text(errMsg).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(p.up))
+					})
+				}
+				if len(logs) > 0 {
+					ui.Column().Style(s.Width(s.Fill), s.Radius(radControl), s.Padding(8, 10), s.Background(p.hover), s.Gap(3)).Children(func() {
+						start := 0
+						if len(logs) > 40 {
+							start = len(logs) - 40
+						}
+						for i := start; i < len(logs); i++ {
+							line := logs[i]
+							col := p.muted
+							if strings.HasPrefix(line, "[error]") || strings.Contains(strings.ToLower(line), "error") {
+								col = p.up
 							}
-							for i := start; i < len(logs); i++ {
-								line := logs[i]
-								col := p.muted
-								if strings.HasPrefix(line, "[error]") || strings.Contains(strings.ToLower(line), "error") {
-									col = p.up
-								}
-								ui.Text(line).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(col))
-							}
-						})
-					} else if errMsg == "" {
-						ui.Text(tr("暂无运行日志")).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
-					}
+							ui.Text(line).Style(s.Font("monospace"), s.FontSize(fsTiny), s.TextColor(col))
+						}
+					})
+				} else if errMsg == "" {
+					ui.Text(tr("暂无运行日志")).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
+				}
 
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 						if errMsg != "" || len(logs) > 0 {
@@ -706,8 +703,7 @@ func (a *app) componentDebugSection(p palette, keyPrefix string, hasErr bool, er
 				})
 			})
 		})
-	})
-}
+	}
 
 func barCategoryLabel(cat string) string {
 	switch strings.ToLower(strings.TrimSpace(cat)) {

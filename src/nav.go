@@ -134,6 +134,14 @@ func (a *app) view() {
 		case a.fullSwitcherOpen:
 			a.fullSwitcherOpen = false
 			a.bump()
+		case a.editorSwitcherOpen:
+			a.editorSwitcherOpen = false
+			a.bump()
+		case a.discardOpen:
+			a.discardOpen = false
+			a.discardKind = ""
+			a.discardTarget = ""
+			a.bump()
 		default:
 			a.router.Back()
 		}
@@ -156,6 +164,19 @@ func (a *app) view() {
 				a.selectStageMode(true)
 			}
 		})
+		root.OverlayShortcut(ui.Cmd, ui.KeyS, func() {
+			if strings.HasPrefix(a.router.Path(), "/edit/") && a.draft.ID != "" && !isPluginScript(a.draft.ID) {
+				a.saveActiveDraft(c)
+				a.bump()
+			}
+		})
+		runInPlace := func() {
+			if strings.HasPrefix(a.router.Path(), "/edit/") && a.draft.ID != "" && !a.draft.IsTable() {
+				a.runEditorPreviewInPlace()
+			}
+		}
+		root.OverlayShortcut(ui.Cmd, ui.KeyEnter, runInPlace)
+		root.OverlayShortcut(ui.Cmd, ui.KeyR, runInPlace)
 	}
 	// Closing the window only minimizes it, and Windows and Linux have no menu
 	// with a Quit: Ctrl+Q quits there, as Cmd-Q does on a Mac.
@@ -202,6 +223,7 @@ func (a *app) view() {
 						if !strings.HasPrefix(path, "/edit/") && (a.editorRouteID != "" || a.editorLastRoute != "") {
 							a.editorRouteID = ""
 							a.editorLastRoute = ""
+							a.editorSwitcherOpen = false
 							a.status = ""
 						}
 						desktopTopBar(a, p, path)
@@ -349,6 +371,7 @@ func (a *app) view() {
 						a.homeOverlays(compact)
 						a.componentCreator(compact)
 						a.componentDeleteDialog(compact)
+						a.discardDialog(compact)
 						a.communityPermConfirmDialog(compact)
 						a.widgetShareDialog(compact)
 						a.agentGuideDialog(compact)
@@ -374,6 +397,7 @@ func (a *app) view() {
 					a.homeOverlays(compact)
 					a.componentCreator(compact)
 					a.componentDeleteDialog(compact)
+					a.discardDialog(compact)
 					a.communityPermConfirmDialog(compact)
 					a.widgetShareDialog(compact)
 					a.agentGuideDialog(compact)

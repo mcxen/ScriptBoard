@@ -507,7 +507,7 @@ func TestMobileMenuPreviewInteractionSurvivesUnrelatedBarUpdate(t *testing.T) {
 		t.Fatal("mobile preview did not finish initial rendering")
 	}
 	settle(tt)
-	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 440)
+	tt.Scroll(ui.Point{X: 195, Y: 470}, 0, 120)
 	settle(tt)
 	ss := a.scrollState("stage:" + sc.ID + ":false")
 	wantY := ss.Y()

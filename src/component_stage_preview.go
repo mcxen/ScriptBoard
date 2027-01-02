@@ -68,7 +68,7 @@ func (a *app) stagePreviewTools(sc store.Script, outlet string, compact bool) {
 			})
 		})
 	}
-	if sc.IsBar() && outlet != "data" {
+	if outlet != "data" && (sc.IsBar() || outlet == "panel" || outlet == "menubar") {
 		ui.Dynamic(func() { a.trackUI(); a.barThemeSwitcher(pal()) })
 	}
 }
@@ -132,7 +132,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 			script, dirty := previewScript()
 			bounds := size.Get()
 			k := paintKey{width: bounds.Width, height: bounds.Height, theme: a.barPreviewTheme, enabled: a.componentConfig(sc).Enabled, dirty: dirty, offline: a.set.Offline, source: script.Source, box: a.boxOf(sc.ID), placement: a.placementFor(sc), desktop: a.desktopWidgetOf(sc.ID)}
-			if !k.enabled || k.width <= 0 {
+			if k.width <= 0 {
 				return k
 			}
 			if sc.IsBar() {
@@ -142,7 +142,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 					k.draftItem = a.ensureBarItemRev(draftKey).Get()
 				}
 			} else {
-				m := a.stageModel(script, outlet, dirty)
+				m := a.stageModel(script, outlet, dirty || !k.enabled)
 				if m.Err != nil {
 					k.err = m.Err.Error()
 				} else if m.Run != nil {
@@ -157,11 +157,18 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 				return
 			}
 			if !k.enabled {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() { hint(tr("组件已停用：打开后才会出现在设定的位置")) })
-				return
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(8, 12), s.Background(p.warn.Alpha(0.1)), s.NoShrink(true)).Children(func() {
+					ui.Text(tr("组件已停用，启用后才会出现在设定的位置。")).Style(s.FontSize(fsTiny), s.TextColor(p.warn), s.Grow(1), s.MinWidth(0))
+					if _, saved := a.store.Script(sc.ID); saved {
+						btn(tr("立即启用")).Key("stage-quick-enable:" + sc.ID).OnClick(func() {
+							a.setComponentSurface(sc, "master", true)
+						})
+					}
+				})
 			}
 			script, dirty := previewScript()
-			m := a.stageModel(script, outlet, dirty)
+			useDraft := dirty || (!k.enabled && !sc.IsBar())
+			m := a.stageModel(script, outlet, useDraft)
 			if m.Err != nil {
 				hint(m.Err.Error())
 				return
@@ -170,6 +177,9 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 			// renderer sizes this very box, not the application's outer window.
 			w := max(float32(96), k.width-20)
 			h := k.height
+			if !k.enabled {
+				h = max(80, h-44)
+			}
 			if sc.IsBar() && m.BarSnapshot.Error != "" {
 				ui.Column().Style(s.Padding(12), s.Width(s.Fill)).Children(func() { notice(m.BarSnapshot.Error, alertWarning) })
 				return
@@ -190,7 +200,7 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 							b.Span = 6
 						}
 					}
-					if dirty {
+					if useDraft {
 						a.stageDraftCard(script, m, width, b)
 					} else {
 						a.cardIn(script, b, b.Span, width, target == "desktop")
@@ -202,108 +212,115 @@ func (a *app) stagePreview(sc store.Script, outlet string, compact, split bool) 
 			scroll := func(key string, body func()) {
 				ui.ScrollView().TrackScroll(a.scrollState("stage:preview:"+sc.ID+":"+key)).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(body)
 			}
-			switch outlet {
-			case "menubar":
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(7)).Children(func() {
-					mode := k.placement.MenuBarMode
-					if sc.IsBar() {
-						sp, snap := m.BarSpec, m.BarSnapshot
-						title, tip, ic, template := sp.Title, sp.Title, sp.Icon, true
-						if t := snap.Tray; t != nil {
-							title = firstNonEmpty(t.Title, title)
-							tip = firstNonEmpty(t.Tooltip, tip)
-							ic = firstNonEmpty(t.Icon, ic)
-							template = t.IconTemplate
-						}
-						renderTrayPreviewBarWithIcon(p, ic, template, title, tip, snap.Error != "", 0, a.barRenderOptions("stage:tray:"+sc.ID, nil, nil))
-					} else {
-						sum := a.resolveScriptMenuBar(sc, m.Meta, m.Run)
-						mode = sum.ClickMode
-						renderTrayPreviewBar(p, firstNonEmpty(m.Run.res.Icon, m.Meta.Icon), sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
-					}
-					scroll(outlet+mode, func() {
-						switch mode {
-						case "open":
-							renderContent("detail", w, h-54)
-						case "menu":
-							if sc.IsBar() {
-								var entries []engine.MenuEntry
-								if tray := m.BarSnapshot.Tray; tray != nil {
-									for _, e := range tray.Menu {
-										entries = append(entries, engine.MenuEntry{Label: e.Label, Separator: e.Separator})
-									}
-								}
-								if len(entries) == 0 {
-									entries = []engine.MenuEntry{{Label: tr("立即刷新")}}
-									if a.detailAvailable(sc) {
-										entries = append(entries, engine.MenuEntry{Label: tr("打开组件详情")})
-									}
-								}
-								renderMenuEntriesPreview(p, entries)
-							} else {
-								renderMenuEntriesPreview(p, a.resolveScriptMenuBar(sc, m.Meta, m.Run).Entries)
+			renderOutlet := func() {
+				switch outlet {
+				case "menubar":
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(7)).Children(func() {
+						mode := k.placement.MenuBarMode
+						if sc.IsBar() {
+							sp, snap := m.BarSpec, m.BarSnapshot
+							title, tip, ic, template := sp.Title, sp.Title, sp.Icon, true
+							if t := snap.Tray; t != nil {
+								title = firstNonEmpty(t.Title, title)
+								tip = firstNonEmpty(t.Tooltip, tip)
+								ic = firstNonEmpty(t.Icon, ic)
+								template = t.IconTemplate
 							}
-						default:
-							renderContent("panel", w, h-54)
+							renderTrayPreviewBarWithIcon(p, ic, template, title, tip, snap.Error != "", 0, a.barRenderOptions("stage:tray:"+sc.ID, nil, nil))
+						} else {
+							sum := a.resolveScriptMenuBar(sc, m.Meta, m.Run)
+							mode = sum.ClickMode
+							renderTrayPreviewBar(p, firstNonEmpty(m.Run.res.Icon, m.Meta.Icon), sum.Title, sum.Tooltip, sum.Degraded, sum.RefreshSec)
 						}
-					})
-				})
-			case "desktop":
-				cfg := k.desktop
-				dw, dh := a.desktopWidgetSize(sc.ID, cfg)
-				pw := min(w, float32(dw))
-				ph := min(h-18, float32(dh))
-				bg, bd := a.desktopWidgetSurfaceColors(p, cfg.Material)
-				if sc.IsBar() && p.dark != m.BarTheme.Dark {
-					bg, bd = m.BarTheme.SurfaceCard, m.BarTheme.Border
-				}
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.Opacity(float32(cfg.Opacity)), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
-						scroll(outlet, func() { renderContent("desktop", pw, ph) })
-					})
-				})
-			case "detail":
-				if sc.IsBar() {
-					if m.BarSnapshot.Detail == nil {
-						scroll(outlet, func() { renderContent("detail", w, h) })
-						return
-					}
-					ds := barui.DetailSizing(m.BarSnapshot, m.BarSpec)
-					a.detailPreview(k.width-2, h-2, ds.Width, ds.Height, func(dw, dh float32) {
-						renderContent("detail", dw, dh)
-					})
-					return
-				}
-				dw, dh := a.detailWindowDimensions(script)
-				a.detailPreview(k.width-2, h-2, float32(dw), float32(dh), func(width, height float32) {
-					scroll(outlet, func() {
-						ui.Column().Style(s.Width(s.Fill), s.MinHeight(height), s.Padding(12), s.Gap(gapSection), s.Background(p.canvas)).Children(func() {
-							renderContent("detail", width, height)
+						scroll(outlet+mode, func() {
+							switch mode {
+							case "open":
+								renderContent("detail", w, h-54)
+							case "menu":
+								if sc.IsBar() {
+									var entries []engine.MenuEntry
+									if tray := m.BarSnapshot.Tray; tray != nil {
+										for _, e := range tray.Menu {
+											entries = append(entries, engine.MenuEntry{Label: e.Label, Separator: e.Separator})
+										}
+									}
+									if len(entries) == 0 {
+										entries = []engine.MenuEntry{{Label: tr("立即刷新")}}
+										if a.detailAvailable(sc) {
+											entries = append(entries, engine.MenuEntry{Label: tr("打开组件详情")})
+										}
+									}
+									renderMenuEntriesPreview(p, entries)
+								} else {
+									renderMenuEntriesPreview(p, a.resolveScriptMenuBar(sc, m.Meta, m.Run).Entries)
+								}
+							default:
+								renderContent("panel", w, h-54)
+							}
 						})
 					})
-				})
-			case "home", "panel":
-				scroll(outlet, func() {
-					canvas := ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center))
-					if split {
-						// Center short previews but let a taller native panel scroll from its top.
-						canvas.Style(s.MinHeight(h-2), s.Justify(s.Center))
+				case "desktop":
+					cfg := k.desktop
+					dw, dh := a.desktopWidgetSize(sc.ID, cfg)
+					pw := min(w, float32(dw))
+					ph := min(h-18, float32(dh))
+					bg, bd := a.desktopWidgetSurfaceColors(p, cfg.Material)
+					if sc.IsBar() && p.dark != m.BarTheme.Dark {
+						bg, bd = m.BarTheme.SurfaceCard, m.BarTheme.Border
 					}
-					canvas.Children(func() {
-						if outlet != "home" {
-							renderContent(outlet, min(w, 440), h-16)
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Column().Style(s.Width(pw), s.Height(ph), s.Radius(desktopWidgetCornerRadius), s.Background(bg), s.Opacity(float32(cfg.Opacity)), s.BorderWidth(1), s.BorderColor(bd), s.Overflow(s.Clip)).Children(func() {
+							scroll(outlet, func() { renderContent("desktop", pw, ph) })
+						})
+					})
+				case "detail":
+					if sc.IsBar() {
+						if m.BarSnapshot.Detail == nil {
+							scroll(outlet, func() { renderContent("detail", w, h) })
 							return
 						}
-						// The inspector does not occupy space on Home. Apply the
-						// actual grid breakpoint before fitting the card into this pane.
-						gridWidth := w
-						if split {
-							gridWidth = a.contentWidthFor("/")
-						}
-						cw := min(w, stageHomeCardWidth(gridWidth, k.box.Span, compact, a.gridGap()))
-						ui.Column().Key("stage-home-card:"+sc.ID).Label(tr("首页卡片预览")).Style(s.Width(cw), s.MaxWidth(s.Fill)).Children(func() { renderContent("home", cw, h-16) })
+						ds := barui.DetailSizing(m.BarSnapshot, m.BarSpec)
+						a.detailPreview(k.width-2, h-2, ds.Width, ds.Height, func(dw, dh float32) {
+							renderContent("detail", dw, dh)
+						})
+						return
+					}
+					dw, dh := a.detailWindowDimensions(script)
+					a.detailPreview(k.width-2, h-2, float32(dw), float32(dh), func(width, height float32) {
+						scroll(outlet, func() {
+							ui.Column().Style(s.Width(s.Fill), s.MinHeight(height), s.Padding(12), s.Gap(gapSection), s.Background(p.canvas)).Children(func() {
+								renderContent("detail", width, height)
+							})
+						})
 					})
-				})
+				case "home", "panel":
+					scroll(outlet, func() {
+						canvas := ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Align(s.Center))
+						if split {
+							// Center short previews but let a taller native panel scroll from its top.
+							canvas.Style(s.MinHeight(h-2), s.Justify(s.Center))
+						}
+						canvas.Children(func() {
+							if outlet != "home" {
+								renderContent(outlet, min(w, 440), h-16)
+								return
+							}
+							// The inspector does not occupy space on Home. Apply the
+							// actual grid breakpoint before fitting the card into this pane.
+							gridWidth := w
+							if split {
+								gridWidth = a.contentWidthFor("/")
+							}
+							cw := min(w, stageHomeCardWidth(gridWidth, k.box.Span, compact, a.gridGap()))
+							ui.Column().Key("stage-home-card:"+sc.ID).Label(tr("首页卡片预览")).Style(s.Width(cw), s.MaxWidth(s.Fill)).Children(func() { renderContent("home", cw, h-16) })
+						})
+					})
+				}
+			}
+			if !k.enabled {
+				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Opacity(0.55)).Children(renderOutlet)
+			} else {
+				renderOutlet()
 			}
 		})
 	})

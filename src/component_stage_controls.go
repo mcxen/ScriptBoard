@@ -70,14 +70,6 @@ func (a *app) stageEffectSelector(sc store.Script, surface string, visual bool) 
 
 func (a *app) stagePreviewButton(out stageOutlet, selected string, visual bool) {
 	title := tr(out.label)
-	switch out.key {
-	case "home":
-		title = "Card"
-	case "panel":
-		title = "Panel"
-	case "detail":
-		title = "Detail"
-	}
 	b := previewButtonTitle("stage-node:", out, title, out.key == selected, "")
 	if a.stage.pendingFocus == out.key {
 		b.AutoFocus(ui.FocusOptions{PreventScroll: true})
@@ -119,16 +111,20 @@ func (a *app) stagePlacementRows(sc store.Script, surface string) {
 				continue
 			}
 			active := surface == out.key
+			enabled := a.componentSurfaceOn(sc, out.key)
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 				tip := fmt.Sprintf(tr("位置设置：%s"), title)
 				b := ui.ButtonBase().Key("stage-placement:"+out.key).Label(tip).Tooltip(tip).
 					Role(ui.RoleToggleButton).Checked(active).
 					Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0, 8), s.Gap(8), s.Align(s.Center),
 						s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)))
-				fg := p.muted
+				fg, txtCol := p.muted, p.muted
+				if enabled {
+					fg, txtCol = p.accent, p.text
+				}
 				if active {
-					b.Style(s.Background(p.accentSoft))
-					fg = p.accent
+					b.Style(s.Background(p.chip))
+					txtCol = p.text
 				}
 				if a.stage.pendingFocus == "placement:"+out.key {
 					b.AutoFocus(ui.FocusOptions{PreventScroll: true})
@@ -143,8 +139,8 @@ func (a *app) stagePlacementRows(sc store.Script, surface string) {
 						ic = barDisplaySVG
 					}
 					ui.Icon(ic).Style(s.FontSize(14), s.TextColor(fg))
-					ui.Text(title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(p.text), s.SingleLine(true), s.Ellipsis("…"))
-					ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(fg))
+					ui.Text(title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(fsSmall), s.FontWeight(500), s.TextColor(txtCol), s.SingleLine(true), s.Ellipsis("…"))
+					ui.Icon(icon("chevron-right")).Style(s.FontSize(12), s.TextColor(p.faint))
 				}).OnClick(func() {
 					a.showStageSurface(out.key)
 					a.stage.pendingFocus = "placement:" + out.key

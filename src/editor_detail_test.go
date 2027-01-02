@@ -69,7 +69,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	}
 	requireText(t, tt, "实时汇率")
 	requireText(t, tt, "显示位置")
-	requireText(t, tt, "Panel")
+	requireText(t, tt, tr("应用内面板"))
 	stageClick(t, tt, "panel")
 	savePNG(t, tt, "36-component-detail-menubar-script")
 
@@ -79,7 +79,7 @@ func TestComponentDirectoryMultiRowAndUnifiedDetailSettings(t *testing.T) {
 	settle(tt)
 	requireStageSelection(t, tt, "panel")
 	requireText(t, tt, "Display locations")
-	requireText(t, tt, "Panel")
+	requireText(t, tt, tr("应用内面板"))
 	onlyEnglish(t, tt, "component-detail:menubar-script")
 
 	a.router.Back()

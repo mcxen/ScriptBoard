@@ -212,7 +212,11 @@ func TestMenuAndComponentManagementSplitAuthoringFromRuntime(t *testing.T) {
 	if a.draft.ID != sc.ID || a.draft.Source != src {
 		t.Fatal("authoring is not bound to the current component")
 	}
-	absent(t, tt, "显示位置", "Runtime output")
+	absent(t, tt, "显示位置")
+	requireText(t, tt, "Runtime output")
+	click(t, tt, "收起预览")
+	absent(t, tt, "Runtime output")
+	click(t, tt, "分栏预览")
 	click(t, tt, "配置")
 	requireText(t, tt, "Runtime output")
 	requireStageSelection(t, tt, "panel")

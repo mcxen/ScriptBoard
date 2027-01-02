@@ -215,6 +215,9 @@ func TestVisualEditorTemplatesStyleIconAndEnglish(t *testing.T) {
 		click(t, tt, "更多")
 		click(t, tt, "选择模板")
 		click(t, tt, tplName)
+		if _, ok := tt.AccessNamed("确认替换"); ok {
+			click(t, tt, "确认替换")
+		}
 		if !strings.Contains(a.draft.Source, visualMarker) {
 			t.Errorf("template %s failed to generate visual source", tplName)
 		}

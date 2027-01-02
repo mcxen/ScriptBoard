@@ -209,7 +209,7 @@ func (a *app) editorTopBarActions(p palette) {
 		}
 		if !sc.IsTable() {
 			if pure || source || dirty {
-				toolbarIconBtn("tb-run:"+sc.ID, "play", tr("运行"), false, false).OnClick(func() {
+				toolbarIconBtn("tb-run:"+sc.ID, "play", tr("运行"), false, false).Tooltip(tr("运行 (⌘/Ctrl+Enter)")).OnClick(func() {
 					if pure && decl != nil {
 						compID := firstNonEmpty(strings.TrimSpace(decl.ID), sc.ID)
 						a.invokeFabricOpAsync(a.draft, compID, a.activeFabricOp(a.draft, decl), true)
@@ -253,6 +253,11 @@ func (a *app) editorTopBarActions(p palette) {
 							a.bump()
 						})
 					}
+					if exists && dirty && !isPluginScript(sc.ID) {
+						item("undo-2", tr("放弃修改"), false, func() {
+							a.requestRevertDraft()
+						})
+					}
 					item("copy", tr("复制组件"), false, func() {
 						a.duplicateDraft()
 						if a.draft.ID != sc.ID {
@@ -287,15 +292,16 @@ func (a *app) editorTopBarActions(p palette) {
 			})
 		}
 		if (source || dirty) && !isPluginScript(sc.ID) {
-			paperToolbarBtn(tr("保存"), true).Key("tb-save:" + sc.ID).OnClick(func() {
-				if sc.IsTable() {
-					a.saveTable()
-				} else {
-					a.saveDraft()
-				}
-				if a.status == tr("已保存") {
-					c.Toast(tr("已保存"))
-				}
+			if dirty && c.Size().Get().Width >= 900 {
+				chip(tr("未保存"), p.warn, p.warn.Alpha(0.14))
+			}
+			if exists && dirty {
+				toolbarIconBtn("tb-revert:"+sc.ID, "undo-2", tr("放弃修改"), false, false).OnClick(func() {
+					a.requestRevertDraft()
+				})
+			}
+			paperToolbarBtn(tr("保存"), true).Key("tb-save:" + sc.ID).Tooltip(tr("保存 (⌘/Ctrl+S)")).OnClick(func() {
+				a.saveActiveDraft(c)
 				a.bump()
 			})
 		}

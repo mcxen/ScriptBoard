@@ -22,9 +22,11 @@ type visualEditor struct {
 	filter        string // quick filter for the editor's left script list
 	previewSize   int    // 0 中卡, 1 大卡
 	iconOpen      bool
+	iconOpenSig   *ui.Signal[bool]
 	iconCat       int
 	iconLibrary   int
 	iconQuery     string
+	lucideQuery   string
 	tplOpen       bool
 	metaDesc      string
 	metaIcon      string
@@ -163,12 +165,6 @@ func (a *app) applyTemplate(key string) {
 
 // visualScriptEditor draws the visual configuration & visual editing form for
 // the currently selected script.
-//   - Declarative visual components (@visual-config) get three focused sub-tabs:
-//     内容 (basic info + data items), 样式 (component style + card display),
-//     and 更多 (platform, menu bar, template replacement).
-//   - Code / built-in scripts show essential controls first (name, icon, home,
-//     menubar placement when applicable, and active cookies), while folding
-//     secondary layout & advanced knobs behind collapsed disclosures.
 func (a *app) visualScriptEditor(compact bool) {
 	a.syncVisualFromDraft()
 	p := pal()
@@ -184,7 +180,7 @@ func (a *app) visualScriptEditor(compact bool) {
 
 	// A template replaces this source only after an explicit selection.
 	if !ro && a.visual.tplOpen {
-		ui.Column().Style(s.Gap(8), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
+		ui.Column().Style(s.Gap(8), s.Padding(10, 0)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				label(tr("选择组件模板快速开始"))
 				ui.Spacer()
@@ -195,13 +191,23 @@ func (a *app) visualScriptEditor(compact bool) {
 			})
 			a.visualTemplateGrid(compact)
 		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
 	}
 
 	a.visualBasicFields(ro)
 
 	if !ro {
-		a.visualLayoutControls()
+		a.visualLayoutControls(false)
 		a.visualCodeAdvancedSection()
+	}
+}
+
+func visualHasCustomStyle(typ string) bool {
+	switch typ {
+	case "checklist", "kv", "countdown", "bento":
+		return false
+	default:
+		return true
 	}
 }
 
@@ -257,13 +263,18 @@ func (a *app) visualComponentEditor(compact bool) {
 				})
 			})
 		}
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
 		a.visualComponentContent(compact)
 	case 1:
-		a.visualComponentStyle(compact)
-		a.visualLayoutControls()
+		hasStyle := visualHasCustomStyle(cfg.Type)
+		if hasStyle {
+			a.visualComponentStyle(compact)
+		}
+		a.visualLayoutControls(!hasStyle)
 	case 2:
 		a.visualPlatformAndMenubar()
-		ui.Column().Style(s.Gap(8), s.Padding(12), s.Radius(radControl+2), s.BorderWidth(1), s.BorderColor(p.hairline)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+		ui.Column().Style(s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				label(tr("更换为其他模板"))
 				ui.Spacer()
@@ -289,9 +300,20 @@ func (a *app) visualTemplateGrid(compact bool) {
 		current = a.visual.cfg.Type
 	}
 	cardTemplates(compact, current, func(key string) {
-		a.visual.tab = 0
-		a.applyTemplate(key)
+		a.requestApplyTemplate(key)
 	})
+}
+
+func (a *app) ensureIconOpenSig() *ui.Signal[bool] {
+	if a.visual.iconOpenSig == nil {
+		a.visual.iconOpenSig = ui.NewSignal(a.visual.iconOpen)
+	}
+	return a.visual.iconOpenSig
+}
+
+func (a *app) setIconOpen(open bool) {
+	a.visual.iconOpen = open
+	a.ensureIconOpenSig().Set(open)
 }
 
 func (a *app) visualBasicFields(ro bool) {
@@ -316,23 +338,21 @@ func (a *app) visualBasicFields(ro bool) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Height(32)).Children(func() {
 				iconBadge(curIcon, p.accent, 30)
 				if !ro {
-					lbl := tr("更换图标")
-					if a.visual.iconOpen {
-						lbl = tr("收起")
-					}
-					btn(lbl).OnClick(func() {
-						a.visual.iconOpen = !a.visual.iconOpen
-						a.refreshVisualForm()
+					openSig := a.ensureIconOpenSig()
+					openSig.Set(a.visual.iconOpen)
+					trigger := btn(tr("更换图标")).Key("visual-icon-btn")
+					trigger.OnClick(func() {
+						a.setIconOpen(!openSig.Peek())
+					})
+					ui.PopoverBase(trigger, openSig, func(panel ui.Element) {
+						paperPopoverPanel(p, panel, 320).Style(s.MaxWidth(360), s.Padding(12), s.Gap(10)).Children(func() {
+							a.iconPickerPanel()
+						})
 					})
 				}
 			})
 		})
 	})
-
-	if a.visual.iconOpen && !ro {
-		a.iconPickerPanel()
-	}
-
 }
 
 func (a *app) visualPlatformAndMenubar() {
@@ -353,6 +373,9 @@ func (a *app) visualPlatformAndMenubar() {
 			})
 		})
 	})
+	if a.visual.cfg == nil {
+		hint(tr("此处仅控制菜单栏能力声明；实际是否显示请在「配置 → 显示位置」开关。"))
+	}
 	if cfg := a.visual.cfg; cfg != nil && cfg.Menubar {
 		if cfg.MenuBarCfg == nil {
 			cfg.MenuBarCfg = &engine.MenuBar{}
@@ -391,15 +414,12 @@ func (a *app) visualPlatformAndMenubar() {
 func (a *app) visualCodeAdvancedSection() {
 	p := pal()
 	summary := tr("平台 / 菜单栏 / 模板")
-	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline), s.Padding(6, 0, 0, 0)).Children(func() {
 		openSig := bindBoolSig(&a.visual.advOpen, func() { a.refreshVisualForm() })
 		disc := ui.CollapsibleBase(openSig)
 		hdrAttrs := []s.Attr{
-			s.Width(s.Fill), s.Padding(10, 12), s.Align(s.Center), s.Gap(8),
-			s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
-		}
-		if a.visual.advOpen {
-			hdrAttrs = append(hdrAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
+			s.Width(s.Fill), s.Padding(8, 2), s.Align(s.Center), s.Gap(8),
+			s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 		}
 		disc.Trigger.Key("vis-adv:" + a.draft.ID).Style(hdrAttrs...).Children(func() {
 			deg := float32(0)
@@ -416,7 +436,7 @@ func (a *app) visualCodeAdvancedSection() {
 			ui.Text(lbl).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 		})
 		disc.Panel(func(panel ui.Element) {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(10, 2, 4, 2), s.Gap(12)).Children(func() {
 				a.visualPlatformAndMenubar()
 				a.specInfoChips(a.draft)
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -434,67 +454,106 @@ func (a *app) iconPickerPanel() {
 	p := pal()
 	lang := curLang()
 	cats := iconcat.Categories
-	catLabels := make([]string, len(cats))
-	for i, g := range cats {
-		catLabels[i] = g.Label(lang)
-	}
 	if a.visual.iconCat < 0 || a.visual.iconCat >= len(cats) {
 		a.visual.iconCat = 0
 	}
-	ui.Column().Style(s.Gap(10), s.Padding(12), s.Radius(radControl+2), s.Background(p.chip)).Children(func() {
-		choose(&a.visual.iconLibrary, a.refreshVisualForm, "Lucide", tr("线性"), tr("双色"), tr("彩色"))
-		if a.visual.iconLibrary > 0 {
-			a.kubaiPicker([]string{"", "line", "duotone", "color"}[a.visual.iconLibrary])
-			return
-		}
-		ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-			for i, lbl := range catLabels {
-				i := i
-				bg := p.card
-				if i == a.visual.iconCat {
-					bg = p.accent
-				}
-				b := ui.ButtonBase().Style(s.Padding(4, 10), s.Radius(99), s.Background(bg), s.Cursor(s.CursorPointer))
-				b.OnClick(func() {
-					a.visual.iconCat = i
-					a.refreshVisualForm()
-				})
-				b.Children(func() {
-					tAttrs := []s.Attr{s.FontSize(fsTiny), s.NoWrap(true)}
-					if i == a.visual.iconCat {
-						tAttrs = append(tAttrs, s.TextColor(s.Hex("#FFFFFF")), s.FontWeight(600))
-					} else {
-						tAttrs = append(tAttrs, s.TextColor(p.muted))
+	libSig := ui.NewSignal(a.visual.iconLibrary)
+	catSig := ui.NewSignal(a.visual.iconCat)
+	lucideQ := ui.NewSignal(a.visual.lucideQuery)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Dynamic(func() {
+			lib := libSig.Get()
+			choose(&lib, func() {
+				a.visual.iconLibrary = lib
+				libSig.Set(lib)
+			}, "Lucide", tr("线性"), tr("双色"), tr("彩色"))
+			if lib > 0 {
+				a.kubaiPicker([]string{"", "line", "duotone", "color"}[lib])
+				return
+			}
+			boundTextInput(lucideQ, tr("搜索 Lucide 图标"), false, func() {
+				a.visual.lucideQuery = lucideQ.Peek()
+			}).Key("lucide-search").Style(s.Width(s.Fill))
+			ui.Dynamic(func() {
+				q := strings.ToLower(strings.TrimSpace(lucideQ.Get()))
+				if q != "" {
+					var matches []iconcat.Item
+					for _, g := range cats {
+						for _, it := range g.Items {
+							hay := strings.ToLower(it.Name + " " + it.Zh + " " + it.En + " " + it.Ja + " " + it.Ru)
+							if strings.Contains(hay, q) {
+								matches = append(matches, it)
+							}
+						}
 					}
-					ui.Text(lbl).Style(tAttrs...)
-				})
-			}
-		})
-		ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-			for _, it := range cats[a.visual.iconCat].Items {
-				it := it
-				sel := a.visual.metaIcon == it.Name
-				bAttrs := []s.Attr{
-					s.Padding(6, 9), s.Radius(radControl), s.Background(p.card),
-					s.BorderWidth(1), s.BorderColor(p.hairline), s.Cursor(s.CursorPointer),
-				}
-				if sel {
-					bAttrs = append(bAttrs, s.BorderColor(p.accent), s.Background(p.accentSoft))
-				}
-				b := ui.ButtonBase().Style(bAttrs...)
-				b.OnClick(func() {
-					a.applyIconChange(it.Name)
-					a.visual.iconOpen = false
-					a.refreshVisualForm()
-				})
-				b.Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Icon(icon(it.Name)).Style(s.FontSize(15), s.TextColor(p.text))
-						ui.Text(it.Label(lang)).Style(s.FontSize(fsTiny), s.NoWrap(true))
+					if len(matches) == 0 {
+						hint(tr("没有匹配的图标"))
+						return
+					}
+					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(220)).Children(func() {
+						a.lucideIconGrid(matches, lang, p)
 					})
+					return
+				}
+				activeCat := catSig.Get()
+				ui.Row().Style(s.Wrap(true), s.Gap(5)).Children(func() {
+					for i, g := range cats {
+						i := i
+						lbl := g.Label(lang)
+						bg := p.chip
+						if i == activeCat {
+							bg = p.text
+						}
+						b := ui.ButtonBase().Style(s.Padding(4, 9), s.Radius(99), s.Background(bg), s.Cursor(s.CursorPointer))
+						b.OnClick(func() {
+							a.visual.iconCat = i
+							catSig.Set(i)
+						})
+						b.Children(func() {
+							tAttrs := []s.Attr{s.FontSize(fsTiny), s.NoWrap(true)}
+							if i == activeCat {
+								tAttrs = append(tAttrs, s.TextColor(p.card), s.FontWeight(600))
+							} else {
+								tAttrs = append(tAttrs, s.TextColor(p.muted))
+							}
+							ui.Text(lbl).Style(tAttrs...)
+						})
+					}
 				})
-			}
+				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(200)).Children(func() {
+					a.lucideIconGrid(cats[activeCat].Items, lang, p)
+				})
+			})
 		})
+	})
+}
+
+func (a *app) lucideIconGrid(items []iconcat.Item, lang string, p palette) {
+	ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
+		for _, it := range items {
+			it := it
+			sel := a.visual.metaIcon == it.Name
+			bAttrs := []s.Attr{
+				s.Padding(5, 8), s.Radius(radControl), s.Background(p.card),
+				s.BorderWidth(1), s.BorderColor(p.hairline), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(p.hover)),
+			}
+			if sel {
+				bAttrs = append(bAttrs, s.BorderColor(p.accent), s.Background(p.accentSoft))
+			}
+			b := ui.ButtonBase().Style(bAttrs...).Tooltip(it.Name)
+			b.OnClick(func() {
+				a.applyIconChange(it.Name)
+				a.setIconOpen(false)
+				a.refreshVisualForm()
+			})
+			b.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+					ui.Icon(icon(it.Name)).Style(s.FontSize(14), s.TextColor(p.text))
+					ui.Text(it.Label(lang)).Style(s.FontSize(fsTiny), s.NoWrap(true))
+				})
+			})
+		}
 	})
 }
 
@@ -522,10 +581,10 @@ func (a *app) kubaiPicker(variant string) {
 					name := strings.TrimPrefix(entry.Name, "kubai:"+variant+":")
 					tip := name
 					if curLang() == langZH && entry.Label != "" {
-						tip = entry.Label + " · " + name
+						tip = entry.Label + " (" + name + ")"
 					}
 					button := ui.ButtonBase().Key("pick-"+entry.Name).Label(entry.Name).Tooltip(tip).
-						Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(colors.card)))
+						Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(colors.hover)))
 					ink := colors.text
 					if variant != "line" {
 						ink = colors.accent
@@ -536,7 +595,7 @@ func (a *app) kubaiPicker(variant string) {
 					}
 					button.Children(func() { buttonIcon(button, entry.Name, 23, ink) }).OnClick(func() {
 						a.applyIconChange(entry.Name)
-						a.visual.iconOpen = false
+						a.setIconOpen(false)
 						a.refreshVisualForm()
 					})
 				}
@@ -567,7 +626,7 @@ func (a *app) draftWidgetType() (typ string, hasStats bool) {
 	return "", false
 }
 
-func (a *app) visualLayoutControls() {
+func (a *app) visualLayoutControls(alwaysOpen bool) {
 	p := pal()
 	wType, hasStats := a.draftWidgetType()
 	showSummary := wType != "clock" && wType != "countdown" && wType != "calendar"
@@ -581,17 +640,53 @@ func (a *app) visualLayoutControls() {
 	if a.visual.layoutActions == 1 {
 		actSum = tr("常显按钮")
 	}
-	summary := titleSum + " · " + actSum
+	summary := titleSum + " / " + actSum
 
-	ui.Column().Style(s.Width(s.Fill), s.Radius(12), s.Background(p.card), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
+	renderControls := func() {
+		applyLayout := func() {
+			if a.visual.cfg != nil {
+				a.applyVisualConfig()
+			} else {
+				a.draft.Source = patchScriptLayout(a.draft.Source, a.currentVisualLayout())
+				a.visual.sourceSig = a.draft.Source
+				a.invalidate(draftKey)
+			}
+			a.refreshVisualForm()
+		}
+		ui.Row().Style(s.Gap(14), s.Wrap(true)).Children(func() {
+			field(tr("卡片标题行"), "", func() {
+				choose(&a.visual.layoutTitle, applyLayout, tr("悬浮显示"), tr("固定显示"))
+			})
+			field(tr("操作按钮"), "", func() {
+				choose(&a.visual.layoutActions, applyLayout, tr("悬浮显示"), tr("常显"))
+			})
+			if showSummary {
+				field(tr("摘要行"), "", func() {
+					choose(&a.visual.layoutSummary, applyLayout, tr("显示"), tr("隐藏"))
+				})
+			}
+			if showStats {
+				field(tr("统计块"), "", func() {
+					choose(&a.visual.layoutStats, applyLayout, tr("显示"), tr("隐藏"))
+				})
+			}
+		})
+	}
+
+	if alwaysOpen {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+			label(tr("卡片显示"))
+			renderControls()
+		})
+		return
+	}
+
+	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline), s.Padding(6, 0, 0, 0)).Children(func() {
 		openSig := bindBoolSig(&a.visual.layoutOpen, func() { a.refreshVisualForm() })
 		disc := ui.CollapsibleBase(openSig)
 		hdrAttrs := []s.Attr{
-			s.Width(s.Fill), s.Padding(10, 12), s.Align(s.Center), s.Gap(8),
-			s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
-		}
-		if a.visual.layoutOpen {
-			hdrAttrs = append(hdrAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline))
+			s.Width(s.Fill), s.Padding(8, 2), s.Align(s.Center), s.Gap(8),
+			s.Radius(radControl), s.Cursor(s.CursorPointer), s.Hover(s.Background(p.hover)),
 		}
 		disc.Trigger.Key("vis-layout:" + a.draft.ID).Style(hdrAttrs...).Children(func() {
 			deg := float32(0)
@@ -608,36 +703,7 @@ func (a *app) visualLayoutControls() {
 			ui.Text(lbl).Style(s.FontSize(fsTiny), s.TextColor(p.faint))
 		})
 		disc.Panel(func(panel ui.Element) {
-			applyLayout := func() {
-				if a.visual.cfg != nil {
-					a.applyVisualConfig()
-				} else {
-					a.draft.Source = patchScriptLayout(a.draft.Source, a.currentVisualLayout())
-					a.visual.sourceSig = a.draft.Source
-					a.invalidate(draftKey)
-				}
-				a.refreshVisualForm()
-			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
-				ui.Row().Style(s.Gap(14), s.Wrap(true)).Children(func() {
-					field(tr("卡片标题行"), "", func() {
-						choose(&a.visual.layoutTitle, applyLayout, tr("悬浮显示"), tr("固定显示"))
-					})
-					field(tr("操作按钮"), "", func() {
-						choose(&a.visual.layoutActions, applyLayout, tr("悬浮显示"), tr("常显"))
-					})
-					if showSummary {
-						field(tr("摘要行"), "", func() {
-							choose(&a.visual.layoutSummary, applyLayout, tr("显示"), tr("隐藏"))
-						})
-					}
-					if showStats {
-						field(tr("统计块"), "", func() {
-							choose(&a.visual.layoutStats, applyLayout, tr("显示"), tr("隐藏"))
-						})
-					}
-				})
-			})
+			ui.Column().Style(s.Width(s.Fill), s.Padding(10, 2, 4, 2), s.Gap(10)).Children(renderControls)
 		})
 	})
 }

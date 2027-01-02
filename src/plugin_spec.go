@@ -175,8 +175,6 @@ func (a *app) specInfoChips(sc store.Script) {
 		}
 		if pl := platformLabel(r); pl != "" {
 			chip(pl, p.warn, p.warn.Alpha(0.14))
-		} else {
-			chip(tr("电脑与手机"), p.muted, p.chip)
 		}
 		for _, n := range r.Needs {
 			if caps.DesktopOnly[n] {

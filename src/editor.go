@@ -21,9 +21,9 @@ func (a *app) componentStorageAndCommunityRow(sc store.Script) {
 	}
 	p := pal()
 	cacheBytes := a.componentCacheSize(sc)
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 10), s.Radius(radControl), s.Background(p.chip.Alpha(0.55))).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("缓存 %s"), formatBytes(cacheBytes))).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.Grow(1))
+			ui.Text(fmt.Sprintf(tr("缓存 %s"), formatBytes(cacheBytes))).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Grow(1))
 			btn(tr("清理缓存")).OnClick(func() {
 				if err := a.clearComponentCache(sc); err != nil {
 					a.pushToast(tr("清除失败：")+err.Error(), "", "error", "", nil)
@@ -47,8 +47,6 @@ func (a *app) componentStorageAndCommunityRow(sc store.Script) {
 						primaryBtn(tr("立即更新")).OnClick(func() {
 							a.installCommunityWidget(w)
 						})
-					case commStatusUpToDate:
-						chip(tr("已最新"), p.down, p.down.Alpha(0.14))
 					}
 				}
 				btn(tr("在社区中查看")).OnClick(func() {
@@ -260,6 +258,150 @@ func (a *app) saveDraft() {
 	a.markDraftSaved()
 	a.closeBarDraftInst()
 	a.status = tr("已保存")
+}
+
+func (a *app) saveActiveDraft(c *ui.Context) {
+	if a.draft.ID == "" || isPluginScript(a.draft.ID) {
+		return
+	}
+	if a.draft.IsTable() {
+		a.saveTable()
+	} else {
+		a.saveDraft()
+	}
+	if a.status == tr("已保存") && c != nil {
+		c.Toast(tr("已保存"))
+	}
+}
+
+func (a *app) runEditorPreviewInPlace() {
+	if a.draft.ID == "" || a.draft.IsTable() {
+		return
+	}
+	decl, _, pure := a.scriptDataCap(a.draft)
+	if pure && decl != nil {
+		compID := firstNonEmpty(strings.TrimSpace(decl.ID), a.draft.ID)
+		a.invokeFabricOpAsync(a.draft, compID, a.activeFabricOp(a.draft, decl), true)
+		return
+	}
+	if a.draftHasLocalEdits() {
+		a.closeBarDraftInst()
+		a.invalidate(draftKey)
+	} else if saved, ok := a.store.Script(a.draft.ID); ok {
+		if saved.IsBar() {
+			a.refreshBar(saved.ID)
+		} else {
+			a.refreshScript(saved)
+		}
+	}
+	a.bump()
+}
+
+func (a *app) revertDraft() {
+	saved, ok := a.store.Script(a.draft.ID)
+	if !ok {
+		return
+	}
+	a.resetEditorBaseline(saved)
+	a.closeBarDraftInst()
+	a.visual.sourceSig = ""
+	a.visual.iconOpen = false
+	a.visual.tplOpen = false
+	a.stage.sourceRev++
+	a.invalidate(draftKey)
+	a.status = tr("已放弃未保存修改")
+	a.refreshVisualForm()
+}
+
+func (a *app) requestRevertDraft() {
+	if !a.draftDirty() {
+		return
+	}
+	if _, ok := a.store.Script(a.draft.ID); !ok {
+		return
+	}
+	a.discardKind = ""
+	a.discardTarget = ""
+	a.discardOpen = true
+	a.bump()
+}
+
+func (a *app) requestEditorSwitch(targetURL string) {
+	if a.draftDirty() && a.draftHasLocalEdits() {
+		a.discardKind = "nav"
+		a.discardTarget = targetURL
+		a.discardOpen = true
+		a.bump()
+		return
+	}
+	a.router.Replace(targetURL)
+	a.bump()
+}
+
+func (a *app) requestApplyTemplate(key string) {
+	if a.visual.cfg != nil && a.draftHasLocalEdits() {
+		a.discardKind = "tpl"
+		a.discardTarget = key
+		a.discardOpen = true
+		a.bump()
+		return
+	}
+	a.visual.tab = 0
+	a.applyTemplate(key)
+}
+
+func (a *app) discardDialog(compact bool) {
+	if !a.discardOpen {
+		return
+	}
+	p := pal()
+	open := a.discardOpen
+	closeDlg := func() {
+		a.discardOpen = false
+		a.discardKind = ""
+		a.discardTarget = ""
+		a.bump()
+	}
+	title := tr("放弃未保存修改")
+	body := tr("将还原为上次保存的内容，当前未保存的修改会丢失。")
+	confirmLabel := tr("放弃修改")
+	if a.discardKind == "nav" {
+		title = tr("切换前未保存")
+		body = tr("当前组件有未保存的修改，切换后将丢弃这些修改。")
+		confirmLabel = tr("丢弃并切换")
+	} else if a.discardKind == "tpl" {
+		title = tr("替换当前模板")
+		body = tr("更换模板会覆盖当前已编辑的内容，是否继续？")
+		confirmLabel = tr("确认替换")
+	}
+	paperModal(&open, closeDlg, 400, 0, title, compact, func(panel ui.Element) {
+		panel.Style(s.Gap(14), s.Padding(20, 22)).Children(func() {
+			ui.Text(title).Style(s.FontSize(fsBody), s.FontWeight(600), s.TextColor(p.text))
+			ui.Text(body).Style(s.FontSize(fsSmall), s.TextColor(p.muted), s.Wrap(true), s.LineHeight(1.5))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(8)).Children(func() {
+				btn(tr("取消")).OnClick(closeDlg)
+				dangerBtn(confirmLabel).OnClick(func() {
+					kind, target := a.discardKind, a.discardTarget
+					a.discardOpen = false
+					a.discardKind = ""
+					a.discardTarget = ""
+					switch kind {
+					case "nav":
+						a.resetEditorBaseline(a.editorBase)
+						a.closeBarDraftInst()
+						a.invalidate(draftKey)
+						a.router.Replace(target)
+					case "tpl":
+						a.visual.tab = 0
+						a.applyTemplate(target)
+					default:
+						a.revertDraft()
+					}
+					a.bump()
+				})
+			})
+		})
+	})
 }
 
 // recordMetric stores a value typed in by hand under metric, now, and drops
@@ -737,9 +879,6 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 		}
 	}
 	sub := desc
-	if sub == "" {
-		sub = a.scriptNote(sc)
-	}
 
 	cardRad := float32(radCard - 2)
 	if isMac() {
@@ -787,36 +926,25 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 					}
 					ui.Text(a.scriptDisplayName(sc)).Style(titleAttrs...)
 				})
-				ui.Text(sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				if sub != "" {
+					ui.Text(sub).Style(s.FontSize(fsTiny), s.TextColor(p.muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				}
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 					ui.Text(a.scriptNote(sc)).Style(s.FontSize(fsTiny), s.TextColor(p.faint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-					decl, hasUI, isDataOnly := a.scriptDataCap(sc)
-					if sc.SBAPackage != "" {
-						chip("SBA · v"+sc.CommunityVersion, p.accent, p.accentSoft)
-					}
+					_, _, isDataOnly := a.scriptDataCap(sc)
 					if !active {
 						chip(tr("已停用"), p.muted, p.chip)
 					}
 					if isDataOnly {
-						chip(tr("纯数据"), p.accent, p.accentSoft)
+						chip(tr("纯数据"), p.muted, p.chip)
 					} else {
 						for _, outlet := range stageOutlets {
 							if stageCanShow(outlet.key) && a.componentSurfaceOn(sc, outlet.key) && a.componentSurfaceReason(sc, outlet.key) == "" {
-								chip(tr(outlet.label), p.down, p.down.Alpha(0.11))
+								chip(tr(outlet.label), p.muted, p.chip)
 							}
 						}
-						if sc.IsBar() {
-							if sc.SBAPackage == "" && sba.IsModule(sc.Source) {
-								chip("SBA", p.accent, p.accentSoft)
-							}
-							if hasDetail, _, _ := a.barDetailInfo(sc); hasDetail {
-								chip(tr("详情页"), p.down, p.down.Alpha(0.11))
-							}
-						} else if sc.IsTable() {
+						if sc.IsTable() {
 							chip(tr("数据表"), p.muted, p.chip)
-						}
-						if decl != nil && hasUI {
-							chip(tr("数据接口"), p.muted, p.chip)
 						}
 					}
 					if sc.CommunityID != "" {
@@ -827,11 +955,7 @@ func (a *app) componentGridCard(p palette, sc store.Script, marketByID map[strin
 								chip(tr("可更新"), p.warn, p.warn.Alpha(0.18))
 							case commStatusUpdating:
 								chip(tr("更新中…"), p.accent, p.accentSoft)
-							default:
-								chip(tr("已最新"), p.muted, p.chip)
 							}
-						} else {
-							chip(tr("社区"), p.muted, p.chip)
 						}
 					}
 				})

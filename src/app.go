@@ -186,9 +186,13 @@ type app struct {
 	// columns and the width of one column, and the cards in the order shown.
 	editing          bool
 	scalePopoverOpen bool
-	homePreviewID    string
-	fullSwitcherOpen bool
-	homeImportOpen   bool
+	homePreviewID      string
+	fullSwitcherOpen   bool
+	editorSwitcherOpen bool
+	discardOpen        bool
+	discardKind        string // "", "nav", "tpl"
+	discardTarget      string
+	homeImportOpen     bool
 	homeImportText   string
 	homeImportErr    string
 	rz               *resize
@@ -933,8 +937,12 @@ func (a *app) ensure(key string, sc store.Script, vals map[string]float64) *runS
 	return a.ensureSources(key, sc, vals, nil)
 }
 
+func isDraftRunKey(key string) bool {
+	return key == draftKey || strings.HasPrefix(key, draftKey+"|") || strings.HasPrefix(key, draftKey+"#")
+}
+
 func (a *app) ensureSources(key string, sc store.Script, vals map[string]float64, forceOnly map[string]bool) *runState {
-	if !a.componentConfig(sc).Enabled {
+	if !isDraftRunKey(key) && !a.componentConfig(sc).Enabled {
 		return &runState{err: fmt.Errorf("%s", tr("已停用"))}
 	}
 	if st, ok := a.runs[key]; ok {
