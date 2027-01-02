@@ -80,6 +80,10 @@ func (r Resolved) SupportsDesktopWidget(system string) bool {
 	return r.Windows.Allows("desktop") && r.canFloat(system)
 }
 
+func (r Resolved) SupportsFloatingBar(system string) bool {
+	return !r.MenuOnly && r.SupportsTray(system)
+}
+
 func (r Resolved) canFloat(system string) bool {
 	return caps.GroupOf(system) == caps.Desktop && !r.MenuOnly && r.SupportsOS(system)
 }

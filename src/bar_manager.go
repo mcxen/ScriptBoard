@@ -317,7 +317,9 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		}
 		a.syncBarMenuBarFor(id)
 		a.syncDesktopWidgets()
-		a.syncFloatingBar()
+		if pl.Enabled && pl.MenuBar && a.floatingBarState.byID[id] == nil {
+			a.syncFloatingBar()
+		}
 		a.bumpBarFor(id)
 	} else {
 		if !pl.Enabled {
@@ -326,7 +328,6 @@ func (a *app) setBarPlacement(id string, pl store.BarPlacement) {
 		}
 		a.syncMenuBar()
 		a.syncDesktopWidgets()
-		a.syncFloatingBar()
 		a.bump()
 	}
 }
@@ -401,9 +402,6 @@ func (a *app) ensureBarInstance(sc store.Script) (*bar.Instance, bar.Spec, error
 				}
 				a.onBarUpdate(id, snap)
 				a.syncBarMenuBarFor(id)
-				if a.floatingBarWin != nil {
-					a.floatingBarWin.Update(func() {})
-				}
 			})
 		},
 		OnOpenURL: func(rawURL string) {
@@ -1153,9 +1151,8 @@ func (a *app) closeBarInstances() {
 	a.closeDetailWindows()
 	a.closeDesktopWidgets()
 	a.closeFloatingBar()
-	for id, f := range a.barFlyouts {
-		f.Close()
-		delete(a.barFlyouts, id)
+	for id := range a.barFlyouts {
+		a.closeComponentFlyout(id)
 	}
 	for id := range a.barTrays {
 		a.removeBarTray(id)

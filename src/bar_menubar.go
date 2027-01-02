@@ -78,14 +78,10 @@ func (a *app) barMenuBarActive() bool {
 }
 
 func (a *app) removeBarTray(id string) {
-	if flyout := a.barFlyouts[id]; flyout != nil {
-		flyout.Close()
-	}
+	a.closeComponentFlyout(id)
 	if tray := a.barTrays[id]; tray != nil {
 		tray.Destroy()
 	}
-	delete(a.barFlyouts, id)
-	delete(a.barFlyoutActive, id)
 	delete(a.barTrays, id)
 	delete(a.barTraySig, id)
 	delete(a.barTrayIconSig, id)
@@ -123,55 +119,52 @@ func (a *app) syncBarMenuBarFor(id string) {
 		return
 	}
 	sc, ok := a.store.Script(id)
-	if !ok || !sc.IsBar() {
-		a.removeBarTray(id)
-		return
-	}
-	pl := a.placementFor(sc)
-	if !pl.Enabled || !pl.MenuBar {
-		a.removeBarTray(id)
-		if a.floatingBarWin != nil {
-			a.floatingBarWin.Update(func() {})
+	if ok && sc.IsBar() {
+		pl := a.placementFor(sc)
+		if pl.Enabled && pl.MenuBar {
+			a.showBarInMenuBar(sc, pl)
+			a.updateFloatingBarItem(sc, nil)
+			return
 		}
-		return
 	}
-	a.showBarInMenuBar(sc, pl)
-	if a.floatingBarWin != nil {
-		a.floatingBarWin.Update(func() {})
+	a.removeBarTray(id)
+	if a.floatingBarState.byID[id] != nil {
+		a.syncFloatingBar()
 	}
 }
 
-func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
-	var (
-		sp   bar.Spec
-		snap bar.Snapshot
-	)
-	if a.barInsts[sc.ID] == nil {
-		if cached, ok := a.cachedBarSnapshot(sc, a.effectiveThemeName(), curLang()); ok {
-			sp, _ = a.barSpecOf(sc)
-			snap = cached
-		} else if inst, parsed, err := a.ensureBarInstance(sc); err == nil {
-			sp = parsed
-			snap = inst.Snapshot()
-		} else {
-			sp = parsed
-		}
-	} else if inst, parsed, err := a.ensureBarInstance(sc); err == nil {
-		sp = parsed
-		snap = inst.Snapshot()
-	} else {
-		sp = parsed
+func (a *app) menuBarSnapshot(sc store.Script) (bar.Spec, bar.Snapshot, bool) {
+	if inst := a.barInsts[sc.ID]; inst != nil && inst.Spec().MatchesSource(sc.Source) {
+		return inst.Spec(), inst.Snapshot(), true
 	}
-	mode := pl.MenuBarMode
-	if mode == "" {
-		mode = "panel"
+	sp, err := a.barSpecOf(sc)
+	if err != nil {
+		return sp, bar.Snapshot{Error: err.Error()}, true
 	}
-	if mode == "open" && !a.detailAvailable(sc) {
+	cached, ok := a.cachedBarSnapshot(sc, a.effectiveThemeName(), curLang())
+	return sp, cached, ok
+}
+
+func (a *app) effectiveMenuClickMode(sc store.Script, mode string) string {
+	if mode == "" || mode == "open" && !a.detailAvailable(sc) {
 		mode = "panel"
 	}
 	if mode == "panel" && !sc.SBAWindows.Allows("panel") {
-		mode = "menu"
+		return "menu"
 	}
+	return mode
+}
+
+func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
+	sp, snap, ready := a.menuBarSnapshot(sc)
+	if !ready {
+		if inst, parsed, err := a.ensureBarInstance(sc); err == nil {
+			sp, snap = parsed, inst.Snapshot()
+		} else {
+			snap.Error = err.Error()
+		}
+	}
+	mode := a.effectiveMenuClickMode(sc, pl.MenuBarMode)
 
 	title := ""
 	tip := sp.Title
@@ -207,9 +200,6 @@ func (a *app) showBarInMenuBar(sc store.Script, pl store.BarPlacement) {
 		if !strings.HasPrefix(a.barTraySig[sc.ID], kind) {
 			a.removeBarTray(sc.ID)
 		} else {
-			if f, ok := a.barFlyouts[sc.ID]; ok && f.IsVisible() {
-				f.Update(func() {})
-			}
 			if a.barTraySig[sc.ID] == sig {
 				return
 			}

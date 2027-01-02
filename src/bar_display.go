@@ -232,9 +232,24 @@ func (a *app) recentlyClosedFlyout(id string) bool {
 	return ok && time.Since(t) < 250*time.Millisecond
 }
 
-func (a *app) markFlyoutClosed(id string) {
+func (a *app) forgetFlyout(id string) {
+	if a.floatingBarFlyoutID != nil && a.floatingBarFlyoutID.Peek() == id {
+		a.floatingBarFlyoutID.Set("")
+	}
 	delete(a.barFlyouts, id)
 	delete(a.barFlyoutActive, id)
+}
+
+func (a *app) closeComponentFlyout(id string) {
+	win := a.barFlyouts[id]
+	a.forgetFlyout(id)
+	if win != nil && a.win != nil {
+		win.Close()
+	}
+}
+
+func (a *app) markFlyoutClosed(id string) {
+	a.forgetFlyout(id)
 	if a.barFlyoutClosedAt == nil {
 		a.barFlyoutClosedAt = map[string]time.Time{}
 	}

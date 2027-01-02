@@ -22,9 +22,7 @@ const (
 // openTrayDetail shows a component's detail view from a menu bar or tray action
 // without raising or opening the main app window.
 func (a *app) openTrayDetail(id string) {
-	if f, ok := a.barFlyouts[id]; ok && f != nil {
-		f.Close()
-	}
+	a.closeComponentFlyout(id)
 	if sc, ok := a.store.Script(id); ok && !a.detailAvailable(sc) {
 		a.goTo(componentEditorURL(id, ""))
 		if a.win != nil {

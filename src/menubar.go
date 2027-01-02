@@ -143,10 +143,7 @@ func (a *app) syncMenuBar() {
 			t.Destroy()
 			delete(a.bars, id)
 			delete(a.barSig, id)
-			if f, ok := a.barFlyouts[id]; ok {
-				f.Close()
-				delete(a.barFlyouts, id)
-			}
+			a.closeComponentFlyout(id)
 		}
 	}
 	byID := map[string]barCard{}
@@ -195,14 +192,8 @@ func (a *app) showInBar(sc store.Script, st *runState) {
 			t.Destroy()
 			delete(a.bars, sc.ID)
 			delete(a.barSig, sc.ID)
-			if f, ok := a.barFlyouts[sc.ID]; ok {
-				f.Close()
-				delete(a.barFlyouts, sc.ID)
-			}
+			a.closeComponentFlyout(sc.ID)
 		} else {
-			if f, ok := a.barFlyouts[sc.ID]; ok && f.IsVisible() {
-				f.Update(func() {})
-			}
 			if a.barSig[sc.ID] == sig {
 				return
 			}
@@ -307,21 +298,25 @@ func (a *app) toggleScriptFlyout(id string, t *mygo.Tray) {
 	panelW, panelH := 372, 470
 
 	a.barFlyouts[id] = a.openTrayPanelWindow(id, t, pl.Display, panelW, panelH, func() {
-		c := ui.Current()
-		vib := c.Vibrancy()
-		c.Root().Style(style.Background(style.Transparent))
-		ui.Dynamic(func() {
-			a.trackUI()
-			applySkin()
-			sc, st, ok := a.menuBarCard(id)
-			if !ok {
-				return
-			}
-			meta, _ := a.metaOf(sc)
-			vibrant := vib.Get()
-			ui.ScrollView().TrackScroll(a.scrollState("script:tray:"+id)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				a.renderScriptMenuCardWidth(sc, st, meta, barThemeFor(barThemeAuto), vibrant, float32(panelW))
-			})
+		a.scriptFlyoutView(id, panelW)
+	})
+}
+
+func (a *app) scriptFlyoutView(id string, width int) {
+	c := ui.Current()
+	vib := c.Vibrancy()
+	c.Root().Style(style.Background(style.Transparent))
+	ui.Dynamic(func() {
+		a.trackUI()
+		applySkin()
+		sc, st, ok := a.menuBarCard(id)
+		if !ok {
+			return
+		}
+		meta, _ := a.metaOf(sc)
+		vibrant := vib.Get()
+		ui.ScrollView().TrackScroll(a.scrollState("script:tray:"+id)).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			a.renderScriptMenuCardWidth(sc, st, meta, barThemeFor(barThemeAuto), vibrant, float32(width))
 		})
 	})
 }
@@ -762,6 +757,7 @@ func (a *app) keepRunning(w *mygo.Window) {
 		a.destroyAppTray()
 		a.closeDetailWindows()
 		a.closeBarInstances()
+		a.flushSettings()
 	})
 }
 
@@ -783,9 +779,7 @@ func (a *app) menuBarRan(id string) {
 	if a.win != nil && a.menuBarOn(id) {
 		if sc, st, ok := a.menuBarCard(id); ok {
 			a.showInBar(sc, st)
-			if a.floatingBarWin != nil {
-				a.floatingBarWin.Update(func() {})
-			}
+			a.updateFloatingBarItem(sc, st)
 		}
 	}
 }

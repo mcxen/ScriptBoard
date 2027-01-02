@@ -256,6 +256,10 @@ type menuBarSummary struct {
 	DegradeReason string
 }
 
+func scriptMenuBarDegraded(st *runState, title string) bool {
+	return st.err != nil || !st.loading && (title == "--" || strings.TrimSpace(st.res.Big) == "--")
+}
+
 // resolveScriptMenuBar normalizes a script's runState into a guaranteed-valid
 // menu bar summary so minimal scripts, offline states, and transient errors
 // degrade gracefully with reliable fallback titles and recovery actions.
@@ -278,11 +282,10 @@ func (a *app) resolveScriptMenuBar(sc store.Script, meta engine.Meta, st *runSta
 	if st.res.MenuBar != nil {
 		out.RefreshSec = st.res.MenuBar.RefreshSec
 	}
+	out.Degraded = scriptMenuBarDegraded(st, out.Title)
 	if st.err != nil {
-		out.Degraded = true
 		out.DegradeReason = st.err.Error()
-	} else if !st.loading && (out.Title == "--" || strings.TrimSpace(st.res.Big) == "--") {
-		out.Degraded = true
+	} else if out.Degraded {
 		out.DegradeReason = st.res.Sub
 	}
 

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -316,9 +317,10 @@ type app struct {
 	barCookieInput        string
 	barCookieNote         string
 	floatingBarWin          *mygo.Window
-	floatingBarW            int
-	floatingBarLastDefaultX int
-	floatingBarFlyout       *mygo.Window
+	floatingBarState        floatingBarState
+	floatingBarBounds       mygo.Rectangle
+	floatingBarDisplayOff   func()
+	floatingBarMoveTimer    *time.Timer
 	floatingBarFlyoutID     *ui.Signal[string]
 	desktopWins           map[string]*mygo.Window
 	desktopWinSig         map[string]string
@@ -444,6 +446,8 @@ func newApp(dir string, offline bool) (*app, error) {
 		detailWins:        map[string]*mygo.Window{},
 	}
 	a.floatingBarFlyoutID = ui.NewSignal("")
+	a.floatingBarState.items = ui.NewSignalFunc([]*floatingBarEntry(nil), slices.Equal)
+	a.floatingBarState.contentWidth = ui.NewSignal(0)
 	a.dataDir = filepath.Dir(st.Path())
 	a.initMonitor()
 	a.cache = cache.Open(filepath.Join(a.dataDir, "cache"))
@@ -566,7 +570,6 @@ func (a *app) attach(w *mygo.Window) {
 		a.applyMCP()
 		a.syncMenuBar()
 		a.syncDesktopWidgets()
-		a.syncFloatingBar()
 		if runtime.GOOS == "windows" {
 			a.setupThumbBar(w)
 		}
@@ -663,6 +666,9 @@ func (a *app) syncAppearanceState(updateNative bool) {
 	}
 	a.redrawDetailWindows()
 	a.redrawDesktopWidgets()
+	if a.floatingBarWin != nil {
+		a.syncFloatingBar()
+	}
 }
 
 // post runs fn on the main thread.
@@ -1016,6 +1022,7 @@ func (a *app) ensureSources(key string, sc store.Script, vals map[string]float64
 				if refreshingNow {
 					a.finishRefresh(sc.ID, false, failMsg)
 				}
+				a.menuBarRan(sc.ID)
 				return
 			}
 			if !hasResult(res) {
