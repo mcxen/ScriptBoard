@@ -353,6 +353,8 @@ func (a *app) fetchCommunityDetail(id string, fromLink bool) {
 			detail.Manifest.MenuOnly = resolved.MenuOnly
 			if !resolved.SupportsOS(caps.OS()) {
 				a.comm.detailUnavailable = errUnsupported(resolved).Error()
+			} else if !community.AppVersionCompatible(versionString(), detail.Manifest.MinAppVersion) {
+				a.comm.detailUnavailable = errMinAppVersion(detail.Manifest.MinAppVersion).Error()
 			}
 		}
 		a.comm.detail = &detail
@@ -495,6 +497,10 @@ func (a *app) fetchInstallDetail(ctx context.Context, cl *community.Client, w co
 	return d, nil
 }
 
+func errMinAppVersion(minVer string) error {
+	return fmt.Errorf(tr("需要 ScriptBoard %s 或更高版本"), strings.TrimPrefix(strings.TrimSpace(minVer), "v"))
+}
+
 // installCommunityWidget installs or updates a widget with per-item busy state
 // and feedback so concurrent clicks on different widgets never silently drop.
 func (a *app) installCommunityWidget(w community.Widget) {
@@ -503,6 +509,12 @@ func (a *app) installCommunityWidget(w community.Widget) {
 	}
 	if resolved := communityIndexSpec(w); !resolved.SupportsOS(caps.OS()) {
 		msg := errUnsupported(resolved).Error()
+		a.setCommItemFeedback(w.ID, "error", msg)
+		a.pushToast(msg, "", "error", "", nil)
+		return
+	}
+	if !community.AppVersionCompatible(versionString(), w.MinAppVersion) {
+		msg := errMinAppVersion(w.MinAppVersion).Error()
 		a.setCommItemFeedback(w.ID, "error", msg)
 		a.pushToast(msg, "", "error", "", nil)
 		return
@@ -668,6 +680,9 @@ func (a *app) saveCommunityWidgetArchive(detail community.WidgetDetail, archiveR
 	}
 	if !resolved.SupportsOS(caps.OS()) {
 		return store.Script{}, false, errUnsupported(resolved)
+	}
+	if !community.AppVersionCompatible(versionString(), detail.Manifest.MinAppVersion) {
+		return store.Script{}, false, errMinAppVersion(detail.Manifest.MinAppVersion)
 	}
 	sqlite, err := wantsSBASQLite(detail)
 	if err != nil {
@@ -1103,7 +1118,7 @@ func (a *app) filteredCommunityItemsWith(installed map[string]store.Script) []co
 				continue
 			}
 		}
-		if communityIndexSpec(w).SupportsOS(caps.OS()) {
+		if communityIndexSpec(w).SupportsOS(caps.OS()) && community.AppVersionCompatible(versionString(), w.MinAppVersion) {
 			out = append(out, w)
 		} else {
 			unavailable = append(unavailable, w)
@@ -1168,7 +1183,7 @@ func (a *app) community(compact bool) {
 			installedCount++
 		case commStatusUpdateAvailable:
 			installedCount++
-			if communityIndexSpec(w).SupportsOS(caps.OS()) {
+			if communityIndexSpec(w).SupportsOS(caps.OS()) && community.AppVersionCompatible(versionString(), w.MinAppVersion) {
 				updatableCount++
 			}
 		}
@@ -1419,7 +1434,9 @@ func (a *app) communityFilterBar(compact bool, installedCount, updatableCount in
 func (a *app) communityCard(w community.Widget, width float32, installedMap map[string]store.Script) {
 	p := pal()
 	resolved := communityIndexSpec(w)
-	available := resolved.SupportsOS(caps.OS())
+	osOK := resolved.SupportsOS(caps.OS())
+	verOK := community.AppVersionCompatible(versionString(), w.MinAppVersion)
+	available := osOK && verOK
 	status, localSc, localVer := a.communityWidgetState(w, installedMap)
 	installed := status != commStatusNotInstalled
 	fb, hasFB := a.commItemFeedbackOf(w.ID)
@@ -1555,7 +1572,11 @@ func (a *app) communityCard(w community.Widget, width float32, installedMap map[
 		// Action footer (separate from body click target).
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 			if !available {
-				ui.Text(tr("此设备不支持")).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
+				reason := tr("此设备不支持")
+				if osOK && !verOK {
+					reason = errMinAppVersion(w.MinAppVersion).Error()
+				}
+				ui.Text(reason).Style(style.FontSize(fsTiny), style.TextColor(p.muted))
 			} else {
 				switch status {
 				case commStatusUpdating:

@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"scriptboard/src/internal/sba"
+
+	"golang.org/x/mod/semver"
 )
 
 // DefaultBaseURL is the official ScriptBoard open community market gateway.
@@ -36,6 +38,7 @@ type Widget struct {
 	Kind           string      `json:"kind"` // "js" or "bar"
 	Name           string      `json:"name"`
 	Version        string      `json:"version"`
+	MinAppVersion  string      `json:"minAppVersion,omitempty"`
 	Author         string      `json:"author"`
 	Category       string      `json:"category"`
 	Platforms      []string    `json:"platforms,omitempty"`
@@ -52,6 +55,39 @@ type Widget struct {
 	CreatedAt      int64       `json:"created_at"`
 	UpdatedAt      int64       `json:"updated_at"`
 	GitHubURL      string      `json:"github_url,omitempty"`
+}
+
+// NormalizeSemver ensures a version string starts with "v" when valid semver.
+func NormalizeSemver(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	if !strings.HasPrefix(v, "v") {
+		v = "v" + v
+	}
+	if !semver.IsValid(v) {
+		return ""
+	}
+	return v
+}
+
+// AppVersionCompatible reports whether current satisfies minRequired.
+// Empty requirements and "dev" builds are always treated as compatible.
+func AppVersionCompatible(current, minRequired string) bool {
+	want := NormalizeSemver(minRequired)
+	if want == "" {
+		return true
+	}
+	cur := strings.TrimSpace(current)
+	if cur == "" || strings.EqualFold(cur, "dev") {
+		return true
+	}
+	have := NormalizeSemver(cur)
+	if have == "" {
+		return true
+	}
+	return semver.Compare(have, want) >= 0
 }
 
 // IndexResponse is returned by GET /api/market/index (or raw index.json).

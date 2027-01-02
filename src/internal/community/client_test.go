@@ -252,6 +252,29 @@ func TestClientListAndGetSBAWidgets(t *testing.T) {
 	}
 }
 
+func TestAppVersionCompatible(t *testing.T) {
+	cases := []struct {
+		cur, min string
+		want     bool
+	}{
+		{"0.3.16", "", true},
+		{"dev", "0.3.17-beta.2", true},
+		{"", "0.3.17", true},
+		{"0.3.16", "0.3.17-beta.2", false},
+		{"v0.3.17-beta.1", "0.3.17-beta.2", false},
+		{"0.3.17-beta.2", "0.3.17-beta.2", true},
+		{"0.3.17-beta.3", "0.3.17-beta.2", true},
+		{"0.3.17", "0.3.17-beta.2", true},
+		{"0.4.0", "v0.3.17", true},
+		{"0.3.17-beta.2", "0.3.17", false},
+	}
+	for _, tc := range cases {
+		if got := AppVersionCompatible(tc.cur, tc.min); got != tc.want {
+			t.Errorf("AppVersionCompatible(%q, %q) = %v, want %v", tc.cur, tc.min, got, tc.want)
+		}
+	}
+}
+
 // TestLiveMarket checks a live market gateway when SB_COMMUNITY_URL is set.
 func TestLiveMarket(t *testing.T) {
 	base := os.Getenv("SB_COMMUNITY_URL")

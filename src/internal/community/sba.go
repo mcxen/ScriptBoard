@@ -111,6 +111,9 @@ func (c SBAContent) validateMetadata() error {
 	if m.HostAPI.Min != 1 {
 		return fmt.Errorf("unsupported SBA host API minimum %d", m.HostAPI.Min)
 	}
+	if m.MinAppVersion != "" && NormalizeSemver(m.MinAppVersion) == "" {
+		return fmt.Errorf("invalid SBA minAppVersion %q", m.MinAppVersion)
+	}
 	if !validSBAFile(m.ID) || strings.ContainsAny(m.ID, "/?#") || strings.IndexFunc(m.ID, unicode.IsSpace) >= 0 ||
 		strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Version) == "" || m.Version != strings.TrimSpace(m.Version) ||
 		strings.IndexFunc(m.Version, unicode.IsControl) >= 0 {

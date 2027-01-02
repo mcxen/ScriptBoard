@@ -19,6 +19,7 @@ type TileGroup struct {
 type TileRange struct {
 	Label  string     `json:"label"`
 	Unit   string     `json:"unit"`
+	Icon   string     `json:"icon,omitempty"`
 	Min    float64    `json:"min"`
 	Max    float64    `json:"max"`
 	Step   float64    `json:"step"`
